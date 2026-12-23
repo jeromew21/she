@@ -1,30 +1,45 @@
 # The `she` Programming Language
 
-`she` is a statically typed, garbage-collected, self-hosted programming language that compiles to native binaries via LLVM IR and links against a minimal pure-C runtime.
-
-- **Self-hosted compiler** (`selfhost/*.she`) with bit-identical Stage 2 / Stage 3 bootstrap verification
-- **Pure C runtime** (`runtime/she_runtime.c`) with a conservative mark-and-sweep GC, stackful fibers, `poll()`-based non-blocking I/O, and multi-core OS threads
-- **Zero-boilerplate C FFI** (`extern fn`, `cstruct` C-ABI value structs) and module-private globals by default (`pub` to export)
-- **Modern type system**: type inference, `const` bindings, optionals (`?T`), error unions (`T ! E` / `! E` with `try` / `catch`), `using` field embedding, structural `interface`s, tuples, structs (with defaults & backtick tags), `cstruct`, type-safe `enum` (with explicit discriminants, `as Int`, `Enum::from_int`, exhaustive `match`), tagged `union` + `match` (with `_` wildcard), `else if` chains, bitwise operators (`&`, `|`, `^`, `<<`, `>>`, `~`), bracket generics (`[T]`, `Map[K, V]`), UFCS (`obj.method()`), and first-class closures (`fn(T) R`) with mutable captures
-- **Compile-time metaprogramming**: `macro fn` AST macros and `#embed("path")`, `#file`, `#line` directives
-- **IDE & Tooling**: built-in LSP server (`build/she-lsp`) and VS Code / Antigravity extension (`vscode-she/`)
-- **Batteries included**: `printf`/`sprintf`, `"""..."""` multiline strings, structured concurrency (`Scope`, `Task[T]`, `Channel[T]`, `Thread`), HTTP/1.1 Keep-Alive client & server, WebSockets (`std/ws.she`), UDP sockets (`std/net.she`), HTML templates, reflection, JSON/binary serde, tweening, and Raylib bindings
+`she` is a statically typed, garbage-collected, self-hosted systems and application language that compiles via LLVM IR to native binaries on **macOS**, **Linux**, and **Windows** (`x86_64` and `arm64`), linked against a minimal pure-C runtime.
 
 ---
 
-## Building & Installing
+## Design Philosophy
 
-Requires a C compiler (`cc` / Clang) and `make`.
+`she` is built around four core principles:
+
+1. **Clarity over Ceremony**
+   - Type inference (`:=`), Uniform Function Call Syntax (`obj.method()`), structural `interface`s (no `implements` boilerplate), field/method promotion via `using`, and reflection-driven JSON/binary serialization (`std/serde.she`) eliminate repetitive boilerplate without hiding types.
+2. **Explicitness Where Bugs Happen**
+   - Nullability is tracked in the type system (`?T`), recoverable failures use explicit error unions (`T ! E` with `try` / `catch`), `enum`s are nominal and type-safe, `match` checks exhaustiveness on enums and tagged unions, and module declarations are private by default unless marked `pub`.
+3. **Pragmatic Native Performance**
+   - Programs compile to native machine code through LLVM IR and link against a single self-contained C runtime (`runtime/she_runtime.c`) featuring a conservative mark-and-sweep GC, stackful cooperative fibers with `poll()`/`WSAPoll` non-blocking I/O, multi-core OS threads, and zero-overhead `extern fn` / `cstruct` C FFI.
+4. **Self-Hosted & Batteries-Included**
+   - Everything from the compiler (`selfhost/`), LSP server (`lsp/`), and incremental build system (`std/build.she`) to the web framework (`std/web.she`), WebSockets, templates, reflection, and doc generator (`tools/docgen.she`) is written in `she` itself.
+
+---
+
+## Getting Started
+
+### Prerequisites
+- A C/LLVM toolchain (`clang` or `cc`)
+- **macOS / Linux**: `make` (and `bash` for the test runner)
+- **Windows**: Clang (LLVM for Windows, MSYS2 `clang64`, or `zig cc`) — MSVC `cl.exe` cannot compile `.ll` IR files; set `CC=clang` if `cc` is not on `PATH`
+
+### Build, Bootstrap & Test
 
 ```sh
-# Build the self-hosted compiler (build/shec) and C runtime (build/libshe_runtime.a)
+# Build the C runtime (build/libshe_runtime.a) and self-hosted compiler (build/shec)
 make
 
-# Verify bit-identical self-hosting (Stage 2 == Stage 3 LLVM IR)
+# Verify bit-identical self-hosting (Stage 2 LLVM IR == Stage 3 LLVM IR)
 make bootstrap
 
 # Run the full compiler & stdlib test suite
 make test
+
+# Generate API documentation into docs/api/
+make docs
 
 # Install shec, libshe_runtime.a, and std/*.she to ~/.local (or PREFIX=...)
 make install
@@ -33,17 +48,17 @@ make install
 ### CLI Usage
 
 ```sh
-shec run hello.she                  # Compile and run immediately
-shec build app.she -o app           # Compile to a native binary
-shec build app.she -o app -O0       # Fast unoptimized build (-O0..-O3, default -O2)
-shec build app.she -o app -g        # Include DWARF debug info (lldb/gdb line info)
-shec build app.she -o app --emit-ll # Also emit LLVM IR (app.ll)
-shec build                          # Build project defined in build.she
+shec run hello.she                  # Compile to a temp binary and run immediately
+shec build app.she -o app           # Compile to a native binary (-O2 default)
+shec build app.she -o app -O0       # Optimization level (-O0 .. -O3)
+shec build app.she -o app -g        # Emit DWARF debug line info (lldb/gdb)
+shec build app.she -o app --emit-ll # Emit LLVM IR (app.ll) without linking
+shec build                          # Build project defined by build.she
 shec test                           # Run project or repo tests
-shec --help                         # List build.she steps & -D options
+shec --help                         # List build.she steps and -D options
 ```
 
-Extra C files and linker flags can be passed directly after `-o <output>`:
+Extra C source files and linker flags can be passed after `-o <output>`:
 
 ```sh
 shec build app.she -o app helper.c -lm
@@ -51,9 +66,11 @@ shec build app.she -o app helper.c -lm
 
 ---
 
-## Language Tour & Code Snippets
+## Language Guide
 
-### Variables, Optionals, and UFCS
+### 1. Bindings, Strings & Control Flow
+
+`she` supports type inference (`:=`), immutable `const` bindings, bitwise operators (`&`, `|`, `^`, `<<`, `>>`, `~`), dedented multiline strings (`"""..."""`), and type-checked `printf` / `sprintf`.
 
 ```she
 import "std/str.she";
@@ -61,110 +78,58 @@ import "std/str.she";
 name := "she";
 version: const = 1;
 
-maybe_port: ?Int = 8080;
-if maybe_port != null {
-    println("Listening on " + name + " v" + String::from_int(version));
-} else if version == 0 {
-    println("Dev build");
-} else {
-    println("No port configured");
-}
-
-flags := (1 << 2) | (1 << 0); // bitwise: &, |, ^, <<, >>, ~
+flags := (1 << 2) | (1 << 0);
 if (flags & 4) != 0 {
     println("flag bit 2 set");
+} else if version == 0 {
+    println("dev build");
+} else {
+    println("release");
 }
+
+banner := """
+    Welcome to "she"!
+    Automatically dedented multiline string.
+    """;
+
+msg := sprintf("lang=%s v%d pi=%.2f ok=%b", name, version, 3.14159, true);
+printf("%s\n%s\n", banner, msg);
 
 words := "one,two,three".split(",");
 println(words.join(" | "));
 ```
 
-### Structs, `cstruct`, Enums, Tagged Unions, and Pattern Matching
+### 2. Optionals (`?T`) & Error Handling (`T ! E`)
+
+Nullability and recoverable errors are distinct, explicit concepts:
+- `?T` represents an optional value (`null` or `T`), unwrapped safely with `null` checks or optional-call propagation `fn?(opt)`.
+- `T ! E` (or `! E` for void) represents a function that returns `T` or fails with an `Error` `E`. Use `try` to propagate or `catch` to handle.
 
 ```she
-Point :: struct {
-    x: Int,
-    y: Int,
+import "std/error.she";
+import "std/fs.she";
+
+maybe_port: ?Int = 8080;
+if maybe_port != null {
+    println("Port is set");
 }
 
-// C-ABI value struct (passed by value to C functions / Raylib)
-Vec2 :: cstruct {
-    x: Float,
-    y: Float,
+fn load_config(path: String) String ! Error {
+    text := try Fs::read_file(path); // propagates Error if read fails
+    return text;
 }
 
-// Type-safe nominal enum with optional integer discriminants
-Key :: enum {
-    Space = 32,
-    Enter = 257,
-    Esc = 256,
-}
-
-// Tagged union
-Shape :: union {
-    Circle: Int,
-    Rect: Point,
-    Empty,
-}
-
-fn describe(s: Shape, k: Key) {
-    match s {
-        Circle(r) => println("Circle radius=" + String::from_int(r)),
-        Rect(p)   => println("Rect " + String::from_int(p.x) + "x" + String::from_int(p.y)),
-        _         => println("Other shape"),
-    }
-
-    // Exhaustive enum match + Int conversions
-    match k {
-        Space => println("space"),
-        Enter => println("enter"),
-        Esc   => println("esc"),
-    }
-    code := k as Int;
-    parsed: ?Key = Key::from_int(code);
-}
-
-p: Point = { .x = 10, .y = 20 };
-describe(Shape::Rect(p), Key::Space);
+cfg := load_config("config.txt") catch err {
+    println("Using default config (" + err.message() + ")");
+    return;
+};
 ```
 
-### Compile-Time Macros & Directives (`macro fn`, `#embed`, `#file`, `#line`)
+### 3. Functions, Closures & UFCS
+
+Functions are first-class values (`fn(T) R`). Closures capture outer variables by reference (supporting mutable state). Methods defined as `Type::method(self, ...)` can be called either as `Type::method(x, ...)` or via UFCS as `x.method(...)`.
 
 ```she
-// Embed files directly into the binary as a String at compile time
-INDEX_HTML: const = #embed("web/index.html");
-
-// Compile-time AST macro function
-macro fn twice(x: Expr) Expr {
-    return Ast::binary("+", x, x);
-}
-
-printf("file=%s line=%d val=%d\n", #file, #line, #twice(21)); // val=42
-```
-
-### Functions, Closures, and Generics
-
-```she
-import "std/map.she";
-
-fn double(x: Int) Int {
-    return x * 2;
-}
-
-fn map_ints(xs: [Int], f: fn(Int) Int) [Int] {
-    out: [Int] = [];
-    for x in xs {
-        out.append(f(x));
-    }
-    return out;
-}
-
-fn compose(f: fn(Int) Int, g: fn(Int) Int) fn(Int) Int {
-    return fn(x: Int) Int {
-        return f(g(x));
-    };
-}
-
 fn make_counter(start: Int) fn(Int) Int {
     total := start;
     return fn(delta: Int) Int {
@@ -173,42 +138,79 @@ fn make_counter(start: Int) fn(Int) Int {
     };
 }
 
-// Pass named functions and inline closures
-nums := [1, 2, 3, 4];
-doubled := map_ints(nums, double);
-squared := map_ints(nums, fn(x: Int) Int { return x * x; });
-
-// Compose and store functions in a pipeline list
-add1 := fn(x: Int) Int { return x + 1; };
-double_then_add1 := compose(add1, double);
-println(double_then_add1(5)); // 11
-
-pipeline: [fn(Int) Int] = [double, add1, fn(x: Int) Int { return x * 10; }];
-v := 3;
-for step in pipeline {
-    v = step(v);
+fn apply(xs: [Int], f: fn(Int) Int) [Int] {
+    out: [Int] = [];
+    for x in xs {
+        out.append(f(x));
+    }
+    return out;
 }
-println(v); // ((3 * 2) + 1) * 10 = 70
 
-// Stateful closure
 inc := make_counter(10);
 println(inc(5)); // 15
 println(inc(3)); // 18
 
-// Generic Map[K, V]
-scores := Map::new[String, Int]();
-scores.set("alice", 100);
-if scores.has("alice") {
-    println("alice is in the map");
-}
+doubled := apply([1, 2, 3], fn(x: Int) Int { return x * 2; });
 ```
 
-### Field Embedding (`using`), Structural Interfaces & Error Handling (`T ! E`)
+### 4. Data Modeling: `struct`, `cstruct`, `enum`, `union` & `match`
+
+- `struct`: GC-managed record with optional default field values and `@[...]` attributes.
+- `cstruct`: C-ABI value struct passed by value to C functions.
+- `enum`: Nominal type-safe enumeration with optional integer discriminants (`as Int`, `Enum::from_int`).
+- `union`: Tagged sum type matched exhaustively with `match` (supports `_` wildcard).
 
 ```she
-import "std/error.she";
-import "std/fs.she";
+Point :: struct {
+    x: Int = 0,
+    y: Int = 0,
+}
 
+Vec2 :: cstruct {
+    x: Float,
+    y: Float,
+}
+
+Key :: enum {
+    Space = 32,
+    Enter = 257,
+    Esc   = 256,
+}
+
+Shape :: union {
+    Circle: Int,
+    Rect: Point,
+    Empty,
+}
+
+fn describe(s: Shape, k: Key) {
+    match s {
+        Circle(r) => printf("Circle r=%d\n", r),
+        Rect(p)   => printf("Rect %dx%d\n", p.x, p.y),
+        _         => println("Empty"),
+    }
+
+    match k {
+        Space => println("space"),
+        Enter => println("enter"),
+        Esc   => println("esc"),
+    }
+
+    code := k as Int;
+    parsed: ?Key = Key::from_int(code);
+}
+
+p: Point = { .x = 10, .y = 20 };
+describe(Shape::Rect(p), Key::Space);
+```
+
+### 5. Composition (`using`), Structural `interface`s & Generics
+
+- `using` embeds a field into a struct and promotes all of its fields and methods onto the outer struct.
+- `interface`s are satisfied **structurally**: any type that provides the required methods satisfies the interface automatically—no `implements` declaration needed.
+- Bracket generics (`[T]`, `Map[K, V]`) work across functions, structs, and methods.
+
+```she
 Greeter :: interface {
     fn greet(self) String;
 }
@@ -217,118 +219,96 @@ Named :: struct { name: String }
 fn Named::greet(n: Named) String { return "Hello, " + n.name; }
 
 User :: struct {
-    using base: Named, // promotes `name` and `greet()` onto `User`
+    using base: Named, // promotes .name and .greet() onto User
     id: Int,
-}
-
-fn load_config(path: String) String ! Error {
-    text := try Fs::read_file(path); // propagates `Error` on failure
-    return text;
 }
 
 u: User = { .base = { .name = "Alice" }, .id = 1 };
-g: Greeter = u; // structural satisfaction — no `implements` needed
+g: Greeter = u; // structural satisfaction
 println(g.greet());
-
-cfg := load_config("missing.txt") catch err {
-    println("Fallback due to: " + err.message());
-    return;
-};
 ```
 
-### Zero-Boilerplate JSON Serialization (`std/serde.she` + Reflection)
+### 6. Metaprogramming, Reflection & Serialization
 
-Structs support compile-time reflection and backtick struct tags, so `Serde::to_json`, `Serde::to_json_pretty`, and `Serde::from_json` work automatically with zero per-struct boilerplate (while `Codec` remains available for custom or binary serialization):
+#### Compile-Time Macros & Directives
+- `macro fn`: AST-level compile-time macros invoked with `#name(...)`.
+- `#embed("path")`: Embeds a file as a `String` constant at compile time.
+- `#file`, `#line`: Source location directives.
 
 ```she
-import "std/serde.she";
+INDEX_HTML: const = #embed("examples/web/index.html");
 
-User :: struct {
-    @[json = "user_id"]
-    id: Int,
-    @[json = "user_name"]
-    name: String,
-    @[json = "-"]
-    secret: String = "hidden",
-    tags: [String]  = [],
+macro fn twice(x: Expr) Expr {
+    return Ast::binary("+", x, x);
 }
 
-u: User = { .id = 1, .name = "alice", .tags = ["dev", "she"] };
-
-// Automatic JSON encode (honors tags, skips `json:"-"`)
-json_str := Serde::to_json_pretty(u);
-println(json_str);
-
-// Automatic JSON decode
-u2: User = { .id = 0, .name = "" };
-Serde::from_json(json_str, u2);
+printf("file=%s line=%d val=%d\n", #file, #line, #twice(21)); // val=42
 ```
 
-### Compile-Time Reflection (`std/reflect.she`)
-
-Inspect struct fields, types, and backtick tags at compile time, or read/write fields dynamically:
+#### Compile-Time Reflection (`std/reflect.she`) & `@[...]` Attributes
+Inspect structs, `@[key = val]` / `@[flag]` attributes, enums, and tagged unions, and dynamically read/write struct fields:
 
 ```she
 import "std/reflect.she";
 
 Config :: struct {
-    port: Int    `env:"PORT"`,
-    host: String = "127.0.0.1" `env:"HOST"`,
+    @[env = "PORT", required]
+    port: Int,
+    @[env = "HOST"]
+    host: String = "127.0.0.1",
 }
+
+Role :: enum { Admin, Member, Guest }
 
 meta := Reflect::of[Config]();
-println(meta.name); // "Config"
 for f in meta.fields {
-    printf("%s: %s (env=%s)\n", f.name, f.type_name, f.tag_get("env"));
+    printf("%s: %s (env=%s)\n", f.name, f.type_name, f.attr_get("env"));
 }
 
-cfg: Config = { .port = 8080 };
-println(Reflect::get_int(cfg, 0)); // 8080
-Reflect::set_str(cfg, 1, "0.0.0.0");
-println(cfg.host);                 // "0.0.0.0"
+// Enum & union reflection
+println(Reflect::enum_name(Role::Admin)); // "Admin"
+println(Reflect::enum_variants[Role]());  // ["Admin", "Member", "Guest"]
 ```
 
-### Multiline Strings & `printf` / `sprintf`
+#### Zero-Boilerplate JSON & Binary Serde (`std/serde.she`)
 
 ```she
-banner := """
-    Welcome to "she"!
-    Line 2 (automatically dedented)
-    """;
+import "std/serde.she";
 
-msg := sprintf("port=%04d pi=%.2f ok=%b", 80, 3.14159, true);
-printf("%s\n%s\n", banner, msg);
+Account :: struct {
+    @[json = "user_id"]
+    id: Int,
+    name: String,
+    @[json = "-"]
+    secret: String = "hidden",
+}
+
+a: Account = { .id = 1, .name = "alice" };
+json_str := Serde::to_json_pretty(a);
+
+a2: Account = { .id = 0, .name = "" };
+Serde::from_json(json_str, a2);
 ```
 
-### Structured Concurrency: `Scope`, `Channel[T]`, and `Mutex[T]` (`std/task.she`)
+### 7. Concurrency & Parallelism (`std/task.she`)
 
-Colorless stackful fibers with `Scope::run` (all child tasks finish before the scope exits), typed `Task[T]`, `Channel[T]`, and `Mutex[T]`:
+`she` provides both **stackful cooperative fibers** (scheduled over non-blocking `poll`/`WSAPoll` I/O) and **multi-core OS threads**:
 
 ```she
 import "std/task.she";
 
-// 1. fork / join with typed return values
-Scope::run(fn(s: Scope) {
-    a := s.fork(fn() Int {
-        Task::sleep_ms(20);
-        return 20;
-    });
-    b := s.fork(fn() Int {
-        Task::sleep_ms(20);
-        return 22;
-    });
-    println(a.join() + b.join()); // 42 in ~20ms
-});
-
-// 2. Channels and Mutexes across spawned fibers
+// Structured concurrency: Scope waits for all child fibers before exiting
 ch := Channel::new[Int]();
 total := Mutex::new(0);
 
 Scope::run(fn(s: Scope) {
+    a := s.fork(fn() Int {
+        Task::sleep_ms(20);
+        return 42;
+    });
+
     s.spawn(fn() {
-        for i in 1..5 {
-            ch.send(i * 10);
-        }
+        for i in 1..5 { ch.send(i * 10); }
         ch.close();
     });
 
@@ -339,38 +319,80 @@ Scope::run(fn(s: Scope) {
             total.update(fn(cur: Int) Int { return cur + v; });
         }
     });
+
+    println(a.join()); // 42
 });
 println(total.get()); // 100
 
-// 3. Multi-core OS threads (Thread::spawn / Thread::parallel_for)
+// Multi-core OS threads
 Thread::parallel_for(1000, 4, fn(start: Int, end: Int) {
-    // runs [start, end) chunks across 4 worker threads in parallel
+    // executes [start, end) chunks across 4 OS threads
 });
 ```
 
-### HTTP Keep-Alive, WebSockets, UDP & Templates (`std/http.she`, `std/ws.she`, `std/net.she`, `std/template.she`)
+### 8. C FFI & Module Visibility
+
+Top-level globals and symbols are private to their file by default; use `pub` to export. Call any C function directly with `extern fn`:
 
 ```she
-import "std/http.she";
-import "std/template.she";
+extern fn puts(s: String) Int;
 
-// Persistent Keep-Alive server
-srv := HttpServer::listen(8080);
-srv.serve(fn(req: HttpRequest) HttpResponse {
-    ctx := TemplateCtx::new().set("path", req.path);
-    html := Template::render("<h1>Hello from {{path}}</h1>", ctx);
-    return HttpResponse::html(200, html);
-});
-
-// Persistent Keep-Alive client
-client := HttpClient::new("http://127.0.0.1:8080");
-res := client.get("/");
-client.close();
+pub DEFAULT_TIMEOUT := 5000;
+puts("Hello directly from libc!");
 ```
 
-### Build System (`build.she` + `std/build.she`)
+---
 
-Write a `build.she` at your project root and run `shec build`, `shec test`, or `shec <step>` (cached in `.she-cache/` with incremental `mtime` rebuilds and parallel tests):
+## Standard Library (`std/`)
+
+Full generated API documentation lives in [docs/api/README.md](docs/api/README.md) (regenerate with `make docs`).
+
+### Core & Data
+| Module | Description |
+| --- | --- |
+| `std/str.she` | String slicing, searching, splitting, trimming, case conversion, `join` |
+| `std/list.she` | Generic list helpers (`clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `slice`, `map`, `filter`, `reduce`, `any`, `all`, `sort_by`) |
+| `std/map.she` | Generic open-addressing hash map (`Map[K, V]`) with structural hashing (`Hash::of`) |
+| `std/vec.she` | `Vec2`, `Vec3`, `Vec4` vector math utilities |
+| `std/math.she` | `PI`, `TAU`, `E`, `abs`, `clamp`, `pow`, `gcd`, `lcm`, `lerp` |
+| `std/rand.she` | SplitMix64-seeded xorshift64\* PRNG (`range`, `chance`, `float`, `range_f`) |
+| `std/time.she` | `Time::now_ms`, `Time::sleep_ms` |
+| `std/error.she` | `Error` interface, `ErrorBase`, `SimpleError`, `Error::new`, `Error::with_code` |
+
+### Data Formats, Reflection & Templates
+| Module | Description |
+| --- | --- |
+| `std/json.she` | `Json` union, parser (`Json::parse`), UFCS accessors, serializer (`Json::stringify`, `pretty`) |
+| `std/reflect.she` | Compile-time reflection for structs, `@[...]` attributes, enums, and unions |
+| `std/serde.she` | Automatic reflection-based JSON & binary struct serialization (`Serde`, `Codec`) |
+| `std/template.she` | HTML-escaping template engine (`Template::render`, `{{#if}}`, `{{#each}}`, `{{{raw}}}`) |
+
+### Concurrency, System & Build
+| Module | Description |
+| --- | --- |
+| `std/task.she` | `Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`, `Thread`, `SyncMutex[T]`, `AtomicInt` |
+| `std/fs.she` | File I/O (`Fs::read_file`, `write_file`, `read_bytes`, `write_bytes`, `exists`, `mtime`) returning `T ! Error` |
+| `std/path.she` | Cross-platform `path_dir`, `path_base`, `path_ext`, `path_join` |
+| `std/os.she` | `Os::args`, `exec`, `exec_output`, `getenv`/`setenv`, `cwd`/`chdir`, `mkdir_all`, `listdir`, `platform`/`arch` |
+| `std/sys.she` | `Gc::collect`, `Gc::count`, `Hash::of` |
+| `std/build.she` | Zig-style pure-`she` incremental build & parallel test runner (`Build`, `BuildTarget`) |
+
+### Web, Networking & Graphics
+| Module | Description |
+| --- | --- |
+| `std/web.she` | Web framework (`WebApp`, `Ctx` with `using req: HttpRequest`, middleware, `WebError`, `HttpError`, `handle_json`, `Ctx::bind` with `@[path]`/`@[query]`/`@[header]`/`@[json]`/`@[required]`) |
+| `std/http.she` | Fiber-aware HTTP/1.1 Keep-Alive client (`Http`, `HttpClient`) and server (`HttpServer`) |
+| `std/ws.she` | RFC 6455 WebSocket server & client (`WsServer`, `Ws::connect`, `WsConn`) |
+| `std/net.she` | Non-blocking UDP sockets (`UdpSocket::bind`, `open`, `send`, `recv`) |
+| `std/raylib.she` | Raylib graphics/audio/input bindings (`Rl::*`, `RL_*`) paired with `examples/she_raylib.c` |
+| `std/tween.she` | `Tween` & `Ease` easing functions (`linear`, `smoothstep`, `in_quad`, `out_quad`, `cubic`, `out_back`, `out_bounce`) |
+
+---
+
+## Tooling & Ecosystem
+
+### Project Build Script (`build.she`)
+Place a `build.she` at your project root and run `shec build`, `shec test`, or `shec <step>` (incremental `mtime` caching in `.she-cache/`):
 
 ```she
 import "std/build.she";
@@ -382,114 +404,36 @@ b.step("run", "Build and run myapp", fn() { b.run_target(app); });
 b.finish();
 ```
 
-### C FFI (`extern fn`)
-
-```she
-extern fn puts(s: String) Int;
-
-puts("Hello directly from libc!");
-```
-
----
-
-## Standard Library (`std/`)
-
-Full generated API documentation (Markdown + searchable HTML) lives in [`docs/api/README.md`](docs/api/README.md) (regenerate with `make docs` or `./build/shec run tools/docgen.she`).
-
-| Module | Description |
-| --- | --- |
-| `std/str.she` | String slicing, searching, splitting, trimming, case conversion, `join` |
-| `std/list.she` | Generic list utilities (`clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `slice`, `map`, `filter`, `reduce`, `any`, `all`, `sort_by`, `sum`, `sort_int`) |
-| `std/map.she` | Generic open-addressing hash map (`Map[K, V]`) with structural hashing (`Hash::of`) |
-| `std/json.she` | `Json` union, parser (`Json::parse`), UFCS accessors, and serializer (`Json::stringify`, `pretty`) |
-| `std/reflect.she` | Compile-time struct reflection & `@[...]` attribute inspection |
-| `std/serde.she` | Automatic reflection-based JSON & binary struct serialization (`Serde`, `Codec`) |
-| `std/task.she` | Structured concurrency: `Scope`, `Task[T]` (`fork`/`join`), `Channel[T]`, `Mutex[T]`, and multi-core `Thread` (`spawn`, `parallel_for`, `SyncMutex[T]`, `AtomicInt`) |
-| `std/http.she` | Fiber-aware HTTP/1.1 Keep-Alive client (`Http`, `HttpClient`) and server (`HttpServer`) |
-| `std/web.she` | Flagship web framework (`WebApp`, `Ctx`, middleware, `WebError`, `@[path]`/`@[query]`/`@[json]`/`@[required]` binding) |
-| `std/ws.she` | RFC 6455 WebSocket server & client (`WsServer`, `Ws::connect` returning `WsConn ! Error`, `WsConn`) |
-| `std/net.she` | Non-blocking UDP sockets (`UdpSocket::bind`, `open`, `send` returning `! Error`, `recv`) |
-| `std/template.she` | HTML-escaping template engine (`Template::render`, `{{#if}}`, `{{#each}}`, `{{{raw}}}`) |
-| `std/tween.she` | `Tween` & `Ease` easing functions (`linear`, `smoothstep`, `in_quad`, `out_quad`, `cubic`, `out_back`, `out_bounce`) |
-| `std/raylib.she` | Raylib graphics/audio/input bindings (`Rl::*`, `RL_*`) paired with `examples/she_raylib.c` |
-| `std/error.she` | Standard `Error` interface, `ErrorBase`, `SimpleError`, and `Error::new` / `Error::with_code` |
-| `std/fs.she` | File read/write/exists/mtime helpers (`Fs::read_file`, `write_file`, `exists`, `mtime`) returning `T ! Error` |
-| `std/build.she` | Zig-style pure-`she` build system (`Build`, `BuildTarget`, parallel `test_dir`) |
-| `std/path.she` | `path_dir`, `path_base`, `path_ext`, `path_join` |
-| `std/math.she` | `PI`, `TAU`, `E`, `abs`, `clamp`, `pow`, `gcd`, `lcm`, `lerp` |
-| `std/rand.she` | SplitMix64-seeded xorshift64\* PRNG (`range`, `chance`, `float`, `range_f`) |
-| `std/time.she` | `Time::now_ms`, `Time::sleep_ms` |
-| `std/sys.she` | `Gc::collect`, `Gc::count`, `Hash::of` |
-| `std/os.she` | `Os::args`, `Os::exec`, `exec_output`, `getenv`/`setenv`, `cwd`/`chdir`, `mkdir_all`, `listdir`, `platform`/`arch` |
-
----
-
-## Language Server (LSP) & Editor Support
-
-`she` includes a self-hosted Language Server Protocol server (`lsp/she_lsp.she` + `lsp/lsp_io.c`) and a VS Code / Antigravity extension (`vscode-she/`).
-
-### Features
-- **Live diagnostics**: runs `shec` on open/change/save and reports parse & type errors inline
-- **Hover & Go-to-Definition**: inspects functions, structs, `cstruct`s, interfaces, enums, unions, constants, and `#embed`/`#file`/`#line` directives
-- **Completion & Document Symbols**: keyword, stdlib namespace, and symbol outline support
-- **Syntax highlighting, bracket matching & snippets**: TextMate grammar (`she.tmLanguage.json`) and code snippets (`snippets/she.json`)
-
-### Build & Install Extension
+### Language Server (`she-lsp`) & Editor Extension (`vscode-she/`)
+`she` includes a self-hosted LSP server ([lsp/she_lsp.she](lsp/she_lsp.she) + [lsp/lsp_io.c](lsp/lsp_io.c)) providing live diagnostics, hover, go-to-definition, completions, and document symbols, paired with a VS Code / Antigravity extension (`vscode-she/`):
 
 ```sh
-# Build the LSP server binary
+# Build the LSP server
 ./build/shec build lsp/she_lsp.she -o build/she-lsp lsp/lsp_io.c
 
-# Symlink the extension for VS Code:
+# Symlink the extension for VS Code or Antigravity
 ln -s /path/to/she/vscode-she ~/.vscode/extensions/she-lang
-
-# Or for Antigravity:
-ln -s /path/to/she/vscode-she ~/.antigravity/extensions/she-lang
+# or: ln -s /path/to/she/vscode-she ~/.antigravity/extensions/she-lang
 ```
-
-Then run **Developer: Reload Window** (`Cmd+Shift+P`). If `build/she-lsp` is not inside the workspace `build/` folder, set `she.lsp.path` and `she.compiler.path` in editor settings.
 
 ---
 
 ## Examples
 
-### HTTP Web Server (`examples/http_server.she`)
-
-Embeds `examples/web/index.html` at compile time via `#embed` and serves JSON via `Serde::to_json`:
-
-```sh
-./build/shec run examples/http_server.she
-# Open http://127.0.0.1:8080
-```
-
-### HiDPI Graphical Vim Text Editor (`examples/editor.she`)
-
-A Raylib-based graphical text editor written in `she` with HiDPI Retina font rendering, `.she` syntax highlighting, undo/redo, clipboard, mouse selection, inline find (`/` or `Cmd/Ctrl+F`), and Vim modes (`NORMAL`, `INSERT`, `VISUAL`, `COMMAND`):
-
-```sh
-./build/shec build examples/editor.she -o editor examples/she_raylib.c \
-  -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a \
-  -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
-./editor path/to/file.she
-```
-
-### Multiplayer Tanks Online (`examples/tanks_server.she` + `examples/tanks_client.she`)
-
-An authoritative 60 Hz HTTP Keep-Alive multiplayer arena game (plus single-player `examples/tanks.she` and `examples/space_invaders.she`):
-
-```sh
-./build/shec tanks
-# or manually:
-./build/shec build examples/tanks_server.she -o /tmp/tanks_server
-./build/shec build examples/tanks_client.she -o /tmp/tanks_client examples/she_raylib.c \
-  -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a \
-  -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
-
-/tmp/tanks_server 8080
-/tmp/tanks_client http://127.0.0.1:8080
-```
-
-Other Raylib examples (`examples/pong.she`, `examples/dungeon_gui.she`, `examples/raylib_demo.she`) build the exact same way against `examples/she_raylib.c`.
+- **Web & Networking**:
+  - `examples/web_app.she` — Full-CRUD web app using `std/web.she`, `Ctx::bind`, middleware, and JSON APIs
+  - `examples/http_server.she` — `#embed` HTML + `Serde` JSON server
+- **Language & Concurrency**:
+  - `examples/concurrency.she` — `Scope`, `Channel[T]`, `Mutex[T]`, and `Thread::parallel_for`
+  - `examples/error_handling.she` — `Error`, `T ! E`, `try` / `catch`
+  - `examples/oop.she` — `using` embedding and structural `interface`s
+  - `examples/json_and_serde.she` — Reflection (`@[...]`, enums, unions) and `Serde`
+  - `examples/macros_and_comptime.she` — `macro fn`, `#embed`, `#file`, `#line`
+  - `examples/match.she`, `examples/lisp.she`, `examples/guessing_game.she`
+- **Graphics & Games (Raylib + `examples/she_raylib.c`)**:
+  - `examples/editor.she` — HiDPI graphical Vim-modal text editor with `.she` syntax highlighting
+  - `examples/tanks_server.she` + `examples/tanks_client.she` — 60 Hz HTTP Keep-Alive multiplayer arena (`./build/shec tanks`)
+  - `examples/fps_arena.she`, `examples/space_invaders.she`, `examples/pong.she`, `examples/dungeon_gui.she`, `examples/raylib_demo.she`
 
 ---
 
@@ -499,10 +443,12 @@ Other Raylib examples (`examples/pong.she`, `examples/dungeon_gui.she`, `example
 build.she    Pure-she project build script (shec build / shec test / shec tanks)
 bootstrap/   Stage-0 LLVM IR (shec.ll) used to bootstrap build/shec
 selfhost/    Self-hosted compiler (lexer, parser, ast, analyzer, codegen, shec)
-runtime/     Pure C runtime & conservative mark-and-sweep GC
+runtime/     Pure-C runtime, GC, fiber scheduler, sockets, threads, OS helpers
 std/         Standard library modules
 lsp/         Self-hosted LSP server (she_lsp.she + lsp_io.c)
 vscode-she/  VS Code / Antigravity extension (syntax, snippets, LSP client)
-examples/    Example programs (HTTP server, 3D FPS arena, Raylib Vim editor, games)
+tools/       Developer tools (docgen.she API documentation generator)
+docs/        Generated API documentation (docs/api/)
+examples/    Example programs (web, concurrency, compiler/Lisp, Raylib games & editor)
 test/        Positive and negative compiler/stdlib tests (run_tests.sh)
 ```
