@@ -1,0 +1,508 @@
+// Multiplayer Wii Play Tanks - Raylib HTTP Client
+// Build: ./build/shec build examples/tanks_client.she -o /tmp/tanks_client examples/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+// Run:   /tmp/tanks_client [http://127.0.0.1:8080]
+
+import "std/raylib.she";
+import "std/http.she";
+import "std/task.she";
+import "std/json.she";
+import "std/list.she";
+import "std/math.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/time.she";
+import "std/rand.she";
+
+extern fn sin(x: Double) Double;
+extern fn cos(x: Double) Double;
+extern fn atan2(y: Double, x: Double) Double;
+extern fn lround(x: Double) Int;
+
+TILE: const = 40;
+COLS: const = 24;
+ROWS: const = 16;
+W: const = COLS * TILE;
+H: const = ROWS * TILE;
+FONT_PATH: const = "/Users/jerome/Library/Fonts/JetBrainsMono-Regular.ttf";
+
+fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
+    return a * 16777216 + b * 65536 + g * 256 + r;
+}
+
+col_floor: const       = rgba(227, 204, 166, 255);
+col_floor_grid: const  = rgba(214, 190, 152, 255);
+col_wall: const        = rgba(139, 94, 60, 255);
+col_wall_top: const    = rgba(168, 118, 78, 255);
+col_wall_dark: const   = rgba(96, 62, 38, 255);
+col_crate: const       = rgba(186, 134, 80, 255);
+col_crate_x: const     = rgba(124, 82, 44, 255);
+col_shell: const       = rgba(250, 250, 252, 255);
+col_mine: const        = rgba(55, 60, 70, 255);
+col_mine_blink: const  = rgba(248, 72, 72, 255);
+col_hud_bg: const      = rgba(24, 24, 34, 210);
+col_white: const       = rgba(245, 247, 250, 255);
+col_gold: const        = rgba(250, 204, 21, 255);
+
+RemoteTank :: struct {
+    id: Int,
+    x: Double,
+    y: Double,
+    ang: Double,
+    recoil: Double,
+    alive: Bool,
+    kills: Int,
+    vis_x: Double,
+    vis_y: Double,
+    vis_ang: Double,
+}
+
+RemoteShell :: struct {
+    x: Double,
+    y: Double,
+    owner: Int,
+    dx: Double,
+    dy: Double,
+}
+
+RemoteMine :: struct {
+    x: Double,
+    y: Double,
+    blink: Bool,
+}
+
+Particle :: struct {
+    x: Double,
+    y: Double,
+    dx: Double,
+    dy: Double,
+    life: Double,
+    sz: Int,
+    col: Int,
+}
+
+NetInput :: struct {
+    ix: Double,
+    iy: Double,
+    ang: Double,
+    shoot: Int,
+    mine: Int,
+    running: Bool,
+    connected: Bool,
+    ping_ms: Int,
+}
+
+font_h := -1;
+base_walls: [Int] = [];
+crates_map: [Int] = [];
+r_tanks: [RemoteTank] = [];
+r_shells: [RemoteShell] = [];
+r_mines: [RemoteMine] = [];
+particles: [Particle] = [];
+match_winner := [0];
+
+fn init_base_walls() {
+    base_walls = [];
+    crates_map = [];
+    for r in 0..ROWS {
+        for c in 0..COLS {
+            v := 0;
+            if r == 0 or r == ROWS - 1 or c == 0 or c == COLS - 1 {
+                v = 1;
+            }
+            base_walls.append(v);
+            crates_map.append(0);
+        }
+    }
+    for r in 4..7 { base_walls[r * COLS + 7] = 1; base_walls[r * COLS + 16] = 1; }
+    for r in 9..12 { base_walls[r * COLS + 7] = 1; base_walls[r * COLS + 16] = 1; }
+}
+
+fn draw_txt(text: String, x: Int, y: Int, size: Int, col: Int) {
+    if font_h >= 0 {
+        Rl::draw_text_ex(font_h, text, x, y, size, 1, col);
+    } else {
+        Rl::draw_text(text, x, y, size, col);
+    }
+}
+
+fn measure_txt(text: String, size: Int) Int {
+    if font_h >= 0 {
+        return Rl::measure_text_ex(font_h, text, size, 1);
+    }
+    return Rl::measure_text(text, size);
+}
+
+fn player_color(id: Int) Int {
+    m := (id - 1) % 4;
+    if m == 0 { return rgba(43, 125, 224, 255); }  // Blue
+    if m == 1 { return rgba(208, 58, 58, 255); }   // Red
+    if m == 2 { return rgba(34, 180, 108, 255); }  // Green
+    return rgba(214, 166, 34, 255);                // Yellow
+}
+
+fn draw_remote_tank(t: RemoteTank, is_me: Bool, local_ang: Double) {
+    cx := t.vis_x;
+    cy := t.vis_y;
+    ang := t.vis_ang;
+    if is_me {
+        ang = local_ang;
+    }
+    col := player_color(t.id);
+    dark := rgba(32, 36, 44, 255);
+
+    Rl::draw_rect_rounded(cx - 16.0, cy - 16.0, 32.0, 32.0, 0.25, 4, dark);
+    Rl::draw_rect_rounded(cx - 12.0, cy - 12.0, 24.0, 24.0, 0.25, 4, col);
+
+    kick := t.recoil * 5.0;
+    bx := cx + cos(ang) * (23.0 - kick);
+    by := cy + sin(ang) * (23.0 - kick);
+    Rl::draw_line_ex(cx, cy, bx, by, 7.0, dark);
+    Rl::draw_line_ex(cx, cy, bx, by, 4.0, col);
+
+    Rl::draw_circle(lround(cx), lround(cy), 8.0, dark);
+    Rl::draw_circle(lround(cx), lround(cy), 5.5, col);
+
+    if is_me {
+        draw_txt("YOU", lround(cx) - 12, lround(cy) - 32, 12, col_gold);
+    } else {
+        lbl := sprintf("P%d", t.id);
+        draw_txt(lbl, lround(cx) - 8, lround(cy) - 32, 12, col_white);
+    }
+}
+
+fn j_get(j: Json, key: String) Json {
+    match j {
+        Obj(m) => { return m.get_or(key, Json::Null); },
+        _ => {},
+    }
+    return Json::Null;
+}
+
+fn j_arr(j: Json) [Json] {
+    match j {
+        Arr(xs) => { return xs; },
+        _ => {},
+    }
+    empty: [Json] = [];
+    return empty;
+}
+
+fn j_at(j: Json, idx: Int) Json {
+    xs := j_arr(j);
+    if idx >= 0 and idx < xs.length() { return xs[idx]; }
+    return Json::Null;
+}
+
+fn j_int(j: Json, fallback: Int) Int {
+    match j {
+        Int(n) => { return n; },
+        _ => {},
+    }
+    return fallback;
+}
+
+fn spawn_boom(cx: Double, cy: Double, col: Int, count: Int) {
+    for i in 0..count {
+        ang := (Rand::range(0, 359)) * 0.0174533;
+        spd := (Rand::range(40, 220)) * 1.0;
+        p: Particle = {
+            .x = cx,
+            .y = cy,
+            .dx = cos(ang) * spd,
+            .dy = sin(ang) * spd,
+            .life = 0.25 + (Rand::range(0, 30)) * 0.01,
+            .sz = Rand::range(4, 8),
+            .col = col,
+        };
+        particles.append(p);
+    }
+}
+
+fn apply_snapshot(body: String) {
+    j := Json::parse(body);
+    match_winner[0] = j_int(j_get(j, "winner"), 0);
+    tanks_arr := j_arr(j_get(j, "tanks"));
+    next_t: [RemoteTank] = [];
+    for item in tanks_arr {
+        tid := j_int(j_at(item, 0), 0);
+        tx := j_int(j_at(item, 1), 0) * 0.1;
+        ty := j_int(j_at(item, 2), 0) * 0.1;
+        tang := j_int(j_at(item, 3), 0) * 0.001;
+        vx := tx;
+        vy := ty;
+        vang := tang;
+        al := j_int(j_at(item, 5), 0) != 0;
+        for old_t in r_tanks {
+            if old_t.id == tid {
+                if old_t.alive and !al {
+                    spawn_boom(old_t.vis_x, old_t.vis_y, player_color(tid), 22);
+                }
+                if old_t.alive and al {
+                    vx = old_t.vis_x;
+                    vy = old_t.vis_y;
+                    vang = old_t.vis_ang;
+                }
+            }
+        }
+        rt: RemoteTank = {
+            .id = tid,
+            .x = tx,
+            .y = ty,
+            .ang = tang,
+            .recoil = j_int(j_at(item, 4), 0) * 0.01,
+            .alive = al,
+            .kills = j_int(j_at(item, 6), 0),
+            .vis_x = vx,
+            .vis_y = vy,
+            .vis_ang = vang,
+        };
+        next_t.append(rt);
+    }
+    r_tanks = next_t;
+
+    sh_arr := j_arr(j_get(j, "shells"));
+    next_s: [RemoteShell] = [];
+    for item in sh_arr {
+        rs: RemoteShell = {
+            .x = j_int(j_at(item, 0), 0) * 0.1,
+            .y = j_int(j_at(item, 1), 0) * 0.1,
+            .owner = j_int(j_at(item, 2), 0),
+            .dx = j_int(j_at(item, 3), 0) * 0.1,
+            .dy = j_int(j_at(item, 4), 0) * 0.1,
+        };
+        next_s.append(rs);
+    }
+    r_shells = next_s;
+
+    mn_arr := j_arr(j_get(j, "mines"));
+    next_m: [RemoteMine] = [];
+    for item in mn_arr {
+        rm: RemoteMine = {
+            .x = j_int(j_at(item, 0), 0) * 0.1,
+            .y = j_int(j_at(item, 1), 0) * 0.1,
+            .blink = j_int(j_at(item, 2), 0) != 0,
+        };
+        next_m.append(rm);
+    }
+    r_mines = next_m;
+
+    for i in 0..crates_map.length() {
+        crates_map[i] = 0;
+    }
+    cr_arr := j_arr(j_get(j, "crates"));
+    for item in cr_arr {
+        idx := j_int(item, -1);
+        if idx >= 0 and idx < crates_map.length() {
+            crates_map[idx] = 1;
+        }
+    }
+}
+
+server_url := "http://127.0.0.1:8080";
+args := Os::args();
+if args.length() > 1 {
+    server_url = args[1];
+}
+
+printf("Joining %s...\n", server_url);
+client := HttpClient::new(server_url);
+join_res := client.post("/join", "application/json", "{}");
+if !join_res.is_ok() {
+    printf("Failed to connect to %s (%s)\n", server_url, join_res.error);
+    client.close();
+    exit(1);
+}
+my_id := j_int(j_get(Json::parse(join_res.body), "id"), 1);
+printf("Joined as Player %d\n", my_id);
+
+init_base_walls();
+init_payload := sprintf("""{"id":%d,"ix":0,"iy":0,"ang":0,"shoot":0,"mine":0}""", my_id);
+init_res := client.post("/input", "application/json", init_payload);
+if init_res.is_ok() {
+    apply_snapshot(init_res.body);
+}
+net: NetInput = {
+    .ix = 0.0, .iy = 0.0, .ang = 0.0,
+    .shoot = 0, .mine = 0,
+    .running = true, .connected = true, .ping_ms = 0,
+};
+
+Rl::set_config_flags(RL_FLAG_WINDOW_HIGHDPI);
+Rl::init_window(W, H, sprintf("Wii Play Tanks Online (Player %d)", my_id));
+Rl::set_target_fps(0);
+if Fs::exists(FONT_PATH) {
+    font_h = Rl::load_font(FONT_PATH, 32);
+}
+
+Scope::run(fn(s: Scope) {
+    // Background HTTP Keep-Alive sync fiber (non-blocking poll() I/O)
+    s.spawn(fn() {
+        while net.running {
+            t0 := Time::now_ms();
+            payload := sprintf("""{"id":%d,"ix":%d,"iy":%d,"ang":%d,"shoot":%d,"mine":%d}""",
+                               my_id, lround(net.ix * 100.0), lround(net.iy * 100.0), lround(net.ang * 1000.0), net.shoot, net.mine);
+            net.shoot = 0;
+            net.mine = 0;
+            res := client.post("/input", "application/json", payload);
+            if res.is_ok() {
+                net.connected = true;
+                net.ping_ms = Time::now_ms() - t0;
+                apply_snapshot(res.body);
+            } else {
+                net.connected = false;
+            }
+            Task::sleep_ms(12);
+        }
+    });
+
+    // Main-thread 60 FPS Raylib loop (yields idle time via Task::sleep_ms so HTTP runs at <2ms latency)
+    last_frame_ms := Time::now_ms();
+    while !Rl::window_should_close() {
+        frame_start := Time::now_ms();
+        dt := (frame_start - last_frame_ms) * 0.001;
+        last_frame_ms = frame_start;
+        if dt <= 0.0 { dt = 0.016; }
+        if dt > 0.05 { dt = 0.05; }
+        mx := Rl::mouse_x() * 1.0;
+        my := Rl::mouse_y() * 1.0;
+
+        ix := 0.0;
+        iy := 0.0;
+        if Rl::is_key_down(65) or Rl::is_key_down(RL_KEY_LEFT) { ix = ix - 1.0; }
+        if Rl::is_key_down(68) or Rl::is_key_down(RL_KEY_RIGHT) { ix = ix + 1.0; }
+        if Rl::is_key_down(87) or Rl::is_key_down(RL_KEY_UP) { iy = iy - 1.0; }
+        if Rl::is_key_down(83) or Rl::is_key_down(RL_KEY_DOWN) { iy = iy + 1.0; }
+        net.ix = ix;
+        net.iy = iy;
+
+        // Compute aim angle from our latest visual tank position & smooth all entities at 60 FPS
+        smooth_k := Math::min_f(1.0, dt * 24.0);
+        for i in 0..r_tanks.length() {
+            r_tanks[i].vis_x = r_tanks[i].vis_x + (r_tanks[i].x - r_tanks[i].vis_x) * smooth_k;
+            r_tanks[i].vis_y = r_tanks[i].vis_y + (r_tanks[i].y - r_tanks[i].vis_y) * smooth_k;
+            da := r_tanks[i].ang - r_tanks[i].vis_ang;
+            if da > 3.14159265 { da = da - 6.2831853; }
+            if da < -3.14159265 { da = da + 6.2831853; }
+            r_tanks[i].vis_ang = r_tanks[i].vis_ang + da * smooth_k;
+            if r_tanks[i].id == my_id {
+                net.ang = atan2(my - r_tanks[i].vis_y, mx - r_tanks[i].vis_x);
+            }
+        }
+        for i in 0..r_shells.length() {
+            r_shells[i].x = r_shells[i].x + r_shells[i].dx * dt;
+            r_shells[i].y = r_shells[i].y + r_shells[i].dy * dt;
+        }
+        if Rl::is_mouse_button_down(0) or Rl::is_key_down(RL_KEY_SPACE) {
+            net.shoot = 1;
+        }
+        if Rl::is_mouse_button_pressed(1) or Rl::is_key_pressed(69) {
+            net.mine = 1;
+        }
+
+        // Draw
+        Rl::begin_drawing();
+        Rl::clear_background(col_floor);
+
+        for c in 1..COLS { Rl::draw_line(c * TILE, 0, c * TILE, H, col_floor_grid); }
+        for r in 1..ROWS { Rl::draw_line(0, r * TILE, W, r * TILE, col_floor_grid); }
+
+        for r in 0..ROWS {
+            for c in 0..COLS {
+                idx := r * COLS + c;
+                x := c * TILE;
+                y := r * TILE;
+                if base_walls[idx] == 1 {
+                    Rl::draw_rect(x, y, TILE, TILE, col_wall_dark);
+                    Rl::draw_rect(x + 2, y + 2, TILE - 4, TILE - 6, col_wall);
+                    Rl::draw_rect(x + 4, y + 4, TILE - 8, 6, col_wall_top);
+                } else if crates_map[idx] == 1 {
+                    Rl::draw_rect(x + 2, y + 2, TILE - 4, TILE - 4, col_wall_dark);
+                    Rl::draw_rect(x + 4, y + 4, TILE - 8, TILE - 8, col_crate);
+                    Rl::draw_line(x + 6, y + 6, x + TILE - 6, y + TILE - 6, col_crate_x);
+                    Rl::draw_line(x + TILE - 6, y + 6, x + 6, y + TILE - 6, col_crate_x);
+                }
+            }
+        }
+
+        for mn in r_mines {
+            mc := col_mine;
+            if mn.blink { mc = col_mine_blink; }
+            Rl::draw_circle(lround(mn.x), lround(mn.y), 9.0, mc);
+            Rl::draw_circle(lround(mn.x), lround(mn.y), 3.0, col_mine_blink);
+        }
+
+        for t in r_tanks {
+            if t.alive {
+                draw_remote_tank(t, t.id == my_id, net.ang);
+            }
+        }
+
+        for sh in r_shells {
+            Rl::draw_circle(lround(sh.x), lround(sh.y), 5.0, rgba(30, 30, 40, 255));
+            Rl::draw_circle(lround(sh.x), lround(sh.y), 3.5, col_shell);
+        }
+
+        // Update & draw particles
+        next_p: [Particle] = [];
+        for p in particles {
+            nl := p.life - dt;
+            if nl > 0.0 {
+                np: Particle = {
+                    .x = p.x + p.dx * dt,
+                    .y = p.y + p.dy * dt,
+                    .dx = p.dx * 0.93,
+                    .dy = p.dy * 0.93,
+                    .life = nl,
+                    .sz = p.sz,
+                    .col = p.col,
+                };
+                Rl::draw_rect(lround(np.x), lround(np.y), np.sz, np.sz, np.col);
+                next_p.append(np);
+            }
+        }
+        particles = next_p;
+
+        // Crosshair
+        Rl::draw_circle_lines(lround(mx), lround(my), 11.0, rgba(20, 20, 30, 200));
+        Rl::draw_line(lround(mx) - 15, lround(my), lround(mx) - 6, lround(my), rgba(20, 20, 30, 200));
+        Rl::draw_line(lround(mx) + 6, lround(my), lround(mx) + 15, lround(my), rgba(20, 20, 30, 200));
+        Rl::draw_line(lround(mx), lround(my) - 15, lround(mx), lround(my) - 6, rgba(20, 20, 30, 200));
+        Rl::draw_line(lround(mx), lround(my) + 6, lround(mx), lround(my) + 15, rgba(20, 20, 30, 200));
+
+        // Scoreboard HUD
+        sb_parts: [String] = [];
+        for t in r_tanks {
+            sb_parts.append(sprintf("P%d:%d", t.id, t.kills));
+        }
+        hud_txt := sprintf("YOU: P%d   %s   PING: %dms", my_id, String::join(sb_parts, "  "), net.ping_ms);
+        hud_w := measure_txt(hud_txt, 15) + 28;
+        Rl::draw_rect_rounded(12.0, 8.0, hud_w * 1.0, 28.0, 0.4, 6, col_hud_bg);
+        draw_txt(hud_txt, 26, 14, 15, col_white);
+
+        if match_winner[0] > 0 {
+            Rl::draw_rect_rounded(W / 2 - 190.0, H / 2 - 48.0, 380.0, 96.0, 0.3, 6, col_hud_bg);
+            wt := sprintf("PLAYER %d WINS!", match_winner[0]);
+            draw_txt(wt, W / 2 - measure_txt(wt, 30) / 2, H / 2 - 24, 30, col_gold);
+            st := "Next round starting...";
+            draw_txt(st, W / 2 - measure_txt(st, 15) / 2, H / 2 + 16, 15, col_white);
+        } else if r_tanks.length() < 2 {
+            wt := "WAITING FOR ANOTHER PLAYER (FIRST TO 5 KILLS)...";
+            ww := measure_txt(wt, 15) + 28;
+            Rl::draw_rect_rounded((W - ww) * 0.5, 44.0, ww * 1.0, 28.0, 0.4, 6, col_hud_bg);
+            draw_txt(wt, W / 2 - measure_txt(wt, 15) / 2, 50, 15, col_gold);
+        }
+
+        Rl::end_drawing();
+        while Time::now_ms() - frame_start < 16 {
+            Task::sleep_ms(1);
+        }
+    }
+
+    net.running = false;
+});
+
+client.close();
+if font_h >= 0 {
+    Rl::unload_font(font_h);
+}
+Rl::close_window();

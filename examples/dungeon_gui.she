@@ -1,0 +1,460 @@
+// Graphical Dungeon Crawler in she + Raylib + stdlib
+// Build: ./build/shec build examples/dungeon_gui.she -o dungeon_gui examples/she_raylib.c /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+
+import "std/math.she";
+import "std/str.she";
+import "std/list.she";
+import "std/rand.she";
+import "std/fs.she";
+import "std/time.she";
+import "std/raylib.she";
+
+
+fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
+    return a * 16777216 + b * 65536 + g * 256 + r;
+}
+
+Tile :: enum {
+    Floor,
+    Wall,
+    Stairs,
+    Potion,
+    Chest,
+}
+
+GameState :: enum {
+    Playing,
+    Victory,
+    Dead,
+}
+
+Key :: enum {
+    R = 82,
+    W = 87,
+    A = 65,
+    S = 83,
+    D = 68,
+    Right = 262,
+    Left = 263,
+    Down = 264,
+    Up = 265,
+}
+
+fn key_pressed(k: Key) Bool { return Rl::is_key_pressed(k as Int); }
+
+GRID_W: const = 13;
+GRID_H: const = 9;
+TILE_SIZE: const = 46;
+MAP_X: const = 24;
+MAP_Y: const = 24;
+
+W: const = 920;
+H: const = 540;
+MAX_FLOOR: const = 5;
+
+Enemy :: struct {
+    x: Int,
+    y: Int,
+    hp: Int,
+    max_hp: Int,
+    atk: Int,
+    gold: Int,
+    label: String,
+    alive: Bool
+}
+
+// Colors (Catppuccin Mocha)
+col_bg: const = rgba(24, 24, 37, 255);
+col_panel: const = rgba(30, 30, 46, 255);
+col_border: const = rgba(69, 71, 90, 255);
+col_floor: const = rgba(40, 42, 58, 255);
+col_wall: const = rgba(88, 91, 112, 255);
+col_hero: const = rgba(137, 180, 250, 255);
+col_monster: const = rgba(243, 139, 168, 255);
+col_boss: const = rgba(250, 179, 135, 255);
+col_potion: const = rgba(166, 227, 161, 255);
+col_chest: const = rgba(249, 226, 175, 255);
+col_stairs: const = rgba(203, 166, 247, 255);
+col_text: const = rgba(205, 214, 244, 255);
+col_muted: const = rgba(147, 153, 178, 255);
+col_hp_bg: const = rgba(49, 50, 68, 255);
+col_hp_fg: const = rgba(166, 227, 161, 255);
+
+grid: [Tile] = [];
+enemies: [Enemy] = [];
+damage_rolls: [Int] = [];
+combat_log: [String] = [];
+
+hero_name: const = "  aria  ".trim().to_upper();
+hero_x := 1;
+hero_y := 1;
+hero_hp := 60;
+hero_max_hp := 60;
+hero_atk := 10;
+hero_gold := 0;
+floor_num := 1;
+slain_count := 0;
+game_state := GameState::Playing;
+saved_log := false;
+
+fn push_log(msg: String) {
+    combat_log.append(msg);
+    if combat_log.length() > 7 {
+        List::delete(combat_log, 0);
+    }
+}
+
+fn tile_at(x: Int, y: Int) Tile {
+    return grid[y * GRID_W + x];
+}
+
+fn set_tile(x: Int, y: Int, t: Tile) {
+    grid[y * GRID_W + x] = t;
+}
+
+fn enemy_at(x: Int, y: Int) Int {
+    i := 0;
+    while i < enemies.length() {
+        if enemies[i].alive and enemies[i].x == x and enemies[i].y == y {
+            return i;
+        }
+        i += 1;
+    }
+    return -1;
+}
+
+fn generate_floor() {
+    grid = [];
+    enemies = [];
+
+    y := 0;
+    while y < GRID_H {
+        x := 0;
+        while x < GRID_W {
+            if x == 0 or y == 0 or x == GRID_W - 1 or y == GRID_H - 1 {
+                grid.append(Tile::Wall);
+            } else if (x != 1 or y != 1) and (x != GRID_W - 2 or y != GRID_H - 2) and Rand::chance(16) {
+                grid.append(Tile::Wall);
+            } else {
+                grid.append(Tile::Floor);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+
+    // Ensure clear start and exit
+    hero_x = 1;
+    hero_y = 1;
+    set_tile(1, 1, Tile::Floor);
+    set_tile(1, 2, Tile::Floor);
+    set_tile(2, 1, Tile::Floor);
+    set_tile(GRID_W - 2, GRID_H - 2, Tile::Stairs);
+
+    // Place potions & chests
+    placed := 0;
+    while placed < 2 {
+        px := Rand::range(2, GRID_W - 2);
+        py := Rand::range(2, GRID_H - 2);
+        if tile_at(px, py) == Tile::Floor {
+            set_tile(px, py, Tile::Potion);
+            placed += 1;
+        }
+    }
+    placed = 0;
+    while placed < 2 {
+        cx := Rand::range(2, GRID_W - 2);
+        cy := Rand::range(2, GRID_H - 2);
+        if tile_at(cx, cy) == Tile::Floor {
+            set_tile(cx, cy, Tile::Chest);
+            placed += 1;
+        }
+    }
+
+    // Spawn enemies
+    num_enemies := 2 + floor_num;
+    labels := ["G", "O", "S", "D"];
+    count := 0;
+    tries := 0;
+    while count < num_enemies and tries < 60 {
+        tries += 1;
+        ex := Rand::range(2, GRID_W - 1);
+        ey := Rand::range(2, GRID_H - 1);
+        if tile_at(ex, ey) == Tile::Floor and enemy_at(ex, ey) < 0 {
+            idx := Math::clamp(Rand::range(0, 2) + (floor_num / 2), 0, labels.length() - 1);
+            hp := 14 + floor_num * 5 + Rand::range(0, 6);
+            atk := 3 + floor_num + Rand::range(0, 3);
+            gold := 10 + floor_num * 8;
+            enemies.append({
+                .x = ex,
+                .y = ey,
+                .hp = hp,
+                .max_hp = hp,
+                .atk = atk,
+                .gold = gold,
+                .label = labels[idx],
+                .alive = true
+            });
+            count += 1;
+        }
+    }
+
+    push_log(sprintf("Entered Floor %d!", floor_num));
+}
+
+fn reset_game() {
+    hero_hp = 60;
+    hero_max_hp = 60;
+    hero_atk = 10;
+    hero_gold = 0;
+    floor_num = 1;
+    slain_count = 0;
+    game_state = GameState::Playing;
+    saved_log = false;
+    damage_rolls = [];
+    combat_log = [];
+    generate_floor();
+}
+
+fn save_run_summary() {
+    if saved_log { return; }
+    saved_log = true;
+    best := 0;
+    if damage_rolls.length() > 0 {
+        sorted := damage_rolls.sort_int();
+        best = sorted[sorted.length() - 1];
+    }
+    status := "DEFEAT";
+    if game_state == GameState::Victory { status = "VICTORY"; }
+    lines: [String] = [
+        sprintf("DUNGEON RUN (%s)", status),
+        sprintf("Hero: %s", hero_name),
+        sprintf("Floor reached: %d", floor_num),
+        sprintf("Gold: %d", hero_gold),
+        sprintf("Monsters slain: %d", slain_count),
+        sprintf("Total damage: %d", damage_rolls.sum()),
+        sprintf("Best hit: %d", best)
+    ];
+    Fs::write_file("/tmp/she_dungeon_log.txt", lines.join(String::from_char_code(10))) catch {};
+}
+
+fn move_enemies() {
+    i := 0;
+    while i < enemies.length() {
+        if enemies[i].alive {
+            dx := hero_x - enemies[i].x;
+            dy := hero_y - enemies[i].y;
+            dist := Math::abs(dx) + Math::abs(dy);
+            if dist == 1 {
+                dmg := Math::max(1, enemies[i].atk + Rand::range(-1, 2));
+                hero_hp = Math::max(0, hero_hp - dmg);
+                push_log(sprintf("Enemy hits you for %d!", dmg));
+                if hero_hp <= 0 {
+                    game_state = GameState::Dead;
+                    save_run_summary();
+                    return;
+                }
+            } else if dist <= 5 {
+                nx := enemies[i].x;
+                ny := enemies[i].y;
+                if Math::abs(dx) >= Math::abs(dy) {
+                    nx = nx + Math::sign(dx);
+                } else {
+                    ny = ny + Math::sign(dy);
+                }
+                if tile_at(nx, ny) != Tile::Wall and enemy_at(nx, ny) < 0 and (nx != hero_x or ny != hero_y) {
+                    enemies[i].x = nx;
+                    enemies[i].y = ny;
+                }
+            }
+        }
+        i += 1;
+    }
+}
+
+fn step_player(dx: Int, dy: Int) {
+    if game_state != GameState::Playing { return; }
+    nx := hero_x + dx;
+    ny := hero_y + dy;
+    if nx < 0 or ny < 0 or nx >= GRID_W or ny >= GRID_H { return; }
+    if tile_at(nx, ny) == Tile::Wall { return; }
+
+    ei := enemy_at(nx, ny);
+    if ei >= 0 {
+        dmg := hero_atk + Rand::range(-2, 5);
+        crit := "";
+        if Rand::chance(20) {
+            dmg *= 2;
+            crit = " CRIT!";
+        }
+        dmg = Math::max(1, dmg);
+        damage_rolls.append(dmg);
+        enemies[ei].hp = Math::max(0, enemies[ei].hp - dmg);
+        push_log(sprintf("Hit %s for %d%s", enemies[ei].label, dmg, crit));
+
+        if enemies[ei].hp <= 0 {
+            enemies[ei].alive = false;
+            slain_count += 1;
+            hero_gold += enemies[ei].gold;
+            push_log(sprintf("Slain! +%dg", enemies[ei].gold));
+        }
+        move_enemies();
+        return;
+    }
+
+    hero_x = nx;
+    hero_y = ny;
+    match tile_at(nx, ny) {
+        Potion => {
+            heal := Rand::range(10, 18);
+            hero_hp = Math::min(hero_max_hp, hero_hp + heal);
+            set_tile(nx, ny, Tile::Floor);
+            push_log(sprintf("Potion +%d HP", heal));
+        },
+        Chest => {
+            g := Rand::range(15, 35);
+            hero_gold += g;
+            set_tile(nx, ny, Tile::Floor);
+            push_log(sprintf("Chest +%dg", g));
+        },
+        Stairs => {
+            if floor_num >= MAX_FLOOR {
+                game_state = GameState::Victory;
+                save_run_summary();
+                return;
+            }
+            floor_num += 1;
+            generate_floor();
+            return;
+        },
+        _ => {},
+    }
+    move_enemies();
+}
+
+Rand::seed_time();
+reset_game();
+
+Rl::init_window(W, H, "Dungeon Crawler - she + Raylib + stdlib");
+Rl::set_target_fps(60);
+
+while !Rl::window_should_close() {
+    if key_pressed(Key::R) {
+        reset_game();
+    }
+    if key_pressed(Key::W) or key_pressed(Key::Up) { step_player(0, -1); }
+    if key_pressed(Key::S) or key_pressed(Key::Down) { step_player(0, 1); }
+    if key_pressed(Key::A) or key_pressed(Key::Left) { step_player(-1, 0); }
+    if key_pressed(Key::D) or key_pressed(Key::Right) { step_player(1, 0); }
+
+    Rl::begin_drawing();
+    Rl::clear_background(col_bg);
+
+    // Draw grid
+    y := 0;
+    while y < GRID_H {
+        x := 0;
+        while x < GRID_W {
+            px := MAP_X + x * TILE_SIZE;
+            py := MAP_Y + y * TILE_SIZE;
+            match tile_at(x, y) {
+                Wall => Rl::draw_rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2, col_wall),
+                Stairs => {
+                    Rl::draw_rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2, col_floor);
+                    Rl::draw_rect(px + 8, py + 8, TILE_SIZE - 16, TILE_SIZE - 16, col_stairs);
+                    Rl::draw_text(">", px + 17, py + 11, 24, col_bg);
+                },
+                Potion => {
+                    Rl::draw_rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2, col_floor);
+                    Rl::draw_rect(px + 13, py + 13, TILE_SIZE - 26, TILE_SIZE - 26, col_potion);
+                    Rl::draw_text("+", px + 17, py + 12, 22, col_bg);
+                },
+                Chest => {
+                    Rl::draw_rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2, col_floor);
+                    Rl::draw_rect(px + 11, py + 13, TILE_SIZE - 22, TILE_SIZE - 26, col_chest);
+                    Rl::draw_text("$", px + 18, py + 13, 20, col_bg);
+                },
+                Floor => Rl::draw_rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2, col_floor),
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+
+    // Draw enemies
+    ei := 0;
+    while ei < enemies.length() {
+        if enemies[ei].alive {
+            ex := MAP_X + enemies[ei].x * TILE_SIZE;
+            ey := MAP_Y + enemies[ei].y * TILE_SIZE;
+            ecol := col_monster;
+            if enemies[ei].label == "D" { ecol = col_boss; }
+            Rl::draw_rect(ex + 6, ey + 6, TILE_SIZE - 12, TILE_SIZE - 12, ecol);
+            Rl::draw_text(enemies[ei].label, ex + 16, ey + 11, 22, col_bg);
+            // Enemy mini HP bar
+            bar_w := ((TILE_SIZE - 12) * enemies[ei].hp) / enemies[ei].max_hp;
+            Rl::draw_rect(ex + 6, ey + 2, TILE_SIZE - 12, 3, col_hp_bg);
+            Rl::draw_rect(ex + 6, ey + 2, bar_w, 3, col_monster);
+        }
+        ei += 1;
+    }
+
+    // Draw hero
+    hx := MAP_X + hero_x * TILE_SIZE;
+    hy := MAP_Y + hero_y * TILE_SIZE;
+    Rl::draw_rect(hx + 5, hy + 5, TILE_SIZE - 10, TILE_SIZE - 10, col_hero);
+    Rl::draw_text("@", hx + 14, hy + 10, 24, col_bg);
+
+    // Side HUD panel
+    hud_x: const = MAP_X + GRID_W * TILE_SIZE + 20;
+    hud_w: const = W - hud_x - 20;
+    Rl::draw_rect(hud_x, MAP_Y, hud_w, GRID_H * TILE_SIZE, col_panel);
+    Rl::draw_rect_lines(hud_x, MAP_Y, hud_w, GRID_H * TILE_SIZE, col_border);
+
+    Rl::draw_text("HERO: " + hero_name, hud_x + 16, MAP_Y + 16, 22, col_hero);
+    Rl::draw_text(sprintf("Floor: %d / %d", floor_num, MAX_FLOOR),
+             hud_x + 16, MAP_Y + 48, 18, col_text);
+
+    // HP bar
+    Rl::draw_text(sprintf("HP: %d / %d", hero_hp, hero_max_hp),
+             hud_x + 16, MAP_Y + 80, 18, col_text);
+    hp_w := ((hud_w - 32) * hero_hp) / hero_max_hp;
+    Rl::draw_rect(hud_x + 16, MAP_Y + 104, hud_w - 32, 14, col_hp_bg);
+    Rl::draw_rect(hud_x + 16, MAP_Y + 104, hp_w, 14, col_hp_fg);
+
+    Rl::draw_text(sprintf("ATK: %d   Gold: %d", hero_atk, hero_gold),
+             hud_x + 16, MAP_Y + 130, 18, col_chest);
+    Rl::draw_text(sprintf("Slain: %d", slain_count),
+             hud_x + 16, MAP_Y + 156, 18, col_muted);
+
+    Rl::draw_text("COMBAT LOG", hud_x + 16, MAP_Y + 196, 16, col_muted);
+    li := 0;
+    while li < combat_log.length() {
+        Rl::draw_text(combat_log[li], hud_x + 16, MAP_Y + 220 + li * 24, 16, col_text);
+        li += 1;
+    }
+
+    // Bottom bar
+    Rl::draw_text("Move/Attack: WASD or Arrows   >: Stairs   +: Potion   $: Chest   R: New Run",
+             MAP_X, H - 56, 18, col_muted);
+
+    if game_state == GameState::Victory {
+        Rl::draw_rect(160, 180, 600, 160, col_panel);
+        Rl::draw_rect_lines(160, 180, 600, 160, col_potion);
+        Rl::draw_text("VICTORY! DUNGEON CLEARED!", 230, 210, 28, col_potion);
+        Rl::draw_text(sprintf("Gold: %d  |  Slain: %d  |  Saved to /tmp/she_dungeon_log.txt", hero_gold, slain_count),
+                 205, 255, 18, col_text);
+        Rl::draw_text("Press R to play again", 345, 292, 20, col_muted);
+    } else if game_state == GameState::Dead {
+        Rl::draw_rect(160, 180, 600, 160, col_panel);
+        Rl::draw_rect_lines(160, 180, 600, 160, col_monster);
+        Rl::draw_text(sprintf("YOU FELL ON FLOOR %d!", floor_num), 275, 210, 28, col_monster);
+        Rl::draw_text(sprintf("Gold: %d  |  Slain: %d  |  Saved to /tmp/she_dungeon_log.txt", hero_gold, slain_count),
+                 205, 255, 18, col_text);
+        Rl::draw_text("Press R to play again", 345, 292, 20, col_muted);
+    }
+
+    Rl::end_drawing();
+}
+
+Rl::close_window();

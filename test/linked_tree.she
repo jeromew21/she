@@ -1,0 +1,60 @@
+// Arena-based Binary Search Tree using ?Int indices
+import "std/list.she";
+TreeNode :: struct {
+    val: Int,
+    left: ?Int,
+    right: ?Int
+}
+
+arena: [TreeNode] = [];
+
+fn new_node(v: Int) Int {
+    idx := arena.length();
+    arena.append({ .val = v, .left = null, .right = null });
+    return idx;
+}
+
+unwrap_tmp := 0;
+fn set_unwrap_tmp(v: Int) {
+    unwrap_tmp = v;
+}
+
+fn bst_insert_unwrap(r: ?Int) Int {
+    set_unwrap_tmp?(r);
+    return unwrap_tmp;
+}
+
+fn insert_at(r: Int, val: Int) Int {
+    if val < arena[r].val {
+        arena[r].left = bst_insert(arena[r].left, val);
+    } else {
+        if val > arena[r].val {
+            arena[r].right = bst_insert(arena[r].right, val);
+        }
+    }
+    return r;
+}
+
+fn bst_insert(root: ?Int, v: Int) Int {
+    if root == null {
+        return new_node(v);
+    }
+    return insert_at(bst_insert_unwrap(root), v);
+}
+
+fn bst_inorder(root: ?Int, out: [Int]) {
+    if root == null { return; }
+    r := bst_insert_unwrap(root);
+    bst_inorder(arena[r].left, out);
+    out.append(arena[r].val);
+    bst_inorder(arena[r].right, out);
+}
+
+root: ?Int = null;
+for v in [50, 30, 70, 20, 40, 60, 80] {
+    root = bst_insert(root, v);
+}
+
+sorted: [Int] = [];
+bst_inorder(root, sorted);
+println(sorted);

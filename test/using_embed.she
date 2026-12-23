@@ -1,0 +1,59 @@
+// Test: `using` field embedding (field promotion, mutation, nested using, method promotion & override)
+
+ErrorBase :: struct {
+    msg: String,
+    code: Int,
+}
+
+fn ErrorBase::message(self: ErrorBase) String {
+    return self.msg;
+}
+
+fn ErrorBase::describe(self: ErrorBase) String {
+    return self.msg + " (code)";
+}
+
+FileError :: struct {
+    using base: ErrorBase,
+    path: String,
+}
+
+// Override `describe` while inheriting `message`
+fn FileError::describe(self: FileError) String {
+    return self.path + ": " + self.msg;
+}
+
+// Nested `using`
+DetailedFileError :: struct {
+    using inner: FileError,
+    line: Int,
+}
+
+fn main() {
+    fe: FileError = {
+        .base = { .msg = "not found", .code = 404 },
+        .path = "cfg.json",
+    };
+
+    // Promoted field read & write
+    println(fe.msg);
+    println(fe.code);
+    fe.code = 403;
+    println(fe.base.code);
+
+    // Promoted method & overridden method
+    println(fe.message());
+    println(fe.describe());
+
+    // Nested `using`
+    dfe: DetailedFileError = {
+        .inner = fe,
+        .line = 12,
+    };
+    println(dfe.msg);
+    println(dfe.path);
+    println(dfe.line);
+    println(dfe.message());
+}
+
+main();

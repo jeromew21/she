@@ -1,0 +1,19 @@
+import "std/list.she";
+CAP: const = 4;
+buf := [0, 0, 0, 0];
+head := 0; tail := 0; sz := 0;
+fn push(v: Int) {
+    buf[tail] = v;
+    tail = (tail + 1) % CAP;
+    if sz < CAP { sz = sz + 1; } else { head = (head + 1) % CAP; }
+}
+fn pop() Int {
+    v := buf[head];
+    head = (head + 1) % CAP;
+    sz = sz - 1;
+    return v;
+}
+push(1); push(2); push(3); push(4); push(5); push(6);
+println(sz);
+println(pop());
+println(pop());

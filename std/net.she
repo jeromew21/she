@@ -1,0 +1,75 @@
+/// std/net.she - Fiber-cooperative non-blocking UDP sockets
+import "std/list.she";
+import "std/error.she";
+
+/// Received UDP datagram with payload and sender address.
+UdpPacket :: struct {
+    data: String,
+    host: String,
+    port: Int,
+}
+
+/// Non-blocking UDP socket handle.
+UdpSocket :: struct {
+    fd: Int,
+    port_num: Int,
+    closed: Bool,
+}
+
+/// Binds a UDP socket to `host:port` (pass `0` for an ephemeral port).
+fn UdpSocket::bind(host: String, port: Int) UdpSocket ! Error {
+    fd := __builtin_udp_bind(host, port);
+    if fd < 0 {
+        return Error::new("failed to bind UDP socket on " + host + ":" + String::from_int(port));
+    }
+    p := __builtin_net_listen_port(fd);
+    s: UdpSocket = { .fd = fd, .port_num = p, .closed = false };
+    return s;
+}
+
+/// Opens an unbound UDP client socket.
+fn UdpSocket::open() UdpSocket ! Error {
+    fd := __builtin_udp_open();
+    if fd < 0 {
+        return Error::new("failed to open UDP socket");
+    }
+    s: UdpSocket = { .fd = fd, .port_num = 0, .closed = false };
+    return s;
+}
+
+fn UdpSocket::port(s: UdpSocket) Int {
+    return s.port_num;
+}
+
+fn UdpSocket::send(s: UdpSocket, host: String, port: Int, data: String) Int ! Error {
+    if s.closed or s.fd < 0 {
+        return Error::new("UDP socket is closed");
+    }
+    sent := __builtin_udp_send(s.fd, host, port, data);
+    if sent < 0 {
+        return Error::new("UDP send failed");
+    }
+    return sent;
+}
+
+fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) ?UdpPacket {
+    if s.closed or s.fd < 0 { return null; }
+    parts := __builtin_udp_recv(s.fd, max_bytes);
+    if parts.length() < 3 {
+        return null;
+    }
+    pkt: UdpPacket = {
+        .data = parts[0],
+        .host = parts[1],
+        .port = parse_int(parts[2]),
+    };
+    return pkt;
+}
+
+fn UdpSocket::close(s: UdpSocket) {
+    if !s.closed and s.fd >= 0 {
+        s.closed = true;
+        __builtin_net_close(s.fd);
+        s.fd = -1;
+    }
+}

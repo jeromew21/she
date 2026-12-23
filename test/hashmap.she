@@ -1,0 +1,81 @@
+import "std/map.she";
+import "std/str.she";
+
+Point :: struct { x: Int, y: Int }
+Shape :: union { Dot, Box: Point }
+
+// Map[String, Int] with UFCS
+m := Map::new[String, Int]();
+m.set("apple", 10);
+m.set("banana", 20);
+m.set("cherry", 30);
+println(m.len(), m.has("banana"), m.has("durian"));
+println(m.get("apple"), m.get("durian"));
+
+m.set("banana", 99);
+println(m.get("banana"));
+println(m.delete("banana"), m.delete("banana"));
+println(m.len(), m.has("banana"));
+
+// Rehash test (> 40 keys)
+for i in 0..45 {
+    m.set(sprintf("key_%d", i), i * i);
+}
+println(m.len());
+println(m.get("key_0"), m.get("key_12"), m.get("key_44"));
+println(m.get("apple"), m.get("cherry"));
+
+// Map[Int, String]
+im := Map::new[Int, String]();
+im.set(1, "one");
+im.set(42, "forty-two");
+println(im.len(), im.get(42), im.get(99));
+
+// Map[String, Point] (struct values!)
+pm := Map::new[String, Point]();
+p1: Point = { .x = 3, .y = 4 };
+p2: Point = { .x = 7, .y = 8 };
+pm.set("origin", p1);
+pm.set("target", p2);
+fn print_pt(p: Point) {
+    println(p.x, p.y);
+}
+print_pt?(pm.get("target"));
+
+// Map[Int, [Int]] (list values!)
+lm := Map::new[Int, [Int]]();
+lm.set(5, [10, 20, 30]);
+println(lm.get(5));
+
+// Structural hashing: Point keys
+skm := Map::new[Point, String]();
+k1: Point = { .x = 3, .y = 4 };
+k2: Point = { .x = 7, .y = 8 };
+k1b: Point = { .x = 3, .y = 4 };
+k2b: Point = { .x = 7, .y = 8 };
+k3: Point = { .x = 1, .y = 1 };
+skm.set(k1, "p34");
+skm.set(k2, "p78");
+println(skm.get(k1b), skm.get(k2b), skm.get(k3));
+
+// Structural hashing: [Int] list keys
+lkm := Map::new[[Int], String]();
+lkm.set([1, 2, 3], "seq123");
+lkm.set([4, 5], "seq45");
+println(lkm.get([1, 2, 3]), lkm.get([4, 5]), lkm.get([9]));
+
+// Double (-0.0 == 0.0) & Bool & Union keys
+dm := Map::new[Double, String]();
+dm.set(-0.0, "zero");
+dm.set(1.5, "one_half");
+println(dm.get(0.0), dm.get(1.5));
+
+bm := Map::new[Bool, String]();
+bm.set(true, "yes");
+bm.set(false, "no");
+println(bm.get(true), bm.get(false));
+
+um := Map::new[Shape, String]();
+um.set(Shape::Dot, "dot");
+um.set(Shape::Box({ .x = 2, .y = 5 }), "box25");
+println(um.get(Shape::Dot), um.get(Shape::Box({ .x = 2, .y = 5 })));

@@ -1,0 +1,37 @@
+import "std/template.she";
+import "std/map.she";
+
+// 1. Multiline strings with dedent and embedded quotes
+doc := """
+    line 1: "quoted"
+    line 2: 'single'
+    """;
+println(doc);
+
+inline := """single line""";
+println(inline);
+
+// 2. printf and sprintf
+s1 := sprintf("name=%s id=%04d hex=%x pi=%.2f ok=%b pct=100%%", "she", 7, 255, 3.14159, true);
+println(s1);
+printf("fmt:%v,%v,%v\n", 42, 2.5, false);
+
+// 3. std/template.she
+tmpl := """
+    <h1>{{title}}</h1>
+    <div>{{{raw_html}}}</div>
+    {{#if show}}yes{{else}}no{{/if}}
+    <ul>{{#each items}}<li>{{.}}</li>{{/each}}</ul>
+    """;
+
+ctx := TemplateCtx::new()
+    .set("title", "<script>alert(1)</script>")
+    .set("raw_html", "<b>bold</b>")
+    .set_bool("show", true)
+    .set_list("items", ["a & b", "c"]);
+
+println(Template::render(tmpl, ctx));
+
+m := Map::new[String, String]();
+m.set("who", "world");
+println(Template::render_map("hi {{who}}", m));

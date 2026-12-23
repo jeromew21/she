@@ -1,0 +1,8 @@
+import "std/str.she";
+Handler :: struct {
+    name: String,
+    cb: fn(Int) Int,
+}
+h: Handler = { .name = "sq", .cb = fn(x: Int) Int { return x * x; } };
+f := h.cb;
+println(h.name + ":" + String::from_int(f(9)));

@@ -1,0 +1,30 @@
+import "std/str.she";
+import "std/list.she";
+fn min3(a: Int, b: Int, c: Int) Int {
+    m := a;
+    if b < m { m = b; }
+    if c < m { m = c; }
+    return m;
+}
+fn ed(a: String, b: String) Int {
+    n := a.length();
+    m := b.length();
+    dp: [Int] = [];
+    for i in 0..((n + 1) * (m + 1)) { dp.append(0); }
+    for i in 0..(n + 1) { dp[i * (m + 1)] = i; }
+    for j in 0..(m + 1) { dp[j] = j; }
+    for i in 1..(n + 1) {
+        for j in 1..(m + 1) {
+            cost := 1;
+            if a.byte_at(i - 1) == b.byte_at(j - 1) { cost = 0; }
+            dp[i * (m + 1) + j] = min3(
+                dp[(i - 1) * (m + 1) + j] + 1,
+                dp[i * (m + 1) + j - 1] + 1,
+                dp[(i - 1) * (m + 1) + j - 1] + cost
+            );
+        }
+    }
+    return dp[n * (m + 1) + m];
+}
+println(ed("kitten", "sitting"));
+println(ed("saturday", "sunday"));

@@ -1,0 +1,55 @@
+// Modulo (%) on Int and Double
+import "std/list.she";
+println(17 % 5);
+println(10 % 3);
+println(-7 % 3);
+println(7.5 % 2.0);
+
+// break and continue in while
+w := 0;
+while_res: [Int] = [];
+while w < 10 {
+    w = w + 1;
+    if w % 2 == 0 { continue; }
+    if w > 7 { break; }
+    while_res.append(w);
+}
+println(while_res);
+
+// break and continue in range for
+range_res: [Int] = [];
+for i in 0..10 {
+    if i == 2 or i == 4 { continue; }
+    if i == 7 { break; }
+    range_res.append(i);
+}
+println(range_res);
+
+// break and continue in list for-each
+list_res: [Int] = [];
+for idx, v in [10, 20, 30, 40, 50] {
+    if idx == 1 { continue; }
+    if v == 40 { break; }
+    list_res.append(v);
+}
+println(list_res);
+
+// break and continue in C-style for
+c_sum := 0;
+for k := 0; k < 10; k = k + 1 {
+    if k % 3 == 0 { continue; }
+    if k == 8 { break; }
+    c_sum = c_sum + k;
+}
+println(c_sum);
+
+// Nested loops: inner break only exits inner loop
+pairs: [Int] = [];
+for a in 1..4 {
+    for b in 1..5 {
+        if b == 2 { continue; }
+        if b == 4 { break; }
+        pairs.append(a * 10 + b);
+    }
+}
+println(pairs);

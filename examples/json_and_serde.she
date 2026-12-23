@@ -1,0 +1,84 @@
+// examples/json_and_serde.she - Separate JSON (std/json.she) and Binary Serde (std/serde.she)
+// Run: ./build/shec run examples/json_and_serde.she
+
+import "std/json.she";
+import "std/serde.she";
+import "std/reflect.she";
+
+Role :: enum {
+    Admin,
+    Member,
+    Guest,
+}
+
+User :: struct {
+    @[json = "user_id", env = "USER_ID"]
+    id: Int,
+    @[json = "user_name"]
+    name: String,
+    @[json = "role"]
+    role: Int = 1,
+    @[json = "score"]
+    score: Double = 0.0,
+    @[json = "-", serde_skip]
+    token: String = "secret-xyz",
+    tags: [String] = [],
+}
+
+fn main() {
+    println("=== 1. Reflection Metadata ===");
+    meta := Reflect::of[User]();
+    printf("Struct %s (%d fields):\n", meta.name, meta.fields.length());
+    for f in meta.fields {
+        printf("  - %s: %s (json=%s)\n", f.name, f.type_name, f.attr("json"));
+    }
+
+    println("\n=== 2. JSON Reflection Roundtrip (std/json.she) ===");
+    u: User = {
+        .id = 42,
+        .name = "ada",
+        .role = Role::Admin as Int,
+        .score = 98.5,
+        .tags = ["compiler", "systems", "she"],
+    };
+    pretty := Json::encode_pretty(u);
+    println(pretty);
+
+    decoded: User = { .id = 0, .name = "" };
+    Json::decode(pretty, decoded);
+    r_str := "Unknown";
+    for r in [Role::Admin, Role::Member, Role::Guest] {
+        if (r as Int) == decoded.role {
+            r_str = Reflect::enum_name(r);
+        }
+    }
+    printf("JSON decoded -> id=%d name=%s role=%s score=%.1f tags=%d\n",
+           decoded.id, decoded.name, r_str, decoded.score, decoded.tags.length());
+
+    println("\n=== 3. Dynamic Json::parse & Pattern Match ===");
+    raw := """{"service":"she-api","ports":[8080,8443],"rate":1.25,"tls":true}""";
+    doc := Json::parse(raw);
+    match doc {
+        Obj(m) => {
+            svc := doc.get("service").as_str();
+            p0 := doc.get("ports").at(0).as_int();
+            rate := doc.get("rate").as_double();
+            if svc != null and p0 != null and rate != null {
+                println("Parsed object successfully!");
+            }
+        },
+        _ => println("Expected JSON object"),
+    }
+
+    println("\n=== 4. Recursive Binary Serde (std/serde.she) ===");
+    bytes := Serde::to_bytes(u);
+    hex := Serde::to_hex(u);
+    printf("Binary encoded %d bytes (hex: %s)\n", bytes.length(), hex);
+
+    from_bin: User = { .id = 0, .name = "" };
+    Serde::from_bytes(bytes, from_bin);
+    printf("Binary decoded -> id=%d name=%s score=%.1f tags=%d token=%s\n",
+           from_bin.id, from_bin.name, from_bin.score, from_bin.tags.length(), from_bin.token);
+}
+
+main();

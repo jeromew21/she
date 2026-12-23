@@ -1,0 +1,10 @@
+println("vec2 loaded");
+
+Vec2 :: struct {
+    x: Int,
+    y: Int
+}
+
+fn Vec2::add(a: Vec2, b: Vec2) Vec2 {
+    return { .x = a.x + b.x, .y = a.y + b.y };
+}

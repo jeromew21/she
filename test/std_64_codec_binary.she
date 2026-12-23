@@ -1,0 +1,9 @@
+import "std/serde.she";
+c := Codec::writer();
+c.int(123456);
+c.str("hello");
+c.bool(true);
+r := Codec::reader(c.to_bytes());
+println(r.int(0));
+println(r.str(""));
+println(r.bool(false));

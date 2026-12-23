@@ -1,0 +1,84 @@
+import "std/math.she";
+import "std/vec.she";
+
+fn check(cond: Bool, msg: String) {
+    if !cond {
+        println("FAIL: " + msg);
+        exit(1);
+    }
+}
+
+fn divmod(a: Int, b: Int) (Int, Int) {
+    return (a / b, a - (a / b) * b);
+}
+
+fn min_max(a: Double, b: Double) (Double, Double) {
+    if a < b { return (a, b); }
+    return (b, a);
+}
+
+Vec3f :: cstruct {
+    x: f32,
+    y: f32,
+    z: f32,
+}
+
+Color4 :: cstruct {
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+}
+
+fn make_vec3f(x: Double, y: Double, z: Double) Vec3f {
+    v: Vec3f = { .x = x, .y = y, .z = z };
+    return v;
+}
+
+// 1. Tuple destructuring
+q, r := divmod(17, 5);
+check(q == 3 and r == 2, "divmod");
+
+(lo, hi) := min_max(9.5, 2.5);
+check(lo == 2.5 and hi == 9.5, "min_max");
+
+_, only_r := divmod(23, 6);
+check(only_r == 5, "wildcard");
+
+x, y := (10, 20);
+x, y = y, x;
+check(x == 20 and y == 10, "swap");
+
+(x, y) = (x + 1, y + 2);
+check(x == 21 and y == 12, "paren assign");
+
+c1, c2: const = (100, 200);
+check(c1 + c2 == 300, "const destructure");
+
+// 2. Math builtins
+check(Math::lround(Math::sqrt(25.0)) == 5, "sqrt");
+check(Math::lround(Math::cos(0.0) * 10.0) == 10, "cos");
+check(Math::lround(Math::floor(3.9)) == 3, "floor");
+check(Math::lround(Math::ceil(3.1)) == 4, "ceil");
+
+// 3. Operator overloading (Vec3)
+v1 := Vec3::new(1.0, 2.0, 3.0);
+v2 := Vec3::new(4.0, 5.0, 6.0);
+v3 := v1 + v2;
+check(v3 == Vec3::new(5.0, 7.0, 9.0), "vec3 add/eq");
+v4 := -(v2 - v1) * 2.0;
+check(v4 == Vec3::new(-6.0, -6.0, -6.0), "vec3 sub/neg/mul");
+check(Math::lround((v3 / 2.0).x * 2.0) == 5, "vec3 div");
+
+// 4. cstruct & fixed-width primitives
+vf := make_vec3f(1.5, 2.5, 3.5);
+vf.x = 4.5;
+sum_f: Double = vf.x + vf.y + vf.z;
+check(Math::lround(sum_f * 2.0) == 21, "cstruct f32");
+
+col: Color4 = { .r = 255, .g = 128, .b = 64, .a = 255 };
+ri: Int = col.r;
+gi: Int = col.g;
+check(ri == 255 and gi == 128, "cstruct u8");
+
+println("ALL_4_FEATURES_OK");

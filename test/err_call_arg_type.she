@@ -1,0 +1,4 @@
+fn inc(a: Int) Int {
+    return a + 1;
+}
+inc("hello");

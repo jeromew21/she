@@ -1,0 +1,6 @@
+import "std/path.she";
+p := path_join("/usr/local", "bin/shec");
+println(p);
+println(path_dir(p));
+println(path_base(p));
+println(path_ext("foo.bar.she"));

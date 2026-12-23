@@ -1,0 +1,11 @@
+Msg :: union { Ping, Pong, Data: Int }
+fn handle(m: Msg) Int {
+    match m {
+        Data(x) => return x * 2,
+        _ => return 1,
+    }
+    return 0;
+}
+println(handle(Msg::Data(21)));
+println(handle(Msg::Ping));
+println(handle(Msg::Pong));

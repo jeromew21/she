@@ -1,0 +1,14 @@
+cmake-build-debug
+.idea
+build
+_build
+run.sh
+check.sh
+.cache
+.she-cache
+.DS_Store
+cmake-build-debug-visual-studio
+.vscode
+src/external/llvm-project
+.projectile
+*~

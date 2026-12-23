@@ -1,0 +1,7 @@
+import "test/mod_priv_helper.she";
+
+secret := 999;
+println(secret);
+println(get_helper_secret());
+println(exported_val);
+println(EXPORTED_CONST);

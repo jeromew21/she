@@ -1,0 +1,7 @@
+import "std/sys.she";
+P :: struct { a: Int, b: String }
+p1: P = { .a = 1, .b = "x" };
+p2: P = { .a = 1, .b = "x" };
+p3: P = { .a = 2, .b = "x" };
+println(Hash::of(p1) == Hash::of(p2));
+println(Hash::of(p1) != Hash::of(p3));

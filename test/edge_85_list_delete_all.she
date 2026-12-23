@@ -1,0 +1,6 @@
+import "std/list.she";
+xs := [10, 20, 30];
+xs.delete(1);
+xs.delete(0);
+xs.delete(0);
+println(xs.length());

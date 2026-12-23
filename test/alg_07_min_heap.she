@@ -1,0 +1,38 @@
+import "std/list.she";
+import "std/str.she";
+h: [Int] = [];
+fn h_push(v: Int) {
+    h.append(v);
+    i := h.length() - 1;
+    while i > 0 {
+        p := (i - 1) / 2;
+        if h[p] <= h[i] { break; }
+        tmp := h[p]; h[p] = h[i]; h[i] = tmp;
+        i = p;
+    }
+}
+fn h_pop() Int {
+    top := h[0];
+    last := h[h.length() - 1];
+    h.delete(h.length() - 1);
+    if h.length() > 0 {
+        h[0] = last;
+        i := 0;
+        while true {
+            l := 2 * i + 1; r := 2 * i + 2; sm := i;
+            if l < h.length() and h[l] < h[sm] { sm = l; }
+            if r < h.length() and h[r] < h[sm] { sm = r; }
+            if sm == i { break; }
+            tmp := h[i]; h[i] = h[sm]; h[sm] = tmp;
+            i = sm;
+        }
+    }
+    return top;
+}
+for x in [40, 10, 30, 5, 25, 15] { h_push(x); }
+out := "";
+while h.length() > 0 {
+    if out != "" { out = out + " "; }
+    out = out + String::from_int(h_pop());
+}
+println(out);

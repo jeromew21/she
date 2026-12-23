@@ -1,0 +1,12 @@
+import "std/task.she";
+import "std/list.she";
+m := SyncMutex::new([0]);
+Thread::parallel_for(100, 4, fn(s: Int, e: Int) {
+    local := 0;
+    for i in s..e { local = local + i; }
+    m.update(fn(xs: [Int]) [Int] {
+        xs[0] = xs[0] + local;
+        return xs;
+    });
+});
+println(m.get()[0]);

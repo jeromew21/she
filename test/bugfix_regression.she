@@ -1,0 +1,97 @@
+import "std/map.she";
+import "std/json.she";
+import "std/serde.she";
+import "std/str.she";
+
+// 1. Map tombstone rehashing stress test
+m := Map::new[String, Int]();
+for i in 0..80 {
+    k := sprintf("k%d", i);
+    m.set(k, i);
+    m.delete(k);
+}
+for i in 0..30 {
+    m.set(sprintf("live%d", i), i * 10);
+}
+if m.len() != 30 or !m.has("live29") {
+    println("FAIL: map tombstone rehash");
+    exit(1);
+}
+
+// 2. JSON escape/parse roundtrip
+q := String::from_char_code(34);
+bs := String::from_char_code(92);
+nl := String::from_char_code(10);
+raw_s := "a" + q + "b" + nl + "c" + bs + "d";
+j_out := Json::stringify(Json::Str(raw_s));
+j_back := Json::parse(j_out);
+match j_back {
+    Str(s) => {
+        if s != raw_s {
+            println("FAIL: json roundtrip");
+            exit(1);
+        }
+    },
+    _ => { println("FAIL: json roundtrip non-str"); exit(1); },
+}
+
+// 3. JSON & Binary Serde roundtrip with escapes
+Pair :: struct {
+    msg: String,
+    n: Int,
+}
+p_in: Pair = { .msg = raw_s, .n = -77 };
+p_out: Pair = { .msg = "", .n = 0 };
+Json::decode(Json::encode(p_in), p_out);
+if p_out != p_in {
+    println("FAIL: JSON escape roundtrip");
+    exit(1);
+}
+p_bin: Pair = { .msg = "", .n = 0 };
+Serde::from_bytes(Serde::to_bytes(p_in), p_bin);
+if p_bin != p_in {
+    println("FAIL: Binary Serde escape roundtrip");
+    exit(1);
+}
+
+// 4. Indirect closure call + >16-byte capture + global closure GC
+fn make_adder(t: (Int, Int, Int)) fn(Int) Int {
+    return fn(x: Int) Int {
+        return t.0 + t.1 + t.2 + x;
+    };
+}
+g_fn := make_adder((10, 20, 30));
+for gi in 0..600 {
+    tmp_gc := sprintf("gc_%d", gi);
+}
+if g_fn(5) != 65 {
+    println("FAIL: global closure or >16B capture");
+    exit(1);
+}
+if make_adder((1, 2, 3))(4) != 10 {
+    println("FAIL: indirect call");
+    exit(1);
+}
+fns: [fn(Int) Int] = [g_fn];
+if fns[0](1) != 61 {
+    println("FAIL: list indirect call");
+    exit(1);
+}
+
+// 5. Match arm bare identifier without sym_id clobbering
+Box :: union { Val: Int, Empty }
+other := 99;
+bx := Box::Val(42);
+match bx {
+    Val(v) => other,
+    Empty => other,
+}
+
+// 6. Mixed Int/Double arithmetic & comparison
+d := 1 + 2.5;
+if d < 3.4 or !(2 < 2.5) {
+    println("FAIL: mixed int/double");
+    exit(1);
+}
+
+println("bugfix_regression OK");

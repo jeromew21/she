@@ -1,0 +1,12 @@
+fn make_pair() (fn() Int, fn() Int) {
+    v := 10;
+    inc := fn() Int { v = v + 1; return v; };
+    dec := fn() Int { v = v - 2; return v; };
+    return (inc, dec);
+}
+pair := make_pair();
+f1 := pair.0;
+f2 := pair.1;
+println(f1());
+println(f1());
+println(f2());

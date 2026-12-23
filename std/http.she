@@ -1,0 +1,623 @@
+/// std/http.she - Fiber-aware HTTP/1.1 Keep-Alive client and server
+import "std/str.she";
+import "std/map.she";
+import "std/list.she";
+
+HttpRequest :: struct {
+    method: String,
+    path: String,
+    raw_path: String,
+    query: Map[String, String],
+    headers: Map[String, String],
+    body: String,
+}
+
+HttpResponse :: struct {
+    status: Int,
+    headers: Map[String, String],
+    body: String,
+    error: String,
+}
+
+HttpServer :: struct {
+    fd: Int,
+    port_num: Int,
+    closed: Bool,
+}
+
+fn HttpResponse::make(status: Int, content_type: String, body: String) HttpResponse {
+    hdrs := Map::new[String, String]();
+    hdrs.set("content-type", content_type);
+    res: HttpResponse = {
+        .status = status,
+        .headers = hdrs,
+        .body = body,
+        .error = "",
+    };
+    return res;
+}
+
+fn HttpResponse::text(status: Int, body: String) HttpResponse {
+    return HttpResponse::make(status, "text/plain; charset=utf-8", body);
+}
+
+fn HttpResponse::html(status: Int, body: String) HttpResponse {
+    return HttpResponse::make(status, "text/html; charset=utf-8", body);
+}
+
+fn HttpResponse::json(status: Int, body: String) HttpResponse {
+    return HttpResponse::make(status, "application/json; charset=utf-8", body);
+}
+
+fn HttpResponse::ok(body: String) HttpResponse {
+    return HttpResponse::text(200, body);
+}
+
+fn HttpResponse::is_ok(res: HttpResponse) Bool {
+    return res.error == "" and res.status >= 200 and res.status < 300;
+}
+
+fn HttpResponse::header(res: HttpResponse, name: String) ?String {
+    return res.headers.get(name.to_lower());
+}
+
+fn HttpRequest::header(req: HttpRequest, name: String) ?String {
+    return req.headers.get(name.to_lower());
+}
+
+fn http_status_text(code: Int) String {
+    if code == 200 { return "OK"; }
+    if code == 201 { return "Created"; }
+    if code == 204 { return "No Content"; }
+    if code == 400 { return "Bad Request"; }
+    if code == 401 { return "Unauthorized"; }
+    if code == 403 { return "Forbidden"; }
+    if code == 404 { return "Not Found"; }
+    if code == 500 { return "Internal Server Error"; }
+    return "OK";
+}
+
+fn http_parse_query(qs: String) Map[String, String] {
+    q := Map::new[String, String]();
+    if qs == "" { return q; }
+    pairs := qs.split("&");
+    for pair in pairs {
+        if pair == "" { continue; }
+        eq := pair.index_of("=");
+        if eq < 0 {
+            q.set(pair, "");
+        } else {
+            k := pair.slice(0, eq);
+            v := pair.slice(eq + 1, pair.length());
+            q.set(k, v);
+        }
+    }
+    return q;
+}
+
+fn http_crlf() String {
+    return String::from_char_code(13) + String::from_char_code(10);
+}
+
+fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
+    buf := "";
+    crlf := http_crlf();
+    sep := crlf + crlf;
+    hdr_end := -1;
+    while true {
+        hdr_end = buf.index_of(sep);
+        if hdr_end >= 0 {
+            break;
+        }
+        chunk := __builtin_net_read(fd, 4096);
+        if chunk == "" {
+            return buf;
+        }
+        buf += chunk;
+    }
+
+    body_start := hdr_end + 4;
+    hdr_text := buf.slice(0, hdr_end);
+    content_len := -1;
+    is_chunked := false;
+    lines := hdr_text.split(crlf);
+    for i in 1..lines.length() {
+        line := lines[i];
+        col := line.index_of(":");
+        if col > 0 {
+            k := line.slice(0, col).trim().to_lower();
+            v := line.slice(col + 1, line.length()).trim();
+            if k == "content-length" {
+                content_len = parse_int(v);
+            }
+            if k == "transfer-encoding" and v.to_lower().contains("chunked") {
+                is_chunked = true;
+            }
+        }
+    }
+
+    if content_len >= 0 {
+        need := body_start + content_len;
+        while buf.length() < need {
+            chunk := __builtin_net_read(fd, 4096);
+            if chunk == "" {
+                break;
+            }
+            buf += chunk;
+        }
+        if buf.length() > need {
+            return buf.slice(0, need);
+        }
+        return buf;
+    }
+
+    if is_chunked or read_until_eof_if_no_len {
+        term := crlf + "0" + crlf + crlf;
+        while true {
+            if is_chunked and buf.slice(body_start, buf.length()).contains(term) {
+                break;
+            }
+            chunk := __builtin_net_read(fd, 4096);
+            if chunk == "" {
+                break;
+            }
+            buf += chunk;
+        }
+    }
+    return buf;
+}
+
+fn http_hex_to_int(s: String) Int {
+    clean := s.trim().to_lower();
+    semi := clean.index_of(";");
+    if semi >= 0 {
+        clean = clean.slice(0, semi).trim();
+    }
+    val := 0;
+    for i in 0..clean.length() {
+        c := clean.byte_at(i);
+        d := 0;
+        if c >= 48 and c <= 57 {
+            d = c - 48;
+        } else if c >= 97 and c <= 102 {
+            d = c - 87;
+        } else if c >= 65 and c <= 70 {
+            d = c - 55;
+        } else {
+            break;
+        }
+        val = val * 16 + d;
+    }
+    return val;
+}
+
+fn http_decode_chunked(raw: String) String {
+    parts: [String] = [];
+    pos := 0;
+    n := raw.length();
+    crlf := http_crlf();
+    while pos < n {
+        crlf_idx := raw.index_of_from(crlf, pos);
+        if crlf_idx < 0 { break; }
+        sz := http_hex_to_int(raw.slice(pos, crlf_idx));
+        pos = crlf_idx + 2;
+        if sz <= 0 { break; }
+        end := pos + sz;
+        if end > n { end = n; }
+        parts.append(raw.slice(pos, end));
+        pos = end + 2;
+    }
+    return String::join(parts, "");
+}
+
+fn http_parse_request(raw: String) HttpRequest {
+    hdrs := Map::new[String, String]();
+    q := Map::new[String, String]();
+    crlf := http_crlf();
+    sep := crlf + crlf;
+    hdr_end := raw.index_of(sep);
+    hdr_text := raw;
+    body := "";
+    if hdr_end >= 0 {
+        hdr_text = raw.slice(0, hdr_end);
+        body = raw.slice(hdr_end + 4, raw.length());
+    }
+
+    lines := hdr_text.split(crlf);
+    method := "GET";
+    raw_path := "/";
+    if lines.length() > 0 {
+        parts := lines[0].trim().split(" ");
+        if parts.length() >= 1 { method = parts[0].to_upper(); }
+        if parts.length() >= 2 { raw_path = parts[1]; }
+    }
+
+    path := raw_path;
+    qidx := raw_path.index_of("?");
+    if qidx >= 0 {
+        path = raw_path.slice(0, qidx);
+        q = http_parse_query(raw_path.slice(qidx + 1, raw_path.length()));
+    }
+
+    for i in 1..lines.length() {
+        line := lines[i];
+        col := line.index_of(":");
+        if col > 0 {
+            k := line.slice(0, col).trim().to_lower();
+            v := line.slice(col + 1, line.length()).trim();
+            hdrs.set(k, v);
+        }
+    }
+
+    req: HttpRequest = {
+        .method = method,
+        .path = path,
+        .raw_path = raw_path,
+        .query = q,
+        .headers = hdrs,
+        .body = body,
+    };
+    return req;
+}
+
+fn http_format_response(res: HttpResponse) String {
+    crlf := http_crlf();
+    parts: [String] = [];
+    parts.append("HTTP/1.1 " + String::from_int(res.status) + " " + http_status_text(res.status) + crlf);
+    has_len := false;
+    has_conn := false;
+    for k in res.headers.keys() {
+        lk := k.to_lower();
+        if lk == "content-length" { has_len = true; }
+        if lk == "connection" { has_conn = true; }
+        parts.append(k + ": " + res.headers.get_or(k, "") + crlf);
+    }
+    if !has_len {
+        parts.append("content-length: " + String::from_int(res.body.length()) + crlf);
+    }
+    if !has_conn {
+        parts.append("connection: close" + crlf);
+    }
+    parts.append(crlf);
+    parts.append(res.body);
+    return String::join(parts, "");
+}
+
+fn http_parse_response(raw: String) HttpResponse {
+    hdrs := Map::new[String, String]();
+    if raw == "" {
+        err_res: HttpResponse = {
+            .status = 0,
+            .headers = hdrs,
+            .body = "",
+            .error = "empty response",
+        };
+        return err_res;
+    }
+    crlf := http_crlf();
+    sep := crlf + crlf;
+    hdr_end := raw.index_of(sep);
+    hdr_text := raw;
+    body := "";
+    if hdr_end >= 0 {
+        hdr_text = raw.slice(0, hdr_end);
+        body = raw.slice(hdr_end + 4, raw.length());
+    }
+    lines := hdr_text.split(crlf);
+    status := 200;
+    if lines.length() > 0 {
+        parts := lines[0].trim().split(" ");
+        if parts.length() >= 2 {
+            status = parse_int(parts[1]);
+        }
+    }
+    is_chunked := false;
+    for i in 1..lines.length() {
+        line := lines[i];
+        col := line.index_of(":");
+        if col > 0 {
+            k := line.slice(0, col).trim().to_lower();
+            v := line.slice(col + 1, line.length()).trim();
+            hdrs.set(k, v);
+            if k == "transfer-encoding" and v.to_lower().contains("chunked") {
+                is_chunked = true;
+            }
+        }
+    }
+    if is_chunked {
+        body = http_decode_chunked(body);
+    }
+    res: HttpResponse = {
+        .status = status,
+        .headers = hdrs,
+        .body = body,
+        .error = "",
+    };
+    return res;
+}
+
+HttpUrl :: struct {
+    host: String,
+    port: Int,
+    path: String,
+    error: String,
+}
+
+fn http_parse_url(url: String) HttpUrl {
+    u := url;
+    if u.starts_with("http://") {
+        u = u.slice(7, u.length());
+    } else if u.starts_with("https://") {
+        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .error = "https is not supported yet" };
+        return bad;
+    }
+    slash := u.index_of("/");
+    hostport := u;
+    path := "/";
+    if slash >= 0 {
+        hostport = u.slice(0, slash);
+        path = u.slice(slash, u.length());
+    }
+    host := hostport;
+    port := 80;
+    col := hostport.index_of(":");
+    if col >= 0 {
+        host = hostport.slice(0, col);
+        port = parse_int(hostport.slice(col + 1, hostport.length()));
+    }
+    if host == "" {
+        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .error = "invalid url host" };
+        return bad;
+    }
+    ok: HttpUrl = { .host = host, .port = port, .path = path, .error = "" };
+    return ok;
+}
+
+fn Http::request(method: String, url: String, headers: Map[String, String], body: String) HttpResponse {
+    parsed := http_parse_url(url);
+    if parsed.error != "" {
+        err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = parsed.error };
+        return err;
+    }
+    fd := __builtin_net_connect(parsed.host, parsed.port);
+    if fd < 0 {
+        err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "connect failed" };
+        return err;
+    }
+
+    crlf := http_crlf();
+    parts: [String] = [];
+    parts.append(method.to_upper() + " " + parsed.path + " HTTP/1.1" + crlf);
+    has_host := false;
+    has_conn := false;
+    has_len := false;
+    for k in headers.keys() {
+        lk := k.to_lower();
+        if lk == "host" { has_host = true; }
+        if lk == "connection" { has_conn = true; }
+        if lk == "content-length" { has_len = true; }
+        parts.append(k + ": " + headers.get_or(k, "") + crlf);
+    }
+    if !has_host {
+        parts.append("Host: " + parsed.host + ":" + String::from_int(parsed.port) + crlf);
+    }
+    if !has_conn {
+        parts.append("Connection: close" + crlf);
+    }
+    if !has_len and body.length() > 0 {
+        parts.append("Content-Length: " + String::from_int(body.length()) + crlf);
+    }
+    parts.append(crlf);
+    parts.append(body);
+
+    req_str := String::join(parts, "");
+    wrote := __builtin_net_write(fd, req_str);
+    if wrote < 0 {
+        __builtin_net_close(fd);
+        err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "write failed" };
+        return err;
+    }
+
+    raw := http_read_message(fd, true);
+    __builtin_net_close(fd);
+    return http_parse_response(raw);
+}
+
+fn Http::get(url: String) HttpResponse {
+    return Http::request("GET", url, Map::new[String, String](), "");
+}
+
+fn Http::post(url: String, content_type: String, body: String) HttpResponse {
+    hdrs := Map::new[String, String]();
+    hdrs.set("Content-Type", content_type);
+    return Http::request("POST", url, hdrs, body);
+}
+
+fn HttpServer::listen_addr(host: String, port: Int) HttpServer {
+    fd := __builtin_net_listen(host, port);
+    actual_port := port;
+    if fd >= 0 {
+        actual_port = __builtin_net_listen_port(fd);
+    }
+    srv: HttpServer = {
+        .fd = fd,
+        .port_num = actual_port,
+        .closed = fd < 0,
+    };
+    return srv;
+}
+
+fn HttpServer::listen(port: Int) HttpServer {
+    return HttpServer::listen_addr("127.0.0.1", port);
+}
+
+fn HttpServer::port(srv: HttpServer) Int {
+    return srv.port_num;
+}
+
+fn HttpServer::close(srv: HttpServer) {
+    if !srv.closed {
+        srv.closed = true;
+        __builtin_net_close(srv.fd);
+        srv.fd = -1;
+    }
+}
+
+fn HttpServer::accept_and_handle(srv: HttpServer, handler: fn(HttpRequest) HttpResponse) Bool {
+    if srv.closed or srv.fd < 0 {
+        return false;
+    }
+    cfd := __builtin_net_accept(srv.fd);
+    if cfd < 0 {
+        return false;
+    }
+    raw := http_read_message(cfd, false);
+    if raw != "" {
+        req := http_parse_request(raw);
+        res := handler(req);
+        out := http_format_response(res);
+        __builtin_net_write(cfd, out);
+    }
+    __builtin_net_close(cfd);
+    return true;
+}
+
+fn HttpServer::serve_n(srv: HttpServer, count: Int, handler: fn(HttpRequest) HttpResponse) {
+    handles: [Int] = [];
+    for i in 0..count {
+        if srv.closed or srv.fd < 0 {
+            break;
+        }
+        cfd := __builtin_net_accept(srv.fd);
+        if cfd < 0 {
+            break;
+        }
+        h := __builtin_fiber_spawn(fn() {
+            raw := http_read_message(cfd, false);
+            if raw != "" {
+                req := http_parse_request(raw);
+                res := handler(req);
+                out := http_format_response(res);
+                __builtin_net_write(cfd, out);
+            }
+            __builtin_net_close(cfd);
+        });
+        handles.append(h);
+    }
+    for h in handles {
+        __builtin_fiber_join(h);
+    }
+}
+
+fn HttpServer::serve(srv: HttpServer, handler: fn(HttpRequest) HttpResponse) {
+    while !srv.closed and srv.fd >= 0 {
+        cfd := __builtin_net_accept(srv.fd);
+        if cfd < 0 {
+            break;
+        }
+        __builtin_fiber_spawn(fn() {
+            while true {
+                raw := http_read_message(cfd, false);
+                if raw == "" {
+                    break;
+                }
+                req := http_parse_request(raw);
+                res := handler(req);
+                req_conn := req.headers.get_or("connection", "").to_lower();
+                keep := req_conn != "close";
+                if keep and !res.headers.has("connection") and !res.headers.has("Connection") {
+                    res.headers.set("Connection", "keep-alive");
+                }
+                out := http_format_response(res);
+                if __builtin_net_write(cfd, out) < 0 {
+                    break;
+                }
+                if !keep {
+                    break;
+                }
+            }
+            __builtin_net_close(cfd);
+        });
+    }
+}
+
+HttpClient :: struct {
+    host: String,
+    port: Int,
+    fd: Int,
+}
+
+fn HttpClient::new(base_url: String) HttpClient {
+    parsed := http_parse_url(base_url);
+    c: HttpClient = { .host = parsed.host, .port = parsed.port, .fd = -1 };
+    return c;
+}
+
+fn HttpClient::close(c: HttpClient) {
+    if c.fd >= 0 {
+        __builtin_net_close(c.fd);
+        c.fd = -1;
+    }
+}
+
+fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map[String, String], body: String) HttpResponse {
+    if c.host == "" or c.port <= 0 {
+        err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "invalid client host" };
+        return err;
+    }
+    crlf := http_crlf();
+    parts: [String] = [];
+    parts.append(method.to_upper() + " " + path + " HTTP/1.1" + crlf);
+    has_host := false;
+    has_len := false;
+    for k in headers.keys() {
+        lk := k.to_lower();
+        if lk == "host" { has_host = true; }
+        if lk == "content-length" { has_len = true; }
+        parts.append(k + ": " + headers.get_or(k, "") + crlf);
+    }
+    if !has_host {
+        parts.append("Host: " + c.host + ":" + String::from_int(c.port) + crlf);
+    }
+    parts.append("Connection: keep-alive" + crlf);
+    if !has_len and body.length() > 0 {
+        parts.append("Content-Length: " + String::from_int(body.length()) + crlf);
+    }
+    parts.append(crlf);
+    parts.append(body);
+    req_str := String::join(parts, "");
+
+    for attempt in 0..2 {
+        if c.fd < 0 {
+            c.fd = __builtin_net_connect(c.host, c.port);
+            if c.fd < 0 {
+                err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "connect failed" };
+                return err;
+            }
+        }
+        wrote := __builtin_net_write(c.fd, req_str);
+        if wrote >= 0 {
+            raw := http_read_message(c.fd, false);
+            if raw != "" {
+                res := http_parse_response(raw);
+                if res.headers.get_or("connection", "").to_lower() == "close" {
+                    c.close();
+                }
+                return res;
+            }
+        }
+        c.close();
+    }
+    err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "request failed" };
+    return err;
+}
+
+fn HttpClient::get(c: HttpClient, path: String) HttpResponse {
+    return c.request("GET", path, Map::new[String, String](), "");
+}
+
+fn HttpClient::post(c: HttpClient, path: String, content_type: String, body: String) HttpResponse {
+    hdrs := Map::new[String, String]();
+    hdrs.set("Content-Type", content_type);
+    return c.request("POST", path, hdrs, body);
+}

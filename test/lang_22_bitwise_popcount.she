@@ -1,0 +1,12 @@
+fn popcount(n: Int) Int {
+    c := 0;
+    x := n;
+    while x > 0 {
+        c = c + (x & 1);
+        x = x >> 1;
+    }
+    return c;
+}
+println(popcount(0));
+println(popcount(255));
+println(popcount(1023));

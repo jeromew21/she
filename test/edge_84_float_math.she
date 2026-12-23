@@ -1,0 +1,4 @@
+import "std/math.she";
+x := Math::lerp(10.0, 20.0, 0.25);
+println(x == 12.5);
+println(Math::clamp_f(5.5, 0.0, 3.0) == 3.0);

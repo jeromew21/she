@@ -1,0 +1,54 @@
+import "std/http.she";
+import "std/time.she";
+import "std/template.she";
+import "std/json.she";
+
+HOME_TMPL: const = #embed("web/index.html");
+
+StatusPayload :: struct {
+    ok: Bool,
+    hits: Int,
+    time_ms: Int,
+    source: String,
+}
+
+hits := [0];
+
+fn render_home(count: Int, port: Int) String {
+    ctx := TemplateCtx::new()
+        .set("title", "Hello from she!")
+        .set_int("port", port)
+        .set_int("views", count)
+        .set_list("features", [
+            "Compile-time #embed(\"web/index.html\")",
+            "Fiber-aware HTTP/1.1 Keep-Alive",
+            "Reflection-powered Json::encode",
+            "HTML auto-escaping templates"
+        ]);
+    return Template::render(HOME_TMPL, ctx);
+}
+
+srv := HttpServer::listen(8080);
+if srv.fd < 0 {
+    println("Failed to bind port 8080");
+    exit(1);
+}
+
+printf("Listening on http://127.0.0.1:%d\n", srv.port());
+
+srv.serve(fn(req: HttpRequest) HttpResponse {
+    if req.path == "/" {
+        hits[0] += 1;
+        return HttpResponse::html(200, render_home(hits[0], srv.port()));
+    } else if req.path == "/api/status" {
+        payload: StatusPayload = {
+            .ok = true,
+            .hits = hits[0],
+            .time_ms = Time::now_ms(),
+            .source = #file,
+        };
+        return HttpResponse::json(200, Json::encode(payload));
+    } else {
+        return HttpResponse::text(404, sprintf("Not Found: %s", req.path));
+    }
+});

@@ -1,0 +1,9 @@
+sum := 0;
+for i in 0..5 {
+    for j in 0..5 {
+        if j == 1 { continue; }
+        if j == 3 { break; }
+        sum = sum + i * 10 + j;
+    }
+}
+println(sum);

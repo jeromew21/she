@@ -1,0 +1,64 @@
+import "std/list.she";
+id_seq := 0;
+fn next_id() Int {
+    id_seq = id_seq + 1;
+    return id_seq;
+}
+
+Addr :: struct {
+    city := "Unknown",
+    zip: Int = 0,
+}
+
+Config :: struct {
+    host := "localhost",
+    port: Int = 8080,
+    tls := false,
+    version: const = 1,
+}
+
+User :: struct {
+    id := next_id(),
+    name: String,
+    tags: [String] = [],
+    addr: Addr = {},
+}
+
+Box[T] :: struct {
+    val: T,
+    label := "box",
+}
+
+// 1. Empty struct literal {} uses all defaults
+cfg: Config = {};
+if cfg.host != "localhost" or cfg.port != 8080 or cfg.tls or cfg.version != 1 {
+    println("FAIL: Config defaults");
+    exit(1);
+}
+
+// 2. Partial struct literal + side-effecting default evaluated per instance
+u1: User = { .name = "alice" };
+u2: User = { .name = "bob", .tags = ["admin"], .addr = { .city = "NYC", .zip = 10001 } };
+u3: User = { .id = 999, .name = "carol" }; // overrides id, so next_id() should NOT run
+
+if u1.id != 1 or u1.name != "alice" or u1.tags.length() != 0 or u1.addr.city != "Unknown" {
+    println("FAIL: u1 defaults");
+    exit(1);
+}
+if u2.id != 2 or u2.tags[0] != "admin" or u2.addr.city != "NYC" or u2.addr.zip != 10001 {
+    println("FAIL: u2 overrides");
+    exit(1);
+}
+if u3.id != 999 or id_seq != 2 {
+    println("FAIL: u3 override skipped default");
+    exit(1);
+}
+
+// 3. Generic struct with default field
+b: Box[Int] = { .val = 42 };
+if b.val != 42 or b.label != "box" {
+    println("FAIL: generic struct default");
+    exit(1);
+}
+
+println("struct_defaults OK");

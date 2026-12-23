@@ -1,0 +1,161 @@
+/// std/math.she - Mathematical constants, integer/float helpers, and trig bindings
+
+/// Math namespace for numeric and trigonometric utilities.
+Math :: struct {}
+
+/// Archimedes' constant pi (3.141592653589793).
+PI: const = 3.141592653589793;
+/// Circle constant tau = 2 * pi (6.283185307179586).
+TAU: const = 6.283185307179586;
+/// Euler's number e (2.718281828459045).
+E: const = 2.718281828459045;
+
+/// Returns the absolute value of an integer.
+fn Math::abs(x: Int) Int {
+    if x < 0 { return 0 - x; }
+    return x;
+}
+
+/// Returns the absolute value of a `Double`.
+fn Math::abs_f(x: Double) Double {
+    if x < 0.0 { return 0.0 - x; }
+    return x;
+}
+
+/// Returns the smaller of two integers.
+fn Math::min(a: Int, b: Int) Int {
+    if a < b { return a; }
+    return b;
+}
+
+/// Returns the larger of two integers.
+fn Math::max(a: Int, b: Int) Int {
+    if a > b { return a; }
+    return b;
+}
+
+/// Clamps an integer `x` into `[lo, hi]`.
+fn Math::clamp(x: Int, lo: Int, hi: Int) Int {
+    if x < lo { return lo; }
+    if x > hi { return hi; }
+    return x;
+}
+
+/// Returns the smaller of two `Double` values.
+fn Math::min_f(a: Double, b: Double) Double {
+    if a < b { return a; }
+    return b;
+}
+
+/// Returns the larger of two `Double` values.
+fn Math::max_f(a: Double, b: Double) Double {
+    if a > b { return a; }
+    return b;
+}
+
+/// Clamps a `Double` `x` into `[lo, hi]`.
+fn Math::clamp_f(x: Double, lo: Double, hi: Double) Double {
+    if x < lo { return lo; }
+    if x > hi { return hi; }
+    return x;
+}
+
+/// Returns `-1`, `0`, or `1` indicating the sign of `x`.
+fn Math::sign(x: Int) Int {
+    if x < 0 { return -1; }
+    if x > 0 { return 1; }
+    return 0;
+}
+
+/// Raises integer `base` to non-negative integer `exp`.
+fn Math::pow(base: Int, exp: Int) Int {
+    if exp <= 0 { return 1; }
+    res := 1;
+    b := base;
+    e := exp;
+    while e > 0 {
+        if (e - (e / 2) * 2) == 1 {
+            res *= b;
+        }
+        b *= b;
+        e /= 2;
+    }
+    return res;
+}
+
+/// Returns the greatest common divisor of `a` and `b`.
+fn Math::gcd(a: Int, b: Int) Int {
+    x := Math::abs(a);
+    y := Math::abs(b);
+    while y != 0 {
+        t := x - (x / y) * y;
+        x = y;
+        y = t;
+    }
+    return x;
+}
+
+/// Returns the least common multiple of `a` and `b`.
+fn Math::lcm(a: Int, b: Int) Int {
+    if a == 0 or b == 0 { return 0; }
+    return Math::abs((a / Math::gcd(a, b)) * b);
+}
+
+/// Returns `true` if `n` is even.
+fn Math::is_even(n: Int) Bool {
+    return (n - (n / 2) * 2) == 0;
+}
+
+/// Returns `true` if `n` is odd.
+fn Math::is_odd(n: Int) Bool {
+    return (n - (n / 2) * 2) != 0;
+}
+
+/// Linearly interpolates between `a` and `b` by factor `t`.
+fn Math::lerp(a: Double, b: Double, t: Double) Double {
+    return a + (b - a) * t;
+}
+
+extern fn sin(x: Double) Double;
+extern fn cos(x: Double) Double;
+extern fn tan(x: Double) Double;
+extern fn asin(x: Double) Double;
+extern fn acos(x: Double) Double;
+extern fn atan(x: Double) Double;
+extern fn atan2(y: Double, x: Double) Double;
+extern fn sqrt(x: Double) Double;
+extern fn pow(x: Double, y: Double) Double;
+extern fn floor(x: Double) Double;
+extern fn ceil(x: Double) Double;
+extern fn round(x: Double) Double;
+extern fn lround(x: Double) Int;
+extern fn fmod(x: Double, y: Double) Double;
+
+/// Returns the sine of `x` (radians).
+fn Math::sin(x: Double) Double { return sin(x); }
+/// Returns the cosine of `x` (radians).
+fn Math::cos(x: Double) Double { return cos(x); }
+/// Returns the tangent of `x` (radians).
+fn Math::tan(x: Double) Double { return tan(x); }
+/// Returns the arc sine of `x` in radians.
+fn Math::asin(x: Double) Double { return asin(x); }
+/// Returns the arc cosine of `x` in radians.
+fn Math::acos(x: Double) Double { return acos(x); }
+/// Returns the arc tangent of `x` in radians.
+fn Math::atan(x: Double) Double { return atan(x); }
+/// Returns the arc tangent of `y / x` using signs to determine quadrant.
+fn Math::atan2(y: Double, x: Double) Double { return atan2(y, x); }
+/// Returns the square root of `x`.
+fn Math::sqrt(x: Double) Double { return sqrt(x); }
+/// Raises `Double` `x` to the power `y`.
+fn Math::pow_f(x: Double, y: Double) Double { return pow(x, y); }
+/// Rounds `x` down to the nearest integer `Double`.
+fn Math::floor(x: Double) Double { return floor(x); }
+/// Rounds `x` up to the nearest integer `Double`.
+fn Math::ceil(x: Double) Double { return ceil(x); }
+/// Rounds `x` to the nearest integer `Double`.
+fn Math::round(x: Double) Double { return round(x); }
+/// Rounds `x` to the nearest `Int`.
+fn Math::lround(x: Double) Int { return lround(x); }
+/// Returns the floating-point remainder of `x / y`.
+fn Math::fmod(x: Double, y: Double) Double { return fmod(x, y); }

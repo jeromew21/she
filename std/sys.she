@@ -1,0 +1,16 @@
+/// std/sys.she - Garbage collector and structural hashing utilities
+
+/// Triggers an immediate mark-and-sweep garbage collection cycle.
+fn Gc::collect() {
+    __builtin_gc_collect();
+}
+
+/// Returns the number of live GC-managed allocations.
+fn Gc::count() Int {
+    return __builtin_gc_count();
+}
+
+/// Computes a structural 64-bit hash for any value `val`.
+fn Hash::of[T](val: T) Int {
+    return __builtin_hash_of(val);
+}

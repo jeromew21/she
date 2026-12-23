@@ -1,0 +1,43 @@
+Vec2 :: struct {
+    x: Int,
+    y: Int
+}
+
+fn Vec2::make_positive(n: Int) ?Vec2 {
+    if n <= 0 {
+        return null;
+    }
+    return { .x = n, .y = n * 2 };
+}
+
+fn Vec2::scale(v: Vec2, factor: Int) Vec2 {
+    return { .x = v.x * factor, .y = v.y * factor };
+}
+
+fn Vec2::sum(v: Vec2) Int {
+    return v.x + v.y;
+}
+
+fn side_effect() Int {
+    println("SIDE EFFECT");
+    return 10;
+}
+
+a: ?Int = null;
+b: ?Int = 5;
+println(a == null);
+println(b != null);
+
+fn add_one(x: Int) Int {
+    return x + 1;
+}
+
+println(add_one?(a));
+println(add_one?(b));
+
+// Chaining optional calls: null short-circuits without evaluating side_effect()
+res1: ?Int = Vec2::sum?(Vec2::scale?(Vec2::make_positive(-3), side_effect()));
+println(res1 == null);
+
+res2: ?Int = Vec2::sum?(Vec2::scale?(Vec2::make_positive(4), 10));
+println(res2);

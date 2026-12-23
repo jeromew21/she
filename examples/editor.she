@@ -1,0 +1,1673 @@
+// Graphical Text Editor in she + Raylib + stdlib (JetBrains Mono, HiDPI)
+// Build: ./build/shec build examples/editor.she -o editor examples/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+
+import "std/math.she";
+import "std/str.she";
+import "std/list.she";
+import "std/fs.she";
+import "std/time.she";
+import "std/os.she";
+import "std/raylib.she";
+
+
+// Font, DPI, mouse wheel, and clipboard helpers (examples/she_raylib.c)
+
+fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
+    return a * 16777216 + b * 65536 + g * 256 + r;
+}
+
+// Catppuccin Mocha palette
+col_bg: const = rgba(24, 24, 37, 255);
+col_bar: const = rgba(30, 30, 46, 255);
+col_gutter: const = rgba(28, 28, 42, 255);
+col_cur_line: const = rgba(40, 42, 58, 255);
+col_sel: const = rgba(69, 71, 90, 220);
+col_find: const = rgba(137, 180, 250, 90);
+col_cursor: const = rgba(245, 224, 220, 255);
+col_text: const = rgba(205, 214, 244, 255);
+col_muted: const = rgba(127, 132, 156, 255);
+col_accent: const = rgba(137, 180, 250, 255);
+col_green: const = rgba(166, 227, 161, 255);
+col_peach: const = rgba(250, 179, 135, 255);
+col_mauve: const = rgba(203, 166, 247, 255);
+col_yellow: const = rgba(249, 226, 175, 255);
+col_sky: const = rgba(137, 220, 235, 255);
+col_input_bg: const = rgba(49, 50, 68, 255);
+
+// Raylib flags & buttons
+FLAG_VSYNC_HINT: const = 64;
+FLAG_WINDOW_RESIZABLE: const = 4;
+FLAG_WINDOW_HIGHDPI: const = 8192;
+MOUSE_BUTTON_LEFT: const = 0;
+
+// Type-safe key codes & Vim modes
+Key :: enum {
+    Minus = 45,
+    Slash = 47,
+    Equal = 61,
+    A = 65,
+    C = 67,
+    D = 68,
+    F = 70,
+    L = 76,
+    R = 82,
+    S = 83,
+    V = 86,
+    X = 88,
+    Y = 89,
+    Z = 90,
+    Escape = 256,
+    Enter = 257,
+    Tab = 258,
+    Backspace = 259,
+    Delete = 261,
+    Right = 262,
+    Left = 263,
+    Down = 264,
+    Up = 265,
+    PageUp = 266,
+    PageDown = 267,
+    Home = 268,
+    End = 269,
+    F3 = 292,
+    LeftShift = 340,
+    LeftControl = 341,
+    LeftSuper = 343,
+    RightShift = 344,
+    RightControl = 345,
+    RightSuper = 347,
+}
+
+VimMode :: enum {
+    Normal,
+    Insert,
+    Visual,
+    Command,
+}
+
+FONT_PATH: const = "/Users/jerome/Library/Fonts/JetBrainsMono-Regular.ttf";
+TOP_BAR_H: const = 38;
+STATUS_BAR_H: const = 30;
+FIND_BAR_H: const = 38;
+PAD_X: const = 14;
+PAD_Y: const = 10;
+
+EditState :: struct {
+    text: String,
+    row: Int,
+    col: Int,
+}
+
+SelBounds :: struct {
+    sr: Int,
+    sc: Int,
+    er: Int,
+    ec: Int,
+}
+
+file_path := "/tmp/she_editor_note.txt";
+cli_args := Os::args();
+if cli_args.length() > 1 {
+    file_path = cli_args[1];
+}
+
+font_id := 0;
+font_size := 20;
+loaded_raster_size := 0;
+
+lines: [String] = [
+    "// Welcome to she-edit (HiDPI Text Editor in she)",
+    "fn greet(name: String) {",
+    "    msg := " + String::from_char_code(34) + "Hello, " + String::from_char_code(34) + " + name + " + String::from_char_code(34) + "!" + String::from_char_code(34) + ";",
+    "    println(msg);",
+    "}",
+    "",
+    "for i in 0..3 {",
+    "    greet(" + String::from_char_code(34) + "she" + String::from_char_code(34) + ");",
+    "}"
+];
+
+cur_row := 0;
+cur_col := 0;
+sel_row := 0;
+sel_col := 0;
+has_sel := false;
+dragging := false;
+
+scroll_row := 0;
+scroll_x := 0;
+dirty := false;
+status_msg := "Ready";
+
+find_open := false;
+find_query := "";
+
+vim_mode := VimMode::Normal;
+vim_pending := "";
+vim_yank_line := "";
+vim_yank_is_line := false;
+cmd_text := "";
+should_quit := false;
+
+undo_stack: [EditState] = [];
+redo_stack: [EditState] = [];
+
+fn sync_font() {
+    if !Fs::exists(FONT_PATH) {
+        return;
+    }
+    dpi_pct := Rl::dpi_scale_pct();
+    target_raster := (font_size * dpi_pct) / 100;
+    if target_raster < font_size {
+        target_raster = font_size;
+    }
+    if target_raster != loaded_raster_size {
+        if font_id > 0 {
+            Rl::unload_font(font_id);
+        }
+        font_id = Rl::load_font(FONT_PATH, target_raster);
+        loaded_raster_size = target_raster;
+    }
+}
+
+fn draw_txt(text: String, x: Int, y: Int, size: Int, color: Int) {
+    Rl::draw_text_ex(font_id, text, x, y, size, 0, color);
+}
+
+fn measure_txt(text: String, size: Int) Int {
+    return Rl::measure_text_ex(font_id, text, size, 0);
+}
+
+fn key_hit(k: Key) Bool {
+    kc := k as Int;
+    return Rl::is_key_pressed(kc) or Rl::is_key_pressed_repeat(kc);
+}
+
+fn key_pressed(k: Key) Bool {
+    return Rl::is_key_pressed(k as Int);
+}
+
+fn key_down(k: Key) Bool {
+    return Rl::is_key_down(k as Int);
+}
+
+fn modifier_down() Bool {
+    return key_down(Key::LeftControl) or key_down(Key::RightControl) or
+           key_down(Key::LeftSuper) or key_down(Key::RightSuper);
+}
+
+fn shift_down() Bool {
+    return key_down(Key::LeftShift) or key_down(Key::RightShift);
+}
+
+fn line_h() Int {
+    return font_size + 8;
+}
+
+fn gutter_w() Int {
+    digits := String::from_int(lines.length()).length();
+    if digits < 3 {
+        digits = 3;
+    }
+    return digits * 11 + 28;
+}
+
+fn editor_top() Int {
+    if find_open {
+        return TOP_BAR_H + FIND_BAR_H;
+    }
+    return TOP_BAR_H;
+}
+
+fn visible_rows(win_h: Int) Int {
+    avail := win_h - editor_top() - STATUS_BAR_H - PAD_Y * 2;
+    r := avail / line_h();
+    if r < 1 {
+        return 1;
+    }
+    return r;
+}
+
+fn push_undo() {
+    nl := String::from_char_code(10);
+    snap: EditState = {
+        .text = lines.join(nl),
+        .row = cur_row,
+        .col = cur_col
+    };
+    undo_stack.append(snap);
+    if undo_stack.length() > 100 {
+        List::delete(undo_stack, 0);
+    }
+    redo_stack = [];
+}
+
+fn apply_state(st: EditState) {
+    nl := String::from_char_code(10);
+    lines = st.text.split(nl);
+    if lines.length() == 0 {
+        lines = [""];
+    }
+    cur_row = Math::clamp(st.row, 0, lines.length() - 1);
+    cur_col = Math::clamp(st.col, 0, lines[cur_row].length());
+    has_sel = false;
+    dirty = true;
+}
+
+fn do_undo() {
+    if undo_stack.length() == 0 {
+        status_msg = "Nothing to undo";
+        return;
+    }
+    nl := String::from_char_code(10);
+    rsnap: EditState = {
+        .text = lines.join(nl),
+        .row = cur_row,
+        .col = cur_col
+    };
+    redo_stack.append(rsnap);
+    idx := undo_stack.length() - 1;
+    st := undo_stack[idx];
+    List::delete(undo_stack, idx);
+    apply_state(st);
+    status_msg = "Undo";
+}
+
+fn do_redo() {
+    if redo_stack.length() == 0 {
+        status_msg = "Nothing to redo";
+        return;
+    }
+    nl := String::from_char_code(10);
+    usnap: EditState = {
+        .text = lines.join(nl),
+        .row = cur_row,
+        .col = cur_col
+    };
+    undo_stack.append(usnap);
+    idx := redo_stack.length() - 1;
+    st := redo_stack[idx];
+    List::delete(redo_stack, idx);
+    apply_state(st);
+    status_msg = "Redo";
+}
+
+fn make_sel_bounds(sr: Int, sc: Int, er: Int, ec: Int) SelBounds {
+    b: SelBounds = { .sr = sr, .sc = sc, .er = er, .ec = ec };
+    return b;
+}
+
+fn get_sel_bounds() SelBounds {
+    if sel_row < cur_row {
+        return make_sel_bounds(sel_row, sel_col, cur_row, cur_col);
+    }
+    if sel_row > cur_row {
+        return make_sel_bounds(cur_row, cur_col, sel_row, sel_col);
+    }
+    if sel_col <= cur_col {
+        return make_sel_bounds(sel_row, sel_col, cur_row, cur_col);
+    }
+    return make_sel_bounds(cur_row, cur_col, sel_row, sel_col);
+}
+
+fn clear_selection() {
+    has_sel = false;
+    sel_row = cur_row;
+    sel_col = cur_col;
+}
+
+fn update_selection_for_move(keep_sel: Bool) {
+    if keep_sel {
+        if !has_sel {
+            sel_row = cur_row;
+            sel_col = cur_col;
+            has_sel = true;
+        }
+    } else {
+        has_sel = false;
+    }
+}
+
+fn finalize_selection_after_move(keep_sel: Bool) {
+    if keep_sel {
+        if cur_row == sel_row and cur_col == sel_col {
+            has_sel = false;
+        }
+    } else {
+        sel_row = cur_row;
+        sel_col = cur_col;
+        has_sel = false;
+    }
+}
+
+fn get_selected_text() String {
+    if !has_sel {
+        return "";
+    }
+    b := get_sel_bounds();
+    if b.sr == b.er {
+        return lines[b.sr].slice(b.sc, b.ec);
+    }
+    nl := String::from_char_code(10);
+    out := lines[b.sr].slice(b.sc, lines[b.sr].length());
+    r := b.sr + 1;
+    while r < b.er {
+        out = out + nl + lines[r];
+        r += 1;
+    }
+    out = out + nl + lines[b.er].slice(0, b.ec);
+    return out;
+}
+
+fn delete_selection_raw() {
+    if !has_sel {
+        return;
+    }
+    b := get_sel_bounds();
+    if b.sr == b.er {
+        line := lines[b.sr];
+        lines[b.sr] = line.slice(0, b.sc) + line.slice(b.ec, line.length());
+    } else {
+        first_left := lines[b.sr].slice(0, b.sc);
+        last_right := lines[b.er].slice(b.ec, lines[b.er].length());
+        lines[b.sr] = first_left + last_right;
+        count := b.er - b.sr;
+        k := 0;
+        while k < count {
+            List::delete(lines, b.sr + 1);
+            k += 1;
+        }
+    }
+    cur_row = b.sr;
+    cur_col = b.sc;
+    clear_selection();
+    dirty = true;
+}
+
+fn clamp_cursor_and_scroll(win_w: Int, win_h: Int) {
+    if lines.length() == 0 {
+        lines = [""];
+    }
+    cur_row = Math::clamp(cur_row, 0, lines.length() - 1);
+    cur_col = Math::clamp(cur_col, 0, lines[cur_row].length());
+
+    vrows := visible_rows(win_h);
+    if cur_row < scroll_row {
+        scroll_row = cur_row;
+    }
+    if cur_row >= scroll_row + vrows {
+        scroll_row = cur_row - vrows + 1;
+    }
+    max_scroll_row := lines.length() - 1;
+    if scroll_row > max_scroll_row {
+        scroll_row = max_scroll_row;
+    }
+    if scroll_row < 0 {
+        scroll_row = 0;
+    }
+
+    // Horizontal scroll to keep cursor visible
+    gw := gutter_w();
+    text_area_w := win_w - gw - PAD_X - 24;
+    if text_area_w < 80 {
+        text_area_w = 80;
+    }
+    prefix := lines[cur_row].slice(0, cur_col);
+    cx := measure_txt(prefix, font_size);
+    if cx < scroll_x {
+        scroll_x = cx;
+    }
+    if cx > scroll_x + text_area_w {
+        scroll_x = cx - text_area_w;
+    }
+    if scroll_x < 0 {
+        scroll_x = 0;
+    }
+}
+
+fn insert_text_raw(txt: String) {
+    nl := String::from_char_code(10);
+    if txt.contains(nl) {
+        parts := txt.split(nl);
+        line := lines[cur_row];
+        left := line.slice(0, cur_col);
+        right := line.slice(cur_col, line.length());
+        lines[cur_row] = left + parts[0];
+        i := 1;
+        while i < parts.length() {
+            ins_row := cur_row + i;
+            lines.append("");
+            j := lines.length() - 1;
+            while j > ins_row {
+                lines[j] = lines[j - 1];
+                j -= 1;
+            }
+            if i == parts.length() - 1 {
+                lines[ins_row] = parts[i] + right;
+                cur_row = ins_row;
+                cur_col = parts[i].length();
+            } else {
+                lines[ins_row] = parts[i];
+            }
+            i += 1;
+        }
+        dirty = true;
+        return;
+    }
+    line := lines[cur_row];
+    left := line.slice(0, cur_col);
+    right := line.slice(cur_col, line.length());
+    lines[cur_row] = left + txt + right;
+    cur_col += txt.length();
+    dirty = true;
+}
+
+fn insert_text(txt: String) {
+    push_undo();
+    if has_sel {
+        delete_selection_raw();
+    }
+    insert_text_raw(txt);
+}
+
+fn leading_spaces(s: String) String {
+    i := 0;
+    n := s.length();
+    while i < n and s.at(i) == " " {
+        i += 1;
+    }
+    return s.slice(0, i);
+}
+
+fn insert_newline() {
+    push_undo();
+    if has_sel {
+        delete_selection_raw();
+    }
+    line := lines[cur_row];
+    indent := leading_spaces(line);
+    left := line.slice(0, cur_col);
+    right := line.slice(cur_col, line.length());
+    extra := "";
+    if left.trim().ends_with("{") {
+        extra = "    ";
+    }
+    lines[cur_row] = left;
+
+    lines.append("");
+    i := lines.length() - 1;
+    while i > cur_row + 1 {
+        lines[i] = lines[i - 1];
+        i -= 1;
+    }
+    lines[cur_row + 1] = indent + extra + right;
+    cur_row += 1;
+    cur_col = indent.length() + extra.length();
+    dirty = true;
+}
+
+fn handle_backspace() {
+    push_undo();
+    if has_sel {
+        delete_selection_raw();
+        return;
+    }
+    if cur_col > 0 {
+        line := lines[cur_row];
+        left := line.slice(0, cur_col - 1);
+        right := line.slice(cur_col, line.length());
+        lines[cur_row] = left + right;
+        cur_col -= 1;
+        dirty = true;
+    } else if cur_row > 0 {
+        prev_len := lines[cur_row - 1].length();
+        lines[cur_row - 1] = lines[cur_row - 1] + lines[cur_row];
+        List::delete(lines, cur_row);
+        cur_row -= 1;
+        cur_col = prev_len;
+        dirty = true;
+    }
+}
+
+fn handle_delete() {
+    push_undo();
+    if has_sel {
+        delete_selection_raw();
+        return;
+    }
+    line := lines[cur_row];
+    if cur_col < line.length() {
+        lines[cur_row] = line.slice(0, cur_col) + line.slice(cur_col + 1, line.length());
+        dirty = true;
+    } else if cur_row + 1 < lines.length() {
+        lines[cur_row] = line + lines[cur_row + 1];
+        List::delete(lines, cur_row + 1);
+        dirty = true;
+    }
+}
+
+fn duplicate_line() {
+    push_undo();
+    lines.append("");
+    i := lines.length() - 1;
+    while i > cur_row + 1 {
+        lines[i] = lines[i - 1];
+        i -= 1;
+    }
+    lines[cur_row + 1] = lines[cur_row];
+    cur_row += 1;
+    clear_selection();
+    dirty = true;
+    status_msg = "Duplicated line";
+}
+
+fn delete_line() {
+    push_undo();
+    if lines.length() == 1 {
+        lines[0] = "";
+        cur_col = 0;
+    } else {
+        List::delete(lines, cur_row);
+        if cur_row >= lines.length() {
+            cur_row = lines.length() - 1;
+        }
+        cur_col = Math::clamp(cur_col, 0, lines[cur_row].length());
+    }
+    clear_selection();
+    dirty = true;
+    status_msg = "Deleted line";
+}
+
+fn save_file() {
+    content := lines.join(String::from_char_code(10));
+    Fs::write_file(file_path, content) catch err {
+        status_msg = "Error: " + err.message();
+        return;
+    };
+    dirty = false;
+    status_msg = "Saved to " + file_path;
+}
+
+fn load_file_if_exists() {
+    txt := Fs::read_file(file_path) catch {
+        status_msg = "New buffer: " + file_path;
+        return;
+    };
+    nl := String::from_char_code(10);
+    lines = txt.split(nl);
+    if lines.length() == 0 {
+        lines = [""];
+    }
+    cur_row = 0;
+    cur_col = 0;
+    sel_row = 0;
+    sel_col = 0;
+    has_sel = false;
+    scroll_row = 0;
+    scroll_x = 0;
+    undo_stack = [];
+    redo_stack = [];
+    dirty = false;
+    status_msg = "Loaded " + file_path;
+}
+
+fn find_next() {
+    if find_query.length() == 0 {
+        return;
+    }
+    total := lines.length();
+    r := cur_row;
+    start_c := cur_col + 1;
+    step := 0;
+    while step <= total {
+        line := lines[r];
+        if start_c < line.length() {
+            sub := line.slice(start_c, line.length());
+            pos := sub.index_of(find_query);
+            if pos >= 0 {
+                cur_row = r;
+                sel_row = r;
+                sel_col = start_c + pos;
+                cur_col = sel_col + find_query.length();
+                has_sel = true;
+                status_msg = sprintf("Match at Ln %d, Col %d", r + 1, sel_col + 1);
+                return;
+            }
+        }
+        r += 1;
+        if r >= total {
+            r = 0;
+        }
+        start_c = 0;
+        step += 1;
+    }
+    status_msg = "No matches for '" + find_query + "'";
+}
+
+fn col_from_mouse_x(line: String, target_px: Int) Int {
+    if target_px <= 0 {
+        return 0;
+    }
+    n := line.length();
+    best_col := 0;
+    best_dist := target_px;
+    i := 1;
+    while i <= n {
+        w := measure_txt(line.slice(0, i), font_size);
+        dist := w - target_px;
+        if dist < 0 {
+            dist = 0 - dist;
+        }
+        if dist < best_dist {
+            best_dist = dist;
+            best_col = i;
+        }
+        if w > target_px + font_size {
+            i = n + 1;
+        } else {
+            i += 1;
+        }
+    }
+    return best_col;
+}
+
+// Syntax highlighting helpers for .she
+fn is_digit(ch: String) Bool {
+    c := String::char_code(ch);
+    return c >= 48 and c <= 57;
+}
+
+fn is_alpha(ch: String) Bool {
+    c := String::char_code(ch);
+    return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or c == 95;
+}
+
+fn is_alnum(ch: String) Bool {
+    return is_alpha(ch) or is_digit(ch);
+}
+
+fn is_upper(ch: String) Bool {
+    c := String::char_code(ch);
+    return c >= 65 and c <= 90;
+}
+
+fn is_keyword(w: String) Bool {
+    return w == "fn" or w == "return" or w == "if" or w == "else" or
+           w == "while" or w == "for" or w == "in" or w == "struct" or
+           w == "cstruct" or w == "union" or w == "enum" or w == "interface" or
+           w == "using" or w == "import" or w == "try" or w == "catch" or
+           w == "extern" or w == "const" or w == "pub" or w == "macro" or
+           w == "true" or w == "false" or w == "null" or w == "and" or
+           w == "or" or w == "as" or w == "break" or w == "continue" or w == "match";
+}
+
+fn draw_highlighted_line(line: String, base_x: Int, y: Int) {
+    n := line.length();
+    i := 0;
+    dq := String::from_char_code(34);
+    sq := "'";
+
+    while i < n {
+        x := base_x;
+        if i > 0 {
+            x = base_x + measure_txt(line.slice(0, i), font_size);
+        }
+        ch := line.at(i);
+
+        if ch == "/" and i + 1 < n and line.at(i + 1) == "/" {
+            rest := line.slice(i, n);
+            draw_txt(rest, x, y, font_size, col_muted);
+            return;
+        } else if ch == dq or ch == sq {
+            quote := ch;
+            j := i + 1;
+            while j < n and line.at(j) != quote {
+                j += 1;
+            }
+            if j < n { j = j + 1; }
+            draw_txt(line.slice(i, j), x, y, font_size, col_green);
+            i = j;
+        } else if is_digit(ch) {
+            j := i + 1;
+            while j < n and (is_digit(line.at(j)) or line.at(j) == ".") {
+                j += 1;
+            }
+            draw_txt(line.slice(i, j), x, y, font_size, col_peach);
+            i = j;
+        } else if is_alpha(ch) {
+            j := i + 1;
+            while j < n and is_alnum(line.at(j)) {
+                j += 1;
+            }
+            tok := line.slice(i, j);
+            tok_col := col_text;
+            if is_keyword(tok) {
+                tok_col = col_mauve;
+            } else if is_upper(tok.at(0)) {
+                tok_col = col_yellow;
+            } else if j < n and line.at(j) == "(" {
+                tok_col = col_accent;
+            }
+            draw_txt(tok, x, y, font_size, tok_col);
+            i = j;
+        } else if ch == " " {
+            j := i + 1;
+            while j < n and line.at(j) == " " {
+                j += 1;
+            }
+            i = j;
+        } else {
+            tok := line.slice(i, i + 1);
+            pcol := col_text;
+            if ch == "{" or ch == "}" or ch == "(" or ch == ")" or ch == "[" or ch == "]" {
+                pcol = col_sky;
+            }
+            draw_txt(tok, x, y, font_size, pcol);
+            i += 1;
+        }
+    }
+}
+
+load_file_if_exists();
+
+Rl::set_config_flags(FLAG_WINDOW_HIGHDPI + FLAG_WINDOW_RESIZABLE + FLAG_VSYNC_HINT);
+Rl::init_window(1120, 740, "she-edit - " + file_path);
+Rl::set_exit_key(0);
+Rl::set_target_fps(60);
+sync_font();
+
+fn first_non_space(s: String) Int {
+    i := 0;
+    n := s.length();
+    while i < n and s.at(i) == " " {
+        i += 1;
+    }
+    return i;
+}
+
+fn vim_word_forward() {
+    line := lines[cur_row];
+    n := line.length();
+    if cur_col >= n {
+        if cur_row + 1 < lines.length() {
+            cur_row += 1;
+            cur_col = first_non_space(lines[cur_row]);
+        }
+        return;
+    }
+    if is_alnum(line.at(cur_col)) {
+        while cur_col < n and is_alnum(line.at(cur_col)) {
+            cur_col += 1;
+        }
+    } else if line.at(cur_col) != " " {
+        while cur_col < n and !is_alnum(line.at(cur_col)) and line.at(cur_col) != " " {
+            cur_col += 1;
+        }
+    }
+    while cur_col < n and line.at(cur_col) == " " {
+        cur_col += 1;
+    }
+    if cur_col >= n and cur_row + 1 < lines.length() {
+        cur_row += 1;
+        cur_col = first_non_space(lines[cur_row]);
+    }
+}
+
+fn vim_word_backward() {
+    if cur_col == 0 {
+        if cur_row > 0 {
+            cur_row -= 1;
+            cur_col = lines[cur_row].length();
+        }
+        return;
+    }
+    line := lines[cur_row];
+    cur_col -= 1;
+    while cur_col > 0 and line.at(cur_col) == " " {
+        cur_col -= 1;
+    }
+    if is_alnum(line.at(cur_col)) {
+        while cur_col > 0 and is_alnum(line.at(cur_col - 1)) {
+            cur_col -= 1;
+        }
+    } else {
+        while cur_col > 0 and !is_alnum(line.at(cur_col - 1)) and line.at(cur_col - 1) != " " {
+            cur_col -= 1;
+        }
+    }
+}
+
+fn vim_word_end() {
+    line := lines[cur_row];
+    n := line.length();
+    if cur_col + 1 >= n {
+        if cur_row + 1 < lines.length() {
+            cur_row += 1;
+            cur_col = first_non_space(lines[cur_row]);
+            line = lines[cur_row];
+            n = line.length();
+        } else {
+            return;
+        }
+    } else {
+        cur_col += 1;
+    }
+    while cur_col < n and line.at(cur_col) == " " {
+        cur_col += 1;
+    }
+    if cur_col < n and is_alnum(line.at(cur_col)) {
+        while cur_col + 1 < n and is_alnum(line.at(cur_col + 1)) {
+            cur_col += 1;
+        }
+    }
+}
+
+fn toggle_comment_lines(r1: Int, r2: Int) {
+    push_undo();
+    all_commented := true;
+    r := r1;
+    while r <= r2 {
+        tr := lines[r].trim();
+        if tr.length() > 0 and !tr.starts_with("//") {
+            all_commented = false;
+        }
+        r += 1;
+    }
+    r = r1;
+    while r <= r2 {
+        ln := lines[r];
+        if all_commented {
+            sp := leading_spaces(ln).length();
+            if ln.slice(sp, ln.length()).starts_with("// ") {
+                lines[r] = ln.slice(0, sp) + ln.slice(sp + 3, ln.length());
+            } else if ln.slice(sp, ln.length()).starts_with("//") {
+                lines[r] = ln.slice(0, sp) + ln.slice(sp + 2, ln.length());
+            }
+        } else if ln.trim().length() > 0 {
+            lines[r] = "// " + ln;
+        }
+        r += 1;
+    }
+    dirty = true;
+    status_msg = "Toggled comment";
+}
+
+fn join_lines() {
+    if cur_row + 1 >= lines.length() { return; }
+    push_undo();
+    next_tr := lines[cur_row + 1].trim();
+    old_len := lines[cur_row].length();
+    if next_tr.length() > 0 {
+        lines[cur_row] = lines[cur_row] + " " + next_tr;
+    }
+    List::delete(lines, cur_row + 1);
+    cur_col = old_len;
+    dirty = true;
+    status_msg = "Joined lines";
+}
+
+fn jump_matching_bracket() {
+    line := lines[cur_row];
+    if cur_col >= line.length() { return; }
+    ch := line.at(cur_col);
+    open_ch := "";
+    close_ch := "";
+    dir := 0;
+    if ch == "(" { open_ch = "("; close_ch = ")"; dir = 1; }
+    else if ch == "[" { open_ch = "["; close_ch = "]"; dir = 1; }
+    else if ch == "{" { open_ch = "{"; close_ch = "}"; dir = 1; }
+    else if ch == ")" { open_ch = "("; close_ch = ")"; dir = -1; }
+    else if ch == "]" { open_ch = "["; close_ch = "]"; dir = -1; }
+    else if ch == "}" { open_ch = "{"; close_ch = "}"; dir = -1; }
+    if dir == 0 { return; }
+
+    depth := 0;
+    r := cur_row;
+    c := cur_col;
+    while r >= 0 and r < lines.length() {
+        ln := lines[r];
+        while c >= 0 and c < ln.length() {
+            cur := ln.at(c);
+            if dir == 1 {
+                if cur == open_ch { depth = depth + 1; }
+                else if cur == close_ch {
+                    depth -= 1;
+                    if depth == 0 { cur_row = r; cur_col = c; return; }
+                }
+            } else {
+                if cur == close_ch { depth = depth + 1; }
+                else if cur == open_ch {
+                    depth -= 1;
+                    if depth == 0 { cur_row = r; cur_col = c; return; }
+                }
+            }
+            c += dir;
+        }
+        r += dir;
+        if r >= 0 and r < lines.length() {
+            if dir == 1 { c = 0; } else { c = lines[r].length() - 1; }
+        }
+    }
+}
+
+fn exec_vim_command(raw: String) {
+    cmd := raw.trim();
+    if cmd == "w" {
+        save_file();
+    } else if cmd == "q" {
+        if dirty {
+            status_msg = "Unsaved changes! Use :q! or :wq";
+        } else {
+            should_quit = true;
+        }
+    } else if cmd == "q!" {
+        should_quit = true;
+    } else if cmd == "wq" or cmd == "x" {
+        save_file();
+        should_quit = true;
+    } else if cmd == "new" {
+        push_undo();
+        lines = [""];
+        cur_row = 0;
+        cur_col = 0;
+        has_sel = false;
+        dirty = true;
+        status_msg = "Cleared buffer";
+    } else if cmd == "trim" {
+        push_undo();
+        for ri in 0..lines.length() {
+            ln := lines[ri];
+            end_i := ln.length();
+            while end_i > 0 and (ln.at(end_i - 1) == " " or ln.at(end_i - 1) == "\t") {
+                end_i -= 1;
+            }
+            lines[ri] = ln.slice(0, end_i);
+        }
+        dirty = true;
+        status_msg = "Trimmed trailing whitespace";
+    } else if cmd.starts_with("e ") {
+        new_path := cmd.slice(2, cmd.length()).trim();
+        if new_path.length() > 0 {
+            file_path = new_path;
+            Rl::set_window_title("she-edit - " + file_path);
+            load_file_if_exists();
+        }
+    } else if cmd.length() > 0 and is_digit(cmd.at(0)) {
+        ln := parse_int(cmd);
+        if ln >= 1 {
+            cur_row = Math::clamp(ln - 1, 0, lines.length() - 1);
+            cur_col = 0;
+            status_msg = sprintf("Line %d", cur_row + 1);
+        } else {
+            status_msg = "Unknown command: :" + cmd;
+        }
+    } else {
+        status_msg = "Unknown command: :" + cmd;
+    }
+}
+
+while !Rl::window_should_close() and !should_quit {
+    sync_font();
+    win_w := Rl::screen_width();
+    win_h := Rl::screen_height();
+    gw := gutter_w();
+    ed_top := editor_top();
+    vrows := visible_rows(win_h);
+    lh := line_h();
+
+    mod := modifier_down();
+    sh := shift_down();
+
+    // Zoom with Cmd/Ctrl + '=' or '-'
+    if mod and key_pressed(Key::Equal) {
+        if font_size < 36 {
+            font_size += 2;
+            status_msg = sprintf("Zoom: %dpx", font_size);
+        }
+    } else if mod and key_pressed(Key::Minus) {
+        if font_size > 12 {
+            font_size -= 2;
+            status_msg = sprintf("Zoom: %dpx", font_size);
+        }
+    }
+
+    // File & Find & Clipboard shortcuts
+    if mod and key_pressed(Key::S) {
+        save_file();
+    } else if mod and key_pressed(Key::R) {
+        load_file_if_exists();
+    } else if mod and key_pressed(Key::F) {
+        find_open = !find_open;
+        if find_open {
+            status_msg = "Find mode (Enter/F3: next, Esc: close)";
+        }
+    } else if mod and key_pressed(Key::Slash) {
+        if has_sel {
+            sb := get_sel_bounds();
+            toggle_comment_lines(sb.sr, sb.er);
+        } else {
+            toggle_comment_lines(cur_row, cur_row);
+        }
+    } else if mod and key_pressed(Key::Z) {
+        if sh {
+            do_redo();
+        } else {
+            do_undo();
+        }
+    } else if mod and key_pressed(Key::Y) {
+        do_redo();
+    } else if mod and key_pressed(Key::A) {
+        sel_row = 0;
+        sel_col = 0;
+        cur_row = lines.length() - 1;
+        cur_col = lines[cur_row].length();
+        has_sel = !(cur_row == 0 and cur_col == 0);
+    } else if mod and key_pressed(Key::C) {
+        if has_sel {
+            Rl::set_clipboard(get_selected_text());
+            status_msg = "Copied selection";
+        }
+    } else if mod and key_pressed(Key::X) {
+        if has_sel {
+            Rl::set_clipboard(get_selected_text());
+            push_undo();
+            delete_selection_raw();
+            status_msg = "Cut selection";
+        }
+    } else if mod and key_pressed(Key::V) {
+        clip := Rl::get_clipboard();
+        if clip.length() > 0 {
+            insert_text(clip);
+            status_msg = "Pasted";
+        }
+    } else if mod and key_pressed(Key::D) {
+        duplicate_line();
+    } else if mod and key_pressed(Key::L) {
+        delete_line();
+    }
+
+    if key_pressed(Key::F3) and find_query.length() > 0 {
+        find_next();
+    }
+    if key_pressed(Key::Escape) {
+        if find_open {
+            find_open = false;
+            status_msg = "Ready";
+        } else if vim_mode == VimMode::Insert or vim_mode == VimMode::Visual or vim_mode == VimMode::Command {
+            if vim_mode == VimMode::Insert and cur_col > 0 {
+                cur_col -= 1;
+            }
+            vim_mode = VimMode::Normal;
+            vim_pending = "";
+            cmd_text = "";
+            clear_selection();
+            status_msg = "NORMAL";
+        } else {
+            vim_pending = "";
+            clear_selection();
+        }
+    }
+
+    // Mouse wheel scroll
+    wheel := Rl::mouse_wheel();
+    if wheel != 0 {
+        scroll_row = scroll_row - wheel * 3;
+        if scroll_row < 0 {
+            scroll_row = 0;
+        }
+        if scroll_row >= lines.length() {
+            scroll_row = lines.length() - 1;
+        }
+    }
+
+    // Mouse click / drag in editor area
+    mx := Rl::mouse_x();
+    my := Rl::mouse_y();
+    if Rl::is_mouse_button_pressed(MOUSE_BUTTON_LEFT) {
+        if my >= ed_top and my < win_h - STATUS_BAR_H and mx >= gw {
+            clicked_row := scroll_row + (my - ed_top - PAD_Y) / lh;
+            clicked_row = Math::clamp(clicked_row, 0, lines.length() - 1);
+            rel_x := mx - (gw + PAD_X) + scroll_x;
+            clicked_col := col_from_mouse_x(lines[clicked_row], rel_x);
+            if sh {
+                if !has_sel {
+                    sel_row = cur_row;
+                    sel_col = cur_col;
+                    has_sel = true;
+                }
+            } else {
+                sel_row = clicked_row;
+                sel_col = clicked_col;
+                has_sel = false;
+            }
+            cur_row = clicked_row;
+            cur_col = clicked_col;
+            dragging = true;
+        }
+    }
+    if dragging {
+        if Rl::is_mouse_button_down(MOUSE_BUTTON_LEFT) {
+            drag_row := scroll_row + (my - ed_top - PAD_Y) / lh;
+            drag_row = Math::clamp(drag_row, 0, lines.length() - 1);
+            rel_x := mx - (gw + PAD_X) + scroll_x;
+            drag_col := col_from_mouse_x(lines[drag_row], rel_x);
+            cur_row = drag_row;
+            cur_col = drag_col;
+            has_sel = !(cur_row == sel_row and cur_col == sel_col);
+        } else {
+            dragging = false;
+        }
+    }
+
+    // Character input (Find bar, Vim Command, Vim Normal/Visual, or Insert)
+    ch := Rl::get_char_pressed();
+    while ch > 0 {
+        if !mod and ch >= 32 and ch <= 126 {
+            cstr := String::from_char_code(ch);
+            if find_open {
+                find_query += cstr;
+            } else if vim_mode == VimMode::Command {
+                cmd_text += cstr;
+            } else if vim_mode == VimMode::Insert {
+                insert_text(cstr);
+            } else {
+                // Normal or Visual mode
+                vis := (vim_mode == VimMode::Visual);
+                    handled_pending := false;
+                    if vim_pending == "g" {
+                        if cstr == "g" {
+                            update_selection_for_move(vis);
+                            cur_row = 0;
+                            cur_col = 0;
+                            finalize_selection_after_move(vis);
+                        }
+                        vim_pending = "";
+                        handled_pending = true;
+                    }
+                    if !handled_pending and vim_pending == "d" {
+                        if cstr == "d" {
+                            vim_yank_line = lines[cur_row];
+                            vim_yank_is_line = true;
+                            Rl::set_clipboard(vim_yank_line);
+                            delete_line();
+                        }
+                        vim_pending = "";
+                        handled_pending = true;
+                    }
+                    if !handled_pending and vim_pending == "y" {
+                        if cstr == "y" {
+                            vim_yank_line = lines[cur_row];
+                            vim_yank_is_line = true;
+                            Rl::set_clipboard(vim_yank_line);
+                            status_msg = "Yanked line";
+                        }
+                        vim_pending = "";
+                        handled_pending = true;
+                    }
+
+                    if !handled_pending {
+                        if cstr == "h" {
+                            update_selection_for_move(vis);
+                            if cur_col > 0 { cur_col = cur_col - 1; }
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "l" {
+                            update_selection_for_move(vis);
+                            if cur_col < lines[cur_row].length() { cur_col = cur_col + 1; }
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "j" {
+                            update_selection_for_move(vis);
+                            if cur_row + 1 < lines.length() { cur_row = cur_row + 1; }
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "k" {
+                            update_selection_for_move(vis);
+                            if cur_row > 0 { cur_row = cur_row - 1; }
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "0" {
+                            update_selection_for_move(vis);
+                            cur_col = 0;
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "^" {
+                            update_selection_for_move(vis);
+                            cur_col = first_non_space(lines[cur_row]);
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "$" {
+                            update_selection_for_move(vis);
+                            cur_col = lines[cur_row].length();
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "w" {
+                            update_selection_for_move(vis);
+                            vim_word_forward();
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "b" {
+                            update_selection_for_move(vis);
+                            vim_word_backward();
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "e" {
+                            update_selection_for_move(vis);
+                            vim_word_end();
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "G" {
+                            update_selection_for_move(vis);
+                            cur_row = lines.length() - 1;
+                            cur_col = first_non_space(lines[cur_row]);
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "{" {
+                            update_selection_for_move(vis);
+                            if cur_row > 0 {
+                                cur_row -= 1;
+                                while cur_row > 0 and lines[cur_row].trim().length() > 0 {
+                                    cur_row -= 1;
+                                }
+                            }
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "}" {
+                            update_selection_for_move(vis);
+                            if cur_row + 1 < lines.length() {
+                                cur_row += 1;
+                                while cur_row + 1 < lines.length() and lines[cur_row].trim().length() > 0 {
+                                    cur_row += 1;
+                                }
+                            }
+                            finalize_selection_after_move(vis);
+                        }
+                        if cstr == "g" {
+                            vim_pending = "g";
+                        }
+                        if cstr == "/" {
+                            find_open = true;
+                            status_msg = "Find mode (Enter/F3: next, Esc: close)";
+                        } else if cstr == "%" {
+                            jump_matching_bracket();
+                        } else if cstr == "n" and find_query.length() > 0 {
+                            find_next();
+                        }
+
+                        if !vis {
+                            if cstr == "i" {
+                                vim_mode = VimMode::Insert;
+                                status_msg = "INSERT";
+                            } else if cstr == "I" {
+                                cur_col = first_non_space(lines[cur_row]);
+                                vim_mode = VimMode::Insert;
+                                status_msg = "INSERT";
+                            } else if cstr == "a" {
+                                if cur_col < lines[cur_row].length() {
+                                    cur_col += 1;
+                                }
+                                vim_mode = VimMode::Insert;
+                                status_msg = "INSERT";
+                            } else if cstr == "A" {
+                                cur_col = lines[cur_row].length();
+                                vim_mode = VimMode::Insert;
+                                status_msg = "INSERT";
+                            } else if cstr == "o" {
+                                cur_col = lines[cur_row].length();
+                                insert_newline();
+                                vim_mode = VimMode::Insert;
+                                status_msg = "INSERT";
+                            } else if cstr == "O" {
+                                push_undo();
+                                indent := leading_spaces(lines[cur_row]);
+                                lines.append("");
+                                k := lines.length() - 1;
+                                while k > cur_row {
+                                    lines[k] = lines[k - 1];
+                                    k -= 1;
+                                }
+                                lines[cur_row] = indent;
+                                cur_col = indent.length();
+                                dirty = true;
+                                vim_mode = VimMode::Insert;
+                                status_msg = "INSERT";
+                            } else if cstr == "J" {
+                                join_lines();
+                            } else if cstr == "x" {
+                                if cur_col < lines[cur_row].length() {
+                                    handle_delete();
+                                }
+                            } else if cstr == "u" {
+                                do_undo();
+                            } else if cstr == "d" {
+                                vim_pending = "d";
+                            } else if cstr == "y" {
+                                vim_pending = "y";
+                            } else if cstr == "p" {
+                                if vim_yank_is_line {
+                                    push_undo();
+                                    lines.append("");
+                                    k := lines.length() - 1;
+                                    while k > cur_row + 1 {
+                                        lines[k] = lines[k - 1];
+                                        k -= 1;
+                                    }
+                                    lines[cur_row + 1] = vim_yank_line;
+                                    cur_row += 1;
+                                    cur_col = first_non_space(vim_yank_line);
+                                    dirty = true;
+                                    status_msg = "Pasted line";
+                                } else {
+                                    clip := Rl::get_clipboard();
+                                    if clip.length() > 0 {
+                                        insert_text(clip);
+                                    }
+                                }
+                            } else if cstr == "P" {
+                                if vim_yank_is_line {
+                                    push_undo();
+                                    lines.append("");
+                                    k := lines.length() - 1;
+                                    while k > cur_row {
+                                        lines[k] = lines[k - 1];
+                                        k -= 1;
+                                    }
+                                    lines[cur_row] = vim_yank_line;
+                                    cur_col = first_non_space(vim_yank_line);
+                                    dirty = true;
+                                    status_msg = "Pasted line above";
+                                }
+                            } else if cstr == "v" {
+                                vim_mode = VimMode::Visual;
+                                sel_row = cur_row;
+                                sel_col = cur_col;
+                                has_sel = true;
+                                status_msg = "VISUAL";
+                            } else if cstr == ":" {
+                                vim_mode = VimMode::Command;
+                                cmd_text = "";
+                            }
+                        } else {
+                            // Visual mode actions
+                            if cstr == "v" {
+                                vim_mode = VimMode::Normal;
+                                clear_selection();
+                                status_msg = "NORMAL";
+                            } else if cstr == "C" {
+                                if has_sel {
+                                    sb := get_sel_bounds();
+                                    toggle_comment_lines(sb.sr, sb.er);
+                                }
+                                vim_mode = VimMode::Normal;
+                                clear_selection();
+                            } else if cstr == "y" {
+                                if has_sel {
+                                    Rl::set_clipboard(get_selected_text());
+                                    vim_yank_is_line = false;
+                                    status_msg = "Yanked selection";
+                                }
+                                vim_mode = VimMode::Normal;
+                                clear_selection();
+                            } else if cstr == "d" or cstr == "x" {
+                                if has_sel {
+                                    Rl::set_clipboard(get_selected_text());
+                                    vim_yank_is_line = false;
+                                    push_undo();
+                                    delete_selection_raw();
+                                    status_msg = "Deleted selection";
+                                }
+                                vim_mode = VimMode::Normal;
+                            }
+                        }
+                    }
+                }
+        }
+        ch = Rl::get_char_pressed();
+    }
+
+    if find_open {
+        if key_hit(Key::Backspace) and find_query.length() > 0 {
+            find_query = find_query.slice(0, find_query.length() - 1);
+        }
+        if key_hit(Key::Enter) {
+            find_next();
+        }
+    } else if vim_mode == VimMode::Command {
+        if key_hit(Key::Backspace) {
+            if cmd_text.length() > 0 {
+                cmd_text = cmd_text.slice(0, cmd_text.length() - 1);
+            } else {
+                vim_mode = VimMode::Normal;
+            }
+        }
+        if key_hit(Key::Enter) {
+            exec_vim_command(cmd_text);
+            vim_mode = VimMode::Normal;
+            cmd_text = "";
+        }
+    } else if vim_mode == VimMode::Insert {
+        if key_hit(Key::Enter) {
+            insert_newline();
+        }
+        if key_hit(Key::Tab) {
+            insert_text("    ");
+        }
+        if key_hit(Key::Backspace) {
+            handle_backspace();
+        }
+        if key_hit(Key::Delete) {
+            handle_delete();
+        }
+    } else {
+        if key_hit(Key::Enter) {
+            if cur_row + 1 < lines.length() {
+                cur_row += 1;
+                cur_col = first_non_space(lines[cur_row]);
+            }
+        }
+        if key_hit(Key::Backspace) {
+            if cur_col > 0 { cur_col = cur_col - 1; }
+        }
+    }
+
+    // Cursor navigation
+    if key_hit(Key::Left) {
+        update_selection_for_move(sh);
+        if cur_col > 0 {
+            cur_col -= 1;
+        } else if cur_row > 0 {
+            cur_row -= 1;
+            cur_col = lines[cur_row].length();
+        }
+        finalize_selection_after_move(sh);
+    } else if key_hit(Key::Right) {
+        update_selection_for_move(sh);
+        if cur_col < lines[cur_row].length() {
+            cur_col += 1;
+        } else if cur_row + 1 < lines.length() {
+            cur_row += 1;
+            cur_col = 0;
+        }
+        finalize_selection_after_move(sh);
+    } else if key_hit(Key::Up) {
+        update_selection_for_move(sh);
+        if cur_row > 0 {
+            cur_row -= 1;
+        }
+        finalize_selection_after_move(sh);
+    } else if key_hit(Key::Down) {
+        update_selection_for_move(sh);
+        if cur_row + 1 < lines.length() {
+            cur_row += 1;
+        }
+        finalize_selection_after_move(sh);
+    } else if key_pressed(Key::Home) {
+        update_selection_for_move(sh);
+        cur_col = 0;
+        finalize_selection_after_move(sh);
+    } else if key_pressed(Key::End) {
+        update_selection_for_move(sh);
+        cur_col = lines[cur_row].length();
+        finalize_selection_after_move(sh);
+    } else if key_hit(Key::PageUp) {
+        update_selection_for_move(sh);
+        cur_row = cur_row - (vrows - 2);
+        if cur_row < 0 { cur_row = 0; }
+        finalize_selection_after_move(sh);
+    } else if key_hit(Key::PageDown) {
+        update_selection_for_move(sh);
+        cur_row = cur_row + (vrows - 2);
+        if cur_row >= lines.length() { cur_row = lines.length() - 1; }
+        finalize_selection_after_move(sh);
+    }
+
+    if wheel == 0 and !dragging {
+        clamp_cursor_and_scroll(win_w, win_h);
+    } else {
+        cur_row = Math::clamp(cur_row, 0, lines.length() - 1);
+        cur_col = Math::clamp(cur_col, 0, lines[cur_row].length());
+    }
+
+    // Draw
+    Rl::begin_drawing();
+    Rl::clear_background(col_bg);
+
+    // Top bar
+    Rl::draw_rect(0, 0, win_w, TOP_BAR_H, col_bar);
+    title := file_path;
+    if dirty {
+        title = title + " [modified]";
+    }
+    draw_txt(title, 14, 10, 17, col_accent);
+
+    dpi_pct := Rl::dpi_scale_pct();
+    pos_label := sprintf("Ln %d, Col %d  |  %dpx (%d%% DPI)", cur_row + 1, cur_col + 1, font_size, dpi_pct);
+    draw_txt(pos_label, win_w - measure_txt(pos_label, 16) - 14, 11, 16, col_muted);
+
+    // Optional Find bar
+    if find_open {
+        Rl::draw_rect(0, TOP_BAR_H, win_w, FIND_BAR_H, col_gutter);
+        draw_txt("Find:", 14, TOP_BAR_H + 10, 16, col_accent);
+        Rl::draw_rect(72, TOP_BAR_H + 5, 320, FIND_BAR_H - 10, col_input_bg);
+        draw_txt(find_query, 82, TOP_BAR_H + 10, 16, col_text);
+        draw_txt("Enter/F3: Next   Esc: Close", 412, TOP_BAR_H + 10, 15, col_muted);
+    }
+
+    // Gutter
+    Rl::draw_rect(0, ed_top, gw, win_h - ed_top - STATUS_BAR_H, col_gutter);
+
+    // Clip text area
+    Rl::begin_scissor(gw, ed_top, win_w - gw, win_h - ed_top - STATUS_BAR_H);
+
+    sb := get_sel_bounds();
+    for vr in 0..vrows {
+        row_idx := scroll_row + vr;
+        if row_idx < lines.length() {
+            y := ed_top + PAD_Y + vr * lh;
+            line := lines[row_idx];
+            if row_idx == cur_row {
+                Rl::draw_rect(gw, y - 2, win_w - gw, lh, col_cur_line);
+            }
+
+            // Selection highlight
+            if has_sel and row_idx >= sb.sr and row_idx <= sb.er {
+                c_start := 0;
+                if row_idx == sb.sr { c_start = sb.sc; }
+                c_end := line.length();
+                if row_idx == sb.er { c_end = sb.ec; }
+                sx := gw + PAD_X - scroll_x + measure_txt(line.slice(0, c_start), font_size);
+                sw := measure_txt(line.slice(c_start, c_end), font_size);
+                if row_idx < sb.er and sw < 8 {
+                    sw = 8;
+                }
+                if sw > 0 {
+                    Rl::draw_rect(sx, y - 1, sw, lh - 2, col_sel);
+                }
+            }
+
+            // Find match highlight
+            if find_open and find_query.length() > 0 {
+                search_from := 0;
+                qlen := find_query.length();
+                while search_from <= line.length() - qlen {
+                    mpos := line.slice(search_from, line.length()).index_of(find_query);
+                    if mpos >= 0 {
+                        abs_pos := search_from + mpos;
+                        fx := gw + PAD_X - scroll_x + measure_txt(line.slice(0, abs_pos), font_size);
+                        fw := measure_txt(find_query, font_size);
+                        Rl::draw_rect(fx, y - 1, fw, lh - 2, col_find);
+                        search_from = abs_pos + qlen;
+                    } else {
+                        search_from = line.length() + 1;
+                    }
+                }
+            }
+
+            draw_highlighted_line(line, gw + PAD_X - scroll_x, y);
+
+            // Blinking cursor (block in Normal/Visual, thin bar in Insert)
+            if row_idx == cur_row and !find_open {
+                blink := (Time::now_ms() / 500);
+                if (blink - (blink / 2) * 2) == 0 or vim_mode != VimMode::Insert {
+                    prefix := line.slice(0, cur_col);
+                    cx := gw + PAD_X - scroll_x + measure_txt(prefix, font_size);
+                    if vim_mode == VimMode::Insert {
+                        Rl::draw_rect(cx, y, 2, font_size + 2, col_cursor);
+                    } else {
+                        cw := 10;
+                        if cur_col < line.length() {
+                            cw = measure_txt(line.at(cur_col), font_size);
+                            if cw < 8 { cw = 8; }
+                        }
+                        Rl::draw_rect(cx, y, cw, font_size + 2, rgba(245, 224, 220, 140));
+                    }
+                }
+            }
+        }
+    }
+
+    Rl::end_scissor();
+
+    // Draw line numbers over gutter (outside scissor)
+    for vr in 0..vrows {
+        row_idx := scroll_row + vr;
+        if row_idx < lines.length() {
+            y := ed_top + PAD_Y + vr * lh;
+            ln_str := String::from_int(row_idx + 1);
+            ln_col := col_muted;
+            if row_idx == cur_row { ln_col = col_peach; }
+            draw_txt(ln_str, gw - measure_txt(ln_str, 15) - 10, y + 2, 15, ln_col);
+        }
+    }
+
+    // Status bar
+    Rl::draw_rect(0, win_h - STATUS_BAR_H, win_w, STATUS_BAR_H, col_bar);
+    mode_lbl := "NORMAL";
+    mode_col := col_mauve;
+    match vim_mode {
+        Normal => { mode_lbl = "NORMAL"; mode_col = col_mauve; },
+        Insert => { mode_lbl = "INSERT"; mode_col = col_green; },
+        Visual => { mode_lbl = "VISUAL"; mode_col = col_peach; },
+        Command => { mode_lbl = "COMMAND"; mode_col = col_yellow; },
+    }
+    mode_w := measure_txt(mode_lbl, 14) + 18;
+    Rl::draw_rect(8, win_h - STATUS_BAR_H + 4, mode_w, STATUS_BAR_H - 8, col_input_bg);
+    draw_txt(mode_lbl, 17, win_h - STATUS_BAR_H + 7, 14, mode_col);
+
+    if vim_mode == VimMode::Command {
+        draw_txt(":" + cmd_text + "_", 18 + mode_w, win_h - STATUS_BAR_H + 7, 15, col_yellow);
+    } else {
+        status_col := col_green;
+        if dirty { status_col = col_peach; }
+        draw_txt(status_msg, 18 + mode_w, win_h - STATUS_BAR_H + 7, 15, status_col);
+    }
+    hints := sprintf("Ln %d/%d  Col %d | i/a/o v dd/yy/p J %% Cmd+/ :w :q", cur_row + 1, lines.length(), cur_col + 1);
+    draw_txt(hints, win_w - measure_txt(hints, 14) - 14, win_h - STATUS_BAR_H + 8, 14, col_muted);
+
+    Rl::end_drawing();
+}
+
+if font_id > 0 {
+    Rl::unload_font(font_id);
+}
+Rl::close_window();

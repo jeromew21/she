@@ -1,0 +1,7 @@
+import "std/map.she";
+import "std/list.she";
+xs: [Int] = [];
+m := Map::new[String, Int]();
+println(xs.length());
+println(m.len());
+println(m.keys().length());

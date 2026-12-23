@@ -1,0 +1,33 @@
+// Operator precedence & unary ops
+import "std/list.she";
+import "std/str.she";
+println(1 + 2 * 3 - 4 / 2);
+println((1 + 2) * (3 - 4) / 3);
+println(-5 + 12);
+println(!(1 == 2));
+
+// Double arithmetic & comparisons
+d1 := 1.5 + 2.25;
+d2 := d1 * 2.0 - 0.5;
+println(d1, d2);
+println(d1 < d2, d2 >= 7.0, d1 != d2);
+
+// Nested struct + tuple + list combinations
+Entry :: struct {
+    key: String,
+    coords: (Int, Int)
+}
+
+entries: [Entry] = [
+    { .key = "alpha", .coords = (1, 2) },
+    { .key = "beta", .coords = (3, 4) }
+];
+entries[1].coords.0 = 30;
+for i, e in entries {
+    println(i, e.key, e.coords.0, e.coords.1);
+}
+
+// String & parse_int builtins
+word := "Hello";
+println(word.length(), word.at(1), "A".char_code(), String::from_char_code(66));
+println(parse_int("12345") + 5);

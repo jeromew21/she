@@ -1,0 +1,56 @@
+// Short-circuit evaluation test
+calls := 0;
+fn side_effect(ret: Bool) Bool {
+    calls = calls + 1;
+    return ret;
+}
+
+if false and side_effect(true) {
+    println("bad1");
+}
+println(calls);
+
+if true or side_effect(false) {
+    println("ok1");
+}
+println(calls);
+
+if true and side_effect(true) {
+    println("ok2");
+}
+println(calls);
+
+if false or side_effect(false) {
+    println("bad2");
+}
+println(calls);
+
+// Mutual recursion
+fn is_even_r(n: Int) Bool {
+    if n == 0 { return true; }
+    return is_odd_r(n - 1);
+}
+
+fn is_odd_r(n: Int) Bool {
+    if n == 0 { return false; }
+    return is_even_r(n - 1);
+}
+
+println(is_even_r(10), is_odd_r(10), is_even_r(7), is_odd_r(7));
+
+// Early return from nested loops
+fn search_2d(target: Int) (Int, Int) {
+    for r in 0..4 {
+        for c in 0..4 {
+            if r * 10 + c == target {
+                return (r, c);
+            }
+        }
+    }
+    return (-1, -1);
+}
+
+p := search_2d(23);
+println(p.0, p.1);
+q := search_2d(99);
+println(q.0, q.1);

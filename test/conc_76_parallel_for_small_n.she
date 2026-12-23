@@ -1,0 +1,7 @@
+import "std/task.she";
+a := AtomicInt::new(0);
+Thread::parallel_for(2, 8, fn(s: Int, e: Int) {
+    for i in s..e { a.add(1); }
+});
+Thread::parallel_for(0, 4, fn(s: Int, e: Int) { a.add(100); });
+println(a.get());

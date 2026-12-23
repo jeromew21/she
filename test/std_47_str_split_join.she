@@ -1,0 +1,4 @@
+import "std/str.she";
+parts := "a::b::c::d".split("::");
+println(parts.length());
+println(parts.join("-"));

@@ -1,0 +1,15 @@
+fn crc8(xs: [Int]) Int {
+    crc := 0;
+    for b in xs {
+        crc = crc ^ b;
+        for bit in 0..8 {
+            if (crc & 128) != 0 {
+                crc = ((crc << 1) ^ 7) & 255;
+            } else {
+                crc = (crc << 1) & 255;
+            }
+        }
+    }
+    return crc;
+}
+println(crc8([1, 2, 3, 4]));

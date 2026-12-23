@@ -1,0 +1,5 @@
+import "std/fs.she";
+p := "/tmp/she_test_fs_59.txt";
+Fs::write_file(p, "hello she fs") catch {};
+println(Fs::exists(p));
+println(Fs::read_file(p) catch "");

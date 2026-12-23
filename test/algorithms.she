@@ -1,0 +1,124 @@
+import "std/list.she";
+
+// Sieve of Eratosthenes
+fn primes_up_to(limit: Int) [Int] {
+    is_prime: [Bool] = [];
+    for _ in 0..limit {
+        is_prime.append(true);
+    }
+    if limit > 0 { is_prime[0] = false; }
+    if limit > 1 { is_prime[1] = false; }
+    for p := 2; p * p < limit; p = p + 1 {
+        if is_prime[p] {
+            for m := p * p; m < limit; m = m + p {
+                is_prime[m] = false;
+            }
+        }
+    }
+    out: [Int] = [];
+    for i, flag in is_prime {
+        if flag {
+            out.append(i);
+        }
+    }
+    return out;
+}
+
+println(primes_up_to(30));
+
+// Binary search returning ?Int
+fn binary_search(xs: [Int], target: Int) ?Int {
+    lo := 0;
+    hi := xs.length() - 1;
+    while lo <= hi {
+        mid := lo + (hi - lo) / 2;
+        if xs[mid] == target {
+            return mid;
+        }
+        if xs[mid] < target {
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return null;
+}
+
+sorted := [2, 5, 8, 12, 16, 23, 38, 56, 72, 91];
+println(binary_search(sorted, 23));
+println(binary_search(sorted, 2));
+println(binary_search(sorted, 91));
+println(binary_search(sorted, 40) == null);
+
+// Matrix multiplication
+fn matmul(a: [[Int]], b: [[Int]]) [[Int]] {
+    rows := a.length();
+    cols := b[0].length();
+    inner := b.length();
+    res: [[Int]] = [];
+    for i in 0..rows {
+        row: [Int] = [];
+        for j in 0..cols {
+            acc := 0;
+            for k in 0..inner {
+                acc = acc + a[i][k] * b[k][j];
+            }
+            row.append(acc);
+        }
+        res.append(row);
+    }
+    return res;
+}
+
+m1 := [[1, 2, 3], [4, 5, 6]];
+m2 := [[7, 8], [9, 10], [11, 12]];
+prod := matmul(m1, m2);
+println(prod[0]);
+println(prod[1]);
+
+// Quicksort in-place
+fn partition(arr: [Int], lo: Int, hi: Int) Int {
+    pivot := arr[hi];
+    i := lo - 1;
+    for j in lo..hi {
+        if arr[j] <= pivot {
+            i = i + 1;
+            tmp := arr[i];
+            arr[i] = arr[j];
+            arr[j] = tmp;
+        }
+    }
+    tmp := arr[i + 1];
+    arr[i + 1] = arr[hi];
+    arr[hi] = tmp;
+    return i + 1;
+}
+
+fn quicksort(arr: [Int], lo: Int, hi: Int) {
+    if lo < hi {
+        p := partition(arr, lo, hi);
+        quicksort(arr, lo, p - 1);
+        quicksort(arr, p + 1, hi);
+    }
+}
+
+data := [34, 7, 23, 32, 5, 62, 1, 19];
+quicksort(data, 0, data.length() - 1);
+println(data);
+
+// Pascal's triangle
+pascal: [[Int]] = [];
+for r in 0..6 {
+    row: [Int] = [];
+    for c in 0..r + 1 {
+        if c == 0 or c == r {
+            row.append(1);
+        } else {
+            row.append(pascal[r - 1][c - 1] + pascal[r - 1][c]);
+        }
+    }
+    pascal.append(row);
+}
+for row in pascal {
+    println(row);
+}

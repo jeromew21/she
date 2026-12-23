@@ -1,0 +1,17 @@
+import "std/task.she";
+import "std/str.she";
+c1 := Channel::new[Int]();
+c2 := Channel::new[Int]();
+Scope::run(fn(s: Scope) {
+    s.spawn(fn() {
+        for i in 0..5 {
+            v := c1.recv_or(-1);
+            c2.send(v + 1);
+        }
+    });
+    for i in 0..5 {
+        c1.send(i * 10);
+        print(String::from_int(c2.recv_or(-1)) + ",");
+    }
+    println("");
+});

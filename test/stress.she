@@ -1,0 +1,68 @@
+import "std/list.she";
+Vec2 :: struct {
+    x: Int,
+    y: Int
+}
+
+Box :: struct {
+    pos: Vec2,
+    label: String
+}
+
+// Shadowing global with function param and local
+val: Int = 100;
+
+fn shadow_test(val: Int) Int {
+    if true {
+        val := 50;
+        println(val);
+    }
+    println(val);
+    return val + 1;
+}
+
+println(shadow_test(10));
+println(val);
+
+// Passing structs around and mutating parts
+fn move_box(b: Box, dx: Int, dy: Int) {
+    b.pos.x = b.pos.x + dx;
+    b.pos.y = b.pos.y + dy;
+    b.label = b.label + "!";
+}
+
+fn make_box(x: Int, y: Int, name: String) Box {
+    return {
+        .pos = { .x = x, .y = y },
+        .label = name
+    };
+}
+
+b1 := make_box(1, 2, "player");
+b2 := make_box(1, 2, "player");
+println(b1 == b2);
+
+move_box(b1, 5, -3);
+println(b1.pos.x);
+println(b1.pos.y);
+println(b1.label);
+println(b1 == b2);
+
+// GC stress: allocate > 400 strings & structs in a loop while keeping live data
+kept := [ "start" ];
+i: Int = 0;
+while i < 400 {
+    tmp_s := "item_" + "tmp";
+    tmp_v: Vec2 = { .x = i, .y = i * 2 };
+    if i == 100 {
+        List::append(kept, tmp_s);
+    }
+    if i == 350 {
+        List::append(kept, tmp_s);
+    }
+    i = i + 1;
+}
+println(List::length(kept));
+println(kept[0]);
+println(kept[1]);
+println(kept[2]);

@@ -1,0 +1,21 @@
+import "std/net.she";
+import "std/str.she";
+fn show(p: UdpPacket) { print(p.data + ","); }
+srv := UdpSocket::bind("127.0.0.1", 0) catch err {
+    println(err.message());
+    exit(1);
+};
+cli := UdpSocket::open() catch err {
+    println(err.message());
+    exit(1);
+};
+for i in 0..4 {
+    cli.send("127.0.0.1", srv.port(), String::from_int(i)) catch {};
+}
+for i in 0..4 {
+    pkt := srv.recv(64);
+    show?(pkt);
+}
+println("");
+cli.close();
+srv.close();

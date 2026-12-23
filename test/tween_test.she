@@ -1,0 +1,39 @@
+import "std/tween.she";
+
+fn check_near(got: Double, expected: Double, eps: Double, msg: String) {
+    diff := got - expected;
+    if diff < 0.0 { diff = 0.0 - diff; }
+    if diff > eps {
+        println("FAIL:", msg, "got", got, "expected", expected);
+        exit(1);
+    }
+}
+
+// 1. Linear tween
+tw := Tween::new(0.0, 100.0, 2.0);
+check_near(tw.value(), 0.0, 0.001, "start");
+check_near(tw.update(1.0), 50.0, 0.001, "mid");
+if tw.is_done() { println("FAIL: should not be done"); exit(1); }
+check_near(tw.update(1.5), 100.0, 0.001, "end clamped");
+if !tw.is_done() { println("FAIL: should be done"); exit(1); }
+
+tw.reset();
+check_near(tw.value(), 0.0, 0.001, "reset");
+
+// 2. Eased tween (in_quad at t=0.5 -> 0.25)
+tw_q := Tween::with_ease(0.0, 100.0, 1.0, Ease::in_quad);
+check_near(tw_q.update(0.5), 25.0, 0.001, "in_quad mid");
+check_near(tw_q.update(0.5), 100.0, 0.001, "in_quad end");
+
+// 3. Yoyo loop tween
+tw_y: Tween = { .from = 10.0, .to = 20.0, .duration = 1.0, .loop = true, .yoyo = true };
+check_near(tw_y.update(0.25), 12.5, 0.001, "yoyo fwd");
+check_near(tw_y.update(1.0), 17.5, 0.001, "yoyo rev");
+if tw_y.is_done() { println("FAIL: loop tween never done"); exit(1); }
+
+// 4. Easings sanity
+check_near(Ease::out_bounce(1.0), 1.0, 0.001, "bounce end");
+check_near(Ease::out_back(1.0), 1.0, 0.001, "back end");
+check_near(Ease::in_out_cubic(0.5), 0.5, 0.001, "in_out_cubic mid");
+
+println("tween_test ok");

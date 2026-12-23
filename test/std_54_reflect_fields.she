@@ -1,0 +1,16 @@
+import "std/reflect.she";
+import "std/list.she";
+Model :: struct {
+    @[db = "col_x"]
+    x: Int,
+    @[db = "col_y"]
+    y: String = "hi",
+}
+meta := Reflect::of[Model]();
+println(meta.name);
+println(meta.fields.length());
+println(meta.fields[0].attr("db"));
+m: Model = { .x = 7 };
+Reflect::set_int(m, 0, 55);
+println(Reflect::get_int(m, 0));
+println(Reflect::get_str(m, 1));

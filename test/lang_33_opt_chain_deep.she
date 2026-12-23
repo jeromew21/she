@@ -1,0 +1,19 @@
+C :: struct { v: Int }
+B :: struct { c: ?C }
+A :: struct { b: ?B }
+
+fn on_c(c: C, res: [Int]) { res[0] = c.v; }
+fn on_b(b: B, res: [Int]) { res[0] = -3; on_c?(b.c, res); }
+fn on_a(a: A, res: [Int]) { res[0] = -2; on_b?(a.b, res); }
+
+fn get_v(a: ?A) Int {
+    res := [-1];
+    on_a?(a, res);
+    return res[0];
+}
+
+a1: A = { .b = { .c = { .v = 77 } } };
+a2: A = { .b = { .c = null } };
+println(get_v(a1));
+println(get_v(a2));
+println(get_v(null));

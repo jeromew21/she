@@ -1,0 +1,25 @@
+println(true == true);
+println(true != false);
+println(false == true);
+
+s1 := "hello";
+s2 := "hel" + "lo";
+s3 := "world";
+println(s1 == s2);
+println(s1 != s3);
+println(s1 == s3);
+
+a := [1, 2, 3];
+b := [1, 2, 3];
+c := [1, 2, 4];
+println(a == b);
+println(a != c);
+println(a == c);
+
+Point :: struct { x: Int, y: Int }
+p1: Point = { .x = 3, .y = 4 };
+p2: Point = { .x = 3, .y = 4 };
+p3: Point = { .x = 3, .y = 5 };
+println(p1 == p2);
+println(p1 != p3);
+println(p1 == p3);

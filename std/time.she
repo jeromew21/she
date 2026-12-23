@@ -1,0 +1,11 @@
+/// std/time.she - Monotonic / wall-clock time and sleep helpers
+
+/// Returns the current timestamp in milliseconds.
+fn Time::now_ms() Int {
+    return __builtin_time_now_ms();
+}
+
+/// Sleeps the current OS thread for `ms` milliseconds.
+fn Time::sleep_ms(ms: Int) {
+    __builtin_time_sleep_ms(ms);
+}

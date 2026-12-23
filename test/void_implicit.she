@@ -1,0 +1,15 @@
+fn greet(name: String) {
+    println("hi " + name);
+}
+
+fn check(x: Int) {
+    if x < 0 {
+        println("neg");
+        return;
+    }
+    println("non-neg");
+}
+
+greet("she");
+check(-1);
+check(5);

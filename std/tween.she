@@ -1,0 +1,183 @@
+/// std/tween.she - Easing functions (`Ease::*`) and stateful `Tween` interpolation
+
+// --- Helpers ---
+
+fn Tween::clamp01(t: Double) Double {
+    if t < 0.0 { return 0.0; }
+    if t > 1.0 { return 1.0; }
+    return t;
+}
+
+fn Tween::lerp(a: Double, b: Double, t: Double) Double {
+    return a + (b - a) * t;
+}
+
+// --- Easing Functions ---
+
+fn Ease::linear(t: Double) Double {
+    return Tween::clamp01(t);
+}
+
+fn Ease::smoothstep(t: Double) Double {
+    x := Tween::clamp01(t);
+    return x * x * (3.0 - 2.0 * x);
+}
+
+fn Ease::in_quad(t: Double) Double {
+    x := Tween::clamp01(t);
+    return x * x;
+}
+
+fn Ease::out_quad(t: Double) Double {
+    x := Tween::clamp01(t);
+    u := 1.0 - x;
+    return 1.0 - u * u;
+}
+
+fn Ease::in_out_quad(t: Double) Double {
+    x := Tween::clamp01(t);
+    if x < 0.5 {
+        return 2.0 * x * x;
+    }
+    u := -2.0 * x + 2.0;
+    return 1.0 - (u * u) / 2.0;
+}
+
+fn Ease::in_cubic(t: Double) Double {
+    x := Tween::clamp01(t);
+    return x * x * x;
+}
+
+fn Ease::out_cubic(t: Double) Double {
+    x := Tween::clamp01(t);
+    u := 1.0 - x;
+    return 1.0 - u * u * u;
+}
+
+fn Ease::in_out_cubic(t: Double) Double {
+    x := Tween::clamp01(t);
+    if x < 0.5 {
+        return 4.0 * x * x * x;
+    }
+    u := -2.0 * x + 2.0;
+    return 1.0 - (u * u * u) / 2.0;
+}
+
+fn Ease::in_quart(t: Double) Double {
+    x := Tween::clamp01(t);
+    return x * x * x * x;
+}
+
+fn Ease::out_quart(t: Double) Double {
+    x := Tween::clamp01(t);
+    u := 1.0 - x;
+    return 1.0 - u * u * u * u;
+}
+
+fn Ease::in_out_quart(t: Double) Double {
+    x := Tween::clamp01(t);
+    if x < 0.5 {
+        return 8.0 * x * x * x * x;
+    }
+    u := -2.0 * x + 2.0;
+    return 1.0 - (u * u * u * u) / 2.0;
+}
+
+fn Ease::out_back(t: Double) Double {
+    x := Tween::clamp01(t);
+    c1 := 1.70158;
+    c3 := c1 + 1.0;
+    u := x - 1.0;
+    return 1.0 + c3 * u * u * u + c1 * u * u;
+}
+
+fn Ease::out_bounce(t: Double) Double {
+    x := Tween::clamp01(t);
+    n1 := 7.5625;
+    d1 := 2.75;
+    if x < 1.0 / d1 {
+        return n1 * x * x;
+    }
+    if x < 2.0 / d1 {
+        u := x - 1.5 / d1;
+        return n1 * u * u + 0.75;
+    }
+    if x < 2.5 / d1 {
+        u := x - 2.25 / d1;
+        return n1 * u * u + 0.9375;
+    }
+    u := x - 2.625 / d1;
+    return n1 * u * u + 0.984375;
+}
+
+// --- Stateful Tween ---
+
+Tween :: struct {
+    from: Double,
+    to: Double,
+    duration: Double,
+    elapsed: Double = 0.0,
+    ease: fn(Double) Double = Ease::linear,
+    loop: Bool = false,
+    yoyo: Bool = false,
+    reversed: Bool = false,
+}
+
+fn Tween::new(from: Double, to: Double, duration: Double) Tween {
+    d := duration;
+    if d <= 0.0 { d = 0.0001; }
+    tw: Tween = { .from = from, .to = to, .duration = d };
+    return tw;
+}
+
+fn Tween::with_ease(from: Double, to: Double, duration: Double, ease: fn(Double) Double) Tween {
+    d := duration;
+    if d <= 0.0 { d = 0.0001; }
+    tw: Tween = { .from = from, .to = to, .duration = d, .ease = ease };
+    return tw;
+}
+
+fn Tween::progress(tw: Tween) Double {
+    if tw.duration <= 0.0 { return 1.0; }
+    p := Tween::clamp01(tw.elapsed / tw.duration);
+    if tw.reversed { return 1.0 - p; }
+    return p;
+}
+
+fn Tween::is_done(tw: Tween) Bool {
+    if tw.loop { return false; }
+    return tw.elapsed >= tw.duration;
+}
+
+fn Tween::value(tw: Tween) Double {
+    p := tw.progress();
+    efn := tw.ease;
+    k := efn(p);
+    return Tween::lerp(tw.from, tw.to, k);
+}
+
+fn Tween::update(tw: Tween, dt: Double) Double {
+    if dt > 0.0 {
+        tw.elapsed += dt;
+        if tw.loop {
+            while tw.elapsed >= tw.duration {
+                tw.elapsed -= tw.duration;
+                if tw.yoyo {
+                    tw.reversed = !tw.reversed;
+                }
+            }
+        } else if tw.elapsed > tw.duration {
+            tw.elapsed = tw.duration;
+        }
+    }
+    return tw.value();
+}
+
+fn Tween::reset(tw: Tween) {
+    tw.elapsed = 0.0;
+    tw.reversed = false;
+}
+
+fn Tween::set_ease(tw: Tween, ease: fn(Double) Double) {
+    tw.ease = ease;
+}

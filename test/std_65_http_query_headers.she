@@ -1,0 +1,21 @@
+import "std/http.she";
+import "std/task.she";
+Scope::run(fn(s: Scope) {
+    srv := HttpServer::listen(0);
+    p := srv.port();
+    s.spawn(fn() {
+        srv.serve_n(1, fn(req: HttpRequest) HttpResponse {
+            a := req.query.get_or("a", "");
+            b := req.query.get_or("b", "");
+            res := HttpResponse::text(201, a + "+" + b);
+            res.headers.set("X-Custom", "she");
+            return res;
+        });
+    });
+    r := Http::get("http://127.0.0.1:" + String::from_int(p) + "/q?a=foo&b=bar");
+    println(r.status);
+    println(r.body);
+    h := r.header("x-custom");
+    if h != null { println("hdr-ok"); }
+    srv.close();
+});

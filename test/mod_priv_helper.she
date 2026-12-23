@@ -1,0 +1,7 @@
+secret := 100;
+pub exported_val := 42;
+pub EXPORTED_CONST: const = 7;
+
+fn get_helper_secret() Int {
+    return secret;
+}

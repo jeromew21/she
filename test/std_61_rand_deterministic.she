@@ -1,0 +1,7 @@
+import "std/rand.she";
+Rand::seed(12345);
+a := Rand::range(1, 100);
+b := Rand::range(1, 100);
+Rand::seed(12345);
+println(Rand::range(1, 100) == a);
+println(Rand::range(1, 100) == b);

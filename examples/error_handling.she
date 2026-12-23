@@ -1,0 +1,139 @@
+/// examples/error_handling.she - Showcasing `T ! E`, `try`, `catch`, `using`, and `Error`
+import "std/error.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/str.she";
+
+/// Domain-specific error embedding `ErrorBase` via `using` and overriding `message`.
+ConfigError :: struct {
+    using base: ErrorBase,
+    path: String,
+    line: Int,
+}
+
+fn ConfigError::message(e: ConfigError) String {
+    if e.line > 0 {
+        return sprintf("%s (%s:%d, code=%d)", e.msg, e.path, e.line, e.code);
+    }
+    return sprintf("%s (%s, code=%d)", e.msg, e.path, e.code);
+}
+
+/// Custom error that inherits `ErrorBase::message` directly via `using`.
+ValidationError :: struct {
+    using base: ErrorBase,
+    field: String,
+}
+
+ServerConfig :: struct {
+    host: String,
+    port: Int,
+}
+
+fn parse_port(raw: String, path: String, line_num: Int) Int ! Error {
+    trimmed := raw.trim();
+    if trimmed == "" {
+        b: ErrorBase = { .msg = "empty port", .code = 400 };
+        err: ConfigError = { .base = b, .path = path, .line = line_num };
+        return err;
+    }
+    for i in 0..trimmed.length() {
+        c := trimmed.byte_at(i);
+        if c < 48 or c > 57 {
+            b: ErrorBase = { .msg = "invalid port '" + trimmed + "'", .code = 400 };
+            err: ConfigError = { .base = b, .path = path, .line = line_num };
+            return err;
+        }
+    }
+    p := parse_int(trimmed);
+    if p < 1 or p > 65535 {
+        b: ErrorBase = { .msg = "port out of range 1..65535", .code = 422 };
+        err: ValidationError = { .base = b, .field = "port" };
+        return err;
+    }
+    return p;
+}
+
+fn validate_config(cfg: ServerConfig) ! Error {
+    if cfg.host == "" {
+        b: ErrorBase = { .msg = "host cannot be empty", .code = 422 };
+        err: ValidationError = { .base = b, .field = "host" };
+        return err;
+    }
+    if cfg.port == 0 {
+        b: ErrorBase = { .msg = "port is required", .code = 422 };
+        err: ValidationError = { .base = b, .field = "port" };
+        return err;
+    }
+}
+
+fn load_config(path: String) ServerConfig ! Error {
+    // `try` propagates FsError (as Error) if the file cannot be read.
+    content := try Fs::read_file(path);
+
+    host := "";
+    port := 0;
+    nl := String::from_char_code(10);
+    lines := content.split(nl);
+
+    for idx, raw_line in lines {
+        line := raw_line.trim();
+        if line == "" or line.starts_with("#") { continue; }
+        eq := line.index_of("=");
+        if eq < 0 {
+            b: ErrorBase = { .msg = "expected key=value", .code = 400 };
+            err: ConfigError = { .base = b, .path = path, .line = idx + 1 };
+            return err;
+        }
+        k := line.slice(0, eq).trim();
+        v := line.slice(eq + 1, line.length()).trim();
+        if k == "host" {
+            host = v;
+        } else if k == "port" {
+            // `try` propagates ConfigError / ValidationError.
+            port = try parse_port(v, path, idx + 1);
+        }
+    }
+
+    cfg: ServerConfig = { .host = host, .port = port };
+    try validate_config(cfg);
+    return cfg;
+}
+
+fn load_or_default(label: String, path: String) ServerConfig {
+    cfg := load_config(path) catch err {
+        printf("[%s] error: %s -> using default\n", label, err.message());
+        def: ServerConfig = { .host = "127.0.0.1", .port = 8080 };
+        return def;
+    };
+    printf("[%s] ok: %s:%d\n", label, cfg.host, cfg.port);
+    return cfg;
+}
+
+fn main() {
+    // 1. Inline fallback with `catch <default>`
+    banner := Fs::read_file("/tmp/she_nonexistent_banner.txt") catch "default-banner";
+    println("1) banner: " + banner);
+
+    // 2. Missing file -> FsError propagated via `try`
+    load_or_default("2) missing", "/tmp/she_missing_cfg.ini");
+
+    // 3. Syntax / parse error -> ConfigError with file & line number
+    bad_path := "/tmp/she_example_bad_cfg.ini";
+    Fs::write_file(bad_path, "host=0.0.0.0\nport=not_a_number\n") catch {};
+    load_or_default("3) bad_port", bad_path);
+    Os::remove(bad_path) catch {};
+
+    // 4. Semantic validation error -> ValidationError using inherited ErrorBase::message
+    range_path := "/tmp/she_example_range_cfg.ini";
+    Fs::write_file(range_path, "host=0.0.0.0\nport=99999\n") catch {};
+    load_or_default("4) out_of_range", range_path);
+    Os::remove(range_path) catch {};
+
+    // 5. Happy path
+    ok_path := "/tmp/she_example_ok_cfg.ini";
+    Fs::write_file(ok_path, "# production config\nhost=0.0.0.0\nport=9090\n") catch {};
+    load_or_default("5) valid", ok_path);
+    Os::remove(ok_path) catch {};
+}
+
+main();

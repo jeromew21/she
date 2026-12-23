@@ -1,0 +1,84 @@
+// Test: T ! E error handling + `try` / `catch` + `Error` interface + `using`
+
+Error :: interface {
+    fn message(self) String;
+}
+
+ErrorBase :: struct {
+    msg: String,
+    code: Int,
+}
+
+fn ErrorBase::message(self: ErrorBase) String {
+    return self.msg;
+}
+
+FsError :: struct {
+    using base: ErrorBase,
+    path: String,
+}
+
+fn FsError::message(self: FsError) String {
+    return "fs(" + self.path + "): " + self.msg;
+}
+
+ParseError :: struct {
+    using base: ErrorBase,
+}
+
+fn read_cfg(ok: Bool) String ! FsError {
+    if !ok {
+        fe: FsError = { .base = { .msg = "not found", .code = 2 }, .path = "app.conf" };
+        return fe;
+    }
+    return "8080";
+}
+
+fn parse_port(s: String) Int ! ParseError {
+    if s == "bad" {
+        pe: ParseError = { .base = { .msg = "invalid int", .code = 1 } };
+        return pe;
+    }
+    return 8080;
+}
+
+fn load_port(file_ok: Bool, s_override: String) Int ! Error {
+    txt := try read_cfg(file_ok);
+    if s_override != "" { txt = s_override; }
+    port := try parse_port(txt);
+    return port;
+}
+
+fn write_log(ok: Bool) ! Error {
+    if !ok {
+        fe: FsError = { .base = { .msg = "read-only", .code = 13 }, .path = "/var/log" };
+        return fe;
+    }
+    return;
+}
+
+fn main() {
+    p1 := load_port(true, "") catch 3000;
+    println(p1);
+
+    p2 := load_port(false, "") catch 3000;
+    println(p2);
+
+    p3 := load_port(true, "bad") catch e {
+        println("caught: " + e.message());
+        return;
+    };
+    println(p3);
+}
+
+fn test_void_err() {
+    write_log(true) catch e {
+        println("unexpected: " + e.message());
+    };
+    write_log(false) catch e {
+        println("void err: " + e.message());
+    };
+}
+
+test_void_err();
+main();

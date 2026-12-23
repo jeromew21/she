@@ -1,0 +1,54 @@
+// examples/concurrency.she - Structured concurrency (fibers, channels, mutexes, OS threads)
+// Run: ./build/shec run examples/concurrency.she
+
+import "std/task.she";
+
+fn main() {
+    println("=== 1. Structured Concurrency: Scope::run + fork/join ===");
+    Scope::run(fn(s: Scope) {
+        a := s.fork(fn() Int {
+            Task::sleep_ms(15);
+            return 20;
+        });
+        b := s.fork(fn() Int {
+            Task::sleep_ms(15);
+            return 22;
+        });
+        printf("Joined result: %d\n", a.join() + b.join());
+    });
+
+    println("\n=== 2. Channel[Int] + Mutex[Int] ===");
+    ch := Channel::new[Int]();
+    total := Mutex::new(0);
+
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() {
+            for i in 1..6 {
+                ch.send(i * 10);
+            }
+            ch.close();
+        });
+
+        s.spawn(fn() {
+            while true {
+                v := ch.recv_or(-1);
+                if v < 0 { break; }
+                total.update(fn(cur: Int) Int { return cur + v; });
+            }
+        });
+    });
+    printf("Channel sum: %d\n", total.get());
+
+    println("\n=== 3. Multi-Core OS Threads (Thread::parallel_for + AtomicInt) ===");
+    atomic_sum := AtomicInt::new(0);
+    Thread::parallel_for(100, 4, fn(start: Int, end: Int) {
+        local := 0;
+        for i in start..end {
+            local += i;
+        }
+        atomic_sum.add(local);
+    });
+    printf("Parallel sum 0..99: %d\n", atomic_sum.get());
+}
+
+main();

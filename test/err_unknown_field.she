@@ -1,0 +1,3 @@
+P :: struct { x: Int }
+p: P = { .x = 1 };
+println(p.z);

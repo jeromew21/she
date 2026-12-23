@@ -1,0 +1,29 @@
+State :: struct { x: Int, y: Int }
+
+foo: State = { .x = 44, .y = 1 };
+
+print(foo.x);
+
+secret: Int = 44;
+x: Int = 0;
+guess_count: Int = 0;
+
+fn inner() {
+    print("Enter your guess: ");
+    x = parse_int(input());
+    print("You guessed ");
+    println(x);
+    if x < secret {
+        println("Higher!");
+    } else if x > secret {
+        println("Lower!");
+    }
+    guess_count += 1;
+    return;
+}
+
+while x != secret {
+    inner(); 
+}
+
+print("Got it! Took ", guess_count, " guesses");

@@ -1,0 +1,8 @@
+fn add_ten(x: Int) Int { return x + 10; }
+a: ?Int = 5;
+b: ?Int = null;
+r1 := add_ten?(a);
+r2 := add_ten?(b);
+println(r1 != null);
+println(r2 == null);
+if r1 != null { println(r1); }

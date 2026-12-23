@@ -1,0 +1,53 @@
+/// std/path.she - Filesystem path manipulation helpers
+import "std/str.she";
+
+/// Returns the parent directory of `p` (or `"."` / `"/"`).
+fn path_dir(p: String) String {
+    last := -1;
+    for i in 0..String::length(p) {
+        ch := String::at(p, i);
+        if ch == "/" or ch == "\\" {
+            last = i;
+        }
+    }
+    if last < 0 { return "."; }
+    if last == 0 { return "/"; }
+    return p.slice(0, last);
+}
+
+/// Returns the final path component (filename) of `p`.
+fn path_base(p: String) String {
+    last := -1;
+    for i in 0..String::length(p) {
+        ch := String::at(p, i);
+        if ch == "/" or ch == "\\" {
+            last = i;
+        }
+    }
+    if last < 0 { return p; }
+    return p.slice(last + 1, String::length(p));
+}
+
+/// Returns the file extension (including leading `.`) or `""`.
+fn path_ext(p: String) String {
+    base := path_base(p);
+    last := -1;
+    for i in 0..String::length(base) {
+        if String::at(base, i) == "." {
+            last = i;
+        }
+    }
+    if last <= 0 { return ""; }
+    return base.slice(last, String::length(base));
+}
+
+/// Joins two path segments with `/` when needed.
+fn path_join(a: String, b: String) String {
+    if a == "" or a == "." { return b; }
+    if b == "" { return a; }
+    last := String::at(a, String::length(a) - 1);
+    if last == "/" or last == "\\" {
+        return a + b;
+    }
+    return a + "/" + b;
+}

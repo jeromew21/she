@@ -1,0 +1,395 @@
+/// std/raylib.she - Raylib graphics, 3D, audio, and input bindings (link with `examples/she_raylib.c` and `-lraylib`)
+
+// --- C Shim Externs ---
+extern fn she_load_font(path: String, size: Int) Int;
+extern fn she_unload_font(handle: Int);
+extern fn she_draw_text_ex(handle: Int, text: String, x: Int, y: Int, size: Int, spacing: Int, color: Int);
+extern fn she_measure_text_ex(handle: Int, text: String, size: Int, spacing: Int) Int;
+extern fn she_get_dpi_scale_pct() Int;
+extern fn she_get_mouse_wheel() Int;
+extern fn she_set_clipboard(text: String);
+extern fn she_get_clipboard() String;
+
+extern fn she_rl_set_config_flags(flags: Int);
+extern fn she_rl_init_window(w: Int, h: Int, title: String);
+extern fn she_rl_close_window();
+extern fn she_rl_window_should_close() Bool;
+extern fn she_rl_set_window_title(title: String);
+extern fn she_rl_set_window_size(w: Int, h: Int);
+extern fn she_rl_set_window_position(x: Int, y: Int);
+extern fn she_rl_set_exit_key(key: Int);
+extern fn she_rl_set_target_fps(fps: Int);
+extern fn she_rl_get_screen_width() Int;
+extern fn she_rl_get_screen_height() Int;
+extern fn she_rl_get_render_width() Int;
+extern fn she_rl_get_render_height() Int;
+extern fn she_rl_is_window_resized() Bool;
+extern fn she_rl_is_window_focused() Bool;
+extern fn she_rl_toggle_fullscreen();
+extern fn she_rl_get_frame_time() Double;
+extern fn she_rl_get_time() Double;
+extern fn she_rl_get_fps() Int;
+extern fn she_rl_hide_cursor();
+extern fn she_rl_show_cursor();
+extern fn she_rl_is_cursor_hidden() Bool;
+
+extern fn she_rl_begin_drawing();
+extern fn she_rl_end_drawing();
+extern fn she_rl_clear_background(rgba: Int);
+extern fn she_rl_begin_scissor_mode(x: Int, y: Int, w: Int, h: Int);
+extern fn she_rl_end_scissor_mode();
+extern fn she_rl_begin_mode_2d(ox: Double, oy: Double, tx: Double, ty: Double, rot: Double, zoom: Double);
+extern fn she_rl_end_mode_2d();
+
+extern fn she_rl_draw_pixel(x: Int, y: Int, rgba: Int);
+extern fn she_rl_draw_line(x1: Int, y1: Int, x2: Int, y2: Int, rgba: Int);
+extern fn she_rl_draw_line_ex(x1: Double, y1: Double, x2: Double, y2: Double, thick: Double, rgba: Int);
+extern fn she_rl_draw_circle(cx: Int, cy: Int, radius: Double, rgba: Int);
+extern fn she_rl_draw_circle_v(cx: Double, cy: Double, radius: Double, rgba: Int);
+extern fn she_rl_draw_circle_lines(cx: Int, cy: Int, radius: Double, rgba: Int);
+extern fn she_rl_draw_ellipse(cx: Int, cy: Int, rx: Double, ry: Double, rgba: Int);
+extern fn she_rl_draw_ring(cx: Double, cy: Double, inner_r: Double, outer_r: Double, start_a: Double, end_a: Double, segs: Int, rgba: Int);
+extern fn she_rl_draw_rectangle(x: Int, y: Int, w: Int, h: Int, rgba: Int);
+extern fn she_rl_draw_rectangle_lines(x: Int, y: Int, w: Int, h: Int, rgba: Int);
+extern fn she_rl_draw_rectangle_rounded(x: Double, y: Double, w: Double, h: Double, roundness: Double, segs: Int, rgba: Int);
+extern fn she_rl_draw_rectangle_rounded_lines(x: Double, y: Double, w: Double, h: Double, roundness: Double, segs: Int, rgba: Int);
+extern fn she_rl_draw_triangle(x1: Double, y1: Double, x2: Double, y2: Double, x3: Double, y3: Double, rgba: Int);
+extern fn she_rl_draw_triangle_lines(x1: Double, y1: Double, x2: Double, y2: Double, x3: Double, y3: Double, rgba: Int);
+extern fn she_rl_draw_poly(cx: Double, cy: Double, sides: Int, radius: Double, rot: Double, rgba: Int);
+extern fn she_rl_check_collision_recs(x1: Double, y1: Double, w1: Double, h1: Double, x2: Double, y2: Double, w2: Double, h2: Double) Bool;
+extern fn she_rl_check_collision_circles(x1: Double, y1: Double, r1: Double, x2: Double, y2: Double, r2: Double) Bool;
+extern fn she_rl_check_collision_point_rec(px: Double, py: Double, x: Double, y: Double, w: Double, h: Double) Bool;
+extern fn she_rl_check_collision_point_circle(px: Double, py: Double, cx: Double, cy: Double, r: Double) Bool;
+
+extern fn she_rl_draw_text(text: String, x: Int, y: Int, size: Int, rgba: Int);
+extern fn she_rl_measure_text(text: String, size: Int) Int;
+
+extern fn she_rl_load_texture(path: String) Int;
+extern fn she_rl_unload_texture(handle: Int);
+extern fn she_rl_get_texture_width(handle: Int) Int;
+extern fn she_rl_get_texture_height(handle: Int) Int;
+extern fn she_rl_draw_texture(handle: Int, x: Int, y: Int, tint: Int);
+extern fn she_rl_draw_texture_pro(handle: Int, sx: Double, sy: Double, sw: Double, sh: Double, dx: Double, dy: Double, dw: Double, dh: Double, ox: Double, oy: Double, rot: Double, tint: Int);
+
+extern fn she_rl_is_key_pressed(key: Int) Bool;
+extern fn she_rl_is_key_pressed_repeat(key: Int) Bool;
+extern fn she_rl_is_key_down(key: Int) Bool;
+extern fn she_rl_is_key_released(key: Int) Bool;
+extern fn she_rl_is_key_up(key: Int) Bool;
+extern fn she_rl_get_key_pressed() Int;
+extern fn she_rl_get_char_pressed() Int;
+
+extern fn she_rl_get_mouse_x() Int;
+extern fn she_rl_get_mouse_y() Int;
+extern fn she_rl_get_mouse_delta_x() Double;
+extern fn she_rl_get_mouse_delta_y() Double;
+extern fn she_rl_set_mouse_position(x: Int, y: Int);
+extern fn she_rl_is_mouse_button_pressed(btn: Int) Bool;
+extern fn she_rl_is_mouse_button_down(btn: Int) Bool;
+extern fn she_rl_is_mouse_button_released(btn: Int) Bool;
+extern fn she_rl_is_mouse_button_up(btn: Int) Bool;
+extern fn she_rl_get_mouse_wheel_move() Double;
+extern fn she_rl_get_mouse_wheel_move_x() Double;
+extern fn she_rl_get_mouse_wheel_move_y() Double;
+extern fn she_rl_get_pinch_delta() Double;
+
+extern fn she_rl_is_gamepad_available(gp: Int) Bool;
+extern fn she_rl_is_gamepad_button_pressed(gp: Int, btn: Int) Bool;
+extern fn she_rl_is_gamepad_button_down(gp: Int, btn: Int) Bool;
+extern fn she_rl_get_gamepad_axis_movement(gp: Int, axis: Int) Double;
+
+extern fn she_rl_init_audio_device();
+extern fn she_rl_close_audio_device();
+extern fn she_rl_is_audio_device_ready() Bool;
+extern fn she_rl_set_master_volume(vol: Double);
+extern fn she_rl_load_sound(path: String) Int;
+extern fn she_rl_unload_sound(handle: Int);
+extern fn she_rl_play_sound(handle: Int);
+extern fn she_rl_stop_sound(handle: Int);
+extern fn she_rl_set_sound_volume(handle: Int, vol: Double);
+extern fn she_rl_is_sound_playing(handle: Int) Bool;
+extern fn she_rl_load_music(path: String) Int;
+extern fn she_rl_unload_music(handle: Int);
+extern fn she_rl_play_music(handle: Int);
+extern fn she_rl_update_music(handle: Int);
+extern fn she_rl_stop_music(handle: Int);
+extern fn she_rl_pause_music(handle: Int);
+extern fn she_rl_resume_music(handle: Int);
+extern fn she_rl_set_music_volume(handle: Int, vol: Double);
+
+extern fn she_rl_disable_cursor();
+extern fn she_rl_enable_cursor();
+extern fn she_rl_begin_mode_3d(px: Double, py: Double, pz: Double, tx: Double, ty: Double, tz: Double, ux: Double, uy: Double, uz: Double, fovy: Double, projection: Int);
+extern fn she_rl_end_mode_3d();
+extern fn she_rl_draw_line_3d(x1: Double, y1: Double, z1: Double, x2: Double, y2: Double, z2: Double, rgba: Int);
+extern fn she_rl_draw_plane(cx: Double, cy: Double, cz: Double, sx: Double, sz: Double, rgba: Int);
+extern fn she_rl_draw_grid(slices: Int, spacing: Double);
+extern fn she_rl_draw_cube(x: Double, y: Double, z: Double, w: Double, h: Double, l: Double, rgba: Int);
+extern fn she_rl_draw_cube_wires(x: Double, y: Double, z: Double, w: Double, h: Double, l: Double, rgba: Int);
+extern fn she_rl_draw_sphere(x: Double, y: Double, z: Double, radius: Double, rgba: Int);
+extern fn she_rl_draw_sphere_wires(x: Double, y: Double, z: Double, radius: Double, rings: Int, slices: Int, rgba: Int);
+extern fn she_rl_draw_cylinder(x: Double, y: Double, z: Double, r_top: Double, r_bottom: Double, height: Double, slices: Int, rgba: Int);
+extern fn she_rl_draw_cylinder_wires(x: Double, y: Double, z: Double, r_top: Double, r_bottom: Double, height: Double, slices: Int, rgba: Int);
+
+extern fn she_rl_load_shader_mem(vs: String, fs: String) Int;
+extern fn she_rl_unload_shader(handle: Int);
+extern fn she_rl_begin_shader_mode(handle: Int);
+extern fn she_rl_end_shader_mode();
+extern fn she_rl_set_shader_vec3(handle: Int, name: String, x: Double, y: Double, z: Double);
+extern fn she_rl_set_shader_float(handle: Int, name: String, val: Double);
+extern fn she_rl_gen_cyber_floor_tex() Int;
+extern fn she_rl_gen_panel_tex(base_rgba: Int, accent_rgba: Int) Int;
+extern fn she_rl_gen_crate_tex() Int;
+extern fn she_rl_gen_cube_model(w: Double, h: Double, l: Double) Int;
+extern fn she_rl_gen_plane_model(w: Double, l: Double, rx: Int, rz: Int) Int;
+extern fn she_rl_gen_sphere_model(r: Double, rings: Int, slices: Int) Int;
+extern fn she_rl_set_model_texture(model_h: Int, tex_h: Int);
+extern fn she_rl_set_model_shader(model_h: Int, shader_h: Int);
+extern fn she_rl_draw_model_ex(model_h: Int, px: Double, py: Double, pz: Double, ax: Double, ay: Double, az: Double, angle: Double, sx: Double, sy: Double, sz: Double, tint_rgba: Int);
+extern fn she_rl_unload_model(model_h: Int);
+
+// --- Constants ---
+pub RL_FLAG_WINDOW_RESIZABLE: const = 4;
+pub RL_FLAG_MSAA_4X_HINT: const = 32;
+pub RL_FLAG_VSYNC_HINT: const = 64;
+pub RL_FLAG_WINDOW_HIGHDPI: const = 8192;
+
+pub RL_CAMERA_PERSPECTIVE: const = 0;
+pub RL_CAMERA_ORTHOGRAPHIC: const = 1;
+
+pub RL_MOUSE_LEFT: const = 0;
+pub RL_MOUSE_RIGHT: const = 1;
+pub RL_MOUSE_MIDDLE: const = 2;
+
+pub RL_KEY_SPACE: const = 32;
+pub RL_KEY_ESCAPE: const = 256;
+pub RL_KEY_ENTER: const = 257;
+pub RL_KEY_TAB: const = 258;
+pub RL_KEY_BACKSPACE: const = 259;
+pub RL_KEY_RIGHT: const = 262;
+pub RL_KEY_LEFT: const = 263;
+pub RL_KEY_DOWN: const = 264;
+pub RL_KEY_UP: const = 265;
+pub RL_KEY_LEFT_SHIFT: const = 340;
+pub RL_KEY_LEFT_CONTROL: const = 341;
+pub RL_KEY_LEFT_ALT: const = 342;
+pub RL_KEY_LEFT_SUPER: const = 343;
+
+// --- Colors ---
+fn Rl::rgba(r: Int, g: Int, b: Int, a: Int) Int {
+    return r + g * 256 + b * 65536 + a * 16777216;
+}
+pub RL_WHITE: const = 4294967295;
+pub RL_BLACK: const = 4278190080;
+pub RL_RED: const = 4278190310;
+pub RL_GREEN: const = 4281460736;
+pub RL_BLUE: const = 4294009088;
+pub RL_YELLOW: const = 4278254077;
+pub RL_GRAY: const = 4286743170;
+pub RL_DARKGRAY: const = 4283453520;
+pub RL_LIGHTGRAY: const = 4291348680;
+
+// --- Window, Timing & Cursor ---
+fn Rl::set_config_flags(flags: Int) { she_rl_set_config_flags(flags); }
+fn Rl::init_window(w: Int, h: Int, title: String) { she_rl_init_window(w, h, title); }
+fn Rl::close_window() { she_rl_close_window(); }
+fn Rl::window_should_close() Bool { return she_rl_window_should_close(); }
+fn Rl::set_window_title(title: String) { she_rl_set_window_title(title); }
+fn Rl::set_window_size(w: Int, h: Int) { she_rl_set_window_size(w, h); }
+fn Rl::set_window_position(x: Int, y: Int) { she_rl_set_window_position(x, y); }
+fn Rl::set_exit_key(key: Int) { she_rl_set_exit_key(key); }
+fn Rl::set_target_fps(fps: Int) { she_rl_set_target_fps(fps); }
+fn Rl::screen_width() Int { return she_rl_get_screen_width(); }
+fn Rl::screen_height() Int { return she_rl_get_screen_height(); }
+fn Rl::render_width() Int { return she_rl_get_render_width(); }
+fn Rl::render_height() Int { return she_rl_get_render_height(); }
+fn Rl::is_window_resized() Bool { return she_rl_is_window_resized(); }
+fn Rl::is_window_focused() Bool { return she_rl_is_window_focused(); }
+fn Rl::toggle_fullscreen() { she_rl_toggle_fullscreen(); }
+fn Rl::frame_time() Double { return she_rl_get_frame_time(); }
+fn Rl::time() Double { return she_rl_get_time(); }
+fn Rl::fps() Int { return she_rl_get_fps(); }
+fn Rl::dpi_scale_pct() Int { return she_get_dpi_scale_pct(); }
+fn Rl::hide_cursor() { she_rl_hide_cursor(); }
+fn Rl::show_cursor() { she_rl_show_cursor(); }
+fn Rl::is_cursor_hidden() Bool { return she_rl_is_cursor_hidden(); }
+
+// --- Drawing, Scissors & Camera2D ---
+fn Rl::begin_drawing() { she_rl_begin_drawing(); }
+fn Rl::end_drawing() { she_rl_end_drawing(); }
+fn Rl::clear_background(rgba: Int) { she_rl_clear_background(rgba); }
+fn Rl::begin_scissor(x: Int, y: Int, w: Int, h: Int) { she_rl_begin_scissor_mode(x, y, w, h); }
+fn Rl::end_scissor() { she_rl_end_scissor_mode(); }
+fn Rl::begin_mode_2d(ox: Double, oy: Double, tx: Double, ty: Double, rot: Double, zoom: Double) {
+    she_rl_begin_mode_2d(ox, oy, tx, ty, rot, zoom);
+}
+fn Rl::end_mode_2d() { she_rl_end_mode_2d(); }
+
+// --- Shapes & Collisions ---
+fn Rl::draw_pixel(x: Int, y: Int, rgba: Int) { she_rl_draw_pixel(x, y, rgba); }
+fn Rl::draw_line(x1: Int, y1: Int, x2: Int, y2: Int, rgba: Int) { she_rl_draw_line(x1, y1, x2, y2, rgba); }
+fn Rl::draw_line_ex(x1: Double, y1: Double, x2: Double, y2: Double, thick: Double, rgba: Int) {
+    she_rl_draw_line_ex(x1, y1, x2, y2, thick, rgba);
+}
+fn Rl::draw_circle(cx: Int, cy: Int, radius: Double, rgba: Int) { she_rl_draw_circle(cx, cy, radius, rgba); }
+fn Rl::draw_circle_v(cx: Double, cy: Double, radius: Double, rgba: Int) { she_rl_draw_circle_v(cx, cy, radius, rgba); }
+fn Rl::draw_circle_lines(cx: Int, cy: Int, radius: Double, rgba: Int) { she_rl_draw_circle_lines(cx, cy, radius, rgba); }
+fn Rl::draw_ellipse(cx: Int, cy: Int, rx: Double, ry: Double, rgba: Int) { she_rl_draw_ellipse(cx, cy, rx, ry, rgba); }
+fn Rl::draw_ring(cx: Double, cy: Double, inner_r: Double, outer_r: Double, start_a: Double, end_a: Double, segs: Int, rgba: Int) {
+    she_rl_draw_ring(cx, cy, inner_r, outer_r, start_a, end_a, segs, rgba);
+}
+fn Rl::draw_rect(x: Int, y: Int, w: Int, h: Int, rgba: Int) { she_rl_draw_rectangle(x, y, w, h, rgba); }
+fn Rl::draw_rect_lines(x: Int, y: Int, w: Int, h: Int, rgba: Int) { she_rl_draw_rectangle_lines(x, y, w, h, rgba); }
+fn Rl::draw_rect_rounded(x: Double, y: Double, w: Double, h: Double, roundness: Double, segs: Int, rgba: Int) {
+    she_rl_draw_rectangle_rounded(x, y, w, h, roundness, segs, rgba);
+}
+fn Rl::draw_rect_rounded_lines(x: Double, y: Double, w: Double, h: Double, roundness: Double, segs: Int, rgba: Int) {
+    she_rl_draw_rectangle_rounded_lines(x, y, w, h, roundness, segs, rgba);
+}
+fn Rl::draw_triangle(x1: Double, y1: Double, x2: Double, y2: Double, x3: Double, y3: Double, rgba: Int) {
+    she_rl_draw_triangle(x1, y1, x2, y2, x3, y3, rgba);
+}
+fn Rl::draw_triangle_lines(x1: Double, y1: Double, x2: Double, y2: Double, x3: Double, y3: Double, rgba: Int) {
+    she_rl_draw_triangle_lines(x1, y1, x2, y2, x3, y3, rgba);
+}
+fn Rl::draw_poly(cx: Double, cy: Double, sides: Int, radius: Double, rot: Double, rgba: Int) {
+    she_rl_draw_poly(cx, cy, sides, radius, rot, rgba);
+}
+fn Rl::check_collision_recs(x1: Double, y1: Double, w1: Double, h1: Double, x2: Double, y2: Double, w2: Double, h2: Double) Bool {
+    return she_rl_check_collision_recs(x1, y1, w1, h1, x2, y2, w2, h2);
+}
+fn Rl::check_collision_circles(x1: Double, y1: Double, r1: Double, x2: Double, y2: Double, r2: Double) Bool {
+    return she_rl_check_collision_circles(x1, y1, r1, x2, y2, r2);
+}
+fn Rl::check_collision_point_rec(px: Double, py: Double, x: Double, y: Double, w: Double, h: Double) Bool {
+    return she_rl_check_collision_point_rec(px, py, x, y, w, h);
+}
+fn Rl::check_collision_point_circle(px: Double, py: Double, cx: Double, cy: Double, r: Double) Bool {
+    return she_rl_check_collision_point_circle(px, py, cx, cy, r);
+}
+
+// --- Text & HiDPI Fonts ---
+fn Rl::load_font(path: String, size: Int) Int { return she_load_font(path, size); }
+fn Rl::unload_font(handle: Int) { she_unload_font(handle); }
+fn Rl::draw_text_ex(handle: Int, text: String, x: Int, y: Int, size: Int, spacing: Int, rgba: Int) {
+    she_draw_text_ex(handle, text, x, y, size, spacing, rgba);
+}
+fn Rl::measure_text_ex(handle: Int, text: String, size: Int, spacing: Int) Int {
+    return she_measure_text_ex(handle, text, size, spacing);
+}
+fn Rl::draw_text(text: String, x: Int, y: Int, size: Int, rgba: Int) { she_rl_draw_text(text, x, y, size, rgba); }
+fn Rl::measure_text(text: String, size: Int) Int { return she_rl_measure_text(text, size); }
+
+// --- Textures ---
+fn Rl::load_texture(path: String) Int { return she_rl_load_texture(path); }
+fn Rl::unload_texture(handle: Int) { she_rl_unload_texture(handle); }
+fn Rl::texture_width(handle: Int) Int { return she_rl_get_texture_width(handle); }
+fn Rl::texture_height(handle: Int) Int { return she_rl_get_texture_height(handle); }
+fn Rl::draw_texture(handle: Int, x: Int, y: Int, tint: Int) { she_rl_draw_texture(handle, x, y, tint); }
+fn Rl::draw_texture_pro(handle: Int, sx: Double, sy: Double, sw: Double, sh: Double, dx: Double, dy: Double, dw: Double, dh: Double, ox: Double, oy: Double, rot: Double, tint: Int) {
+    she_rl_draw_texture_pro(handle, sx, sy, sw, sh, dx, dy, dw, dh, ox, oy, rot, tint);
+}
+
+// --- Input & Clipboard ---
+fn Rl::is_key_pressed(key: Int) Bool { return she_rl_is_key_pressed(key); }
+fn Rl::is_key_pressed_repeat(key: Int) Bool { return she_rl_is_key_pressed_repeat(key); }
+fn Rl::is_key_down(key: Int) Bool { return she_rl_is_key_down(key); }
+fn Rl::is_key_released(key: Int) Bool { return she_rl_is_key_released(key); }
+fn Rl::is_key_up(key: Int) Bool { return she_rl_is_key_up(key); }
+fn Rl::get_key_pressed() Int { return she_rl_get_key_pressed(); }
+fn Rl::get_char_pressed() Int { return she_rl_get_char_pressed(); }
+fn Rl::mouse_x() Int { return she_rl_get_mouse_x(); }
+fn Rl::mouse_y() Int { return she_rl_get_mouse_y(); }
+fn Rl::mouse_delta_x() Double { return she_rl_get_mouse_delta_x(); }
+fn Rl::mouse_delta_y() Double { return she_rl_get_mouse_delta_y(); }
+fn Rl::set_mouse_position(x: Int, y: Int) { she_rl_set_mouse_position(x, y); }
+fn Rl::is_mouse_button_pressed(btn: Int) Bool { return she_rl_is_mouse_button_pressed(btn); }
+fn Rl::is_mouse_button_down(btn: Int) Bool { return she_rl_is_mouse_button_down(btn); }
+fn Rl::is_mouse_button_released(btn: Int) Bool { return she_rl_is_mouse_button_released(btn); }
+fn Rl::is_mouse_button_up(btn: Int) Bool { return she_rl_is_mouse_button_up(btn); }
+fn Rl::mouse_wheel() Int { return she_get_mouse_wheel(); }
+fn Rl::mouse_wheel_move() Double { return she_rl_get_mouse_wheel_move(); }
+fn Rl::mouse_wheel_x() Double { return she_rl_get_mouse_wheel_move_x(); }
+fn Rl::mouse_wheel_y() Double { return she_rl_get_mouse_wheel_move_y(); }
+fn Rl::pinch_delta() Double { return she_rl_get_pinch_delta(); }
+fn Rl::is_gamepad_available(gp: Int) Bool { return she_rl_is_gamepad_available(gp); }
+fn Rl::is_gamepad_button_pressed(gp: Int, btn: Int) Bool { return she_rl_is_gamepad_button_pressed(gp, btn); }
+fn Rl::is_gamepad_button_down(gp: Int, btn: Int) Bool { return she_rl_is_gamepad_button_down(gp, btn); }
+fn Rl::gamepad_axis(gp: Int, axis: Int) Double { return she_rl_get_gamepad_axis_movement(gp, axis); }
+fn Rl::set_clipboard(text: String) { she_set_clipboard(text); }
+fn Rl::get_clipboard() String { return she_get_clipboard(); }
+
+// --- Audio ---
+fn Rl::init_audio() { she_rl_init_audio_device(); }
+fn Rl::close_audio() { she_rl_close_audio_device(); }
+fn Rl::is_audio_ready() Bool { return she_rl_is_audio_device_ready(); }
+fn Rl::set_master_volume(vol: Double) { she_rl_set_master_volume(vol); }
+fn Rl::load_sound(path: String) Int { return she_rl_load_sound(path); }
+fn Rl::unload_sound(handle: Int) { she_rl_unload_sound(handle); }
+fn Rl::play_sound(handle: Int) { she_rl_play_sound(handle); }
+fn Rl::stop_sound(handle: Int) { she_rl_stop_sound(handle); }
+fn Rl::set_sound_volume(handle: Int, vol: Double) { she_rl_set_sound_volume(handle, vol); }
+fn Rl::is_sound_playing(handle: Int) Bool { return she_rl_is_sound_playing(handle); }
+fn Rl::load_music(path: String) Int { return she_rl_load_music(path); }
+fn Rl::unload_music(handle: Int) { she_rl_unload_music(handle); }
+fn Rl::play_music(handle: Int) { she_rl_play_music(handle); }
+fn Rl::update_music(handle: Int) { she_rl_update_music(handle); }
+fn Rl::stop_music(handle: Int) { she_rl_stop_music(handle); }
+fn Rl::pause_music(handle: Int) { she_rl_pause_music(handle); }
+fn Rl::resume_music(handle: Int) { she_rl_resume_music(handle); }
+fn Rl::set_music_volume(handle: Int, vol: Double) { she_rl_set_music_volume(handle, vol); }
+
+// --- 3D Camera, Cursor Lock & 3D Primitives ---
+fn Rl::disable_cursor() { she_rl_disable_cursor(); }
+fn Rl::enable_cursor() { she_rl_enable_cursor(); }
+fn Rl::begin_mode_3d(px: Double, py: Double, pz: Double, tx: Double, ty: Double, tz: Double, ux: Double, uy: Double, uz: Double, fovy: Double, projection: Int) {
+    she_rl_begin_mode_3d(px, py, pz, tx, ty, tz, ux, uy, uz, fovy, projection);
+}
+fn Rl::end_mode_3d() { she_rl_end_mode_3d(); }
+fn Rl::draw_line_3d(x1: Double, y1: Double, z1: Double, x2: Double, y2: Double, z2: Double, rgba: Int) {
+    she_rl_draw_line_3d(x1, y1, z1, x2, y2, z2, rgba);
+}
+fn Rl::draw_plane(cx: Double, cy: Double, cz: Double, sx: Double, sz: Double, rgba: Int) {
+    she_rl_draw_plane(cx, cy, cz, sx, sz, rgba);
+}
+fn Rl::draw_grid(slices: Int, spacing: Double) {
+    she_rl_draw_grid(slices, spacing);
+}
+fn Rl::draw_cube(x: Double, y: Double, z: Double, w: Double, h: Double, l: Double, rgba: Int) {
+    she_rl_draw_cube(x, y, z, w, h, l, rgba);
+}
+fn Rl::draw_cube_wires(x: Double, y: Double, z: Double, w: Double, h: Double, l: Double, rgba: Int) {
+    she_rl_draw_cube_wires(x, y, z, w, h, l, rgba);
+}
+fn Rl::draw_sphere(x: Double, y: Double, z: Double, radius: Double, rgba: Int) {
+    she_rl_draw_sphere(x, y, z, radius, rgba);
+}
+fn Rl::draw_sphere_wires(x: Double, y: Double, z: Double, radius: Double, rings: Int, slices: Int, rgba: Int) {
+    she_rl_draw_sphere_wires(x, y, z, radius, rings, slices, rgba);
+}
+fn Rl::draw_cylinder(x: Double, y: Double, z: Double, r_top: Double, r_bottom: Double, height: Double, slices: Int, rgba: Int) {
+    she_rl_draw_cylinder(x, y, z, r_top, r_bottom, height, slices, rgba);
+}
+fn Rl::draw_cylinder_wires(x: Double, y: Double, z: Double, r_top: Double, r_bottom: Double, height: Double, slices: Int, rgba: Int) {
+    she_rl_draw_cylinder_wires(x, y, z, r_top, r_bottom, height, slices, rgba);
+}
+
+// --- Shaders, Procedural Textures & 3D Models ---
+fn Rl::load_shader_mem(vs: String, fs: String) Int { return she_rl_load_shader_mem(vs, fs); }
+fn Rl::unload_shader(handle: Int) { she_rl_unload_shader(handle); }
+fn Rl::begin_shader_mode(handle: Int) { she_rl_begin_shader_mode(handle); }
+fn Rl::end_shader_mode() { she_rl_end_shader_mode(); }
+fn Rl::set_shader_vec3(handle: Int, name: String, x: Double, y: Double, z: Double) { she_rl_set_shader_vec3(handle, name, x, y, z); }
+fn Rl::set_shader_float(handle: Int, name: String, val: Double) { she_rl_set_shader_float(handle, name, val); }
+fn Rl::gen_cyber_floor_tex() Int { return she_rl_gen_cyber_floor_tex(); }
+fn Rl::gen_panel_tex(base_rgba: Int, accent_rgba: Int) Int { return she_rl_gen_panel_tex(base_rgba, accent_rgba); }
+fn Rl::gen_crate_tex() Int { return she_rl_gen_crate_tex(); }
+fn Rl::gen_cube_model(w: Double, h: Double, l: Double) Int { return she_rl_gen_cube_model(w, h, l); }
+fn Rl::gen_plane_model(w: Double, l: Double, rx: Int, rz: Int) Int { return she_rl_gen_plane_model(w, l, rx, rz); }
+fn Rl::gen_sphere_model(r: Double, rings: Int, slices: Int) Int { return she_rl_gen_sphere_model(r, rings, slices); }
+fn Rl::set_model_texture(model_h: Int, tex_h: Int) { she_rl_set_model_texture(model_h, tex_h); }
+fn Rl::set_model_shader(model_h: Int, shader_h: Int) { she_rl_set_model_shader(model_h, shader_h); }
+fn Rl::draw_model_ex(model_h: Int, px: Double, py: Double, pz: Double, ax: Double, ay: Double, az: Double, angle: Double, sx: Double, sy: Double, sz: Double, tint_rgba: Int) {
+    she_rl_draw_model_ex(model_h, px, py, pz, ax, ay, az, angle, sx, sy, sz, tint_rgba);
+}
+fn Rl::unload_model(model_h: Int) { she_rl_unload_model(model_h); }

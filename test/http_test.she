@@ -1,0 +1,59 @@
+import "std/http.she";
+import "std/task.she";
+import "std/map.she";
+
+srv := HttpServer::listen(0);
+port := srv.port();
+base := sprintf("http://127.0.0.1:%d", port);
+
+Scope::run(fn(s: Scope) {
+    // Run server in background fiber handling 4 concurrent requests
+    s.spawn(fn() {
+        srv.serve_n(4, fn(req: HttpRequest) HttpResponse {
+            if req.method == "GET" and req.path == "/hello" {
+                who := req.query.get_or("name", "world");
+                return HttpResponse::ok("hello, " + who);
+            }
+            if req.method == "POST" and req.path == "/echo" {
+                return HttpResponse::json(201, req.body);
+            }
+            if req.method == "GET" and req.path == "/hdr" {
+                tok := req.header("X-She-Token");
+                if tok != null {
+                    return HttpResponse::ok(req.headers.get_or("x-she-token", ""));
+                }
+                return HttpResponse::text(400, "missing");
+            }
+            return HttpResponse::text(404, "not found");
+        });
+    });
+
+    // Fire 4 concurrent client requests via fork/join
+    t1 := s.fork(fn() HttpResponse {
+        return Http::get(base + "/hello?name=she");
+    });
+    t2 := s.fork(fn() HttpResponse {
+        q := String::from_char_code(34);
+        return Http::post(base + "/echo", "application/json", "{" + q + "ok" + q + ":true}");
+    });
+    t3 := s.fork(fn() HttpResponse {
+        hdrs := Map::new[String, String]();
+        hdrs.set("X-She-Token", "abc123");
+        return Http::request("GET", base + "/hdr", hdrs, "");
+    });
+    t4 := s.fork(fn() HttpResponse {
+        return Http::get(base + "/missing");
+    });
+
+    r1 := t1.join();
+    r2 := t2.join();
+    r3 := t3.join();
+    r4 := t4.join();
+
+    println(r1.status, " ", r1.is_ok(), " ", r1.body);
+    println(r2.status, " ", r2.is_ok(), " ", r2.body);
+    println(r3.status, " ", r3.is_ok(), " ", r3.body);
+    println(r4.status, " ", r4.is_ok(), " ", r4.body);
+});
+
+srv.close();

@@ -1,0 +1,25 @@
+import "std/build.she";
+
+b := Build::init();
+
+shec := b.exe("shec", "selfhost/shec.she").out("build/shec");
+
+b.test_dir("test");
+
+b.step("tanks", "Build multiplayer tanks server & client", fn() {
+    srv := b.exe("tanks_server", "examples/tanks_server.she").out("/tmp/tanks_server");
+    cli := b.exe("tanks_client", "examples/tanks_client.she")
+        .out("/tmp/tanks_client")
+        .c_src("examples/she_raylib.c")
+        .flags("-I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore");
+    if !b.build_target(srv) or !b.build_target(cli) {
+        exit(1);
+    }
+});
+
+b.step("clean", "Remove .she-cache directory", fn() {
+    Os::exec("rm -rf .she-cache");
+    println("Cleaned .she-cache");
+});
+
+b.finish();

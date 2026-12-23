@@ -1,0 +1,203 @@
+/// std/str.she - String manipulation utilities (supports UFCS via `String::*`)
+import "std/list.she";
+
+/// Returns the byte length of `s`.
+fn String::length(s: String) Int {
+    return __builtin_str_length(s);
+}
+
+/// Returns the single-character string at index `i`.
+fn String::at(s: String, i: Int) String {
+    return __builtin_str_at(s, i);
+}
+
+/// Returns the substring of `s` from `start` (inclusive) to `end` (exclusive).
+fn String::slice(s: String, start: Int, end: Int) String {
+    return __builtin_str_slice(s, start, end);
+}
+
+/// Returns the first index of `sub` in `s`, or `-1` if not found.
+fn String::index_of(s: String, sub: String) Int {
+    return __builtin_str_index_of(s, sub);
+}
+
+fn String::index_of_from(s: String, sub: String, start: Int) Int {
+    return __builtin_str_index_of_from(s, sub, start);
+}
+
+fn String::char_code(s: String) Int {
+    return __builtin_str_char_code(s);
+}
+
+fn String::byte_at(s: String, idx: Int) Int {
+    return __builtin_str_byte_at(s, idx);
+}
+
+fn String::from_char_code(c: Int) String {
+    return __builtin_str_from_char_code(c);
+}
+
+fn String::from_int(n: Int) String {
+    if n == 0 { return "0"; }
+    v := n;
+    neg := false;
+    if v < 0 {
+        neg = true;
+        v = 0 - v;
+    }
+    res := "";
+    while v > 0 {
+        q := v / 10;
+        r := v - q * 10;
+        res = "0123456789".at(r) + res;
+        v = q;
+    }
+    if neg {
+        res = "-" + res;
+    }
+    return res;
+}
+
+fn String::from_bool(b: Bool) String {
+    if b { return "true"; }
+    return "false";
+}
+
+/// Parses a base-10 integer from `s`.
+fn String::parse_int(s: String) Int {
+    return parse_int(s);
+}
+
+/// Parses a floating-point `Double` from `s`.
+fn String::parse_double(s: String) Double {
+    return parse_double(s);
+}
+
+
+
+fn String::contains(s: String, sub: String) Bool {
+    return s.index_of(sub) >= 0;
+}
+
+fn String::starts_with(s: String, prefix: String) Bool {
+    if prefix.length() > s.length() { return false; }
+    return s.slice(0, prefix.length()) == prefix;
+}
+
+fn String::ends_with(s: String, suffix: String) Bool {
+    n := s.length();
+    m := suffix.length();
+    if m > n { return false; }
+    return s.slice(n - m, n) == suffix;
+}
+
+fn String::repeat(s: String, count: Int) String {
+    if count <= 0 or s.length() == 0 { return ""; }
+    out := "";
+    cur := s;
+    n := count;
+    while n > 0 {
+        if (n - (n / 2) * 2) == 1 {
+            out += cur;
+        }
+        n /= 2;
+        if n > 0 {
+            cur += cur;
+        }
+    }
+    return out;
+}
+
+fn is_ws_char(ch: String) Bool {
+    c := ch.char_code();
+    return c == 32 or c == 9 or c == 10 or c == 13;
+}
+
+fn String::trim_left(s: String) String {
+    n := s.length();
+    i := 0;
+    while i < n and is_ws_char(s.at(i)) {
+        i += 1;
+    }
+    return s.slice(i, n);
+}
+
+fn String::trim_right(s: String) String {
+    i := s.length();
+    while i > 0 and is_ws_char(s.at(i - 1)) {
+        i -= 1;
+    }
+    return s.slice(0, i);
+}
+
+fn String::trim(s: String) String {
+    return s.trim_left().trim_right();
+}
+
+fn String::split(s: String, sep: String) [String] {
+    out: [String] = [];
+    n := s.length();
+    m := sep.length();
+    if m == 0 {
+        i := 0;
+        while i < n {
+            out.append(s.at(i));
+            i += 1;
+        }
+        return out;
+    }
+    start := 0;
+    while start <= n {
+        idx := String::index_of_from(s, sep, start);
+        if idx < 0 {
+            out.append(String::slice(s, start, n));
+            return out;
+        }
+        out.append(String::slice(s, start, idx));
+        start = idx + m;
+    }
+    return out;
+}
+
+fn String::join(parts: [String], sep: String) String {
+    return __builtin_str_join(parts, sep);
+}
+
+fn String::replace(s: String, old: String, new_str: String) String {
+    if old.length() == 0 { return s; }
+    return String::join(s.split(old), new_str);
+}
+
+fn String::to_upper(s: String) String {
+    out := "";
+    i := 0;
+    n := s.length();
+    while i < n {
+        ch := s.at(i);
+        code := ch.char_code();
+        if code >= 97 and code <= 122 {
+            out = out + String::from_char_code(code - 32);
+        } else {
+            out += ch;
+        }
+        i += 1;
+    }
+    return out;
+}
+
+fn String::to_lower(s: String) String {
+    out := "";
+    i := 0;
+    n := s.length();
+    while i < n {
+        ch := s.at(i);
+        code := ch.char_code();
+        if code >= 65 and code <= 90 {
+            out = out + String::from_char_code(code + 32);
+        } else {
+            out += ch;
+        }
+        i += 1;
+    }
+    return out;
+}

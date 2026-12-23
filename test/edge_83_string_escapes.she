@@ -1,0 +1,3 @@
+import "std/str.she";
+s := "a\tb\nc\"d\\e";
+println(s.length());

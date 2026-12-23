@@ -1,0 +1,39 @@
+import "std/list.she";
+import "std/str.she";
+Node :: struct {
+    id: Int,
+    tag: String,
+    vals: [Int]
+}
+
+// Keep a live list of Nodes while allocating lots of transient garbage
+live: [Node] = [];
+for i in 0..20 {
+    live.append({
+        .id = i,
+        .tag = "node_" + String::at("01234567890123456789", i),
+        .vals = [i, i * 2, i * 3]
+    });
+}
+
+// Allocate > 2000 transient strings and lists
+trash_count := 0;
+for iter in 0..800 {
+    s := "transient_" + "string_" + "payload";
+    tmp := [iter, iter + 1, iter + 2, iter + 3];
+    if s.length() > 0 and tmp.length() == 4 {
+        trash_count = trash_count + 1;
+    }
+}
+
+println(trash_count);
+// Verify live roots survived GC intact
+sum_ids := 0;
+sum_vals := 0;
+for n in live {
+    sum_ids = sum_ids + n.id;
+    for v in n.vals {
+        sum_vals = sum_vals + v;
+    }
+}
+println(live.length(), sum_ids, sum_vals);

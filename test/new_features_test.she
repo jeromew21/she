@@ -1,0 +1,124 @@
+import "std/str.she";
+import "std/list.she";
+import "std/task.she";
+import "std/http.she";
+import "std/net.she";
+import "std/ws.she";
+
+Shape :: union { Circle: Int, Square: Int, Empty }
+
+fn shape_info(s: Shape) String {
+    match s {
+        Circle(r) => return "C:" + String::from_int(r),
+        _ => return "other",
+    }
+    return "";
+}
+
+fn tier(n: Int) String {
+    if n > 100 { return "high"; }
+    else if n > 50 { return "mid"; }
+    else { return "low"; }
+}
+
+// 1. else if, wildcard match, bitwise
+println(tier(150) + "," + tier(75) + "," + tier(10));
+println(shape_info(Shape::Circle(5)) + "," + shape_info(Shape::Empty));
+println(((255 & 15) | 16) ^ 3);
+println((3 << 4) >> 1);
+println(~1);
+
+// 2. Mutable closure captures
+cnt := 0;
+inc := fn() Int { cnt = cnt + 1; return cnt; };
+println(inc() + inc() + cnt);
+
+// 3. Multi-core Thread::parallel_for
+partials := [0, 0, 0, 0];
+Thread::parallel_for(4, 4, fn(start: Int, end: Int) {
+    for idx in start..end {
+        partials[idx] = (idx + 1) * 10;
+    }
+});
+println(partials[0] + partials[1] + partials[2] + partials[3]);
+
+fn show_pkt(p: UdpPacket) { println(p.data); }
+fn show_r(r: String) { println(r); }
+
+// 4. UDP loopback
+us := UdpSocket::bind("127.0.0.1", 0) catch err { println(err.message()); exit(1); };
+uc := UdpSocket::open() catch err { println(err.message()); exit(1); };
+uc.send("127.0.0.1", us.port(), "udp_ping") catch {};
+pkt := us.recv(256);
+if pkt != null {
+    show_pkt?(pkt);
+}
+uc.close();
+us.close();
+
+// 5. HTTP Keep-Alive
+Scope::run(fn(s: Scope) {
+    srv := HttpServer::listen(0);
+    port := srv.port();
+    s.spawn(fn() {
+        srv.serve(fn(req: HttpRequest) HttpResponse {
+            return HttpResponse::text(200, "ka:" + req.body);
+        });
+    });
+    hc := HttpClient::new("http://127.0.0.1:" + String::from_int(port));
+    r1 := hc.post("/a", "text/plain", "one");
+    r2 := hc.post("/b", "text/plain", "two");
+    println(r1.body + "|" + r2.body);
+    hc.close();
+    srv.close();
+});
+
+fn ws_echo_reply(txt: String, conn: WsConn) {
+    conn.send("ws:" + txt);
+}
+
+fn ws_echo_conn(conn: WsConn) {
+    m := conn.recv();
+    ws_echo_reply?(m, conn);
+}
+
+fn ws_run_cli(c: WsConn) {
+    c.send("hello");
+    reply := c.recv();
+    show_r?(reply);
+    c.close();
+}
+
+Scope::run(fn(s: Scope) {
+    ws_srv := WsServer::listen(0);
+    wport := ws_srv.port();
+    s.spawn(fn() {
+        ws_srv.serve_n(1, ws_echo_conn);
+    });
+    wc := Ws::connect("ws://127.0.0.1:" + String::from_int(wport) + "/chat") catch err {
+        println(err.message());
+        return;
+    };
+    ws_run_cli(wc);
+    ws_srv.close();
+});
+
+// 6. SyncMutex, AtomicInt, and Stop-the-World GC across threads
+sm := SyncMutex::new(0);
+ai := AtomicInt::new(0);
+Thread::parallel_for(400, 4, fn(start: Int, end: Int) {
+    local_sum := 0;
+    for idx in start..end {
+        s := sprintf("gc_item_%d", idx);
+        if s.length() > 0 {
+            local_sum = local_sum + 1;
+        }
+    }
+    sm.update(fn(cur: Int) Int { return cur + local_sum; });
+    ai.add(local_sum);
+});
+println(sm.get());
+println(ai.get());
+ok_cas := ai.cas(400, 42);
+println(ok_cas);
+println(ai.get());

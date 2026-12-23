@@ -1,0 +1,8 @@
+import "std/map.she";
+Box[T] :: struct { val: T }
+m := Map::new[String, Box[Int]]();
+bx: Box[Int] = { .val = 123 };
+m.set("x", bx);
+fn show_box(bx: Box[Int]) { println(bx.val); }
+b := m.get("x");
+show_box?(b);

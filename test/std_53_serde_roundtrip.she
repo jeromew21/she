@@ -1,0 +1,14 @@
+import "std/json.she";
+Rec :: struct {
+    @[json = "rec_id"]
+    id: Int,
+    tags: [String] = [],
+    active: Bool = true,
+}
+r1: Rec = { .id = 99, .tags = ["a", "b"], .active = false };
+js := Json::encode(r1);
+println(js);
+r2: Rec = { .id = 0 };
+Json::decode(js, r2);
+printf("%d:%d:%b
+", r2.id, r2.tags.length(), r2.active);

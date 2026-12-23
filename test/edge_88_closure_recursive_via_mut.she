@@ -1,0 +1,7 @@
+// Self-reference via mutable capture
+f: fn(Int) Int = fn(n: Int) Int { return 0; };
+f = fn(n: Int) Int {
+    if n <= 1 { return 1; }
+    return n * f(n - 1);
+};
+println(f(6));

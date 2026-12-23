@@ -1,0 +1,71 @@
+import "std/serde.she";
+
+Addr :: struct {
+    city: String,
+    zip: Int,
+}
+
+fn Addr::serde(a: Addr, c: Codec) {
+    a.city = c.str(a.city);
+    a.zip = c.int(a.zip);
+}
+
+User :: struct {
+    name: String,
+    age: Int,
+    active: Bool,
+    scores: [Int],
+    tags: [String],
+    addr: Addr,
+}
+
+fn User::serde(u: User, c: Codec) {
+    u.name = c.str(u.name);
+    u.age = c.int(u.age);
+    u.active = c.bool(u.active);
+    u.scores = c.int_list(u.scores);
+    u.tags = c.str_list(u.tags);
+    u.addr.serde(c);
+}
+
+fn empty_user() User {
+    a: Addr = { .city = "", .zip = 0 };
+    u: User = { .name = "", .age = 0, .active = false, .scores = [], .tags = [], .addr = a };
+    return u;
+}
+
+orig_addr: Addr = { .city = "Seattle", .zip = 98101 };
+orig: User = {
+    .name = "alice",
+    .age = -42,
+    .active = true,
+    .scores = [10, -20, 300],
+    .tags = ["dev", "she"],
+    .addr = orig_addr,
+};
+
+// 1. Recursive reflection binary encode -> decode (no manual User::serde needed)
+raw := Serde::to_bytes(orig);
+from_reflect := empty_user();
+Serde::from_bytes(raw, from_reflect);
+
+if from_reflect != orig {
+    println("FAIL: Reflection binary Serde roundtrip mismatch");
+    exit(1);
+}
+
+// 2. Symmetric Binary/Hex Codec encode -> decode using manual User::serde
+bw := Codec::writer();
+orig.serde(bw);
+hex := bw.to_hex();
+
+from_bin := empty_user();
+br := Codec::reader_hex(hex);
+from_bin.serde(br);
+
+if from_bin != orig {
+    println("FAIL: Binary Codec roundtrip mismatch");
+    exit(1);
+}
+
+println("serde_test OK");

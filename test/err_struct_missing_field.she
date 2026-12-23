@@ -1,0 +1,6 @@
+User :: struct {
+    name: String,
+    age: Int = 0,
+}
+
+u: User = { .age = 10 };

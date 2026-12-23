@@ -1,0 +1,6 @@
+Color :: union { Red, Blue }
+c: Color = Color::Red;
+match c {
+    Red => println(1),
+    Green => println(2),
+}

@@ -1,0 +1,5 @@
+[1] generic
+[403] /etc/shadow: denied
+[504] network timeout
+opt1=null
+opt2=some

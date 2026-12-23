@@ -1,0 +1,13 @@
+Tok :: union { Num: Int, Str: String, Plus, Minus, Star, Eof }
+fn is_op(t: Tok) Bool {
+    match t {
+        Plus => return true,
+        Minus => return true,
+        Star => return true,
+        _ => return false,
+    }
+    return false;
+}
+println(is_op(Tok::Plus));
+println(is_op(Tok::Num(42)));
+println(is_op(Tok::Eof));

@@ -1,0 +1,27 @@
+import "std/list.she";
+foo := [1, 2, 3, 4];
+
+println(foo);
+println(foo[1]);
+foo[1] = 70;
+println(foo[1]);
+
+List::append(foo, 1);
+
+println(foo[4]);
+
+bar: [Int] = [];
+
+x := 0;
+while x < 100 {
+      List::append(bar, x);
+      x = x + 1;
+}
+
+println(bar[39]);
+
+println(List::length(bar));
+
+List::delete(bar, 1);
+println(List::length(bar));
+println(bar[44]);

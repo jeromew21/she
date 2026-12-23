@@ -1,0 +1,8 @@
+Bar :: union {
+    Baz: Int,
+    Foo,
+}
+
+fn Bar::Baz(x: Int) Int {
+    return x;
+}

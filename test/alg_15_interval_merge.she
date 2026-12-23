@@ -1,0 +1,23 @@
+import "std/list.she";
+Interval :: struct { s: Int, e: Int }
+ivs: [Interval] = [
+    { .s = 1, .e = 3 },
+    { .s = 2, .e = 6 },
+    { .s = 8, .e = 10 },
+    { .s = 15, .e = 18 }
+];
+merged: [Interval] = [];
+for iv in ivs {
+    if merged.length() == 0 {
+        merged.append(iv);
+    } else {
+        last := merged[merged.length() - 1];
+        if iv.s <= last.e {
+            if iv.e > last.e { merged[merged.length() - 1].e = iv.e; }
+        } else {
+            merged.append(iv);
+        }
+    }
+}
+println(merged.length());
+println(merged[0].e);

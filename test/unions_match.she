@@ -1,0 +1,84 @@
+import "std/list.she";
+Op :: union {
+    Push: Int,
+    Add,
+    Sub,
+    Mul,
+    Dup,
+}
+
+fn run_vm(prog: [Op]) Int {
+    stack: [Int] = [];
+    for op in prog {
+        match op {
+            Push(v) => {
+                stack.append(v);
+            },
+            Dup => {
+                top := stack[stack.length() - 1];
+                stack.append(top);
+            },
+            Add => {
+                b := stack[stack.length() - 1];
+                List::delete(stack, stack.length() - 1);
+                a := stack[stack.length() - 1];
+                List::delete(stack, stack.length() - 1);
+                stack.append(a + b);
+            },
+            Sub => {
+                b := stack[stack.length() - 1];
+                List::delete(stack, stack.length() - 1);
+                a := stack[stack.length() - 1];
+                List::delete(stack, stack.length() - 1);
+                stack.append(a - b);
+            },
+            Mul => {
+                b := stack[stack.length() - 1];
+                List::delete(stack, stack.length() - 1);
+                a := stack[stack.length() - 1];
+                List::delete(stack, stack.length() - 1);
+                stack.append(a * b);
+            },
+        }
+    }
+    return stack[stack.length() - 1];
+}
+
+// Compute ((3 + 4) * 5) - 2 = 33, then Dup + Add = 66
+program: [Op] = [
+    Op::Push(3),
+    Op::Push(4),
+    Op::Add,
+    Op::Push(5),
+    Op::Mul,
+    Op::Push(2),
+    Op::Sub,
+    Op::Dup,
+    Op::Add
+];
+println(run_vm(program));
+
+Shape :: union {
+    Circle: Int,
+    Rect: (Int, Int),
+    Point,
+}
+
+fn area_approx(s: Shape) Int {
+    res := 0;
+    match s {
+        Circle(r) => { res = 3 * r * r; },
+        Rect(dims) => { res = dims.0 * dims.1; },
+        Point => { res = 0; },
+    }
+    return res;
+}
+
+shapes: [Shape] = [Shape::Circle(4), Shape::Rect((3, 7)), Shape::Point];
+total_area := 0;
+for s in shapes {
+    a := area_approx(s);
+    println(a);
+    total_area = total_area + a;
+}
+println(total_area);

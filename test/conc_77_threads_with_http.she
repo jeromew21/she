@@ -1,0 +1,19 @@
+import "std/task.she";
+import "std/http.she";
+// Run independent fiber HTTP servers on separate OS threads
+done := AtomicInt::new(0);
+Thread::parallel_for(2, 2, fn(s: Int, e: Int) {
+    Scope::run(fn(sc: Scope) {
+        srv := HttpServer::listen(0);
+        p := srv.port();
+        sc.spawn(fn() {
+            srv.serve_n(1, fn(req: HttpRequest) HttpResponse {
+                return HttpResponse::text(200, "ok");
+            });
+        });
+        r := Http::get("http://127.0.0.1:" + String::from_int(p) + "/");
+        if r.body == "ok" { done.add(1); }
+        srv.close();
+    });
+});
+println(done.get());

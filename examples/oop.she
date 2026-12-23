@@ -1,0 +1,148 @@
+/// examples/oop.she - OOP patterns in `she`: `using` embedding, structural `interface`s, and function-pointer hooks
+import "std/list.she";
+import "std/str.she";
+
+// --- 1. Interfaces (structural polymorphism, no `implements` needed) ---
+
+Drawable :: interface {
+    fn draw(self) String;
+}
+
+Tickable :: interface {
+    fn tick(self, dt: Int);
+}
+
+Movable :: interface {
+    fn move_by(self, dx: Int, dy: Int);
+    fn pos_str(self) String;
+}
+
+// --- 2. Base "class" embedded via `using` ---
+
+Entity :: struct {
+    name: String,
+    x: Int,
+    y: Int,
+}
+
+fn Entity::move_by(e: Entity, dx: Int, dy: Int) {
+    e.x += dx;
+    e.y += dy;
+}
+
+fn Entity::pos_str(e: Entity) String {
+    return sprintf("(%d, %d)", e.x, e.y);
+}
+
+// --- 3. Concrete types embedding Entity + optional fn-pointer behaviors ---
+
+Player :: struct {
+    using base: Entity, // promotes `name`, `x`, `y`, `move_by()`, `pos_str()`
+    hp: Int,
+    on_damage: fn(Int), // instance callback / event hook
+}
+
+fn Player::take_damage(p: Player, dmg: Int) {
+    p.hp -= dmg;
+    hook := p.on_damage;
+    hook(dmg);
+}
+
+fn Player::tick(p: Player, dt: Int) {
+    p.move_by(dt, 0);
+}
+
+fn Player::draw(p: Player) String {
+    return sprintf("[Player %s hp=%d @ %s]", p.name, p.hp, p.pos_str());
+}
+
+Enemy :: struct {
+    using base: Entity,
+    kind: String,
+    ai: fn(Enemy, Int), // strategy pattern: per-instance behavior via fn pointer
+}
+
+fn Enemy::tick(e: Enemy, dt: Int) {
+    step := e.ai;
+    step(e, dt);
+}
+
+fn Enemy::draw(e: Enemy) String {
+    return sprintf("[Enemy:%s %s @ %s]", e.kind, e.name, e.pos_str());
+}
+
+// Static sign / prop: Drawable only (not Tickable or Movable)
+Sign :: struct {
+    label: String,
+    x: Int,
+    y: Int,
+}
+
+fn Sign::draw(s: Sign) String {
+    return sprintf("[Sign \"%s\" @ (%d, %d)]", s.label, s.x, s.y);
+}
+
+// --- 4. Reusable AI strategies (functions / closures) ---
+
+fn patrol_horizontal(e: Enemy, dt: Int) {
+    e.move_by(dt * 2, 0);
+}
+
+fn swoop_diagonal(e: Enemy, dt: Int) {
+    e.move_by(dt, dt);
+}
+
+// --- 5. Polymorphic scene loop ---
+
+fn render_all(items: [Drawable]) {
+    for item in items {
+        println("  " + item.draw());
+    }
+}
+
+fn step_all(items: [Tickable], dt: Int) {
+    for item in items {
+        item.tick(dt);
+    }
+}
+
+fn main() {
+    b_hero: Entity = { .name = "Aria", .x = 0, .y = 0 };
+    hero: Player = {
+        .base = b_hero,
+        .hp = 100,
+        .on_damage = fn(dmg: Int) {
+            printf("  -> Event: Aria took %d damage!\n", dmg);
+        },
+    };
+
+    b_slime: Entity = { .name = "Gloop", .x = 10, .y = 2 };
+    slime: Enemy = { .base = b_slime, .kind = "Slime", .ai = patrol_horizontal };
+
+    b_bat: Entity = { .name = "Skree", .x = 5, .y = 5 };
+    bat: Enemy = { .base = b_bat, .kind = "Bat", .ai = swoop_diagonal };
+
+    sign: Sign = { .label = "Beware of Bats", .x = 3, .y = 0 };
+
+    // Polymorphic collections across unrelated structs
+    drawables: [Drawable] = [hero, slime, bat, sign];
+    tickables: [Tickable] = [hero, slime, bat];
+    movables: [Movable] = [hero, slime, bat]; // satisfied via `using base: Entity`
+
+    println("Initial scene:");
+    render_all(drawables);
+
+    println("Stepping simulation (dt=1)...");
+    step_all(tickables, 1);
+    hero.take_damage(15);
+
+    println("After tick:");
+    render_all(drawables);
+
+    println("Positions via Movable interface:");
+    for m in movables {
+        println("  " + m.pos_str());
+    }
+}
+
+main();

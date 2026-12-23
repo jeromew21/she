@@ -1,0 +1,8 @@
+Point :: struct {
+    x: Int,
+    y: Int
+}
+
+Point :: struct {
+    x: Int
+}

@@ -1,0 +1,686 @@
+// selfhost/comptime.she - Compile-time AST evaluator for macro fn and #directives
+import "selfhost/ast.she";
+import "std/fs.she";
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+
+CtVal :: union {
+    Int: Int,
+    Double: Double,
+    Bool: Bool,
+    Str: String,
+    Ast: Int,
+    List: [CtVal],
+    Void,
+}
+
+CtEnv :: struct {
+    vars: [Map[String, CtVal]],
+    returned: Bool,
+    ret_val: CtVal,
+    broke: Bool,
+    continued: Bool,
+}
+
+pub ct_macro_fns := Map::new[String, Int]();
+pub ct_cur_file := "";
+pub ct_had_error := false;
+
+g_ct_tmp_str := "";
+fn ct_set_tmp_str(s: String) Int { g_ct_tmp_str = s; return 1; }
+fn ct_unwrap_str(opt: ?String) String {
+    g_ct_tmp_str = "";
+    ct_set_tmp_str?(opt);
+    return g_ct_tmp_str;
+}
+
+g_ct_tmp_int := -1;
+fn ct_set_tmp_int(x: Int) Int { g_ct_tmp_int = x; return 1; }
+fn ct_unwrap_int(opt: ?Int) Int {
+    g_ct_tmp_int = -1;
+    ct_set_tmp_int?(opt);
+    return g_ct_tmp_int;
+}
+
+g_ct_tmp_val := CtVal::Void;
+fn ct_set_tmp_val(v: CtVal) Int { g_ct_tmp_val = v; return 1; }
+fn ct_unwrap_val(opt: ?CtVal) CtVal {
+    g_ct_tmp_val = CtVal::Void;
+    ct_set_tmp_val?(opt);
+    return g_ct_tmp_val;
+}
+
+fn ct_error(line: Int, msg: String) {
+    ct_had_error = true;
+    if ct_cur_file != "" {
+        println("[Comptime Error] " + ct_cur_file + ":" + String::from_int(line) + ": " + msg);
+    } else {
+        println("[Comptime Error] line " + String::from_int(line) + ": " + msg);
+    }
+}
+
+fn ct_dirname(path: String) String {
+    last := -1;
+    n := String::length(path);
+    for i in 0..n {
+        if String::at(path, i) == "/" { last = i; }
+    }
+    if last < 0 { return ""; }
+    return String::slice(path, 0, last);
+}
+
+fn ct_resolve_path(path: String) String {
+    if String::length(path) > 0 and String::at(path, 0) == "/" {
+        return path;
+    }
+    dir := ct_dirname(ct_cur_file);
+    if dir != "" {
+        cand := dir + "/" + path;
+        if Fs::exists(cand) { return cand; }
+    }
+    return path;
+}
+
+fn ct_env_new() CtEnv {
+    e: CtEnv = {
+        .vars = [Map::new[String, CtVal]()],
+        .returned = false,
+        .ret_val = CtVal::Void,
+        .broke = false,
+        .continued = false,
+    };
+    return e;
+}
+
+fn ct_push(env: CtEnv) {
+    env.vars.append(Map::new[String, CtVal]());
+}
+
+fn ct_pop(env: CtEnv) {
+    if env.vars.length() > 1 {
+        List::delete(env.vars, env.vars.length() - 1);
+    }
+}
+
+fn ct_get(env: CtEnv, name: String) ?CtVal {
+    i := env.vars.length() - 1;
+    while i >= 0 {
+        if env.vars[i].has(name) {
+            return env.vars[i].get(name);
+        }
+        i = i - 1;
+    }
+    return null;
+}
+
+fn ct_set(env: CtEnv, name: String, val: CtVal) {
+    i := env.vars.length() - 1;
+    while i >= 0 {
+        if env.vars[i].has(name) {
+            env.vars[i].set(name, val);
+            return;
+        }
+        i = i - 1;
+    }
+    env.vars[env.vars.length() - 1].set(name, val);
+}
+
+fn ct_def(env: CtEnv, name: String, val: CtVal) {
+    env.vars[env.vars.length() - 1].set(name, val);
+}
+
+fn ct_as_int(v: CtVal) Int {
+    match v {
+        Int(n) => return n,
+        Ast(n) => return n,
+        Bool(b) => { if b { return 1; } return 0; },
+        _ => return 0,
+    }
+    return 0;
+}
+
+fn ct_as_bool(v: CtVal) Bool {
+    match v {
+        Bool(b) => return b,
+        Int(n) => return n != 0,
+        _ => return false,
+    }
+    return false;
+}
+
+fn ct_as_str(v: CtVal) String {
+    match v {
+        Str(s) => return s,
+        Int(n) => return String::from_int(n),
+        Bool(b) => { if b { return "true"; } return "false"; },
+        _ => return "",
+    }
+    return "";
+}
+
+fn ct_ast_node_to_expr(v: CtVal, line: Int) Int {
+    match v {
+        Ast(id) => return id,
+        Int(n) => {
+            nd := new_node(NK_INT, line);
+            ast_nodes[nd].int_val = n;
+            ast_nodes[nd].text_val = String::from_int(n);
+            return nd;
+        },
+        Bool(b) => {
+            nd := new_node(NK_BOOL, line);
+            ast_nodes[nd].flag = b;
+            return nd;
+        },
+        Str(s) => {
+            nd := new_node(NK_STRING, line);
+            ast_nodes[nd].text_val = s;
+            return nd;
+        },
+        _ => {
+            nd := new_node(NK_NULL, line);
+            return nd;
+        },
+    }
+    return -1;
+}
+
+fn ct_make_ident(name: String, line: Int) Int {
+    nd := new_node(NK_IDENT, line);
+    // Split on "::"
+    cur := "";
+    n := String::length(name);
+    i := 0;
+    while i < n {
+        if i + 1 < n and String::at(name, i) == ":" and String::at(name, i + 1) == ":" {
+            ast_nodes[nd].parts.append(cur);
+            cur = "";
+            i = i + 2;
+        } else {
+            cur = cur + String::at(name, i);
+            i = i + 1;
+        }
+    }
+    ast_nodes[nd].parts.append(cur);
+    return nd;
+}
+
+fn ct_parse_op(v: CtVal) Int {
+    match v {
+        Int(n) => return n,
+        Str(s) => {
+            if s == "+" { return OP_ADD; }
+            if s == "-" { return OP_SUB; }
+            if s == "*" { return OP_MUL; }
+            if s == "/" { return OP_DIV; }
+            if s == "%" { return OP_MOD; }
+            if s == "==" { return OP_EQ; }
+            if s == "!=" { return OP_NEQ; }
+            if s == ">" { return OP_GT; }
+            if s == "<" { return OP_LT; }
+            if s == ">=" { return OP_GEQ; }
+            if s == "<=" { return OP_LEQ; }
+            if s == "and" or s == "&&" { return OP_AND; }
+            if s == "or" or s == "||" { return OP_OR; }
+            if s == "!" or s == "not" { return OP_NOT; }
+            if s == "&" { return OP_BIT_AND; }
+            if s == "|" { return OP_BIT_OR; }
+            if s == "^" { return OP_BIT_XOR; }
+            if s == "<<" { return OP_SHL; }
+            if s == ">>" { return OP_SHR; }
+            if s == "~" { return OP_BIT_NOT; }
+            return 0;
+        },
+        _ => return 0,
+    }
+}
+
+fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
+    if name == "println" and args.length() >= 1 {
+        println(ct_as_str(args[0]));
+        return CtVal::Void;
+    }
+    if name == "String::from_int" and args.length() >= 1 {
+        return CtVal::Str(String::from_int(ct_as_int(args[0])));
+    }
+    if name == "String::length" and args.length() >= 1 {
+        return CtVal::Int(String::length(ct_as_str(args[0])));
+    }
+    if name == "Comptime::read_file" and args.length() >= 1 {
+        p := ct_resolve_path(ct_as_str(args[0]));
+        if !Fs::exists(p) {
+            ct_error(line, "Comptime::read_file: file not found '" + ct_as_str(args[0]) + "'.");
+            return CtVal::Str("");
+        }
+        content := Fs::read_file(p) catch "";
+        return CtVal::Str(content);
+    }
+    if name == "Comptime::file_exists" and args.length() >= 1 {
+        p := ct_resolve_path(ct_as_str(args[0]));
+        return CtVal::Bool(Fs::exists(p));
+    }
+    if name == "Comptime::error" and args.length() >= 1 {
+        ct_error(line, ct_as_str(args[0]));
+        return CtVal::Void;
+    }
+    if name == "Ast::int" and args.length() >= 1 {
+        nd := new_node(NK_INT, line);
+        iv := ct_as_int(args[0]);
+        ast_nodes[nd].int_val = iv;
+        ast_nodes[nd].text_val = String::from_int(iv);
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::bool" and args.length() >= 1 {
+        nd := new_node(NK_BOOL, line);
+        ast_nodes[nd].flag = ct_as_bool(args[0]);
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::string" and args.length() >= 1 {
+        nd := new_node(NK_STRING, line);
+        ast_nodes[nd].text_val = ct_as_str(args[0]);
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::ident" and args.length() >= 1 {
+        return CtVal::Ast(ct_make_ident(ct_as_str(args[0]), line));
+    }
+    if name == "Ast::call" and args.length() >= 2 {
+        cname := ct_as_str(args[0]);
+        nd := new_node(NK_CALL, line);
+        ast_nodes[nd].a = ct_make_ident(cname, line);
+        match args[1] {
+            List(xs) => {
+                for x in xs {
+                    ast_nodes[nd].children.append(ct_ast_node_to_expr(x, line));
+                }
+            },
+            _ => {},
+        }
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::binary" and args.length() >= 3 {
+        nd := new_node(NK_BINARY, line);
+        ast_nodes[nd].op = ct_parse_op(args[0]);
+        ast_nodes[nd].a = ct_ast_node_to_expr(args[1], line);
+        ast_nodes[nd].b = ct_ast_node_to_expr(args[2], line);
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::unary" and args.length() >= 2 {
+        nd := new_node(NK_UNARY, line);
+        uop := ct_parse_op(args[0]);
+        if uop == OP_SUB { uop = OP_NEG; }
+        ast_nodes[nd].op = uop;
+        ast_nodes[nd].a = ct_ast_node_to_expr(args[1], line);
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::block" and args.length() >= 1 {
+        nd := new_node(NK_BLOCK, line);
+        match args[0] {
+            List(xs) => {
+                for x in xs {
+                    ast_nodes[nd].children.append(ct_ast_node_to_expr(x, line));
+                }
+            },
+            _ => {},
+        }
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::if_stmt" and args.length() >= 3 {
+        nd := new_node(NK_IF, line);
+        ast_nodes[nd].a = ct_ast_node_to_expr(args[0], line);
+        ast_nodes[nd].b = ct_ast_node_to_expr(args[1], line);
+        ast_nodes[nd].c = ct_as_int(args[2]);
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::decl" and args.length() >= 2 {
+        nd := new_node(NK_DECL, line);
+        ast_nodes[nd].text_val = ct_as_str(args[0]);
+        ast_nodes[nd].b = ct_ast_node_to_expr(args[1], line);
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::ret" and args.length() >= 1 {
+        nd := new_node(NK_RETURN, line);
+        ast_nodes[nd].a = ct_ast_node_to_expr(args[0], line);
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::kind" and args.length() >= 1 {
+        return CtVal::Int(ast_nodes[ct_as_int(args[0])].kind);
+    }
+    if name == "Ast::line" and args.length() >= 1 {
+        return CtVal::Int(ast_nodes[ct_as_int(args[0])].line);
+    }
+    if name == "Ast::text" and args.length() >= 1 {
+        return CtVal::Str(ast_nodes[ct_as_int(args[0])].text_val);
+    }
+    if name == "Ast::int_val" and args.length() >= 1 {
+        return CtVal::Int(ast_nodes[ct_as_int(args[0])].int_val);
+    }
+    if name == "Ast::child_count" and args.length() >= 1 {
+        return CtVal::Int(ast_nodes[ct_as_int(args[0])].children.length());
+    }
+    if name == "Ast::child" and args.length() >= 2 {
+        return CtVal::Ast(ast_nodes[ct_as_int(args[0])].children[ct_as_int(args[1])]);
+    }
+    if name == "Ast::lhs" and args.length() >= 1 {
+        return CtVal::Ast(ast_nodes[ct_as_int(args[0])].a);
+    }
+    if name == "Ast::assign" and args.length() >= 2 {
+        nd := new_node(NK_ASSIGN, line);
+        ast_nodes[nd].a = ct_ast_node_to_expr(args[0], line);
+        ast_nodes[nd].b = ct_ast_node_to_expr(args[1], line);
+        return CtVal::Ast(nd);
+    }
+    if name == "Ast::op" and args.length() >= 1 {
+        return CtVal::Int(ast_nodes[ct_as_int(args[0])].op);
+    }
+    if name == "Ast::rhs" and args.length() >= 1 {
+        return CtVal::Ast(ast_nodes[ct_as_int(args[0])].b);
+    }
+    return null;
+}
+
+fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
+    if nid < 0 { return CtVal::Void; }
+    node := ast_nodes[nid];
+    k := node.kind;
+    if k == NK_INT { return CtVal::Int(node.int_val); }
+    if k == NK_BOOL { return CtVal::Bool(node.flag); }
+    if k == NK_STRING { return CtVal::Str(node.text_val); }
+    if k == NK_NULL { return CtVal::Void; }
+    if k == NK_IDENT {
+        full := "";
+        for i, p in node.parts {
+            if i > 0 { full = full + "::"; }
+            full = full + p;
+        }
+        v := ct_get(env, full);
+        if v != null {
+            return ct_unwrap_val(v);
+        }
+        ct_error(node.line, "Unknown comptime identifier '" + full + "'.");
+        return CtVal::Void;
+    }
+    if k == NK_LIST {
+        xs: [CtVal] = [];
+        for c in node.children {
+            xs.append(ct_eval_expr(c, env));
+        }
+        return CtVal::List(xs);
+    }
+    if k == NK_UNARY {
+        rv := ct_eval_expr(node.a, env);
+        if node.op == OP_NOT { return CtVal::Bool(!ct_as_bool(rv)); }
+        if node.op == OP_NEG { return CtVal::Int(0 - ct_as_int(rv)); }
+        return rv;
+    }
+    if k == NK_BINARY {
+        if node.op == OP_AND {
+            if !ct_as_bool(ct_eval_expr(node.a, env)) { return CtVal::Bool(false); }
+            return CtVal::Bool(ct_as_bool(ct_eval_expr(node.b, env)));
+        }
+        if node.op == OP_OR {
+            if ct_as_bool(ct_eval_expr(node.a, env)) { return CtVal::Bool(true); }
+            return CtVal::Bool(ct_as_bool(ct_eval_expr(node.b, env)));
+        }
+        lv := ct_eval_expr(node.a, env);
+        rv := ct_eval_expr(node.b, env);
+        if node.op == OP_ADD {
+            is_s := false;
+            match lv { Str(_) => { is_s = true; }, _ => {}, }
+            match rv { Str(_) => { is_s = true; }, _ => {}, }
+            if is_s { return CtVal::Str(ct_as_str(lv) + ct_as_str(rv)); }
+            return CtVal::Int(ct_as_int(lv) + ct_as_int(rv));
+        }
+        if node.op == OP_SUB { return CtVal::Int(ct_as_int(lv) - ct_as_int(rv)); }
+        if node.op == OP_MUL { return CtVal::Int(ct_as_int(lv) * ct_as_int(rv)); }
+        if node.op == OP_DIV { return CtVal::Int(ct_as_int(lv) / ct_as_int(rv)); }
+        if node.op == OP_EQ {
+            is_s := false;
+            match lv { Str(_) => { is_s = true; }, _ => {}, }
+            if is_s { return CtVal::Bool(ct_as_str(lv) == ct_as_str(rv)); }
+            return CtVal::Bool(ct_as_int(lv) == ct_as_int(rv));
+        }
+        if node.op == OP_NEQ {
+            is_s := false;
+            match lv { Str(_) => { is_s = true; }, _ => {}, }
+            if is_s { return CtVal::Bool(ct_as_str(lv) != ct_as_str(rv)); }
+            return CtVal::Bool(ct_as_int(lv) != ct_as_int(rv));
+        }
+        if node.op == OP_LT { return CtVal::Bool(ct_as_int(lv) < ct_as_int(rv)); }
+        if node.op == OP_LEQ { return CtVal::Bool(ct_as_int(lv) <= ct_as_int(rv)); }
+        if node.op == OP_GT { return CtVal::Bool(ct_as_int(lv) > ct_as_int(rv)); }
+        if node.op == OP_GEQ { return CtVal::Bool(ct_as_int(lv) >= ct_as_int(rv)); }
+    }
+    if k == NK_SUBSCRIPT {
+        ov := ct_eval_expr(node.a, env);
+        idx := ct_as_int(ct_eval_expr(node.b, env));
+        match ov {
+            List(xs) => {
+                if idx >= 0 and idx < xs.length() { return xs[idx]; }
+            },
+            Str(s) => {
+                if idx >= 0 and idx < String::length(s) { return CtVal::Str(String::at(s, idx)); }
+            },
+            _ => {},
+        }
+        return CtVal::Void;
+    }
+    if k == NK_ASSIGN {
+        rv := ct_eval_expr(node.b, env);
+        lhs := ast_nodes[node.a];
+        if lhs.kind == NK_IDENT {
+            ct_set(env, lhs.parts[0], rv);
+        }
+        return rv;
+    }
+    if k == NK_CALL {
+        cnode := ast_nodes[node.a];
+        cname := "";
+        if cnode.kind == NK_IDENT {
+            for i, p in cnode.parts {
+                if i > 0 { cname = cname + "::"; }
+                cname = cname + p;
+            }
+        } else if cnode.kind == NK_MEMBER {
+            obj_v := ct_eval_expr(cnode.a, env);
+            if cnode.text_val == "length" {
+                match obj_v {
+                    List(xs) => return CtVal::Int(xs.length()),
+                    Str(s) => return CtVal::Int(String::length(s)),
+                    _ => return CtVal::Int(0),
+                }
+            }
+            if cnode.text_val == "append" and node.children.length() >= 1 {
+                arg_v := ct_eval_expr(node.children[0], env);
+                match obj_v {
+                    List(xs) => { xs.append(arg_v); },
+                    _ => {},
+                }
+                return CtVal::Void;
+            }
+        }
+        avals: [CtVal] = [];
+        for a in node.children {
+            avals.append(ct_eval_expr(a, env));
+        }
+        bres := ct_call_builtin(cname, avals, node.line);
+        if bres != null {
+            return ct_unwrap_val(bres);
+        }
+        if ct_macro_fns.has(cname) {
+            mopt := ct_macro_fns.get(cname);
+            fn_nid := -1;
+            if mopt != null { fn_nid = ct_unwrap_int(mopt); }
+            if fn_nid >= 0 {
+                return ct_exec_fn(fn_nid, avals);
+            }
+        }
+        ct_error(node.line, "Unsupported comptime call '" + cname + "'.");
+        return CtVal::Void;
+    }
+    return CtVal::Void;
+}
+
+fn ct_exec_stmt(nid: Int, env: CtEnv) {
+    if nid < 0 or env.returned or env.broke or env.continued { return; }
+    node := ast_nodes[nid];
+    k := node.kind;
+    if k == NK_BLOCK {
+        ct_push(env);
+        for c in node.children {
+            ct_exec_stmt(c, env);
+            if env.returned or env.broke or env.continued { break; }
+        }
+        ct_pop(env);
+        return;
+    }
+    if k == NK_DECL {
+        v := CtVal::Void;
+        if node.b >= 0 { v = ct_eval_expr(node.b, env); }
+        ct_def(env, node.text_val, v);
+        return;
+    }
+    if k == NK_IF {
+        if ct_as_bool(ct_eval_expr(node.a, env)) {
+            ct_exec_stmt(node.b, env);
+        } else if node.c >= 0 {
+            ct_exec_stmt(node.c, env);
+        }
+        return;
+    }
+    if k == NK_WHILE {
+        iters := 0;
+        while ct_as_bool(ct_eval_expr(node.a, env)) and iters < 100000 {
+            iters = iters + 1;
+            ct_exec_stmt(node.b, env);
+            if env.returned or env.broke {
+                env.broke = false;
+                break;
+            }
+            env.continued = false;
+        }
+        return;
+    }
+    if k == NK_FOR_EACH {
+        ct_push(env);
+        if node.b >= 0 {
+            lo := ct_as_int(ct_eval_expr(node.a, env));
+            hi := ct_as_int(ct_eval_expr(node.b, env));
+            i := lo;
+            while i < hi {
+                if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(i - lo)); }
+                ct_def(env, node.text_val, CtVal::Int(i));
+                ct_exec_stmt(node.c, env);
+                if env.returned or env.broke { env.broke = false; break; }
+                env.continued = false;
+                i = i + 1;
+            }
+        } else {
+            it := ct_eval_expr(node.a, env);
+            match it {
+                List(xs) => {
+                    for idx, x in xs {
+                        if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(idx)); }
+                        ct_def(env, node.text_val, x);
+                        ct_exec_stmt(node.c, env);
+                        if env.returned or env.broke { env.broke = false; break; }
+                        env.continued = false;
+                    }
+                },
+                _ => {},
+            }
+        }
+        ct_pop(env);
+        return;
+    }
+    if k == NK_RETURN {
+        if node.a >= 0 {
+            env.ret_val = ct_eval_expr(node.a, env);
+        } else {
+            env.ret_val = CtVal::Void;
+        }
+        env.returned = true;
+        return;
+    }
+    if k == NK_BREAK { env.broke = true; return; }
+    if k == NK_CONTINUE { env.continued = true; return; }
+    ct_eval_expr(nid, env);
+}
+
+fn ct_exec_fn(fn_nid: Int, args: [CtVal]) CtVal {
+    fn_node := ast_nodes[fn_nid];
+    env := ct_env_new();
+    for i, pname in fn_node.field_names {
+        if i < args.length() {
+            ct_def(env, pname, args[i]);
+        }
+    }
+    ct_exec_stmt(fn_node.b, env);
+    return env.ret_val;
+}
+
+fn ct_expand_directive(nid: Int) Int {
+    node := ast_nodes[nid];
+    dname := node.text_val;
+    line := node.line;
+
+    if dname == "file" {
+        nd := new_node(NK_STRING, line);
+        ast_nodes[nd].text_val = ct_cur_file;
+        return nd;
+    }
+    if dname == "line" {
+        nd := new_node(NK_INT, line);
+        ast_nodes[nd].int_val = line;
+        ast_nodes[nd].text_val = String::from_int(line);
+        return nd;
+    }
+    if dname == "embed" {
+        if node.children.length() != 1 {
+            ct_error(line, "#embed requires exactly 1 string path argument.");
+            return new_node(NK_STRING, line);
+        }
+        arg_env := ct_env_new();
+        pval := ct_as_str(ct_eval_expr(node.children[0], arg_env));
+        resolved := ct_resolve_path(pval);
+        if !Fs::exists(resolved) {
+            ct_error(line, "#embed: file not found '" + pval + "'.");
+            return new_node(NK_STRING, line);
+        }
+        content := Fs::read_file(resolved) catch err {
+            ct_error(line, "#embed: could not read '" + pval + "' (" + err.message() + ").");
+            return new_node(NK_STRING, line);
+        };
+        nd := new_node(NK_STRING, line);
+        ast_nodes[nd].text_val = content;
+        return nd;
+    }
+    if ct_macro_fns.has(dname) {
+        mopt := ct_macro_fns.get(dname);
+        fn_nid := -1;
+        if mopt != null { fn_nid = ct_unwrap_int(mopt); }
+        if fn_nid >= 0 {
+            fn_node := ast_nodes[fn_nid];
+            avals: [CtVal] = [];
+            arg_env := ct_env_new();
+            for i, c in node.children {
+                is_ast_param := false;
+                if i < fn_node.children.length() {
+                    pt_name := ast_nodes[fn_node.children[i]].text_val;
+                    if pt_name == "Ast" or pt_name == "Expr" or pt_name == "Stmt" {
+                        is_ast_param = true;
+                    }
+                }
+                if is_ast_param {
+                    avals.append(CtVal::Ast(c));
+                } else {
+                    avals.append(ct_eval_expr(c, arg_env));
+                }
+            }
+            res := ct_exec_fn(fn_nid, avals);
+            return ct_ast_node_to_expr(res, line);
+        }
+    }
+    ct_error(line, "Unknown macro or directive '#" + dname + "'.");
+    return new_node(NK_NULL, line);
+}

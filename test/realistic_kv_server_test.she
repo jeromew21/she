@@ -1,0 +1,123 @@
+import "std/http.she";
+import "std/ws.she";
+import "std/net.she";
+import "std/task.she";
+import "std/json.she";
+import "std/map.she";
+import "std/str.she";
+
+Item :: struct {
+    @[json = "k"]
+    key: String,
+    @[json = "v"]
+    val: Int,
+    @[json = "-"]
+    secret: String = "ignored",
+}
+
+fn handle_ws_notify(conn: WsConn, msg: String) {
+    conn.send("ack:" + msg);
+}
+
+fn print_str(txt: String) {
+    println(txt);
+}
+
+fn ws_recv_print(m: ?String) {
+    if m != null {
+        print_str?(m);
+    } else {
+        println("ws-none");
+    }
+}
+
+fn ws_client_flow(ws: WsConn) {
+    ws.send("watch:alpha");
+    ws_recv_print(ws.recv());
+    ws.close();
+}
+
+fn handle_udp_pkt(p: UdpPacket) {
+    println("udp:" + p.data);
+}
+
+store := Map::new[String, Int]();
+req_count := AtomicInt::new(0);
+total_sum := SyncMutex::new(0);
+udp_sink := UdpSocket::bind("127.0.0.1", 0) catch err { println(err.message()); exit(1); };
+udp_src := UdpSocket::open() catch err { println(err.message()); exit(1); };
+udp_port := udp_sink.port();
+
+Scope::run(fn(s: Scope) {
+    srv := HttpServer::listen(0);
+    hport := srv.port();
+
+    ws_srv := WsServer::listen(0);
+    wport := ws_srv.port();
+
+    s.spawn(fn() {
+        srv.serve(fn(req: HttpRequest) HttpResponse {
+            req_count.add(1);
+            if req.method == "POST" and req.path == "/put" {
+                item: Item = { .key = "", .val = 0 };
+                Json::decode(req.body, item);
+                store.set(item.key, item.val);
+                total_sum.update(fn(cur: Int) Int { return cur + item.val; });
+                udp_src.send("127.0.0.1", udp_port, "put:" + item.key) catch {};
+                return HttpResponse::json(200, Json::encode(item));
+            } else if req.method == "GET" and req.path == "/get" {
+                k := req.query.get_or("k", "");
+                if !store.has(k) {
+                    return HttpResponse::text(404, "missing");
+                }
+                v := store.get_or(k, 0);
+                out: Item = { .key = k, .val = v };
+                return HttpResponse::json(200, Json::encode(out));
+            } else {
+                return HttpResponse::text(404, "not_found");
+            }
+        });
+    });
+
+    s.spawn(fn() {
+        ws_srv.serve_n(1, fn(conn: WsConn) {
+            m := conn.recv();
+            if m != null {
+                handle_ws_notify?(conn, m);
+            }
+        });
+    });
+
+    hc := HttpClient::new("http://127.0.0.1:" + String::from_int(hport));
+    a: Item = { .key = "alpha", .val = 15, .secret = "xyz" };
+    b: Item = { .key = "beta", .val = 27, .secret = "abc" };
+
+    r1 := hc.post("/put", "application/json", Json::encode(a));
+    r2 := hc.post("/put", "application/json", Json::encode(b));
+    r3 := hc.get("/get?k=alpha");
+    r4 := hc.get("/get?k=missing");
+
+    println(r1.body);
+    println(r2.body);
+    println(r3.body);
+    println(String::from_int(r4.status) + ":" + r4.body);
+
+    p1 := udp_sink.recv(256);
+    p2 := udp_sink.recv(256);
+    handle_udp_pkt?(p1);
+    handle_udp_pkt?(p2);
+
+    wc := Ws::connect("ws://127.0.0.1:" + String::from_int(wport) + "/events") catch err {
+        println(err.message());
+        return;
+    };
+    ws_client_flow(wc);
+
+    hc.close();
+    srv.close();
+    ws_srv.close();
+});
+
+udp_src.close();
+udp_sink.close();
+printf("reqs=%d sum=%d\n", req_count.get(), total_sum.get());

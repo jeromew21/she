@@ -1,0 +1,95 @@
+import "std/task.she";
+import "std/time.she";
+import "std/sys.she";
+
+fn main() {
+    // 1. Scope::run + fork + join (Int and String)
+    Scope::run(fn(s: Scope) {
+        a := s.fork(fn() Int {
+            Task::yield();
+            return 20;
+        });
+        b := s.fork(fn() Int {
+            Task::yield();
+            return 22;
+        });
+        msg := s.fork(fn() String {
+            return "hello from fiber";
+        });
+
+        println(a.join() + b.join());
+        println(msg.join());
+    });
+
+    // 2. Scope::run waits for s.spawn even without explicit join
+    ran := [0];
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() {
+            Task::yield();
+            ran[0] = ran[0] + 1;
+        });
+        s.spawn(fn() {
+            Task::yield();
+            ran[0] = ran[0] + 1;
+        });
+    });
+    println(ran[0]);
+
+    // 3. Concurrent sleep_ms runs in parallel
+    t0 := Time::now_ms();
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() { Task::sleep_ms(30); });
+        s.spawn(fn() { Task::sleep_ms(30); });
+        s.spawn(fn() { Task::sleep_ms(30); });
+    });
+    elapsed := Time::now_ms() - t0;
+    println(elapsed < 85);
+
+    // 4. Unbuffered Channel[Int] producer/consumer + close
+    ch := Channel::new[Int]();
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() {
+            for i in 1..5 {
+                ch.send(i * 10);
+            }
+            ch.close();
+        });
+
+        sum := 0;
+        while true {
+            v := ch.recv_or(-1);
+            if v < 0 {
+                break;
+            }
+            sum = sum + v;
+        }
+        println(sum);
+    });
+
+    // 5. Buffered Channel[String]
+    bch := Channel::buffered[String](2);
+    bch.send("one");
+    bch.send("two");
+    println(bch.try_recv_or("empty"));
+    println(bch.try_recv_or("empty"));
+    println(bch.try_recv_or("empty"));
+
+    // 6. Mutex[Int] + GC collection while fibers are parked
+    m := Mutex::new(0);
+    Scope::run(fn(s: Scope) {
+        for i in 0..4 {
+            s.spawn(fn() {
+                for j in 0..5 {
+                    m.update(fn(v: Int) Int { return v + 1; });
+                    if j == 2 {
+                        Gc::collect();
+                    }
+                    Task::yield();
+                }
+            });
+        }
+    });
+    println(m.get());
+}
+
+main();

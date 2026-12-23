@@ -1,0 +1,615 @@
+// Space Invaders in she + Raylib + stdlib
+// Build: ./build/shec build examples/space_invaders.she -o /tmp/space_invaders examples/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+
+import "std/raylib.she";
+import "std/list.she";
+import "std/math.she";
+import "std/rand.she";
+import "std/tween.she";
+
+extern fn lround(x: Double) Int;
+
+W: const = 800;
+H: const = 700;
+
+fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
+    return a * 16777216 + b * 65536 + g * 256 + r;
+}
+
+col_bg: const      = rgba(10, 12, 22, 255);
+col_hud: const     = rgba(226, 232, 240, 255);
+col_muted: const   = rgba(148, 163, 184, 255);
+col_player: const  = rgba(52, 211, 153, 255);
+col_shield: const  = rgba(74, 222, 128, 255);
+col_squid: const   = rgba(244, 114, 182, 255);
+col_crab: const    = rgba(56, 189, 248, 255);
+col_octo: const    = rgba(250, 204, 21, 255);
+col_ufo: const     = rgba(248, 113, 113, 255);
+col_laser: const   = rgba(167, 243, 208, 255);
+col_ebolt: const   = rgba(251, 146, 60, 255);
+col_star: const    = rgba(71, 85, 105, 255);
+col_line: const    = rgba(51, 65, 85, 255);
+
+Alien :: struct {
+    x: Double,
+    y: Double,
+    row: Int,
+    col: Int,
+    kind: Int,   // 0=squid(30), 1=crab(20), 2=octo(10)
+    alive: Bool,
+}
+
+Bullet :: struct {
+    x: Double,
+    y: Double,
+    dy: Double,
+    active: Bool,
+    from_player: Bool,
+}
+
+ShieldBlock :: struct {
+    x: Int,
+    y: Int,
+    alive: Bool,
+}
+
+Particle :: struct {
+    x: Double,
+    y: Double,
+    dx: Double,
+    dy: Double,
+    life: Double,
+    col: Int,
+}
+
+Star :: struct {
+    x: Int,
+    y: Int,
+    sz: Int,
+}
+
+// Game state
+player_x := 376.0;
+player_w: const = 48;
+player_h: const = 20;
+player_y: const = 636;
+lives := 3;
+invuln_timer := 0.0;
+shoot_cd := 0.0;
+
+score := 0;
+hi_score := 0;
+wave := 1;
+game_over := false;
+
+aliens: [Alien] = [];
+alien_dir := 1.0;
+march_timer := 0.0;
+march_frame := 0;
+enemy_fire_timer := 0.8;
+
+bullets: [Bullet] = [];
+shields: [ShieldBlock] = [];
+particles: [Particle] = [];
+stars: [Star] = [];
+
+ufo_active := false;
+ufo_x := 0.0;
+ufo_dir := 1.0;
+ufo_timer := 10.0;
+
+wave_banner := Tween::with_ease(0.0, 1.0, 0.7, Ease::out_cubic);
+wave_banner_timer := 1.5;
+
+fn aabb_hit(ax: Double, ay: Double, aw: Double, ah: Double,
+            bx: Double, by: Double, bw: Double, bh: Double) Bool {
+    return ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by;
+}
+
+fn spawn_explosion(cx: Double, cy: Double, col: Int, count: Int) {
+    for i in 0..count {
+        vx := (Rand::range(-180, 180)) * 1.0;
+        vy := (Rand::range(-180, 180)) * 1.0;
+        p: Particle = {
+            .x = cx,
+            .y = cy,
+            .dx = vx,
+            .dy = vy,
+            .life = 0.25 + (Rand::range(0, 25)) * 0.01,
+            .col = col,
+        };
+        particles.append(p);
+    }
+}
+
+fn build_shields() {
+    shields = [];
+    blk := 8;
+    // 4 bunkers across the screen
+    for b in 0..4 {
+        bx := 96 + b * 176;
+        by := 556;
+        for r in 0..5 {
+            for c in 0..8 {
+                // Carve bottom arch and top corners
+                skip := false;
+                if r == 0 and (c == 0 or c == 7) { skip = true; }
+                if r >= 3 and c >= 2 and c <= 5 { skip = true; }
+                if !skip {
+                    sb: ShieldBlock = {
+                        .x = bx + c * blk,
+                        .y = by + r * blk,
+                        .alive = true,
+                    };
+                    shields.append(sb);
+                }
+            }
+        }
+    }
+}
+
+fn spawn_wave() {
+    aliens = [];
+    bullets = [];
+    alien_dir = 1.0;
+    march_timer = 0.0;
+    march_frame = 0;
+    start_y := 96.0 + ((wave - 1) * 16) * 1.0;
+    if start_y > 192.0 { start_y = 192.0; }
+
+    for r in 0..5 {
+        kind := 2;
+        if r == 0 {
+            kind = 0;
+        } else if r <= 2 { kind = 1; }
+        for c in 0..11 {
+            al: Alien = {
+                .x = 84.0 + (c * 56) * 1.0,
+                .y = start_y + (r * 42) * 1.0,
+                .row = r,
+                .col = c,
+                .kind = kind,
+                .alive = true,
+            };
+            aliens.append(al);
+        }
+    }
+    wave_banner.reset();
+    wave_banner_timer = 1.5;
+}
+
+fn reset_game() {
+    player_x = 376.0;
+    lives = 3;
+    invuln_timer = 0.0;
+    shoot_cd = 0.0;
+    score = 0;
+    wave = 1;
+    game_over = false;
+    ufo_active = false;
+    ufo_timer = 10.0;
+    particles = [];
+    build_shields();
+    spawn_wave();
+}
+
+fn count_alive_aliens() Int {
+    n := 0;
+    for a in aliens {
+        if a.alive { n = n + 1; }
+    }
+    return n;
+}
+
+fn fire_player_laser() {
+    active_player_shots := 0;
+    for b in bullets {
+        if b.active and b.from_player {
+            active_player_shots += 1;
+        }
+    }
+    if active_player_shots >= 2 { return; }
+    b: Bullet = {
+        .x = player_x + 22.0,
+        .y = player_y - 10.0,
+        .dy = -560.0,
+        .active = true,
+        .from_player = true,
+    };
+    bullets.append(b);
+    shoot_cd = 0.22;
+}
+
+fn fire_enemy_bolt() {
+    // Pick a random column that has at least one alive alien, fire from bottom-most
+    bottoms: [Int] = [];
+    for c in 0..11 {
+        best_idx := -1;
+        for i, a in aliens {
+            if a.alive and a.col == c {
+                best_idx = i;
+            }
+        }
+        if best_idx >= 0 {
+            bottoms.append(best_idx);
+        }
+    }
+    if bottoms.length() == 0 { return; }
+    pick := bottoms[Rand::range(0, bottoms.length() - 1)];
+    a := aliens[pick];
+    b: Bullet = {
+        .x = a.x + 16.0,
+        .y = a.y + 26.0,
+        .dy = 270.0 + (wave * 18) * 1.0,
+        .active = true,
+        .from_player = false,
+    };
+    bullets.append(b);
+}
+
+fn draw_alien(a: Alien, frame: Int) {
+    x := lround(a.x);
+    y := lround(a.y);
+    if a.kind == 0 {
+        // Squid
+        Rl::draw_rect(x + 10, y + 2, 12, 6, col_squid);
+        Rl::draw_rect(x + 6, y + 8, 20, 8, col_squid);
+        Rl::draw_rect(x + 10, y + 10, 4, 4, col_bg);
+        Rl::draw_rect(x + 18, y + 10, 4, 4, col_bg);
+        if frame == 0 {
+            Rl::draw_rect(x + 4, y + 16, 6, 6, col_squid);
+            Rl::draw_rect(x + 13, y + 16, 6, 6, col_squid);
+            Rl::draw_rect(x + 22, y + 16, 6, 6, col_squid);
+        } else {
+            Rl::draw_rect(x + 8, y + 16, 5, 6, col_squid);
+            Rl::draw_rect(x + 19, y + 16, 5, 6, col_squid);
+            Rl::draw_rect(x + 2, y + 18, 4, 4, col_squid);
+            Rl::draw_rect(x + 26, y + 18, 4, 4, col_squid);
+        }
+    } else if a.kind == 1 {
+        // Crab
+        Rl::draw_rect(x + 6, y + 2, 4, 4, col_crab);
+        Rl::draw_rect(x + 22, y + 2, 4, 4, col_crab);
+        Rl::draw_rect(x + 6, y + 6, 20, 10, col_crab);
+        Rl::draw_rect(x + 10, y + 9, 4, 4, col_bg);
+        Rl::draw_rect(x + 18, y + 9, 4, 4, col_bg);
+        if frame == 0 {
+            Rl::draw_rect(x + 2, y + 10, 4, 8, col_crab);
+            Rl::draw_rect(x + 26, y + 10, 4, 8, col_crab);
+            Rl::draw_rect(x + 8, y + 16, 5, 6, col_crab);
+            Rl::draw_rect(x + 19, y + 16, 5, 6, col_crab);
+        } else {
+            Rl::draw_rect(x + 2, y + 6, 4, 8, col_crab);
+            Rl::draw_rect(x + 26, y + 6, 4, 8, col_crab);
+            Rl::draw_rect(x + 5, y + 16, 5, 6, col_crab);
+            Rl::draw_rect(x + 22, y + 16, 5, 6, col_crab);
+        }
+    } else {
+        // Octopus
+        Rl::draw_rect(x + 8, y + 2, 16, 5, col_octo);
+        Rl::draw_rect(x + 3, y + 7, 26, 9, col_octo);
+        Rl::draw_rect(x + 9, y + 9, 4, 4, col_bg);
+        Rl::draw_rect(x + 19, y + 9, 4, 4, col_bg);
+        if frame == 0 {
+            Rl::draw_rect(x + 4, y + 16, 6, 6, col_octo);
+            Rl::draw_rect(x + 13, y + 16, 6, 6, col_octo);
+            Rl::draw_rect(x + 22, y + 16, 6, 6, col_octo);
+        } else {
+            Rl::draw_rect(x + 7, y + 16, 5, 6, col_octo);
+            Rl::draw_rect(x + 20, y + 16, 5, 6, col_octo);
+        }
+    }
+}
+
+Rand::seed_time();
+for i in 0..70 {
+    st: Star = {
+        .x = Rand::range(0, W - 2),
+        .y = Rand::range(48, H - 40),
+        .sz = Rand::range(1, 2),
+    };
+    stars.append(st);
+}
+reset_game();
+
+Rl::init_window(W, H, "Space Invaders - she + Raylib");
+Rl::set_target_fps(60);
+
+while !Rl::window_should_close() {
+    dt := Rl::frame_time();
+    if dt > 0.05 { dt = 0.05; }
+
+    if game_over {
+        if Rl::is_key_pressed(82) or Rl::is_key_pressed(RL_KEY_ENTER) {
+            reset_game();
+        }
+    } else {
+        // Wave banner timer
+        if wave_banner_timer > 0.0 {
+            wave_banner_timer -= dt;
+            wave_banner.update(dt);
+        }
+
+        // Player movement & shooting
+        move := 0.0;
+        if Rl::is_key_down(RL_KEY_LEFT) or Rl::is_key_down(65) { move = move - 1.0; }
+        if Rl::is_key_down(RL_KEY_RIGHT) or Rl::is_key_down(68) { move = move + 1.0; }
+        player_x = player_x + move * 340.0 * dt;
+        if player_x < 20.0 { player_x = 20.0; }
+        if player_x > (W - player_w - 20) * 1.0 { player_x = (W - player_w - 20) * 1.0; }
+
+        if shoot_cd > 0.0 { shoot_cd = shoot_cd - dt; }
+        if invuln_timer > 0.0 { invuln_timer = invuln_timer - dt; }
+
+        if (Rl::is_key_down(RL_KEY_SPACE) or Rl::is_key_down(RL_KEY_UP) or Rl::is_key_down(87)) and shoot_cd <= 0.0 {
+            fire_player_laser();
+        }
+
+        // UFO spawning & movement
+        if ufo_active {
+            ufo_x = ufo_x + ufo_dir * 165.0 * dt;
+            if ufo_x < -60.0 or ufo_x > (W + 60) * 1.0 {
+                ufo_active = false;
+                ufo_timer = (Rand::range(11, 18)) * 1.0;
+            }
+        } else {
+            ufo_timer -= dt;
+            if ufo_timer <= 0.0 {
+                ufo_active = true;
+                if Rand::chance(50) {
+                    ufo_dir = 1.0;
+                    ufo_x = -48.0;
+                } else {
+                    ufo_dir = -1.0;
+                    ufo_x = (W + 10) * 1.0;
+                }
+            }
+        }
+
+        // Alien march (speeds up as fewer remain)
+        alive_n := count_alive_aliens();
+        if alive_n == 0 {
+            wave += 1;
+            spawn_wave();
+        } else {
+            step_interval := 0.045 + (alive_n * 0.0085);
+            wave_scale := 1.0 - (wave - 1) * 0.07;
+            if wave_scale < 0.45 { wave_scale = 0.45; }
+            step_interval *= wave_scale;
+
+            march_timer += dt;
+            if march_timer >= step_interval {
+                march_timer = 0.0;
+                march_frame = 1 - march_frame;
+
+                hit_edge := false;
+                step_dx := alien_dir * 12.0;
+                for a in aliens {
+                    if a.alive {
+                        nx := a.x + step_dx;
+                        if nx < 18.0 or nx + 32.0 > (W - 18) * 1.0 {
+                            hit_edge = true;
+                            break;
+                        }
+                    }
+                }
+
+                if hit_edge {
+                    alien_dir = 0.0 - alien_dir;
+                    for i in 0..aliens.length() {
+                        if aliens[i].alive {
+                            aliens[i].y += 20.0;
+                            if aliens[i].y + 24.0 >= player_y * 1.0 {
+                                game_over = true;
+                            }
+                            // Aliens erode shields on contact
+                            for si in 0..shields.length() {
+                                if shields[si].alive {
+                                    if aabb_hit(aliens[i].x, aliens[i].y, 32.0, 22.0,
+                                                shields[si].x * 1.0, shields[si].y * 1.0, 8.0, 8.0) {
+                                        shields[si].alive = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    for i in 0..aliens.length() {
+                        if aliens[i].alive {
+                            aliens[i].x += step_dx;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Enemy fire
+        enemy_fire_timer -= dt;
+        if enemy_fire_timer <= 0.0 {
+            fire_enemy_bolt();
+            base_cd := 1.05 - (wave - 1) * 0.08;
+            if base_cd < 0.32 { base_cd = 0.32; }
+            enemy_fire_timer = base_cd * ((Rand::range(60, 140)) * 0.01);
+        }
+
+        // Update bullets & collisions
+        for bi in 0..bullets.length() {
+            if !bullets[bi].active { continue; }
+            bullets[bi].y = bullets[bi].y + bullets[bi].dy * dt;
+            bx := bullets[bi].x;
+            by := bullets[bi].y;
+
+            if by < 44.0 or by > (H - 12) * 1.0 {
+                bullets[bi].active = false;
+                continue;
+            }
+
+            // Shield collision
+            hit_shield := false;
+            for si in 0..shields.length() {
+                if shields[si].alive {
+                    if aabb_hit(bx, by, 4.0, 12.0, shields[si].x * 1.0, shields[si].y * 1.0, 8.0, 8.0) {
+                        shields[si].alive = false;
+                        bullets[bi].active = false;
+                        hit_shield = true;
+                        break;
+                    }
+                }
+            }
+            if hit_shield { continue; }
+
+            if bullets[bi].from_player {
+                // UFO hit
+                if ufo_active and aabb_hit(bx, by, 4.0, 12.0, ufo_x, 54.0, 44.0, 18.0) {
+                    bullets[bi].active = false;
+                    ufo_active = false;
+                    ufo_timer = 14.0;
+                    bonus := [50, 100, 150, 300][Rand::range(0, 3)];
+                    score += bonus;
+                    if score > hi_score { hi_score = score; }
+                    spawn_explosion(ufo_x + 22.0, 63.0, col_ufo, 18);
+                    continue;
+                }
+
+                // Alien hit
+                for ai in 0..aliens.length() {
+                    if aliens[ai].alive {
+                        if aabb_hit(bx, by, 4.0, 12.0, aliens[ai].x, aliens[ai].y, 32.0, 22.0) {
+                            aliens[ai].alive = false;
+                            bullets[bi].active = false;
+                            pts := 10;
+                            pcol := col_octo;
+                            if aliens[ai].kind == 0 {
+                                pts = 30;
+                                pcol = col_squid;
+                            } else if aliens[ai].kind == 1 {
+                                pts = 20;
+                                pcol = col_crab;
+                            }
+                            score += pts;
+                            if score > hi_score { hi_score = score; }
+                            spawn_explosion(aliens[ai].x + 16.0, aliens[ai].y + 11.0, pcol, 12);
+                            break;
+                        }
+                    }
+                }
+            } else {
+                // Enemy bolt hits player
+                if invuln_timer <= 0.0 and aabb_hit(bx, by, 4.0, 12.0, player_x, player_y * 1.0, player_w * 1.0, player_h * 1.0) {
+                    bullets[bi].active = false;
+                    lives -= 1;
+                    invuln_timer = 1.4;
+                    spawn_explosion(player_x + 24.0, player_y + 10.0, col_player, 20);
+                    if lives <= 0 {
+                        game_over = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Update particles
+    next_particles: [Particle] = [];
+    for p in particles {
+        nl := p.life - dt;
+        if nl > 0.0 {
+            np: Particle = {
+                .x = p.x + p.dx * dt,
+                .y = p.y + p.dy * dt,
+                .dx = p.dx * 0.96,
+                .dy = p.dy * 0.96,
+                .life = nl,
+                .col = p.col,
+            };
+            next_particles.append(np);
+        }
+    }
+    particles = next_particles;
+
+    // ---- Draw ----
+    Rl::begin_drawing();
+    Rl::clear_background(col_bg);
+
+    for st in stars {
+        Rl::draw_rect(st.x, st.y, st.sz, st.sz, col_star);
+    }
+
+    // Top HUD
+    Rl::draw_text(sprintf("SCORE  %05d", score), 24, 14, 22, col_hud);
+    Rl::draw_text(sprintf("HI-SCORE  %05d", hi_score), 300, 14, 22, col_octo);
+    Rl::draw_text(sprintf("WAVE %d", wave), 680, 14, 22, col_crab);
+    Rl::draw_rect(0, 44, W, 2, col_line);
+
+    // UFO
+    if ufo_active {
+        ux := lround(ufo_x);
+        Rl::draw_rect(ux + 12, 54, 20, 6, col_ufo);
+        Rl::draw_rect(ux + 4, 60, 36, 8, col_ufo);
+        Rl::draw_rect(ux + 10, 62, 6, 4, col_bg);
+        Rl::draw_rect(ux + 20, 62, 6, 4, col_bg);
+        Rl::draw_rect(ux + 30, 62, 6, 4, col_bg);
+    }
+
+    // Shields
+    for sb in shields {
+        if sb.alive {
+            Rl::draw_rect(sb.x, sb.y, 7, 7, col_shield);
+        }
+    }
+
+    // Aliens
+    for a in aliens {
+        if a.alive {
+            draw_alien(a, march_frame);
+        }
+    }
+
+    // Player cannon (blinks while invulnerable)
+    show_player := !game_over;
+    if invuln_timer > 0.0 and (lround(invuln_timer * 16.0) % 2 == 0) {
+        show_player = false;
+    }
+    if show_player {
+        px := lround(player_x);
+        Rl::draw_rect(px + 20, player_y - 6, 8, 6, col_player);
+        Rl::draw_rect(px + 6, player_y, 36, 8, col_player);
+        Rl::draw_rect(px, player_y + 8, player_w, 10, col_player);
+    }
+
+    // Bullets
+    for b in bullets {
+        if b.active {
+            bcol := col_ebolt;
+            if b.from_player { bcol = col_laser; }
+            Rl::draw_rect(lround(b.x), lround(b.y), 4, 12, bcol);
+        }
+    }
+
+    // Particles
+    for p in particles {
+        Rl::draw_rect(lround(p.x), lround(p.y), 4, 4, p.col);
+    }
+
+    // Bottom status bar
+    Rl::draw_rect(0, H - 34, W, 2, col_line);
+    Rl::draw_text(sprintf("LIVES: %d", lives), 24, H - 26, 18, col_player);
+    Rl::draw_text("A/D or Arrows: Move    Space: Fire    R: Restart", 280, H - 25, 16, col_muted);
+
+    // Wave banner
+    if wave_banner_timer > 0.0 and !game_over {
+        bx := lround(-240.0 + wave_banner.value() * 540.0);
+        Rl::draw_text(sprintf("WAVE %d", wave), bx, 330, 36, col_hud);
+    }
+
+    if game_over {
+        Rl::draw_rect(210, 250, 380, 170, rgba(15, 23, 42, 235));
+        Rl::draw_rect_lines(210, 250, 380, 170, col_ufo);
+        Rl::draw_text("GAME OVER", 295, 275, 36, col_ufo);
+        Rl::draw_text(sprintf("FINAL SCORE: %d", score), 295, 330, 22, col_hud);
+        Rl::draw_text("Press R or Enter to play again", 255, 372, 18, col_muted);
+    }
+
+    Rl::end_drawing();
+}
+
+Rl::close_window();

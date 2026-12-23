@@ -1,0 +1,75 @@
+// Test: Go-style structural interfaces + `using` promotion + ?Interface + [Interface]
+
+Error :: interface {
+    fn message(self) String;
+    fn code(self) Int;
+}
+
+ErrorBase :: struct {
+    msg: String,
+    err_code: Int,
+}
+
+fn ErrorBase::message(self: ErrorBase) String {
+    return self.msg;
+}
+
+fn ErrorBase::code(self: ErrorBase) Int {
+    return self.err_code;
+}
+
+FileError :: struct {
+    using base: ErrorBase,
+    path: String,
+}
+
+// Override `message` while inheriting `code` from `ErrorBase`
+fn FileError::message(self: FileError) String {
+    return self.path + ": " + self.msg;
+}
+
+NetErr :: enum {
+    Timeout = 504,
+    Reset = 502,
+}
+
+fn NetErr::message(self: NetErr) String {
+    match self {
+        Timeout => return "network timeout",
+        Reset   => return "connection reset",
+    }
+    return "unknown";
+}
+
+fn NetErr::code(self: NetErr) Int {
+    return self as Int;
+}
+
+fn print_err(e: Error) {
+    printf("[%d] %s\n", e.code(), e.message());
+}
+
+fn maybe_err(fail: Bool) ?Error {
+    if !fail { return null; }
+    fe: FileError = { .base = { .msg = "missing", .err_code = 404 }, .path = "app.conf" };
+    return fe;
+}
+
+fn main() {
+    eb: ErrorBase = { .msg = "generic", .err_code = 1 };
+    fe: FileError = { .base = { .msg = "denied", .err_code = 403 }, .path = "/etc/shadow" };
+
+    errs: [Error] = [eb, fe, NetErr::Timeout];
+    for e in errs {
+        print_err(e);
+    }
+
+    opt1 := maybe_err(false);
+    if opt1 == null { println("opt1=null"); }
+    opt2 := maybe_err(true);
+    if opt2 != null {
+        println("opt2=some");
+    }
+}
+
+main();

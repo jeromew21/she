@@ -1,0 +1,5 @@
+import "std/str.she";
+s := "abcdefabcdef";
+println(s.slice(2, 6));
+println(s.index_of("def"));
+println(s.index_of_from("def", 4));

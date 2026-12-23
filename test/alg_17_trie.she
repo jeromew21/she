@@ -1,0 +1,33 @@
+import "std/map.she";
+import "std/str.she";
+TrieNode :: struct {
+    children: Map[String, Int],
+    is_end: Bool,
+}
+nodes: [TrieNode] = [{ .children = Map::new[String, Int](), .is_end = false }];
+fn insert(w: String) {
+    cur := 0;
+    for i in 0..w.length() {
+        ch := w.at(i);
+        if !nodes[cur].children.has(ch) {
+            nid := nodes.length();
+            nodes.append({ .children = Map::new[String, Int](), .is_end = false });
+            nodes[cur].children.set(ch, nid);
+        }
+        cur = nodes[cur].children.get_or(ch, 0);
+    }
+    nodes[cur].is_end = true;
+}
+fn search(w: String) Bool {
+    cur := 0;
+    for i in 0..w.length() {
+        ch := w.at(i);
+        if !nodes[cur].children.has(ch) { return false; }
+        cur = nodes[cur].children.get_or(ch, 0);
+    }
+    return nodes[cur].is_end;
+}
+insert("apple"); insert("app"); insert("bat");
+println(search("app"));
+println(search("appl"));
+println(search("bat"));

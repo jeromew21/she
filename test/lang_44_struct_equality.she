@@ -1,0 +1,6 @@
+P :: struct { x: Int, y: Int }
+a: P = { .x = 1, .y = 2 };
+b: P = { .x = 1, .y = 2 };
+c: P = { .x = 1, .y = 3 };
+println(a == b);
+println(a != c);

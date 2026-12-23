@@ -1,0 +1,5 @@
+P :: struct {
+    x: Int,
+}
+p: P const = { .x = 1 };
+p.x = 2;

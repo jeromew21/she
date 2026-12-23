@@ -1,0 +1,4 @@
+t := ((1, "a"), (true, 3.5));
+println(t.0.0);
+println(t.0.1);
+println(t.1.0);

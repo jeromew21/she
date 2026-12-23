@@ -1,0 +1,9 @@
+Pair[A, B] :: struct { first: A, second: B }
+fn swap[A, B](p: Pair[A, B]) Pair[B, A] {
+    out: Pair[B, A] = { .first = p.second, .second = p.first };
+    return out;
+}
+p: Pair[String, Int] = { .first = "age", .second = 30 };
+q := swap(p);
+printf("%d:%s
+", q.first, q.second);

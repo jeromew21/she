@@ -1,0 +1,8 @@
+import "std/str.she";
+import "std/list.she";
+xs := ["a", "b", "c"];
+out := "";
+for i, v in xs {
+    out = out + String::from_int(i) + ":" + v + " ";
+}
+println(out.trim());

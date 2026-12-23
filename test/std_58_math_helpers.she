@@ -1,0 +1,6 @@
+import "std/math.she";
+println(Math::abs(-42));
+println(Math::clamp(150, 0, 100));
+println(Math::pow(2, 10));
+println(Math::gcd(48, 18));
+println(Math::lcm(12, 18));

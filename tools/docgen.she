@@ -1,0 +1,512 @@
+/// tools/docgen.she - Documentation generator for she standard library & modules
+import "std/str.she";
+import "std/list.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/path.she";
+import "std/json.she";
+
+DocKind :: enum {
+    Func,
+    Struct,
+    Cstruct,
+    Enum,
+    Union,
+    Interface,
+    Const,
+}
+
+DocItem :: struct {
+    name: String,
+    kind: DocKind,
+    sig: String,
+    doc: String,
+    body: [String],
+    line: Int, // 1-based
+}
+
+DocModule :: struct {
+    filename: String,
+    rel_path: String,
+    mod_name: String,
+    overview: String,
+    items: [DocItem],
+}
+
+fn kind_label(k: DocKind) String {
+    match k {
+        Func    => return "Function",
+        Struct  => return "Struct",
+        Cstruct => return "CStruct",
+        Enum      => return "Enum",
+        Union     => return "Union",
+        Interface => return "Interface",
+        Const     => return "Constant",
+    }
+    return "Symbol";
+}
+
+fn extract_before(s: String, stop: String) String {
+    idx := s.index_of(stop);
+    if idx <= 0 { return ""; }
+    return s.slice(0, idx).trim();
+}
+
+fn str_lt(a: String, b: String) Bool {
+    na := a.length();
+    nb := b.length();
+    n := na;
+    if nb < n { n = nb; }
+    for i in 0..n {
+        ca := a.byte_at(i);
+        cb := b.byte_at(i);
+        if ca < cb { return true; }
+        if ca > cb { return false; }
+    }
+    return na < nb;
+}
+
+fn sort_strings(xs: [String]) [String] {
+    out: [String] = [];
+    for x in xs { out.append(x); }
+    n := out.length();
+    i := 0;
+    while i < n {
+        j := i + 1;
+        while j < n {
+            if str_lt(out[j], out[i]) {
+                tmp := out[i];
+                out[i] = out[j];
+                out[j] = tmp;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    return out;
+}
+
+fn count_brace_delta(line: String) Int {
+    delta := 0;
+    in_str := false;
+    i := 0;
+    n := line.length();
+    while i < n {
+        ch := line.at(i);
+        if ch == "\"" {
+            in_str = !in_str;
+        } else if !in_str {
+            if ch == "/" and i + 1 < n and line.at(i + 1) == "/" {
+                break;
+            }
+            if ch == "{" { delta = delta + 1; }
+            else if ch == "}" { delta = delta - 1; }
+        }
+        i = i + 1;
+    }
+    return delta;
+}
+
+fn parse_module(rel_path: String, src: String) DocModule {
+    nl := String::from_char_code(10);
+    lines := src.split(nl);
+    base := path_base(rel_path);
+    mod_name := base;
+    if mod_name.ends_with(".she") {
+        mod_name = mod_name.slice(0, mod_name.length() - 4);
+    }
+
+    overview := "";
+    items: [DocItem] = [];
+    pending: [String] = [];
+    in_header := true;
+    depth := 0;
+    collecting_body := false;
+    body_lines: [String] = [];
+
+    for idx, raw in lines {
+        tr := raw.trim();
+
+        if collecting_body {
+            delta := count_brace_delta(raw);
+            depth = depth + delta;
+            if depth <= 0 {
+                depth = 0;
+                collecting_body = false;
+                if items.length() > 0 {
+                    last_i := items.length() - 1;
+                    items[last_i].body = body_lines;
+                }
+                body_lines = [];
+            } else if tr != "" and !tr.starts_with("//") {
+                body_lines.append(tr);
+            }
+            continue;
+        }
+
+        if depth > 0 {
+            depth = depth + count_brace_delta(raw);
+            if depth < 0 { depth = 0; }
+            continue;
+        }
+
+        if tr.starts_with("///") {
+            doc_txt := tr.slice(3, tr.length()).trim();
+            if in_header and overview == "" and items.length() == 0 {
+                overview = doc_txt;
+            } else if in_header and overview != "" and items.length() == 0 and pending.length() == 0 {
+                overview = overview + " " + doc_txt;
+            } else {
+                pending.append(doc_txt);
+            }
+            continue;
+        }
+
+        if tr == "" or tr.starts_with("//") {
+            if tr == "" {
+                in_header = false;
+                pending = [];
+            }
+            continue;
+        }
+
+        in_header = false;
+        if tr.starts_with("import ") or tr.starts_with("extern ") {
+            pending = [];
+            depth = depth + count_brace_delta(raw);
+            if depth < 0 { depth = 0; }
+            continue;
+        }
+
+        doc_str := pending.join(nl);
+        pending = [];
+
+        work := tr;
+        if work.starts_with("pub ") {
+            work = work.slice(4, work.length()).trim();
+        }
+
+        if work.starts_with("fn ") or work.starts_with("macro fn ") {
+            prefix_len := 3;
+            if work.starts_with("macro fn ") { prefix_len = 9; }
+            nm := extract_before(work.slice(prefix_len, work.length()), "(");
+            if nm != "" {
+                sig := work;
+                ob := sig.index_of("{");
+                if ob >= 0 {
+                    sig = sig.slice(0, ob).trim();
+                }
+                it: DocItem = { .name = nm, .kind = DocKind::Func, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
+                items.append(it);
+            }
+            depth = depth + count_brace_delta(raw);
+            if depth < 0 { depth = 0; }
+        } else if work.contains(":: struct") or work.contains(":: cstruct") {
+            nm := extract_before(work, "::");
+            k := DocKind::Struct;
+            if work.contains(":: cstruct") { k = DocKind::Cstruct; }
+            if nm != "" {
+                sig := work;
+                if sig.ends_with("{") { sig = sig.slice(0, sig.length() - 1).trim(); }
+                it: DocItem = { .name = nm, .kind = k, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
+                items.append(it);
+                d := count_brace_delta(raw);
+                if d > 0 {
+                    depth = d;
+                    collecting_body = true;
+                    body_lines = [];
+                }
+            }
+        } else if work.contains(":: interface") {
+            nm := extract_before(work, "::");
+            if nm != "" {
+                sig := work;
+                if sig.ends_with("{") { sig = sig.slice(0, sig.length() - 1).trim(); }
+                it: DocItem = { .name = nm, .kind = DocKind::Interface, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
+                items.append(it);
+                d := count_brace_delta(raw);
+                if d > 0 {
+                    depth = d;
+                    collecting_body = true;
+                    body_lines = [];
+                }
+            }
+        } else if work.contains(":: enum") {
+            nm := extract_before(work, "::");
+            if nm != "" {
+                sig := work;
+                if sig.ends_with("{") { sig = sig.slice(0, sig.length() - 1).trim(); }
+                it: DocItem = { .name = nm, .kind = DocKind::Enum, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
+                items.append(it);
+                d := count_brace_delta(raw);
+                if d > 0 {
+                    depth = d;
+                    collecting_body = true;
+                    body_lines = [];
+                }
+            }
+        } else if work.contains(":: union") {
+            nm := extract_before(work, "::");
+            if nm != "" {
+                sig := work;
+                if sig.ends_with("{") { sig = sig.slice(0, sig.length() - 1).trim(); }
+                it: DocItem = { .name = nm, .kind = DocKind::Union, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
+                items.append(it);
+                d := count_brace_delta(raw);
+                if d > 0 {
+                    depth = d;
+                    collecting_body = true;
+                    body_lines = [];
+                }
+            }
+        } else if work.contains(": const =") {
+            nm := extract_before(work, ":");
+            if nm != "" {
+                it: DocItem = { .name = nm, .kind = DocKind::Const, .sig = work, .doc = doc_str, .body = [], .line = idx + 1 };
+                items.append(it);
+            }
+        }
+    }
+
+    m: DocModule = {
+        .filename = base,
+        .rel_path = rel_path,
+        .mod_name = mod_name,
+        .overview = overview,
+        .items = items,
+    };
+    return m;
+}
+
+fn render_module_md(m: DocModule) String {
+    nl := String::from_char_code(10);
+    out: [String] = [];
+    out.append("# `" + m.rel_path + "`");
+    out.append("");
+    if m.overview != "" {
+        out.append(m.overview);
+        out.append("");
+    }
+    out.append("```she");
+    out.append("import \"" + m.rel_path + "\";");
+    out.append("```");
+    out.append("");
+
+    has_types := false;
+    has_consts := false;
+    has_fns := false;
+    for it in m.items {
+        match it.kind {
+            Func => has_fns = true,
+            Const => has_consts = true,
+            _ => has_types = true,
+        }
+    }
+
+    if has_types {
+        out.append("## Types");
+        out.append("");
+        for it in m.items {
+            if it.kind != DocKind::Func and it.kind != DocKind::Const {
+                out.append("### `" + it.name + "` (" + kind_label(it.kind) + ")");
+                out.append("");
+                if it.doc != "" {
+                    out.append(it.doc);
+                    out.append("");
+                }
+                out.append("```she");
+                if it.body.length() > 0 {
+                    out.append(it.sig + " {");
+                    for bl in it.body {
+                        out.append("    " + bl);
+                    }
+                    out.append("}");
+                } else if it.sig.ends_with("}") {
+                    out.append(it.sig);
+                } else {
+                    out.append(it.sig + " {}");
+                }
+                out.append("```");
+                out.append("");
+                out.append("_Defined at [`" + m.rel_path + ":" + String::from_int(it.line) + "`](../../" + m.rel_path + "#L" + String::from_int(it.line) + ")_");
+                out.append("");
+            }
+        }
+    }
+
+    if has_consts {
+        out.append("## Constants");
+        out.append("");
+        for it in m.items {
+            if it.kind == DocKind::Const {
+                doc_part := "";
+                if it.doc != "" { doc_part = " — " + it.doc; }
+                out.append("- `" + it.sig + "`" + doc_part + " ([L" + String::from_int(it.line) + "](../../" + m.rel_path + "#L" + String::from_int(it.line) + "))");
+            }
+        }
+        out.append("");
+    }
+
+    if has_fns {
+        out.append("## Functions");
+        out.append("");
+        for it in m.items {
+            if it.kind == DocKind::Func {
+                out.append("### `" + it.name + "`");
+                out.append("");
+                if it.doc != "" {
+                    out.append(it.doc);
+                    out.append("");
+                }
+                out.append("```she");
+                out.append(it.sig);
+                out.append("```");
+                out.append("");
+                out.append("_Defined at [`" + m.rel_path + ":" + String::from_int(it.line) + "`](../../" + m.rel_path + "#L" + String::from_int(it.line) + ")_");
+                out.append("");
+            }
+        }
+    }
+
+    return out.join(nl);
+}
+
+fn render_index_md(mods: [DocModule]) String {
+    nl := String::from_char_code(10);
+    out: [String] = [];
+    out.append("# `she` Standard Library API Reference");
+    out.append("");
+    out.append("Generated by `tools/docgen.she`. Also available as a searchable browser page in [`index.html`](index.html).");
+    out.append("");
+    out.append("| Module | Symbols | Description |");
+    out.append("| --- | ---: | --- |");
+    for m in mods {
+        desc := m.overview;
+        if desc == "" { desc = "Standard library module"; }
+        out.append("| [`" + m.rel_path + "`](" + m.mod_name + ".md) | " + String::from_int(m.items.length()) + " | " + desc + " |");
+    }
+    out.append("");
+    return out.join(nl);
+}
+
+fn modules_to_json(mods: [DocModule]) String {
+    arr: [Json] = [];
+    for m in mods {
+        mm := Map::new[String, Json]();
+        mm.set("mod_name", Json::Str(m.mod_name));
+        mm.set("rel_path", Json::Str(m.rel_path));
+        mm.set("overview", Json::Str(m.overview));
+        iarr: [Json] = [];
+        for it in m.items {
+            im := Map::new[String, Json]();
+            im.set("name", Json::Str(it.name));
+            im.set("kind", Json::Str(kind_label(it.kind)));
+            im.set("sig", Json::Str(it.sig));
+            im.set("doc", Json::Str(it.doc));
+            im.set("line", Json::Int(it.line));
+            barr: [Json] = [];
+            for bl in it.body { barr.append(Json::Str(bl)); }
+            im.set("body", Json::Arr(barr));
+            iarr.append(Json::Obj(im));
+        }
+        mm.set("items", Json::Arr(iarr));
+        arr.append(Json::Obj(mm));
+    }
+    return Json::stringify(Json::Arr(arr));
+}
+
+fn render_index_html(mods: [DocModule]) String {
+    data_json := modules_to_json(mods);
+    // Avoid closing script tag in JSON
+    safe_json := data_json.replace("</", "<\\/");
+    return """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>she Standard Library Docs</title>
+<style>
+  :root { --bg:#11111b; --panel:#181825; --card:#1e1e2e; --border:#313244; --text:#cdd6f4; --muted:#a6adc8; --accent:#89b4fa; --green:#a6e3a1; --peach:#fab387; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); display:flex; min-height:100vh; }
+  aside { width:260px; background:var(--panel); border-right:1px solid var(--border); padding:16px; position:sticky; top:0; height:100vh; overflow:auto; }
+  main { flex:1; padding:28px 36px; max-width:980px; }
+  h1 { margin:0 0 8px; font-size:24px; color:var(--accent); }
+  h2 { margin:28px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--border); color:var(--peach); }
+  input { width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); margin:10px 0 14px; }
+  .nav-item { display:block; padding:5px 8px; border-radius:5px; color:var(--text); text-decoration:none; font-size:14px; }
+  .nav-item:hover { background:var(--card); color:var(--accent); }
+  .sym { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin-bottom:12px; }
+  .sym-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
+  .badge { font-size:11px; padding:2px 7px; border-radius:4px; background:var(--border); color:var(--green); }
+  pre { margin:6px 0; padding:10px; background:var(--bg); border-radius:6px; overflow:auto; font-size:13px; color:#f9e2af; }
+  .doc { color:var(--muted); font-size:14px; margin-top:4px; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>she stdlib</h1>
+  <input id="q" placeholder="Filter symbols..." oninput="render()">
+  <div id="nav"></div>
+</aside>
+<main id="content"></main>
+<script>
+const MODS = """ + safe_json + """;
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function render(){
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const nav = [], html = [];
+  for(const m of MODS){
+    const items = m.items.filter(it => !q || it.name.toLowerCase().includes(q) || it.doc.toLowerCase().includes(q) || m.rel_path.toLowerCase().includes(q));
+    if(q && items.length === 0) continue;
+    nav.push(`<a class="nav-item" href="#${esc(m.mod_name)}">${esc(m.rel_path)} (${items.length})</a>`);
+    html.push(`<h2 id="${esc(m.mod_name)}">${esc(m.rel_path)}</h2>`);
+    if(m.overview) html.push(`<p class="doc">${esc(m.overview)}</p>`);
+    for(const it of items){
+      const code = it.body.length ? `${it.sig} {\n  ${it.body.join("\n  ")}\n}` : it.sig;
+      html.push(`<div class="sym"><div class="sym-head"><strong>${esc(it.name)}</strong><span class="badge">${esc(it.kind)} · L${it.line}</span></div><pre>${esc(code)}</pre>${it.doc ? `<div class="doc">${esc(it.doc)}</div>` : ""}</div>`);
+    }
+  }
+  document.getElementById("nav").innerHTML = nav.join("");
+  document.getElementById("content").innerHTML = html.join("") || "<p class='doc'>No matching symbols.</p>";
+}
+render();
+</script>
+</body>
+</html>
+""";
+}
+
+fn main() {
+    Os::mkdir_all("docs/api") catch {};
+    entries := sort_strings(Os::listdir("std"));
+    mods: [DocModule] = [];
+
+    for f in entries {
+        if !f.ends_with(".she") { continue; }
+        rel := "std/" + f;
+        src := Fs::read_file(rel) catch { continue; };
+        mods.append(parse_module(rel, src));
+    }
+
+    for m in mods {
+        md := render_module_md(m);
+        Fs::write_file("docs/api/" + m.mod_name + ".md", md) catch {};
+    }
+    Fs::write_file("docs/api/README.md", render_index_md(mods)) catch {};
+    Fs::write_file("docs/api/index.html", render_index_html(mods)) catch {};
+
+    total_syms := 0;
+    for m in mods { total_syms = total_syms + m.items.length(); }
+    printf("Generated docs/api/ for %d stdlib modules (%d symbols).\n", mods.length(), total_syms);
+}
+
+g_unwrap_s := "";
+fn set_unwrap_s(s: String) Int { g_unwrap_s = s; return 1; }
+fn unwrap_str(opt: ?String) String {
+    g_unwrap_s = "";
+    set_unwrap_s?(opt);
+    return g_unwrap_s;
+}
+
+main();

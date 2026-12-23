@@ -1,0 +1,114 @@
+// Procedural Dungeon Run Simulator using she's stdlib
+// Run: ./build/she examples/dungeon.she
+
+import "std/math.she";
+import "std/str.she";
+import "std/list.she";
+import "std/rand.she";
+import "std/fs.she";
+import "std/time.she";
+
+Hero :: struct {
+    name: String,
+    hp: Int,
+    max_hp: Int,
+    atk: Int,
+    gold: Int,
+}
+
+Monster :: struct {
+    name: String,
+    hp: Int,
+    atk: Int,
+    reward_gold: Int,
+}
+
+fn spawn_monster(floor: Int) Monster {
+    names := ["Slime", "Goblin", "Skeleton", "Orc", "Shadow Drake"];
+    idx := Math::clamp(Rand::range(0, 3) + (floor / 3), 0, names.length() - 1);
+    base_hp := 14 + floor * 5 + Rand::range(0, 6);
+    base_atk := 3 + floor + Rand::range(0, 3);
+    gold := 10 + floor * 8 + Rand::range(0, 12);
+    return {
+        .name = names[idx],
+        .hp = base_hp,
+        .atk = base_atk,
+        .reward_gold = gold
+    };
+}
+
+start_ms := Time::now_ms();
+Rand::seed_time();
+
+hero: Hero = {
+    .name = "  aria  ".trim().to_upper(),
+    .hp = 60,
+    .max_hp = 60,
+    .atk = 10,
+    .gold = 0
+};
+
+damage_rolls: [Int] = [];
+slain_log: [String] = [];
+floors_cleared := 0;
+
+println("=== " + hero.name + "'S DUNGEON RUN ===");
+
+floor := 1;
+while floor <= 6 and hero.hp > 0 {
+    m := spawn_monster(floor);
+    printf("Floor %d: Encountered %s (HP %d, ATK %d)\n", floor, m.name, m.hp, m.atk);
+
+    while m.hp > 0 and hero.hp > 0 {
+        roll := hero.atk + Rand::range(-2, 5);
+        if Rand::chance(20) {
+            roll *= 2;
+        }
+        dmg := Math::max(1, roll);
+        damage_rolls.append(dmg);
+        m.hp = Math::max(0, m.hp - dmg);
+
+        if m.hp > 0 {
+            incoming := Math::max(1, m.atk + Rand::range(-1, 2));
+            hero.hp = Math::max(0, hero.hp - incoming);
+        }
+    }
+
+    if hero.hp > 0 {
+        floors_cleared += 1;
+        hero.gold += m.reward_gold;
+        slain_log.append(m.name);
+
+        // Rest & heal between floors
+        heal := Rand::range(4, 10);
+        hero.hp = Math::min(hero.max_hp, hero.hp + heal);
+        printf("  -> Defeated %s! +%dg (HP: %d/%d)\n", m.name, m.reward_gold, hero.hp, hero.max_hp);
+    } else {
+        printf("  -> %s fell on floor %d!\n", hero.name, floor);
+    }
+
+    floor += 1;
+}
+
+elapsed := Time::now_ms() - start_ms;
+sorted_dmg := damage_rolls.sort_int();
+
+report: [String] = [
+    "--- SUMMARY ---",
+    sprintf("Hero: %s", hero.name),
+    sprintf("Floors cleared: %d/6", floors_cleared),
+    sprintf("Total gold: %d", hero.gold),
+    sprintf("Monsters slain: %s", slain_log.join(", ")),
+    sprintf("Total damage dealt: %d", damage_rolls.sum()),
+    sprintf("Best hit: %d", sorted_dmg[sorted_dmg.length() - 1]),
+    sprintf("Simulation time: %dms", elapsed),
+];
+
+report_text := report.join(String::from_char_code(10));
+log_path := "/tmp/she_dungeon_log.txt";
+Fs::write_file(log_path, report_text) catch {};
+saved := Fs::read_file(log_path) catch "";
+if saved != "" {
+    println("");
+    println(saved);
+}

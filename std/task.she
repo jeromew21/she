@@ -1,0 +1,318 @@
+/// std/task.she - Structured concurrency (`Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`) and OS `Thread`s
+import "std/list.she";
+
+Task[T] :: struct {
+    handle: Int,
+    box: [T],
+}
+
+Scope :: struct {
+    handles: [Int],
+}
+
+fn Scope::run(body: fn(Scope)) {
+    s: Scope = { .handles = [] };
+    body(s);
+    for h in s.handles {
+        __builtin_fiber_join(h);
+    }
+}
+
+fn Scope::fork[T](s: Scope, f: fn() T) Task[T] {
+    box: [T] = [];
+    h := __builtin_fiber_spawn(fn() {
+        res := f();
+        box.append(res);
+    });
+    s.handles.append(h);
+    t: Task[T] = { .handle = h, .box = box };
+    return t;
+}
+
+fn Scope::spawn(s: Scope, f: fn()) {
+    h := __builtin_fiber_spawn(f);
+    s.handles.append(h);
+}
+
+fn Task::join[T](t: Task[T]) T {
+    __builtin_fiber_join(t.handle);
+    return t.box[0];
+}
+
+fn Task::yield() {
+    __builtin_fiber_yield();
+}
+
+fn Task::sleep_ms(ms: Int) {
+    __builtin_time_sleep_ms(ms);
+}
+
+Channel[T] :: struct {
+    buf: [T],
+    cap: Int,
+    closed: Bool,
+    send_wq: Int,
+    recv_wq: Int,
+}
+
+fn Channel::new[T]() Channel[T] {
+    buf: [T] = [];
+    ch: Channel[T] = {
+        .buf = buf,
+        .cap = 0,
+        .closed = false,
+        .send_wq = __builtin_waitq_new(),
+        .recv_wq = __builtin_waitq_new(),
+    };
+    return ch;
+}
+
+fn Channel::buffered[T](cap: Int) Channel[T] {
+    c := cap;
+    if c < 1 {
+        c = 1;
+    }
+    buf: [T] = [];
+    ch: Channel[T] = {
+        .buf = buf,
+        .cap = c,
+        .closed = false,
+        .send_wq = __builtin_waitq_new(),
+        .recv_wq = __builtin_waitq_new(),
+    };
+    return ch;
+}
+
+fn Channel::send[T](ch: Channel[T], val: T) Bool {
+    limit := ch.cap;
+    if limit == 0 {
+        limit = 1;
+    }
+    while ch.buf.length() >= limit and !ch.closed {
+        __builtin_waitq_wait(ch.send_wq);
+    }
+    if ch.closed {
+        return false;
+    }
+    ch.buf.append(val);
+    __builtin_waitq_wake_one(ch.recv_wq);
+    if ch.cap == 0 {
+        while ch.buf.length() > 0 and !ch.closed {
+            __builtin_waitq_wait(ch.send_wq);
+        }
+    }
+    return true;
+}
+
+fn Channel::recv[T](ch: Channel[T]) ?T {
+    while ch.buf.length() == 0 and !ch.closed {
+        __builtin_waitq_wait(ch.recv_wq);
+    }
+    if ch.buf.length() == 0 {
+        return null;
+    }
+    val := ch.buf[0];
+    ch.buf.delete(0);
+    __builtin_waitq_wake_one(ch.send_wq);
+    return val;
+}
+
+fn Channel::try_recv[T](ch: Channel[T]) ?T {
+    if ch.buf.length() == 0 {
+        return null;
+    }
+    val := ch.buf[0];
+    ch.buf.delete(0);
+    __builtin_waitq_wake_one(ch.send_wq);
+    return val;
+}
+
+fn Channel::recv_or[T](ch: Channel[T], fallback: T) T {
+    while ch.buf.length() == 0 and !ch.closed {
+        __builtin_waitq_wait(ch.recv_wq);
+    }
+    if ch.buf.length() == 0 {
+        return fallback;
+    }
+    val := ch.buf[0];
+    ch.buf.delete(0);
+    __builtin_waitq_wake_one(ch.send_wq);
+    return val;
+}
+
+fn Channel::try_recv_or[T](ch: Channel[T], fallback: T) T {
+    if ch.buf.length() == 0 {
+        return fallback;
+    }
+    val := ch.buf[0];
+    ch.buf.delete(0);
+    __builtin_waitq_wake_one(ch.send_wq);
+    return val;
+}
+
+fn Channel::close[T](ch: Channel[T]) {
+    ch.closed = true;
+    __builtin_waitq_wake_all(ch.send_wq);
+    __builtin_waitq_wake_all(ch.recv_wq);
+}
+
+fn Channel::is_closed[T](ch: Channel[T]) Bool {
+    return ch.closed;
+}
+
+Mutex[T] :: struct {
+    val: T,
+    locked: Bool,
+    wq: Int,
+}
+
+fn Mutex::new[T](val: T) Mutex[T] {
+    m: Mutex[T] = {
+        .val = val,
+        .locked = false,
+        .wq = __builtin_waitq_new(),
+    };
+    return m;
+}
+
+fn Mutex::with[T, R](m: Mutex[T], f: fn(T) R) R {
+    while m.locked {
+        __builtin_waitq_wait(m.wq);
+    }
+    m.locked = true;
+    res := f(m.val);
+    m.locked = false;
+    __builtin_waitq_wake_one(m.wq);
+    return res;
+}
+
+fn Mutex::update[T](m: Mutex[T], f: fn(T) T) {
+    while m.locked {
+        __builtin_waitq_wait(m.wq);
+    }
+    m.locked = true;
+    m.val = f(m.val);
+    m.locked = false;
+    __builtin_waitq_wake_one(m.wq);
+}
+
+fn Mutex::get[T](m: Mutex[T]) T {
+    while m.locked {
+        __builtin_waitq_wait(m.wq);
+    }
+    return m.val;
+}
+
+fn Mutex::set[T](m: Mutex[T], val: T) {
+    while m.locked {
+        __builtin_waitq_wait(m.wq);
+    }
+    m.locked = true;
+    m.val = val;
+    m.locked = false;
+    __builtin_waitq_wake_one(m.wq);
+}
+
+Thread :: struct {
+    handle: Int,
+}
+
+fn Thread::spawn(f: fn()) Thread {
+    h := __builtin_thread_spawn(f);
+    t: Thread = { .handle = h };
+    return t;
+}
+
+fn Thread::join(t: Thread) {
+    __builtin_thread_join(t.handle);
+}
+
+fn Thread::parallel_for(n: Int, workers: Int, body: fn(Int, Int)) {
+    if n <= 0 { return; }
+    w := workers;
+    if w < 1 { w = 1; }
+    if w > n { w = n; }
+    chunk := (n + w - 1) / w;
+    threads: [Thread] = [];
+    for wi in 0..w {
+        start := wi * chunk;
+        end := start + chunk;
+        if end > n { end = n; }
+        if start < end {
+            threads.append(Thread::spawn(fn() {
+                body(start, end);
+            }));
+        }
+    }
+    for t in threads {
+        t.join();
+    }
+}
+
+SyncMutex[T] :: struct {
+    val: T,
+    handle: Int,
+}
+
+fn SyncMutex::new[T](val: T) SyncMutex[T] {
+    m: SyncMutex[T] = {
+        .val = val,
+        .handle = __builtin_sync_mutex_new(),
+    };
+    return m;
+}
+
+fn SyncMutex::with[T, R](m: SyncMutex[T], f: fn(T) R) R {
+    __builtin_sync_mutex_lock(m.handle);
+    res := f(m.val);
+    __builtin_sync_mutex_unlock(m.handle);
+    return res;
+}
+
+fn SyncMutex::update[T](m: SyncMutex[T], f: fn(T) T) {
+    __builtin_sync_mutex_lock(m.handle);
+    m.val = f(m.val);
+    __builtin_sync_mutex_unlock(m.handle);
+}
+
+fn SyncMutex::get[T](m: SyncMutex[T]) T {
+    __builtin_sync_mutex_lock(m.handle);
+    v := m.val;
+    __builtin_sync_mutex_unlock(m.handle);
+    return v;
+}
+
+fn SyncMutex::set[T](m: SyncMutex[T], val: T) {
+    __builtin_sync_mutex_lock(m.handle);
+    m.val = val;
+    __builtin_sync_mutex_unlock(m.handle);
+}
+
+AtomicInt :: struct {
+    handle: Int,
+}
+
+fn AtomicInt::new(val: Int) AtomicInt {
+    a: AtomicInt = { .handle = __builtin_atomic_new(val) };
+    return a;
+}
+
+fn AtomicInt::get(a: AtomicInt) Int {
+    return __builtin_atomic_load(a.handle);
+}
+
+fn AtomicInt::set(a: AtomicInt, val: Int) {
+    __builtin_atomic_store(a.handle, val);
+}
+
+fn AtomicInt::add(a: AtomicInt, delta: Int) Int {
+    return __builtin_atomic_add(a.handle, delta);
+}
+
+fn AtomicInt::sub(a: AtomicInt, delta: Int) Int {
+    return __builtin_atomic_add(a.handle, 0 - delta);
+}
+
+fn AtomicInt::cas(a: AtomicInt, expected: Int, desired: Int) Bool {
+    return __builtin_atomic_cas(a.handle, expected, desired);
+}

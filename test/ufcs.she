@@ -1,0 +1,43 @@
+import "std/list.she";
+import "std/str.she";
+Vec2 :: struct {
+    x: Int,
+    y: Int
+}
+
+fn Vec2::scale(v: Vec2, factor: Int) Vec2 {
+    return { .x = v.x * factor, .y = v.y * factor };
+}
+
+fn Vec2::sum(v: Vec2) Int {
+    return v.x + v.y;
+}
+
+fn Vec2::maybe_pos(n: Int) ?Vec2 {
+    if n <= 0 {
+        return null;
+    }
+    return { .x = n, .y = n * 2 };
+}
+
+fn add_ten(x: Int) Int {
+    return x + 10;
+}
+
+v: Vec2 = { .x = 3, .y = 4 };
+println(v.scale(2).sum());
+println(v.sum().add_ten());
+
+items: [String] = ["a", "b"];
+items.append("c");
+println(items.length());
+
+word := "hello";
+println(word.length());
+println(word.at(1));
+
+mv1 := Vec2::maybe_pos(5);
+println(mv1.scale?(3).sum?());
+
+mv2 := Vec2::maybe_pos(-1);
+println(mv2.scale?(3).sum?() == null);

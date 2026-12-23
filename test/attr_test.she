@@ -1,0 +1,41 @@
+import "std/reflect.she";
+
+@[table = "users", version = 2, cached]
+Account :: struct {
+    @[json = "account_id", pk]
+    id: Int,
+    @[json = "display_name"]
+    name: String,
+    @[json_skip]
+    secret: String = "none",
+}
+
+@[route = "/accounts", method = "GET", auth]
+fn get_accounts() String {
+    return "ok";
+}
+
+@[deprecated = "use V2"]
+Mode :: enum {
+    Fast,
+    Safe,
+}
+
+@[tag = "my_const"]
+MAX_ITEMS: const = 10;
+
+@[tag = "my_var"]
+counter := 0;
+
+meta := Reflect::of[Account]();
+println(meta.name);
+println(meta.attr("table"));
+println(meta.attr("version"));
+println(meta.has_attr("cached"));
+println(meta.has_attr("missing"));
+println(meta.fields[0].attr("json"));
+println(meta.fields[0].has_attr("pk"));
+println(meta.fields[2].has_attr("json_skip"));
+println(get_accounts());
+println(MAX_ITEMS);
+println(counter);

@@ -1,0 +1,7 @@
+import "std/template.she";
+ctx := TemplateCtx::new()
+    .set("title", "<Hello>")
+    .set_bool("show", true)
+    .set_list("items", ["one", "two"]);
+out := Template::render("{{title}}|{{#if show}}[{{#each items}}{{.}},{{/each}}]{{/if}}|{{{title}}}", ctx);
+println(out);

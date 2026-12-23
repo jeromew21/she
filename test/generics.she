@@ -1,0 +1,44 @@
+// Generic structs and functions
+import "std/list.she";
+Box[T] :: struct {
+    val: T,
+}
+
+Pair[A, B] :: struct {
+    first: A,
+    second: B,
+}
+
+fn make_box[T](v: T) Box[T] {
+    b: Box[T] = { .val = v };
+    return b;
+}
+
+fn make_pair[A, B](a: A, b: B) Pair[A, B] {
+    p: Pair[A, B] = { .first = a, .second = b };
+    return p;
+}
+
+fn first_or_null[T](xs: [T]) ?T {
+    if xs.length() == 0 { return null; }
+    return xs[0];
+}
+
+fn swap_tuple[A, B](a: A, b: B) (B, A) {
+    return (b, a);
+}
+
+b1 := make_box(123);
+b2 := make_box("hello");
+b3 := make_box[Bool](true);
+println(b1.val, b2.val, b3.val);
+
+p := make_pair("age", 42);
+println(p.first, p.second);
+
+empty_ints: [Int] = [];
+println(first_or_null([9, 8, 7]), first_or_null(empty_ints));
+println(first_or_null(["a", "b"]));
+
+sw := swap_tuple(10, "ten");
+println(sw.0, sw.1);

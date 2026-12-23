@@ -1,0 +1,283 @@
+// Pong in she + Raylib + LLVM
+// Build: ./build/shec build examples/pong.she -o pong examples/she_raylib.c /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+
+import "std/str.she";
+import "std/raylib.she";
+
+fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
+    return a * 16777216 + b * 65536 + g * 256 + r;
+}
+
+fn int_to_str(n: Int) String {
+    if n == 0 {
+        return "0";
+    }
+    v := n;
+    neg := false;
+    if v < 0 {
+        neg = true;
+        v = 0 - v;
+    }
+    res := "";
+    while v > 0 {
+        q := v / 10;
+        r := v - q * 10;
+        res = "0123456789".at(r) + res;
+        v = q;
+    }
+    if neg {
+        res = "-" + res;
+    }
+    return res;
+}
+
+fn clamp(val: Int, lo: Int, hi: Int) Int {
+    if val < lo { return lo; }
+    if val > hi { return hi; }
+    return val;
+}
+
+fn abs_int(val: Int) Int {
+    if val < 0 { return 0 - val; }
+    return val;
+}
+
+Paddle :: struct {
+    x: Int,
+    y: Int,
+    w: Int,
+    h: Int,
+    speed: Int,
+}
+
+Ball :: struct {
+    x: Int,
+    y: Int,
+    vx: Int,
+    vy: Int,
+    size: Int,
+}
+
+// Screen dimensions
+W: const = 900;
+H: const = 600;
+WIN_SCORE: const = 7;
+
+// Colors (Catppuccin Mocha)
+col_bg: const = rgba(24, 24, 37, 255);
+col_net: const = rgba(69, 71, 90, 255);
+col_left: const = rgba(137, 180, 250, 255);
+col_right: const = rgba(243, 139, 168, 255);
+col_ball: const = rgba(249, 226, 175, 255);
+col_text: const = rgba(205, 214, 244, 255);
+col_muted: const = rgba(147, 153, 178, 255);
+col_win: const = rgba(166, 227, 161, 255);
+
+// Raylib key codes
+Key :: enum {
+    Space = 32,
+    K1 = 49,
+    K2 = 50,
+    R = 82,
+    S = 83,
+    W = 87,
+    Down = 264,
+    Up = 265,
+}
+
+fn key_pressed(k: Key) Bool { return Rl::is_key_pressed(k as Int); }
+fn key_down(k: Key) Bool { return Rl::is_key_down(k as Int); }
+
+left_paddle: Paddle = { .x = 30, .y = H / 2 - 50, .w = 14, .h = 100, .speed = 7 };
+right_paddle: Paddle = { .x = W - 44, .y = H / 2 - 50, .w = 14, .h = 100, .speed = 7 };
+ball: Ball = { .x = W / 2 - 7, .y = H / 2 - 7, .vx = 6, .vy = 4, .size = 14 };
+
+score_left := 0;
+score_right := 0;
+two_player := false;
+paused := true;
+winner := 0;
+serve_dir := 1;
+serve_spin := 1;
+
+fn reset_ball(dir: Int) {
+    ball.x = W / 2 - ball.size / 2;
+    ball.y = H / 2 - ball.size / 2;
+    ball.vx = dir * 6;
+    serve_spin = 0 - serve_spin;
+    ball.vy = serve_spin * 4;
+}
+
+fn reset_match() {
+    score_left = 0;
+    score_right = 0;
+    winner = 0;
+    left_paddle.y = H / 2 - left_paddle.h / 2;
+    right_paddle.y = H / 2 - right_paddle.h / 2;
+    reset_ball(1);
+    paused = true;
+}
+
+fn rects_overlap(ax: Int, ay: Int, aw: Int, ah: Int,
+                 bx: Int, by: Int, bw: Int, bh: Int) Bool {
+    return ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by;
+}
+
+Rl::init_window(W, H, "Pong - she + Raylib + LLVM");
+Rl::set_target_fps(60);
+
+while !Rl::window_should_close() {
+    if key_pressed(Key::K1) {
+        two_player = false;
+    }
+    if key_pressed(Key::K2) {
+        two_player = true;
+    }
+    if key_pressed(Key::R) {
+        reset_match();
+    }
+    if key_pressed(Key::Space) {
+        if winner != 0 {
+            reset_match();
+            paused = false;
+        } else {
+            paused = !paused;
+        }
+    }
+
+    // Left paddle controls (W/S, or also UP/DOWN in 1P mode)
+    if key_down(Key::W) or (!two_player and key_down(Key::Up)) {
+        left_paddle.y -= left_paddle.speed;
+    }
+    if key_down(Key::S) or (!two_player and key_down(Key::Down)) {
+        left_paddle.y += left_paddle.speed;
+    }
+    left_paddle.y = clamp(left_paddle.y, 10, H - left_paddle.h - 10);
+
+    // Right paddle: 2P controls or AI
+    if two_player {
+        if key_down(Key::Up) {
+            right_paddle.y -= right_paddle.speed;
+        }
+        if key_down(Key::Down) {
+            right_paddle.y += right_paddle.speed;
+        }
+    } else if !paused and winner == 0 {
+        paddle_mid := right_paddle.y + right_paddle.h / 2;
+        ball_mid := ball.y + ball.size / 2;
+        ai_speed := 6;
+        if ball_mid < paddle_mid - 8 {
+            right_paddle.y -= ai_speed;
+        } else if ball_mid > paddle_mid + 8 {
+            right_paddle.y += ai_speed;
+        }
+    }
+    right_paddle.y = clamp(right_paddle.y, 10, H - right_paddle.h - 10);
+
+    // Ball physics
+    if !paused and winner == 0 {
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+
+        // Top / bottom bounce
+        if ball.y <= 0 {
+            ball.y = 0;
+            ball.vy = abs_int(ball.vy);
+        } else if ball.y + ball.size >= H {
+            ball.y = H - ball.size;
+            ball.vy = 0 - abs_int(ball.vy);
+        }
+
+        // Left paddle collision
+        if ball.vx < 0 and rects_overlap(
+            ball.x, ball.y, ball.size, ball.size,
+            left_paddle.x, left_paddle.y, left_paddle.w, left_paddle.h
+        ) {
+            ball.x = left_paddle.x + left_paddle.w;
+            next_speed := clamp(abs_int(ball.vx) + 1, 6, 13);
+            ball.vx = next_speed;
+            hit_offset := (ball.y + ball.size / 2) - (left_paddle.y + left_paddle.h / 2);
+            ball.vy = clamp(hit_offset / 8, -8, 8);
+            if ball.vy == 0 { ball.vy = serve_spin * 2; }
+        }
+
+        // Right paddle collision
+        if ball.vx > 0 and rects_overlap(
+            ball.x, ball.y, ball.size, ball.size,
+            right_paddle.x, right_paddle.y, right_paddle.w, right_paddle.h
+        ) {
+            ball.x = right_paddle.x - ball.size;
+            next_speed := clamp(abs_int(ball.vx) + 1, 6, 13);
+            ball.vx = 0 - next_speed;
+            hit_offset := (ball.y + ball.size / 2) - (right_paddle.y + right_paddle.h / 2);
+            ball.vy = clamp(hit_offset / 8, -8, 8);
+            if ball.vy == 0 { ball.vy = serve_spin * 2; }
+        }
+
+        // Scoring
+        if ball.x + ball.size < 0 {
+            score_right += 1;
+            if score_right >= WIN_SCORE {
+                winner = 2;
+            } else {
+                serve_dir = -1;
+                reset_ball(serve_dir);
+                paused = true;
+            }
+        } else if ball.x > W {
+            score_left += 1;
+            if score_left >= WIN_SCORE {
+                winner = 1;
+            } else {
+                serve_dir = 1;
+                reset_ball(serve_dir);
+                paused = true;
+            }
+        }
+    }
+
+    // Draw
+    Rl::begin_drawing();
+    Rl::clear_background(col_bg);
+
+    // Center dashed net
+    ny := 10;
+    while ny < H - 10 {
+        Rl::draw_rect(W / 2 - 2, ny, 4, 16, col_net);
+        ny += 28;
+    }
+
+    // Scores
+    Rl::draw_text(int_to_str(score_left), W / 2 - 80, 28, 48, col_left);
+    Rl::draw_text(int_to_str(score_right), W / 2 + 52, 28, 48, col_right);
+
+    // Paddles & Ball
+    Rl::draw_rect(left_paddle.x, left_paddle.y, left_paddle.w, left_paddle.h, col_left);
+    Rl::draw_rect(right_paddle.x, right_paddle.y, right_paddle.w, right_paddle.h, col_right);
+    Rl::draw_rect(ball.x, ball.y, ball.size, ball.size, col_ball);
+
+    // HUD
+    if two_player {
+        Rl::draw_text("Mode: 2P (W/S vs UP/DOWN)  [1] 1P  [R] Reset", 20, H - 28, 16, col_muted);
+    } else {
+        Rl::draw_text("Mode: 1P vs AI (W/S or UP/DOWN)  [2] 2P  [R] Reset", 20, H - 28, 16, col_muted);
+    }
+
+    if winner == 1 {
+        Rl::draw_text("LEFT PLAYER WINS!", W / 2 - 170, H / 2 - 60, 34, col_win);
+        Rl::draw_text("Press SPACE to play again", W / 2 - 140, H / 2 - 15, 20, col_text);
+    } else if winner == 2 {
+        if two_player {
+            Rl::draw_text("RIGHT PLAYER WINS!", W / 2 - 180, H / 2 - 60, 34, col_win);
+        } else {
+            Rl::draw_text("AI WINS!", W / 2 - 80, H / 2 - 60, 34, col_win);
+        }
+        Rl::draw_text("Press SPACE to play again", W / 2 - 140, H / 2 - 15, 20, col_text);
+    } else if paused {
+        Rl::draw_text("Press SPACE to serve", W / 2 - 125, H / 2 - 50, 22, col_text);
+    }
+
+    Rl::end_drawing();
+}
+
+Rl::close_window();

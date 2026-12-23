@@ -1,0 +1,73 @@
+import "std/str.she";
+import "std/list.she";
+import "std/math.she";
+
+// Simulate AoC-style input parsing & interval/grid computation
+raw_cmds := "forward 5|down 3|forward 2|up 1|forward 4|down 2";
+cmds := raw_cmds.split("|");
+
+x := 0;
+depth := 0;
+aim := 0;
+for cmd in cmds {
+    parts := cmd.trim().split(" ");
+    op := parts[0];
+    val := parse_int(parts[1]);
+    if op == "forward" {
+        x = x + val;
+        depth = depth + aim * val;
+    } else {
+        if op == "down" {
+            aim = aim + val;
+        } else {
+            if op == "up" {
+                aim = aim - val;
+            }
+        }
+    }
+}
+println(x, depth, x * depth);
+
+// Merge overlapping intervals
+Interval :: struct {
+    lo: Int,
+    hi: Int
+}
+
+fn sort_intervals(ivs: [Interval]) [Interval] {
+    out: [Interval] = [];
+    for iv in ivs {
+        out.append(iv);
+    }
+    n := out.length();
+    for i := 1; i < n; i = i + 1 {
+        key := out[i];
+        j := i - 1;
+        while j >= 0 and out[j].lo > key.lo {
+            out[j + 1] = out[j];
+            j = j - 1;
+        }
+        out[j + 1] = key;
+    }
+    return out;
+}
+
+ivs: [Interval] = [
+    { .lo = 15, .hi = 18 },
+    { .lo = 1, .hi = 3 },
+    { .lo = 8, .hi = 10 },
+    { .lo = 2, .hi = 6 }
+];
+sorted_ivs := sort_intervals(ivs);
+merged: [Interval] = [];
+for iv in sorted_ivs {
+    if merged.length() == 0 or merged[merged.length() - 1].hi < iv.lo {
+        merged.append({ .lo = iv.lo, .hi = iv.hi });
+    } else {
+        last := merged[merged.length() - 1];
+        last.hi = Math::max(last.hi, iv.hi);
+    }
+}
+for m in merged {
+    println(m.lo, m.hi);
+}

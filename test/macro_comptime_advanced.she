@@ -1,0 +1,75 @@
+import "std/str.she";
+
+// 1. Recursive macro fn + macro calling macro
+macro fn fib(n: Int) Int {
+    if n <= 1 { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+macro fn square(x: Int) Int {
+    return x * x;
+}
+
+macro fn fib_sq(n: Int) Int {
+    f := fib(n);
+    return square(f);
+}
+
+// 2. Comptime filesystem inspection
+macro fn check_file_tag(path: String) String {
+    if Comptime::file_exists(path) {
+        return "EXISTS:" + path;
+    }
+    return "MISSING:" + path;
+}
+
+// 3. Compile-time loop unrolling via Ast::assign + Ast::block
+macro fn unroll_add(target: Expr, count: Int, step: Int) Stmt {
+    stmts: [Stmt] = [];
+    i := 0;
+    while i < count {
+        rhs := Ast::binary("+", target, Ast::int(step));
+        stmts.append(Ast::assign(target, rhs));
+        i = i + 1;
+    }
+    return Ast::block(stmts);
+}
+
+// 4. AST inspection & algebraic simplification (x + 0 -> x)
+macro fn simplify_add_zero(e: Expr) Expr {
+    // NK_BINARY == 16, OP_ADD == 1, NK_INT == 1
+    if Ast::kind(e) == 16 and Ast::op(e) == 1 {
+        rhs := Ast::rhs(e);
+        if Ast::kind(rhs) == 1 and Ast::int_val(rhs) == 0 {
+            return Ast::lhs(e);
+        }
+    }
+    return e;
+}
+
+// 5. Compile-time declaration injection via Ast::decl
+macro fn def_magic(name: String, seed: Int) Stmt {
+    val := seed * 10 + 7;
+    return Ast::decl(name, Ast::int(val));
+}
+
+fn main() {
+    println(#fib(10));
+    println(#fib_sq(6));
+
+    println(#check_file_tag("alg_01_dsu.she.correct"));
+    println(#check_file_tag("nonexistent_file_xyz.she"));
+
+    acc := 10;
+    #unroll_add(acc, 5, 3);
+    println(acc);
+
+    v := 99;
+    s := #simplify_add_zero(v + 0);
+    println(s);
+
+    #def_magic("magic_num", 4);
+    println(magic_num);
+}
+
+main();

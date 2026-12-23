@@ -1,0 +1,6 @@
+import "std/str.she";
+out := "";
+for i, ch in "she" {
+    out = out + String::from_int(i) + ch;
+}
+println(out);

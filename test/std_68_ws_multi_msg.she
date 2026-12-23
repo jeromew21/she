@@ -1,0 +1,35 @@
+import "std/ws.she";
+import "std/task.she";
+fn ws_echo_one(m: String, conn: WsConn) {
+    conn.send("e:" + m);
+}
+fn echo_loop(conn: WsConn) {
+    for i in 0..3 {
+        m := conn.recv();
+        if m == null { break; }
+        ws_echo_one?(m, conn);
+    }
+    conn.close();
+}
+fn print_ws(s: String) { print(s + "|"); }
+fn cli_loop(c: WsConn) {
+    for i in 0..3 {
+        c.send(String::from_int(i));
+        r := c.recv();
+        print_ws?(r);
+    }
+    println("");
+    c.close();
+}
+Scope::run(fn(s: Scope) {
+    ws := WsServer::listen(0);
+    p := ws.port();
+    s.spawn(fn() { ws.serve_n(1, echo_loop); });
+    c := Ws::connect("ws://127.0.0.1:" + String::from_int(p) + "/") catch err {
+        println("ws err: " + err.message());
+        ws.close();
+        return;
+    };
+    cli_loop(c);
+    ws.close();
+});

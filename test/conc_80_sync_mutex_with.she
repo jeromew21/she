@@ -1,0 +1,7 @@
+import "std/task.she";
+import "std/str.she";
+m := SyncMutex::new("hello");
+n := m.with(fn(s: String) Int { return s.length(); });
+m.set("world!");
+println(n);
+println(m.get());

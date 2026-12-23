@@ -1,0 +1,10 @@
+import "std/list.she";
+fns: [fn() Int] = [];
+for i in 0..5 {
+    x := i * 10;
+    fns.append(fn() Int { x = x + 1; return x; });
+}
+sum := 0;
+for f in fns { sum = sum + f(); }
+println(sum);
+println(fns[2]());

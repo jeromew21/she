@@ -1,0 +1,9 @@
+READ: const = 1 << 0;
+WRITE: const = 1 << 1;
+EXEC: const = 1 << 2;
+perms := READ | WRITE;
+println((perms & READ) != 0);
+println((perms & EXEC) != 0);
+perms = perms ^ WRITE;
+println((perms & WRITE) != 0);
+println((~0) & 255);

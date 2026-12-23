@@ -1,0 +1,2 @@
+s := sprintf("i=%04d f=%.2f b=%b s=%s %%", 7, 2.5, true, "ok");
+println(s);

@@ -1,0 +1,66 @@
+import "std/math.she";
+import "std/str.she";
+import "std/list.she";
+import "std/rand.she";
+import "std/fs.she";
+import "std/time.she";
+
+// Math
+println(Math::abs(-42));
+println(Math::min(3, 7));
+println(Math::max(3, 7));
+println(Math::clamp(15, 0, 10));
+println(Math::pow(2, 10));
+println(Math::gcd(48, 18));
+println(Math::lcm(12, 18));
+println(Math::is_even(8));
+println(Math::is_odd(7));
+
+// String + UFCS
+println(String::from_int(-1234));
+println(String::from_bool(true));
+println("hello world".contains("world"));
+println("hello world".starts_with("hello"));
+println("hello world".ends_with("world"));
+println("  hello she  ".trim());
+println("a,b,c".split(",").join("-"));
+println("foo bar foo".replace("foo", "baz"));
+println("Hello, She!".to_upper());
+println("Hello, She!".to_lower());
+println("ha".repeat(3));
+
+// List + UFCS
+nums := [5, 1, 4, 2, 3];
+println(nums.sum());
+println(nums.product());
+println(nums.min_int());
+println(nums.max_int());
+println(nums.contains(4));
+println(nums.sort_int());
+println(nums.reverse());
+println(List::range(1, 5));
+
+// Rand (deterministic)
+Rand::seed(42);
+r1 := Rand::range(0, 100);
+r2 := Rand::range(0, 100);
+Rand::seed(42);
+println(r1 == Rand::range(0, 100));
+println(r2 == Rand::range(0, 100));
+
+// Fs
+tmp := "/tmp/she_stdlib_test.txt";
+ok_w := true;
+Fs::write_file(tmp, "hello from std") catch { ok_w = false; };
+println(ok_w);
+println(Fs::exists(tmp));
+println(Fs::read_file(tmp) catch "");
+missing := false;
+Fs::read_file("/tmp/she_nonexistent_file_xyz.txt") catch { missing = true; };
+println(missing);
+
+// Time
+t0 := Time::now_ms();
+Time::sleep_ms(5);
+t1 := Time::now_ms();
+println(t1 >= t0);

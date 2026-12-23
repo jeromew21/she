@@ -1,0 +1,330 @@
+/// std/build.she - Pure-she Zig-style build system
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/path.she";
+import "std/task.she";
+
+BuildTarget :: struct {
+    name: String,
+    root: String,
+    out_path: String,
+    opt_flag: String,
+    c_files: [String],
+    extra_flags: [String],
+}
+
+BuildStep :: struct {
+    name: String,
+    desc: String,
+    action: fn(),
+}
+
+Build :: struct {
+    shec: String,
+    step_name: String,
+    show_help: Bool,
+    force: Bool,
+    options: Map[String, String],
+    targets: [BuildTarget],
+    steps: [BuildStep],
+    test_dirs: [String],
+    pass_args: [String],
+}
+
+fn set_str_box(s: String, box: [String]) { box[0] = s; }
+
+fn unwrap_str_or(opt: ?String, fallback: String) String {
+    box := [fallback];
+    set_str_box?(opt, box);
+    return box[0];
+}
+
+fn Build::init() Build {
+    args := Os::args();
+    shec_bin := "./build/shec";
+    if args.length() > 0 {
+        shec_bin = args[0];
+    }
+    shec_bin = unwrap_str_or(Os::getenv("SHE_BUILD_SHEC"), shec_bin);
+
+    opts := Map::new[String, String]();
+    step_nm := "";
+    help := false;
+    force := false;
+    pass: [String] = [];
+    after_sep := false;
+
+    for i in 1..args.length() {
+        a := args[i];
+        if after_sep {
+            pass.append(a);
+            continue;
+        }
+        if a == "--" {
+            after_sep = true;
+            continue;
+        }
+        if a == "-h" or a == "--help" {
+            help = true;
+        } else if a.starts_with("-D") {
+            kv := a.slice(2, a.length());
+            eq := kv.index_of("=");
+            if eq >= 0 {
+                opts.set(kv.slice(0, eq), kv.slice(eq + 1, kv.length()));
+            } else {
+                opts.set(kv, "true");
+                if kv == "force" { force = true; }
+            }
+        } else if step_nm == "" and !a.starts_with("-") {
+            step_nm = a;
+        } else {
+            pass.append(a);
+        }
+    }
+
+    b: Build = {
+        .shec = shec_bin,
+        .step_name = step_nm,
+        .show_help = help,
+        .force = force,
+        .options = opts,
+        .targets = [],
+        .steps = [],
+        .test_dirs = [],
+        .pass_args = pass,
+    };
+    return b;
+}
+
+fn Build::option(b: Build, key: String, fallback: String) String {
+    return b.options.get_or(key, fallback);
+}
+
+fn Build::has_flag(b: Build, key: String) Bool {
+    return b.options.has(key);
+}
+
+fn Build::exe(b: Build, name: String, root: String) BuildTarget {
+    out_bin := ".she-cache/bin/" + name;
+    if Os::platform() == "windows" and !name.ends_with(".exe") {
+        out_bin = out_bin + ".exe";
+    }
+    t: BuildTarget = {
+        .name = name,
+        .root = root,
+        .out_path = out_bin,
+        .opt_flag = b.option("opt", "-O2"),
+        .c_files = [],
+        .extra_flags = [],
+    };
+    b.targets.append(t);
+    return t;
+}
+
+fn BuildTarget::out(t: BuildTarget, path: String) BuildTarget {
+    t.out_path = path;
+    return t;
+}
+
+fn BuildTarget::opt(t: BuildTarget, flag: String) BuildTarget {
+    if !flag.starts_with("-") {
+        t.opt_flag = "-" + flag;
+    } else {
+        t.opt_flag = flag;
+    }
+    return t;
+}
+
+fn BuildTarget::c_src(t: BuildTarget, path: String) BuildTarget {
+    t.c_files.append(path);
+    return t;
+}
+
+fn BuildTarget::flags(t: BuildTarget, f: String) BuildTarget {
+    t.extra_flags.append(f);
+    return t;
+}
+
+fn Build::step(b: Build, name: String, desc: String, action: fn()) {
+    s: BuildStep = { .name = name, .desc = desc, .action = action };
+    b.steps.append(s);
+}
+
+fn Build::test_dir(b: Build, dir: String) {
+    b.test_dirs.append(dir);
+}
+
+fn build_needs_rebuild(t: BuildTarget, force: Bool) Bool {
+    if force { return true; }
+    out_m := Fs::mtime(t.out_path);
+    if out_m < 0 { return true; }
+    if Fs::mtime(t.root) > out_m { return true; }
+    if Fs::mtime("build.she") > out_m { return true; }
+    for cf in t.c_files {
+        if Fs::mtime(cf) > out_m { return true; }
+    }
+    return false;
+}
+
+fn Build::build_target(b: Build, t: BuildTarget) Bool {
+    if !build_needs_rebuild(t, b.force) {
+        return true;
+    }
+    out_dir := path_dir(t.out_path);
+    if out_dir != "." and out_dir != "" {
+        Os::mkdir_all(out_dir) catch {};
+    }
+    parts: [String] = [b.shec, "build", t.root, "-o", t.out_path, t.opt_flag];
+    for cf in t.c_files { parts.append(cf); }
+    for fl in t.extra_flags { parts.append(fl); }
+    cmd := parts.join(" ");
+    printf("[build] %s -> %s\n", t.name, t.out_path);
+    rc := Os::exec(cmd);
+    return rc == 0;
+}
+
+fn Build::run_target(b: Build, t: BuildTarget) Int {
+    if !b.build_target(t) { return 1; }
+    cmd := t.out_path;
+    if b.pass_args.length() > 0 {
+        cmd = cmd + " " + b.pass_args.join(" ");
+    }
+    return Os::exec(cmd);
+}
+
+fn run_test_dir_parallel(shec: String, dir: String) Bool {
+    entries := Os::listdir(dir);
+    pos_files: [String] = [];
+    neg_files: [String] = [];
+    for e in entries {
+        if e.ends_with(".she.correct") {
+            pos_files.append(path_join(dir, e));
+        } else if e.starts_with("err_") and e.ends_with(".she.error") {
+            neg_files.append(path_join(dir, e));
+        }
+    }
+
+    Os::mkdir_all(".she-cache/test") catch {};
+    passed := AtomicInt::new(0);
+    failed := AtomicInt::new(0);
+    err_lock := SyncMutex::new(0);
+    errs: [String] = [];
+
+    workers := 8;
+    Thread::parallel_for(pos_files.length(), workers, fn(s: Int, e: Int) {
+        for i in s..e {
+            corr := pos_files[i];
+            src := corr.slice(0, corr.length() - 8); // strip .correct
+            stem := path_base(src);
+            out_bin := ".she-cache/test/pos_" + stem;
+            out_txt := ".she-cache/test/pos_" + stem + ".out";
+            blog := ".she-cache/test/pos_" + stem + ".log";
+            rc := Os::exec(shec + " build " + src + " -o " + out_bin + " -O0 > " + blog + " 2>&1");
+            if rc != 0 {
+                failed.add(1);
+                err_lock.update(fn(x: Int) Int {
+                    errs.append("FAIL (compile): " + src);
+                    return x + 1;
+                });
+            } else {
+                rrc := Os::exec(out_bin + " > " + out_txt);
+                exp := (Fs::read_file(corr) catch "").trim_right();
+                act := (Fs::read_file(out_txt) catch "").trim_right();
+                if rrc == 0 and act == exp {
+                    passed.add(1);
+                    print(".");
+                } else {
+                    failed.add(1);
+                    err_lock.update(fn(x: Int) Int {
+                        errs.append("FAIL (output): " + src);
+                        return x + 1;
+                    });
+                }
+            }
+        }
+    });
+
+    Thread::parallel_for(neg_files.length(), workers, fn(s: Int, e: Int) {
+        for i in s..e {
+            errf := neg_files[i];
+            src := errf.slice(0, errf.length() - 6); // strip .error
+            stem := path_base(src);
+            out_bin := ".she-cache/test/neg_" + stem;
+            elog := ".she-cache/test/neg_" + stem + ".log";
+            rc := Os::exec(shec + " build " + src + " -o " + out_bin + " -O0 > " + elog + " 2>&1");
+            if rc != 0 {
+                passed.add(1);
+                print(".");
+            } else {
+                rrc := Os::exec(out_bin + " >> " + elog + " 2>&1");
+                if rrc != 0 {
+                    passed.add(1);
+                    print(".");
+                } else {
+                    failed.add(1);
+                    err_lock.update(fn(x: Int) Int {
+                        errs.append("FAIL (expected error): " + src);
+                        return x + 1;
+                    });
+                }
+            }
+        }
+    });
+
+    println("");
+    for msg in errs {
+        println(msg);
+    }
+    printf("Passed: %d, Failed: %d\n", passed.get(), failed.get());
+    return failed.get() == 0;
+}
+
+fn Build::finish(b: Build) {
+    if b.show_help {
+        println("Usage: shec [step] [options]");
+        println("Steps:");
+        println("  build                Build default targets");
+        if b.test_dirs.length() > 0 {
+            println("  test                 Run tests in parallel");
+        }
+        for s in b.steps {
+            printf("  %-20s %s\n", s.name, s.desc);
+        }
+        println("Options:");
+        println("  -Dopt=-O0|-O2        Override optimization level");
+        println("  -Dforce              Force rebuild");
+        return;
+    }
+
+    if b.step_name == "test" and b.test_dirs.length() > 0 {
+        ok := true;
+        for d in b.test_dirs {
+            if !run_test_dir_parallel(b.shec, d) {
+                ok = false;
+            }
+        }
+        if !ok { exit(1); }
+        return;
+    }
+
+    if b.step_name != "" and b.step_name != "build" {
+        for s in b.steps {
+            if s.name == b.step_name {
+                f := s.action;
+                f();
+                return;
+            }
+        }
+        printf("[Error] Unknown build step '%s'. Run with --help.\n", b.step_name);
+        exit(1);
+    }
+
+    for t in b.targets {
+        if !b.build_target(t) {
+            exit(1);
+        }
+    }
+}

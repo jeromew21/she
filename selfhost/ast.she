@@ -1,0 +1,126 @@
+// selfhost/ast.she - Arena-based AST for the she compiler
+
+// Node kinds
+import "std/list.she";
+pub NK_INT: const = 1;
+pub NK_FLOAT: const = 2;
+pub NK_BOOL: const = 3;
+pub NK_STRING: const = 4;
+pub NK_NULL: const = 5;
+pub NK_IDENT: const = 6;
+pub NK_LIST: const = 7;
+pub NK_TUPLE: const = 8;
+pub NK_STRUCT_LIT: const = 9;
+pub NK_UNARY: const = 10;
+pub NK_BINARY: const = 11;
+pub NK_CALL: const = 12;
+pub NK_SUBSCRIPT: const = 13;
+pub NK_MEMBER: const = 14;
+pub NK_ASSIGN: const = 15;
+pub NK_DECL: const = 16;
+pub NK_IF: const = 17;
+pub NK_WHILE: const = 18;
+pub NK_FOR_EACH: const = 19;
+pub NK_FOR_C: const = 20;
+pub NK_RETURN: const = 21;
+pub NK_BLOCK: const = 22;
+pub NK_FN: const = 23;
+pub NK_STRUCT_DEF: const = 24;
+pub NK_UNION_DEF: const = 25;
+pub NK_MATCH: const = 26;
+pub NK_IMPORT: const = 27;
+pub NK_PROGRAM: const = 28;
+pub NK_TYPE: const = 29;
+pub NK_BREAK: const = 30;
+pub NK_CONTINUE: const = 31;
+pub NK_DIRECTIVE: const = 32;
+pub NK_ENUM_DEF: const = 33;
+pub NK_CAST: const = 34;
+pub NK_INTERFACE_DEF: const = 35;
+pub NK_TRY: const = 36;
+pub NK_CATCH: const = 37;
+
+// Binary & Unary ops
+pub OP_ADD: const = 1;
+pub OP_SUB: const = 2;
+pub OP_MUL: const = 3;
+pub OP_DIV: const = 4;
+pub OP_EQ: const = 5;
+pub OP_NEQ: const = 6;
+pub OP_GT: const = 7;
+pub OP_LT: const = 8;
+pub OP_GEQ: const = 9;
+pub OP_LEQ: const = 10;
+pub OP_AND: const = 11;
+pub OP_OR: const = 12;
+pub OP_NOT: const = 13;
+pub OP_NEG: const = 14;
+pub OP_MOD: const = 15;
+pub OP_BIT_AND: const = 16;
+pub OP_BIT_OR: const = 17;
+pub OP_BIT_XOR: const = 18;
+pub OP_SHL: const = 19;
+pub OP_SHR: const = 20;
+pub OP_BIT_NOT: const = 21;
+
+ASTNode :: struct {
+    kind: Int,
+    line: Int,
+    op: Int,
+    int_val: Int,
+    text_val: String,
+    text_val2: String,
+    attrs: String,
+    a: Int,
+    b: Int,
+    c: Int,
+    d: Int,
+    flag: Bool,
+    flag2: Bool,
+    parts: [String],
+    field_names: [String],
+    binding_names: [String],
+    field_consts: [Bool],
+    children: [Int],
+    type_params: [String],
+    type_args: [Int],
+    cap_outer: [Int],
+    cap_inner: [Int],
+    // Resolved during analysis:
+    type_id: Int,
+    sym_id: Int,
+}
+
+pub ast_nodes: [ASTNode] = [];
+
+fn new_node(kind: Int, line: Int) Int {
+    id := ast_nodes.length();
+    n: ASTNode = {
+        .kind = kind,
+        .line = line,
+        .op = 0,
+        .int_val = 0,
+        .text_val = "",
+        .text_val2 = "",
+        .attrs = "",
+        .a = -1,
+        .b = -1,
+        .c = -1,
+        .d = -1,
+        .flag = false,
+        .flag2 = false,
+        .parts = [],
+        .field_names = [],
+        .binding_names = [],
+        .field_consts = [],
+        .children = [],
+        .type_params = [],
+        .type_args = [],
+        .cap_outer = [],
+        .cap_inner = [],
+        .type_id = -1,
+        .sym_id = -1
+    };
+    ast_nodes.append(n);
+    return id;
+}

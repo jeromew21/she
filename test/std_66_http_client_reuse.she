@@ -1,0 +1,19 @@
+import "std/http.she";
+import "std/task.she";
+Scope::run(fn(s: Scope) {
+    srv := HttpServer::listen(0);
+    p := srv.port();
+    s.spawn(fn() {
+        srv.serve(fn(req: HttpRequest) HttpResponse {
+            return HttpResponse::text(200, req.path);
+        });
+    });
+    c := HttpClient::new("http://127.0.0.1:" + String::from_int(p));
+    for i in 0..5 {
+        r := c.get("/p" + String::from_int(i));
+        print(r.body);
+    }
+    println("");
+    c.close();
+    srv.close();
+});

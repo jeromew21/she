@@ -1,0 +1,11 @@
+import "std/task.she";
+m := Mutex::new(0);
+Scope::run(fn(s: Scope) {
+    for i in 0..10 {
+        s.spawn(fn() {
+            Task::yield();
+            m.update(fn(x: Int) Int { return x + 1; });
+        });
+    }
+});
+println(m.get());

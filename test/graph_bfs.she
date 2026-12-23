@@ -1,0 +1,64 @@
+// Graph BFS shortest path & connected components
+import "std/list.she";
+fn bfs_dist(adj: [[Int]], start: Int, goal: Int) ?Int {
+    n := adj.length();
+    dist: [Int] = [];
+    for _ in 0..n {
+        dist.append(-1);
+    }
+    dist[start] = 0;
+    queue: [Int] = [start];
+    while queue.length() > 0 {
+        u := queue[0];
+        List::delete(queue, 0);
+        if u == goal {
+            return dist[u];
+        }
+        for v in adj[u] {
+            if dist[v] == -1 {
+                dist[v] = dist[u] + 1;
+                queue.append(v);
+            }
+        }
+    }
+    return null;
+}
+
+// 0--1--2--3 and disconnected 4--5
+adj: [[Int]] = [
+    [1],
+    [0, 2],
+    [1, 3],
+    [2],
+    [5],
+    [4]
+];
+
+println(bfs_dist(adj, 0, 3));
+println(bfs_dist(adj, 0, 0));
+println(bfs_dist(adj, 0, 4) == null);
+
+// Count connected components via BFS
+visited: [Bool] = [];
+for _ in 0..adj.length() {
+    visited.append(false);
+}
+components := 0;
+for start in 0..adj.length() {
+    if !visited[start] {
+        components = components + 1;
+        q: [Int] = [start];
+        visited[start] = true;
+        while q.length() > 0 {
+            u := q[0];
+            List::delete(q, 0);
+            for v in adj[u] {
+                if !visited[v] {
+                    visited[v] = true;
+                    q.append(v);
+                }
+            }
+        }
+    }
+}
+println(components);

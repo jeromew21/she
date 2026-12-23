@@ -1,0 +1,129 @@
+// Basic range 0..5
+import "std/list.she";
+rsum := 0;
+for x in 0..5 {
+    rsum = rsum + x;
+}
+println(rsum);
+
+// Empty and inverted ranges (0 iterations)
+empty_count := 0;
+for x in 5..5 {
+    empty_count = empty_count + 1;
+}
+for x in 10..2 {
+    empty_count = empty_count + 1;
+}
+println(empty_count);
+
+// Negative range bounds
+neg: [Int] = [];
+for x in -2..2 {
+    neg.append(x);
+}
+println(neg);
+
+// Indexed range: i is 0-based, x is value
+for i, x in 5..8 {
+    println(i, x);
+}
+
+// Dynamic expressions in range bounds
+a := 1;
+b := 3;
+dyn: [Int] = [];
+for k in a + 1..b * 2 {
+    dyn.append(k);
+}
+println(dyn);
+
+// List literal & indexed list
+for x in [10, 20, 30] {
+    println(x);
+}
+for i, s in ["a", "b", "c"] {
+    println(i, s);
+}
+
+// Empty list
+no_items: [Int] = [];
+for x in no_items {
+    println(999);
+}
+
+// Struct list (reference semantics)
+Pair :: struct {
+    x: Int,
+    y: Int
+}
+pairs: [Pair] = [{ .x = 1, .y = 2 }, { .x = 3, .y = 4 }];
+for p in pairs {
+    p.x = p.x * 10;
+}
+for p in pairs {
+    println(p.x, p.y);
+}
+
+// Nested lists (2D matrix)
+grid := [[1, 2], [3, 4, 5]];
+total := 0;
+for row in grid {
+    for cell in row {
+        total = total + cell;
+    }
+}
+println(total);
+
+// String iteration & empty string
+chars: [String] = [];
+for ch in "she" {
+    chars.append(ch);
+}
+println(chars);
+for i, ch in "hi" {
+    println(i, ch);
+}
+for ch in "" {
+    println("unreachable");
+}
+
+// Shadowing outer variable in `for x in x`
+shadow := [7, 8];
+for shadow in shadow {
+    println(shadow);
+}
+println(shadow);
+
+// Iterable evaluated once (appending inside loop does not infinite-loop)
+grow := [1, 2, 3];
+for x in grow {
+    grow.append(x + 10);
+}
+println(grow);
+
+// Underscore loop variable
+ticks := 0;
+for _ in 0..4 {
+    ticks = ticks + 1;
+}
+println(ticks);
+
+// Const list iteration (reading is allowed)
+cl: [Int const] = [100, 200];
+csum := 0;
+for v in cl {
+    csum = csum + v;
+}
+println(csum);
+
+// Function with nested for-in and early return
+fn find_first_gt(xs: [Int], limit: Int) ?Int {
+    for x in xs {
+        if x > limit {
+            return x;
+        }
+    }
+    return null;
+}
+println(find_first_gt([1, 4, 9, 2], 5));
+println(find_first_gt([1, 2, 3], 10) == null);

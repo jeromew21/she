@@ -1,0 +1,155 @@
+import "std/list.she";
+import "std/map.she";
+import "std/str.she";
+import "std/template.she";
+
+OP_PUSH: const = 1;
+OP_LOAD: const = 2;
+OP_ADD:  const = 3;
+OP_SUB:  const = 4;
+OP_MUL:  const = 5;
+OP_JZ:   const = 6;
+OP_HALT: const = 7;
+
+Expr :: union {
+    Num: Int,
+    Var: String,
+    Add: (Int, Int),
+    Sub: (Int, Int),
+    Mul: (Int, Int),
+    IfZero: (Int, Int, Int),
+    Nop,
+}
+
+fn encode_ins(op: Int, arg: Int) Int {
+    return (op << 24) | (arg & 16777215);
+}
+
+fn ins_op(ins: Int) Int {
+    return (ins >> 24) & 255;
+}
+
+fn ins_arg(ins: Int) Int {
+    raw := ins & 16777215;
+    if (raw & 8388608) != 0 {
+        return raw - 16777216;
+    }
+    return raw;
+}
+
+nodes: [Expr] = [];
+fn add_node(e: Expr) Int {
+    idx := nodes.length();
+    nodes.append(e);
+    return idx;
+}
+
+consts: [Int] = [];
+names: [String] = [];
+code: [Int] = [];
+
+fn intern_name(s: String) Int {
+    for i, nm in names {
+        if nm == s { return i; }
+    }
+    idx := names.length();
+    names.append(s);
+    return idx;
+}
+
+fn intern_const(v: Int) Int {
+    idx := consts.length();
+    consts.append(v);
+    return idx;
+}
+
+OP_JMP: const = 8;
+
+fn compile_clean(idx: Int) {
+    e := nodes[idx];
+    match e {
+        Num(v) => code.append(encode_ins(OP_PUSH, intern_const(v))),
+        Var(nm) => code.append(encode_ins(OP_LOAD, intern_name(nm))),
+        Add(p) => { compile_clean(p.0); compile_clean(p.1); code.append(encode_ins(OP_ADD, 0)); },
+        Sub(p) => { compile_clean(p.0); compile_clean(p.1); code.append(encode_ins(OP_SUB, 0)); },
+        Mul(p) => { compile_clean(p.0); compile_clean(p.1); code.append(encode_ins(OP_MUL, 0)); },
+        IfZero(t) => {
+            compile_clean(t.0);
+            jz_at := code.length();
+            code.append(0);
+            compile_clean(t.1); // non-zero branch
+            jmp_at := code.length();
+            code.append(0);
+            code[jz_at] = encode_ins(OP_JZ, code.length());
+            compile_clean(t.2); // zero branch
+            code[jmp_at] = encode_ins(OP_JMP, code.length());
+        },
+        _ => code.append(encode_ins(OP_PUSH, intern_const(0))),
+    }
+}
+
+fn run_vm(env: Map[String, Int]) Int {
+    stack: [Int] = [];
+    ip := 0;
+    steps := 0;
+    while ip < code.length() {
+        ins := code[ip];
+        op := ins_op(ins);
+        arg := ins_arg(ins);
+        ip = ip + 1;
+        steps = steps + 1;
+        if op == OP_PUSH {
+            stack.append(consts[arg]);
+        } else if op == OP_LOAD {
+            stack.append(env.get_or(names[arg], 0));
+        } else if op == OP_ADD {
+            b := stack[stack.length() - 1]; stack.delete(stack.length() - 1);
+            a := stack[stack.length() - 1]; stack.delete(stack.length() - 1);
+            stack.append(a + b);
+        } else if op == OP_SUB {
+            b := stack[stack.length() - 1]; stack.delete(stack.length() - 1);
+            a := stack[stack.length() - 1]; stack.delete(stack.length() - 1);
+            stack.append(a - b);
+        } else if op == OP_MUL {
+            b := stack[stack.length() - 1]; stack.delete(stack.length() - 1);
+            a := stack[stack.length() - 1]; stack.delete(stack.length() - 1);
+            stack.append(a * b);
+        } else if op == OP_JZ {
+            cond := stack[stack.length() - 1]; stack.delete(stack.length() - 1);
+            if cond == 0 { ip = arg; }
+        } else if op == OP_JMP {
+            ip = arg;
+        } else if op == OP_HALT {
+            break;
+        }
+    }
+    return stack[stack.length() - 1];
+}
+
+// Build AST: if (x - 5) == 0 then (y * 10 + 2) else (x + y)
+n_x := add_node(Expr::Var("x"));
+n_5 := add_node(Expr::Num(5));
+n_cond := add_node(Expr::Sub((n_x, n_5)));
+n_y := add_node(Expr::Var("y"));
+n_10 := add_node(Expr::Num(10));
+n_mul := add_node(Expr::Mul((n_y, n_10)));
+n_2 := add_node(Expr::Num(2));
+n_zero_branch := add_node(Expr::Add((n_mul, n_2)));
+n_nonzero_branch := add_node(Expr::Add((n_x, n_y)));
+root := add_node(Expr::IfZero((n_cond, n_nonzero_branch, n_zero_branch)));
+
+compile_clean(root);
+code.append(encode_ins(OP_HALT, 0));
+
+env1 := Map::new[String, Int]();
+env1.set("x", 5);
+env1.set("y", 4);
+r1 := run_vm(env1);
+
+env2 := Map::new[String, Int]();
+env2.set("x", 9);
+env2.set("y", 4);
+r2 := run_vm(env2);
+
+ctx := TemplateCtx::new().set("r1", String::from_int(r1)).set("r2", String::from_int(r2));
+println(Template::render("vm: r1={{r1}} r2={{r2}}", ctx));

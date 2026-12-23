@@ -1,0 +1,36 @@
+/// std/error.she - Standard error interface and reusable base error types
+
+/// Structural error interface implemented by any type with `fn message(self) String`.
+Error :: interface {
+    fn message(self) String;
+}
+
+/// Reusable base fields for custom error structs via `using`.
+ErrorBase :: struct {
+    msg: String,
+    code: Int,
+}
+
+/// Returns the error message stored in `ErrorBase`.
+fn ErrorBase::message(e: ErrorBase) String {
+    return e.msg;
+}
+
+/// Simple string error wrapping `ErrorBase`.
+SimpleError :: struct {
+    using base: ErrorBase,
+}
+
+/// Creates a `SimpleError` with the given message.
+fn Error::new(msg: String) SimpleError {
+    b: ErrorBase = { .msg = msg, .code = 1 };
+    e: SimpleError = { .base = b };
+    return e;
+}
+
+/// Creates a `SimpleError` with a message and numeric error code.
+fn Error::with_code(msg: String, code: Int) SimpleError {
+    b: ErrorBase = { .msg = msg, .code = code };
+    e: SimpleError = { .base = b };
+    return e;
+}

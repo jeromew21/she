@@ -1,0 +1,13 @@
+fn add2(x: Int, y: Int) Int {
+    return x + y;
+}
+
+fn printIntDouble(x: Int, y: Double) Void {
+    println(x);
+    println(y);
+    return;
+}
+
+print(add2(55, 45));
+
+printIntDouble(30, 55.5);

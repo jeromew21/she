@@ -1,0 +1,10 @@
+line 1: "quoted"
+line 2: 'single'
+single line
+name=she id=0007 hex=ff pi=3.14 ok=true pct=100%
+fmt:42,2.5,false
+<h1>&lt;script&gt;alert(1)&lt;/script&gt;</h1>
+<div><b>bold</b></div>
+yes
+<ul><li>a &amp; b</li><li>c</li></ul>
+hi world

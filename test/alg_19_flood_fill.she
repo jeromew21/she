@@ -1,0 +1,18 @@
+import "std/list.she";
+img := [
+    1, 1, 0,
+    1, 0, 0,
+    0, 0, 2
+];
+fn fill(r: Int, c: Int, oldc: Int, newc: Int) {
+    if r < 0 or r >= 3 or c < 0 or c >= 3 { return; }
+    idx := r * 3 + c;
+    if img[idx] != oldc { return; }
+    img[idx] = newc;
+    fill(r + 1, c, oldc, newc);
+    fill(r - 1, c, oldc, newc);
+    fill(r, c + 1, oldc, newc);
+    fill(r, c - 1, oldc, newc);
+}
+fill(0, 0, 1, 9);
+println(img[0]); println(img[3]); println(img[8]);

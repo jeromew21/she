@@ -1,0 +1,33 @@
+import "std/list.she";
+// 4x4 grid shortest path from (0,0) to (3,3) with walls
+grid := [
+    0, 0, 1, 0,
+    1, 0, 1, 0,
+    0, 0, 0, 0,
+    0, 1, 1, 0
+];
+dist: [Int] = [];
+for i in 0..16 { dist.append(-1); }
+q: [Int] = [0];
+dist[0] = 0;
+head := 0;
+dr := [-1, 1, 0, 0];
+dc := [0, 0, -1, 1];
+while head < q.length() {
+    cur := q[head];
+    head = head + 1;
+    r := cur / 4;
+    c := cur % 4;
+    for d in 0..4 {
+        nr := r + dr[d];
+        nc := c + dc[d];
+        if nr >= 0 and nr < 4 and nc >= 0 and nc < 4 {
+            ni := nr * 4 + nc;
+            if grid[ni] == 0 and dist[ni] < 0 {
+                dist[ni] = dist[cur] + 1;
+                q.append(ni);
+            }
+        }
+    }
+}
+println(dist[15]);

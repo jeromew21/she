@@ -1,0 +1,7 @@
+Node :: union { Leaf: Int, Branch: (Int, Int) }
+Wrap :: struct { n: Node }
+w: Wrap = { .n = Node::Branch((3, 4)) };
+match w.n {
+    Leaf(x) => println(x),
+    Branch(p) => println(p.0 + p.1),
+}

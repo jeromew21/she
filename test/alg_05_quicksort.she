@@ -1,0 +1,21 @@
+import "std/list.she";
+fn qsort(xs: [Int], lo: Int, hi: Int) {
+    if lo >= hi { return; }
+    pivot := xs[(lo + hi) / 2];
+    i := lo;
+    j := hi;
+    while i <= j {
+        while xs[i] < pivot { i = i + 1; }
+        while xs[j] > pivot { j = j - 1; }
+        if i <= j {
+            tmp := xs[i]; xs[i] = xs[j]; xs[j] = tmp;
+            i = i + 1; j = j - 1;
+        }
+    }
+    if lo < j { qsort(xs, lo, j); }
+    if i < hi { qsort(xs, i, hi); }
+}
+xs := [9, 1, 7, 3, 8, 2, 6, 4, 5, 0];
+qsort(xs, 0, xs.length() - 1);
+for x in xs { print(x); }
+println("");

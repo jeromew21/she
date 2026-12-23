@@ -1,0 +1,29 @@
+State :: struct {
+    x: Int,
+    y: Int,
+}
+
+x: State = { .x = 3, .y = 2 };
+
+x.x = 7;
+
+println(x.x);
+println(x.y);
+
+fn double(vec: State) State {
+   return {.x = vec.x * 2, .y = vec.y * 2};
+}
+
+y := double(x);
+println(y.x);
+println(y.y);
+
+fn double_in_place(vec: State) Void {
+   vec.x = vec.x*2;
+   vec.y = vec.y*2;
+   return;
+}
+
+double_in_place(x);
+println(x.x);
+println(x.y);

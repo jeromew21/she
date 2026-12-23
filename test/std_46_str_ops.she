@@ -1,0 +1,8 @@
+import "std/str.she";
+s := "  Hello, World!  ";
+t := s.trim().to_lower();
+println(t);
+println(t.starts_with("hello"));
+println(t.ends_with("!"));
+println(t.contains("world"));
+println(t.replace("world", "she"));

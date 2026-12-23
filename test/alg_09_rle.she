@@ -1,0 +1,20 @@
+import "std/str.she";
+fn rle_encode(s: String) String {
+    if s.length() == 0 { return ""; }
+    out := "";
+    cur := s.at(0);
+    cnt := 1;
+    for i in 1..s.length() {
+        ch := s.at(i);
+        if ch == cur {
+            cnt = cnt + 1;
+        } else {
+            out = out + String::from_int(cnt) + cur;
+            cur = ch;
+            cnt = 1;
+        }
+    }
+    return out + String::from_int(cnt) + cur;
+}
+println(rle_encode("aaabbbccccdd"));
+println(rle_encode("xyz"));

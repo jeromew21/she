@@ -1,0 +1,155 @@
+import "std/reflect.she";
+import "std/json.she";
+import "std/serde.she";
+import "std/list.she";
+
+fn check(cond: Bool, msg: String) {
+    if !cond {
+        println("FAIL: " + msg);
+        exit(1);
+    }
+}
+
+fn check_int(a: Int, b: Int, msg: String) {
+    if a != b {
+        printf("FAIL: %s got %d expected %d\n", msg, a, b);
+        exit(1);
+    }
+}
+
+fn check_str(a: String, b: String, msg: String) {
+    if a != b {
+        println("FAIL: " + msg + " got '" + a + "' expected '" + b + "'");
+        exit(1);
+    }
+}
+
+Color :: enum {
+    Red = 10,
+    Green = 20,
+}
+
+Shape :: union {
+    Empty,
+    Circle: Int,
+    Label: String,
+}
+
+User :: struct {
+    @[json = "user_id", db = "pk_id"]
+    id: Int,
+    @[json = "user_name"]
+    name: String,
+    @[json = "role,omitempty"]
+    role := "member",
+    @[json = "-"]
+    secret: String = "hidden",
+    active := true,
+    scores: [Int] = [],
+    tags: [String] = [],
+}
+
+fn main() {
+    // 1. Builtin Reflect::* & Reflect::of[T]()
+    check_str(Reflect::type_name[User](), "User", "type_name");
+    check_int(Reflect::field_count[User](), 7, "field_count");
+
+    meta := Reflect::of[User]();
+    check_str(meta.name, "User", "meta.name");
+    check_int(meta.fields.length(), 7, "meta.fields.Length");
+
+    check_str(meta.fields[0].name, "id", "f0 name");
+    check_str(meta.fields[0].type_name, "Int", "f0 type");
+    check_str(meta.fields[0].attr("json"), "user_id", "f0 json tag");
+    check_str(meta.fields[0].attr("db"), "pk_id", "f0 db tag");
+    check_str(meta.fields[0].attr("xml"), "", "f0 missing tag");
+
+    check_str(meta.fields[2].name, "role", "f2 name");
+    check_str(meta.fields[2].type_name, "String", "f2 type");
+    check_str(meta.fields[2].attr("json"), "role,omitempty", "f2 json tag");
+
+    check_str(meta.fields[3].attr("json"), "-", "f3 skip tag");
+    check_str(meta.fields[4].type_name, "Bool", "f4 type");
+    check_str(meta.fields[5].type_name, "[Int]", "f5 type");
+    check_str(meta.fields[6].type_name, "[String]", "f6 type");
+
+    // 2. Dynamic get / set
+    u: User = { .id = 42, .name = "Alice", .scores = [10, 20], .tags = ["dev", "she"] };
+    check_int(Reflect::get_int(u, 0), 42, "get_int");
+    check_str(Reflect::get_str(u, 1), "Alice", "get_str");
+    check(Reflect::get_bool(u, 4), "get_bool");
+    check_int(Reflect::get_int_list(u, 5).length(), 2, "get_int_list");
+    check_int(Reflect::get_str_list(u, 6).length(), 2, "get_str_list");
+
+    Reflect::set_int(u, 0, 99);
+    Reflect::set_str(u, 2, "admin");
+    check_int(u.id, 99, "set_int");
+    check_str(u.role, "admin", "set_str");
+
+    // 3. Zero-boilerplate JSON serialization with tags (via std/json.she)
+    js := Json::encode(u);
+    check(js.contains("user_id"), "renamed user_id");
+    check(js.contains("user_name"), "renamed user_name");
+    check(!js.contains("secret"), "skipped secret");
+    check(!js.contains("hidden"), "skipped secret value");
+
+    // 4. Zero-boilerplate JSON deserialization into defaulted struct
+    u2: User = { .id = 0, .name = "" };
+    Json::decode(js, u2);
+    check_int(u2.id, 99, "rt id");
+    check_str(u2.name, "Alice", "rt name");
+    check_str(u2.role, "admin", "rt role");
+    check_str(u2.secret, "hidden", "secret kept default");
+    check(u2.active, "rt active");
+    check_int(u2.scores.length(), 2, "rt scores len");
+    check_int(u2.scores[1], 20, "rt scores[1]");
+    check_str(u2.tags[1], "she", "rt tags[1]");
+
+    // 5. Binary round-trip via Codec::write_struct / read_struct
+    bw := Codec::writer();
+    Codec::write_struct(bw, u);
+    hex := bw.to_hex();
+
+    br := Codec::reader_hex(hex);
+    u3: User = { .id = 0, .name = "" };
+    Codec::read_struct(br, u3);
+    check_int(u3.id, 99, "bin id");
+    check_str(u3.name, "Alice", "bin name");
+    check_str(u3.role, "admin", "bin role");
+    check_int(u3.scores[0], 10, "bin scores[0]");
+    check_str(u3.tags[0], "dev", "bin tags[0]");
+
+    // 6. Enum reflection
+    check_str(Reflect::enum_name(Color::Red), "Red", "enum_name Red");
+    check_str(Reflect::enum_name(Color::Green), "Green", "enum_name Green");
+    check_int(Reflect::enum_count[Color](), 2, "enum_count Color");
+    vs := Reflect::enum_variants[Color]();
+    check_str(vs[0], "Red", "enum_variants[0]");
+    check_str(vs[1], "Green", "enum_variants[1]");
+
+    // 7. Union reflection
+    check_int(Reflect::union_count[Shape](), 3, "union_count Shape");
+    um := Reflect::union_of[Shape]();
+    check_str(um.name, "Shape", "union_of name");
+    check_int(um.variants.length(), 3, "union_of len");
+    check_str(um.variants[0].name, "Empty", "u0 name");
+    check_str(um.variants[0].type_name, "", "u0 type");
+    check_str(um.variants[1].name, "Circle", "u1 name");
+    check_str(um.variants[1].type_name, "Int", "u1 type");
+    check_str(um.variants[2].name, "Label", "u2 name");
+    check_str(um.variants[2].type_name, "String", "u2 type");
+
+    s0 := Shape::Empty;
+    s1 := Shape::Circle(5);
+    s2 := Shape::Label("hi");
+    check_int(Reflect::union_tag(s0), 0, "union_tag Empty");
+    check_int(Reflect::union_tag(s1), 1, "union_tag Circle");
+    check_int(Reflect::union_tag(s2), 2, "union_tag Label");
+    check_str(Reflect::union_name(s0), "Empty", "union_name Empty");
+    check_str(Reflect::union_name(s1), "Circle", "union_name Circle");
+    check_str(Reflect::union_name(s2), "Label", "union_name Label");
+
+    println("reflect_test ok");
+}
+
+main();

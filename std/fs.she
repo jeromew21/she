@@ -1,0 +1,79 @@
+/// std/fs.she - Filesystem read, write, existence, and mtime helpers
+import "std/error.she";
+
+/// Filesystem error carrying the failing path.
+FsError :: struct {
+    using base: ErrorBase,
+    path: String,
+}
+
+/// Formats `FsError` as `"<msg>: <path>"` (or `<msg>` if `path` is empty).
+fn FsError::message(e: FsError) String {
+    if e.path == "" {
+        return e.msg;
+    }
+    return e.msg + ": " + e.path;
+}
+
+fn fs_set_str_box(s: String, box: [String]) {
+    box[0] = s;
+}
+
+/// Reads an entire file into a `String`, or returns an `Error` if it cannot be opened.
+fn Fs::read_file(path: String) String ! Error {
+    res := __builtin_fs_read_file(path);
+    if res == null {
+        b: ErrorBase = { .msg = "failed to read file", .code = 1 };
+        err: FsError = { .base = b, .path = path };
+        return err;
+    }
+    box := [""];
+    fs_set_str_box?(res, box);
+    return box[0];
+}
+
+/// Writes `content` to `path`, returning an `Error` on failure.
+fn Fs::write_file(path: String, content: String) ! Error {
+    if !__builtin_fs_write_file(path, content) {
+        b: ErrorBase = { .msg = "failed to write file", .code = 1 };
+        err: FsError = { .base = b, .path = path };
+        return err;
+    }
+}
+
+fn fs_set_bytes_box(bs: [Int], box: [[Int]]) {
+    box[0] = bs;
+}
+
+/// Reads an entire file as raw bytes (`[Int]` in `0..255`), or returns an `Error`.
+fn Fs::read_bytes(path: String) [Int] ! Error {
+    res := __builtin_fs_read_bytes(path);
+    if res == null {
+        b: ErrorBase = { .msg = "failed to read bytes", .code = 1 };
+        err: FsError = { .base = b, .path = path };
+        return err;
+    }
+    empty: [Int] = [];
+    box := [empty];
+    fs_set_bytes_box?(res, box);
+    return box[0];
+}
+
+/// Writes raw bytes (`[Int]` in `0..255`) to `path`, returning an `Error` on failure.
+fn Fs::write_bytes(path: String, bytes: [Int]) ! Error {
+    if !__builtin_fs_write_bytes(path, bytes) {
+        b: ErrorBase = { .msg = "failed to write bytes", .code = 1 };
+        err: FsError = { .base = b, .path = path };
+        return err;
+    }
+}
+
+/// Returns `true` if `path` exists on disk.
+fn Fs::exists(path: String) Bool {
+    return __builtin_fs_exists(path);
+}
+
+/// Returns the modification timestamp (seconds) of `path`, or `-1` if missing.
+fn Fs::mtime(path: String) Int {
+    return __builtin_fs_mtime(path);
+}

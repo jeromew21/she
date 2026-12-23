@@ -1,0 +1,14 @@
+fn classify(a: Int, b: Int) String {
+    if a > 0 {
+        if b > 0 { return "Q1"; }
+        else if b < 0 { return "Q4"; }
+        else { return "+X"; }
+    } else if a < 0 {
+        if b > 0 { return "Q2"; }
+        else if b < 0 { return "Q3"; }
+        else { return "-X"; }
+    } else {
+        return "Y";
+    }
+}
+println(classify(1, 1) + "," + classify(-1, 1) + "," + classify(0, 5));

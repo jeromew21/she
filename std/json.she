@@ -1,0 +1,514 @@
+/// std/json.she - JSON parser & serializer using `Map[String, Json]` (supports UFCS via `Json::*`)
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+import "std/reflect.she";
+
+Json :: union {
+    Null,
+    Bool: Bool,
+    Int: Int,
+    Float: Double,
+    Str: String,
+    Arr: [Json],
+    Obj: Map[String, Json],
+}
+
+JsonParser :: struct {
+    src: String,
+    pos: Int,
+    len: Int,
+}
+
+fn jp_skip_ws(p: JsonParser) {
+    while p.pos < p.len {
+        ch := p.src.at(p.pos);
+        if ch == " " or ch == String::from_char_code(9) or ch == String::from_char_code(10) or ch == String::from_char_code(13) {
+            p.pos += 1;
+        } else {
+            break;
+        }
+    }
+}
+
+fn jp_parse_str(p: JsonParser) String {
+    if p.pos >= p.len { return ""; }
+    q := String::from_char_code(34);
+    if p.src.at(p.pos) != q { return ""; }
+    p.pos = p.pos + 1; // skip '"'
+    out := "";
+    bs := String::from_char_code(92);
+    while p.pos < p.len {
+        ch := p.src.at(p.pos);
+        if ch == q {
+            p.pos += 1;
+            return out;
+        }
+        if ch == bs {
+            p.pos += 1;
+            if p.pos >= p.len { return out; }
+            esc := p.src.at(p.pos);
+            if esc == "n" { out = out + String::from_char_code(10); }
+            else {
+                if esc == "t" { out = out + String::from_char_code(9); }
+                else {
+                    if esc == "r" { out = out + String::from_char_code(13); }
+                    else { out = out + esc; }
+                }
+            }
+            p.pos += 1;
+        } else {
+            out += ch;
+            p.pos += 1;
+        }
+    }
+    return out;
+}
+
+fn jp_parse_val(p: JsonParser) Json {
+    jp_skip_ws(p);
+    if p.pos >= p.len { return Json::Null; }
+    ch := p.src.at(p.pos);
+    q := String::from_char_code(34);
+    if ch == q {
+        return Json::Str(jp_parse_str(p));
+    }
+    if ch == "t" and p.pos + 4 <= p.len and p.src.slice(p.pos, p.pos + 4) == "true" {
+        p.pos += 4;
+        return Json::Bool(true);
+    }
+    if ch == "f" and p.pos + 5 <= p.len and p.src.slice(p.pos, p.pos + 5) == "false" {
+        p.pos += 5;
+        return Json::Bool(false);
+    }
+    if ch == "n" and p.pos + 4 <= p.len and p.src.slice(p.pos, p.pos + 4) == "null" {
+        p.pos += 4;
+        return Json::Null;
+    }
+    if ch == "[" {
+        p.pos += 1;
+        arr: [Json] = [];
+        jp_skip_ws(p);
+        if p.pos < p.len and p.src.at(p.pos) == "]" {
+            p.pos += 1;
+            return Json::Arr(arr);
+        }
+        while p.pos < p.len {
+            arr.append(jp_parse_val(p));
+            jp_skip_ws(p);
+            if p.pos < p.len and p.src.at(p.pos) == "," {
+                p.pos += 1;
+            } else {
+                break;
+            }
+        }
+        if p.pos < p.len and p.src.at(p.pos) == "]" {
+            p.pos += 1;
+        }
+        return Json::Arr(arr);
+    }
+    if ch == "{" {
+        p.pos += 1;
+        obj := Map::new[String, Json]();
+        jp_skip_ws(p);
+        if p.pos < p.len and p.src.at(p.pos) == "}" {
+            p.pos += 1;
+            return Json::Obj(obj);
+        }
+        while p.pos < p.len {
+            jp_skip_ws(p);
+            if p.pos >= p.len or p.src.at(p.pos) != q {
+                break;
+            }
+            key := jp_parse_str(p);
+            jp_skip_ws(p);
+            if p.pos < p.len and p.src.at(p.pos) == ":" {
+                p.pos += 1;
+            }
+            val := jp_parse_val(p);
+            obj.set(key, val);
+            jp_skip_ws(p);
+            if p.pos < p.len and p.src.at(p.pos) == "," {
+                p.pos += 1;
+            } else {
+                break;
+            }
+        }
+        if p.pos < p.len and p.src.at(p.pos) == "}" {
+            p.pos += 1;
+        }
+        return Json::Obj(obj);
+    }
+    start := p.pos;
+    if ch == "-" { p.pos = p.pos + 1; }
+    digit_start := p.pos;
+    while p.pos < p.len {
+        c := String::char_code(p.src.at(p.pos));
+        if c >= 48 and c <= 57 {
+            p.pos += 1;
+        } else {
+            break;
+        }
+    }
+    if p.pos == digit_start {
+        if p.pos == start and p.pos < p.len {
+            p.pos += 1;
+        }
+        return Json::Null;
+    }
+    int_end := p.pos;
+    is_float := false;
+    // Parse optional fractional or exponent suffix if present
+    if p.pos < p.len and p.src.at(p.pos) == "." {
+        is_float = true;
+        p.pos += 1;
+        while p.pos < p.len {
+            c := String::char_code(p.src.at(p.pos));
+            if c >= 48 and c <= 57 { p.pos = p.pos + 1; } else { break; }
+        }
+    }
+    if p.pos < p.len and (p.src.at(p.pos) == "e" or p.src.at(p.pos) == "E") {
+        is_float = true;
+        p.pos += 1;
+        if p.pos < p.len and (p.src.at(p.pos) == "+" or p.src.at(p.pos) == "-") {
+            p.pos += 1;
+        }
+        while p.pos < p.len {
+            c := String::char_code(p.src.at(p.pos));
+            if c >= 48 and c <= 57 { p.pos = p.pos + 1; } else { break; }
+        }
+    }
+    if is_float {
+        return Json::Float(parse_double(p.src.slice(start, p.pos)));
+    }
+    return Json::Int(parse_int(p.src.slice(start, int_end)));
+}
+
+fn Json::parse(s: String) Json {
+    p: JsonParser = { .src = s, .pos = 0, .len = s.length() };
+    return jp_parse_val(p);
+}
+
+fn json_escape_str(s: String) String {
+    out := "";
+    q := String::from_char_code(34);
+    bs := String::from_char_code(92);
+    nl := String::from_char_code(10);
+    tab := String::from_char_code(9);
+    cr := String::from_char_code(13);
+    i := 0;
+    n := s.length();
+    while i < n {
+        ch := s.at(i);
+        if ch == q {
+            out = out + bs + q;
+        } else if ch == bs {
+            out = out + bs + bs;
+        } else if ch == nl {
+            out = out + bs + "n";
+        } else if ch == tab {
+            out = out + bs + "t";
+        } else if ch == cr {
+            out = out + bs + "r";
+        } else {
+            out += ch;
+        }
+        i += 1;
+    }
+    return out;
+}
+
+fn json_append_opt(j: Json, buf: [String]) {
+    buf[0] = buf[0] + Json::stringify(j);
+}
+
+fn Json::stringify(j: Json) String {
+    q := String::from_char_code(34);
+    out := "null";
+    match j {
+        Null => { out = "null"; },
+        Bool(b) => {
+            if b { out = "true"; } else { out = "false"; }
+        },
+        Int(n) => { out = String::from_int(n); },
+        Float(f) => { out = sprintf("%g", f); },
+        Str(s) => { out = q + json_escape_str(s) + q; },
+        Arr(xs) => {
+            s := "[";
+            for i, x in xs {
+                if i > 0 { s = s + ","; }
+                s = s + Json::stringify(x);
+            }
+            out = s + "]";
+        },
+        Obj(m) => {
+            s := "{";
+            ks := m.keys();
+            for i, k in ks {
+                if i > 0 { s = s + ","; }
+                v_opt := m.get(k);
+                s = s + q + json_escape_str(k) + q + ":";
+                if v_opt == null {
+                    s += "null";
+                } else {
+                    buf: [String] = [""];
+                    json_append_opt?(v_opt, buf);
+                    s += buf[0];
+                }
+            }
+            out = s + "}";
+        },
+    }
+    return out;
+}
+
+fn json_pretty_rec(j: Json, indent: Int, buf: [String]) {
+    q := String::from_char_code(34);
+    nl := String::from_char_code(10);
+    pad := "  ".repeat(indent);
+    pad_inner := "  ".repeat(indent + 1);
+    match j {
+        Null => { buf[0] = buf[0] + "null"; },
+        Bool(b) => {
+            if b { buf[0] = buf[0] + "true"; } else { buf[0] = buf[0] + "false"; }
+        },
+        Int(n) => { buf[0] = buf[0] + String::from_int(n); },
+        Float(f) => { buf[0] = buf[0] + sprintf("%g", f); },
+        Str(s) => { buf[0] = buf[0] + q + json_escape_str(s) + q; },
+        Arr(xs) => {
+            if xs.length() == 0 {
+                buf[0] += "[]";
+            } else {
+                buf[0] = buf[0] + "[" + nl;
+                for i, x in xs {
+                    if i > 0 { buf[0] = buf[0] + "," + nl; }
+                    buf[0] += pad_inner;
+                    json_pretty_rec(x, indent + 1, buf);
+                }
+                buf[0] = buf[0] + nl + pad + "]";
+            }
+        },
+        Obj(m) => {
+            ks := m.keys();
+            if ks.length() == 0 {
+                buf[0] = buf[0] + "{}";
+            } else {
+                buf[0] = buf[0] + "{" + nl;
+                for i, k in ks {
+                    if i > 0 { buf[0] = buf[0] + "," + nl; }
+                    buf[0] = buf[0] + pad_inner + q + json_escape_str(k) + q + ": ";
+                    v_opt := m.get(k);
+                    if v_opt == null {
+                        buf[0] += "null";
+                    } else {
+                        fn wrap_pretty(v: Json, ind: Int, b: [String]) {
+                            json_pretty_rec(v, ind, b);
+                        }
+                        wrap_pretty?(v_opt, indent + 1, buf);
+                    }
+                }
+                buf[0] = buf[0] + nl + pad + "}";
+            }
+        },
+    }
+}
+
+fn Json::pretty(j: Json) String {
+    buf: [String] = [""];
+    json_pretty_rec(j, 0, buf);
+    return buf[0];
+}
+
+// Ergonomic UFCS accessors
+fn Json::is_null(j: Json) Bool {
+    res := false;
+    match j {
+        Null => { res = true; },
+        _ => {},
+    }
+    return res;
+}
+
+fn Json::as_bool(j: Json) ?Bool {
+    res: ?Bool = null;
+    match j {
+        Bool(b) => { res = b; },
+        _ => {},
+    }
+    return res;
+}
+
+fn Json::as_int(j: Json) ?Int {
+    res: ?Int = null;
+    match j {
+        Int(n) => { res = n; },
+        _ => {},
+    }
+    return res;
+}
+
+fn Json::as_double(j: Json) ?Double {
+    res: ?Double = null;
+    match j {
+        Float(f) => { res = f; },
+        Int(n) => { res = n as Double; },
+        _ => {},
+    }
+    return res;
+}
+
+fn Json::as_str(j: Json) ?String {
+    res: ?String = null;
+    match j {
+        Str(s) => { res = s; },
+        _ => {},
+    }
+    return res;
+}
+
+fn Json::as_arr(j: Json) ?[Json] {
+    res: ?[Json] = null;
+    match j {
+        Arr(a) => { res = a; },
+        _ => {},
+    }
+    return res;
+}
+
+fn Json::as_obj(j: Json) ?Map[String, Json] {
+    res: ?Map[String, Json] = null;
+    match j {
+        Obj(o) => { res = o; },
+        _ => {},
+    }
+    return res;
+}
+
+fn Json::get(j: Json, key: String) Json {
+    res := Json::Null;
+    match j {
+        Obj(m) => {
+            v_opt := m.get(key);
+            if v_opt != null {
+                fn unwrap_json(v: Json, out: [Json]) {
+                    out[0] = v;
+                }
+                buf: [Json] = [Json::Null];
+                unwrap_json?(v_opt, buf);
+                res = buf[0];
+            }
+        },
+        _ => {},
+    }
+    return res;
+}
+
+fn Json::at(j: Json, idx: Int) Json {
+    res := Json::Null;
+    match j {
+        Arr(xs) => {
+            if idx >= 0 and idx < xs.length() {
+                res = xs[idx];
+            }
+        },
+        _ => {},
+    }
+    return res;
+}
+
+// --- Reflection-Based Struct JSON Encoding / Decoding (lives in std/json.she, separate from binary std/serde.she) ---
+
+fn json_field_key(f: FieldMeta) String {
+    jtag := f.attr("json");
+    key := f.name;
+    if jtag.length() > 0 {
+        comma := jtag.index_of(",");
+        if comma > 0 {
+            key = jtag.slice(0, comma);
+        } else if comma < 0 {
+            key = jtag;
+        }
+    }
+    return key;
+}
+
+fn Json::to_obj[T](obj: T) Json {
+    m := Map::new[String, Json]();
+    meta := Reflect::of[T]();
+    for i, f in meta.fields {
+        jtag := f.attr("json");
+        if jtag != "-" and !f.has_attr("json_skip") {
+            key := json_field_key(f);
+            if f.type_name == "Int" {
+                m.set(key, Json::Int(Reflect::get_int(obj, i)));
+            } else if f.type_name == "Double" {
+                m.set(key, Json::Float(Reflect::get_double(obj, i)));
+            } else if f.type_name == "Bool" {
+                m.set(key, Json::Bool(Reflect::get_bool(obj, i)));
+            } else if f.type_name == "String" {
+                m.set(key, Json::Str(Reflect::get_str(obj, i)));
+            } else if f.type_name == "[Int]" {
+                arr: [Json] = [];
+                for x in Reflect::get_int_list(obj, i) { arr.append(Json::Int(x)); }
+                m.set(key, Json::Arr(arr));
+            } else if f.type_name == "[String]" {
+                arr: [Json] = [];
+                for s in Reflect::get_str_list(obj, i) { arr.append(Json::Str(s)); }
+                m.set(key, Json::Arr(arr));
+            }
+        }
+    }
+    return Json::Obj(m);
+}
+
+fn Json::encode[T](obj: T) String {
+    return Json::to_obj[T](obj).stringify();
+}
+
+fn Json::encode_pretty[T](obj: T) String {
+    return Json::to_obj[T](obj).pretty();
+}
+
+fn Json::decode[T](src: String, obj: T) T {
+    root := Json::parse(src);
+    meta := Reflect::of[T]();
+    for i, f in meta.fields {
+        jtag := f.attr("json");
+        if jtag != "-" and !f.has_attr("json_skip") {
+            key := json_field_key(f);
+            jv := root.get(key);
+            if f.type_name == "Int" {
+                match jv { Int(n) => { Reflect::set_int(obj, i, n); }, _ => {}, }
+            } else if f.type_name == "Double" {
+                match jv {
+                    Float(fv) => { Reflect::set_double(obj, i, fv); },
+                    Int(n) => { Reflect::set_double(obj, i, n as Double); },
+                    _ => {},
+                }
+            } else if f.type_name == "Bool" {
+                match jv { Bool(b) => { Reflect::set_bool(obj, i, b); }, _ => {}, }
+            } else if f.type_name == "String" {
+                match jv { Str(s) => { Reflect::set_str(obj, i, s); }, _ => {}, }
+            } else if f.type_name == "[Int]" {
+                match jv {
+                    Arr(xs) => {
+                        out: [Int] = [];
+                        for item in xs { match item { Int(n) => { out.append(n); }, _ => {}, } }
+                        Reflect::set_int_list(obj, i, out);
+                    },
+                    _ => {},
+                }
+            } else if f.type_name == "[String]" {
+                match jv {
+                    Arr(xs) => {
+                        out: [String] = [];
+                        for item in xs { match item { Str(s) => { out.append(s); }, _ => {}, } }
+                        Reflect::set_str_list(obj, i, out);
+                    },
+                    _ => {},
+                }
+            }
+        }
+    }
+    return obj;
+}

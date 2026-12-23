@@ -1,0 +1,4 @@
+import "std/os.she";
+Os::setenv("SHE_TEST_VAR", "val123");
+println(Os::getenv("SHE_TEST_VAR"));
+println(Os::cwd().length() > 0);

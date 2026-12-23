@@ -1,0 +1,7 @@
+fn compose(f: fn(Int) Int, g: fn(Int) Int) fn(Int) Int {
+    return fn(x: Int) Int { return f(g(x)); };
+}
+add3 := fn(x: Int) Int { return x + 3; };
+mul4 := fn(x: Int) Int { return x * 4; };
+h := compose(mul4, add3);
+println(h(7));

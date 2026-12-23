@@ -1,0 +1,78 @@
+// examples/macros_and_comptime.she - Compile-time AST macros and directives
+// Run: ./build/shec run examples/macros_and_comptime.she
+
+import "std/str.she";
+
+// Embed a file directly into the compiled binary as a String constant
+EMBEDDED_HTML: const = #embed("web/index.html");
+
+LogLevel :: enum {
+    Debug,
+    Info,
+    Warn,
+    Error,
+}
+
+// 1. Compile-time value macro
+macro fn sum_to(n: Int) Int {
+    total := 0;
+    i := 1;
+    while i <= n {
+        total += i;
+        i += 1;
+    }
+    return total;
+}
+
+// 2. AST expression macro: double an expression at compile time
+macro fn twice(x: Expr) Expr {
+    return Ast::binary("+", x, x);
+}
+
+// 3. AST expression macro: square an expression at compile time
+macro fn square(x: Expr) Expr {
+    return Ast::binary("*", x, x);
+}
+
+// 4. AST statement macro: assert_pos
+macro fn assert_pos(expr: Expr, msg: String) Stmt {
+    cond := Ast::binary("<=", expr, Ast::int(0));
+    fail_blk := Ast::block([Ast::call("println", [Ast::string("FAIL: " + msg)])]);
+    ok_blk := Ast::block([Ast::call("println", [Ast::string("OK: " + msg)])]);
+    return Ast::if_stmt(cond, fail_blk, ok_blk);
+}
+
+fn log_msg(lvl: LogLevel, file: String, line: Int, msg: String) {
+    tag := "INFO";
+    match lvl {
+        Debug => tag = "DEBUG",
+        Info  => tag = "INFO",
+        Warn  => tag = "WARN",
+        Error => tag = "ERROR",
+    }
+    printf("[%s] %s:%d: %s\n", tag, file, line, msg);
+}
+
+fn main() {
+    println("=== Compile-Time Macros & Directives ===");
+    printf("Running %s (started at line %d)\n", #file, #line);
+    printf("Embedded HTML size: %d bytes\n", EMBEDDED_HTML.length());
+
+    printf("#sum_to(10) = %d\n", #sum_to(10));
+
+    n := 21;
+    printf("#twice(%d) = %d\n", n, #twice(n));
+    printf("#square(7) = %d\n", #square(7));
+
+    #assert_pos(n, "n is positive");
+
+    if EMBEDDED_HTML.contains("<title>{{title}}</title>") {
+        log_msg(LogLevel::Info, #file, #line, "Verified embedded template!");
+    } else if EMBEDDED_HTML.length() > 0 {
+        log_msg(LogLevel::Warn, #file, #line, "Embedded HTML missing title tag");
+    } else {
+        log_msg(LogLevel::Error, #file, #line, "Embedded HTML is empty");
+    }
+}
+
+main();

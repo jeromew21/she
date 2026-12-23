@@ -1,0 +1,37 @@
+Bar :: union {
+    Baz: Int,
+    Pair: (Int, Int),
+    Foo,
+}
+
+a: Bar = Bar::Baz(12);
+b: Bar = Bar::Pair((3, 4));
+c: Bar = Bar::Foo;
+
+println(a == Bar::Baz(12));
+println(a != c);
+println(c == Bar::Foo);
+
+fn describe(val: Bar) {
+    match val {
+        Baz(x) => println(x * 2),
+        Pair(p) => {
+            println(p.0 + p.1);
+        },
+        Foo => println("foo"),
+    }
+}
+
+describe(a);
+describe(b);
+describe(c);
+
+match a {
+    Baz(n) => println(n),
+    Pair(p) => println(p.0),
+    Foo => println("none"),
+}
+
+maybe_num: ?Int = 7;
+maybe_bar: ?Bar = Bar::Baz?(maybe_num);
+println(maybe_bar != null);

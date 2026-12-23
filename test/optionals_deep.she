@@ -1,0 +1,62 @@
+Box :: struct {
+    val: Int
+}
+
+fn maybe_int(flag: Bool) ?Int {
+    if flag { return 42; }
+    return null;
+}
+
+fn maybe_double(flag: Bool) ?Double {
+    if flag { return 3.5; }
+    return null;
+}
+
+fn maybe_bool(flag: Bool) ?Bool {
+    if flag { return false; }
+    return null;
+}
+
+fn maybe_str(flag: Bool) ?String {
+    if flag { return "ok"; }
+    return null;
+}
+
+fn maybe_box(flag: Bool) ?Box {
+    if flag { return { .val = 99 }; }
+    return null;
+}
+
+println(maybe_int(true) != null, maybe_int(false) == null);
+println(maybe_double(true) != null, maybe_double(false) == null);
+println(maybe_bool(true) != null, maybe_bool(false) == null);
+println(maybe_str(true) != null, maybe_str(false) == null);
+println(maybe_box(true) != null, maybe_box(false) == null);
+
+// List of optionals
+opts: [?Int] = [10, null, 20, null, 30];
+sum := 0;
+nulls := 0;
+fn add_if_present(v: Int) { sum = sum + v; }
+for o in opts {
+    if o == null {
+        nulls = nulls + 1;
+    } else {
+        add_if_present?(o);
+    }
+}
+println(sum, nulls);
+
+// Chained optional calls
+fn half_if_even(n: Int) ?Int {
+    if (n - (n / 2) * 2) == 0 {
+        return n / 2;
+    }
+    return null;
+}
+fn add_one(n: Int) Int { return n + 1; }
+
+println(half_if_even(8));
+println(half_if_even(7) == null);
+println(add_one?(half_if_even(12)));
+println(add_one?(half_if_even(9)) == null);

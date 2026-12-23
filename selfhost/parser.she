@@ -1,0 +1,1292 @@
+// selfhost/parser.she - Recursive-descent & Pratt parser for she
+
+import "selfhost/lexer.she";
+import "selfhost/ast.she";
+import "std/list.she";
+
+p_tokens: [Tok] = [];
+p_pos := 0;
+pub p_had_error := false;
+p_err_count := 0;
+p_syncing := false;
+p_file := "";
+
+fn p_cur() Tok {
+    if p_pos >= p_tokens.length() {
+        return make_tok(TK_EOF, "", 0);
+    }
+    return p_tokens[p_pos];
+}
+
+fn p_peek(offset: Int) Tok {
+    idx := p_pos + offset;
+    if idx >= p_tokens.length() {
+        return make_tok(TK_EOF, "", 0);
+    }
+    return p_tokens[idx];
+}
+
+fn p_advance() Tok {
+    t := p_cur();
+    if p_pos < p_tokens.length() {
+        p_pos = p_pos + 1;
+    }
+    return t;
+}
+
+fn p_check(kind: Int) Bool {
+    return p_cur().kind == kind;
+}
+
+fn p_match(kind: Int) Bool {
+    if p_check(kind) {
+        p_advance();
+        return true;
+    }
+    return false;
+}
+
+fn p_error(msg: String) {
+    p_had_error = true;
+    if !p_syncing and p_err_count < 15 {
+        t := p_cur();
+        println("[Parse Error] " + p_file + ":" + String::from_int(t.line) + " near '" + t.lexeme + "': " + msg);
+        p_err_count = p_err_count + 1;
+        p_syncing = true;
+    }
+}
+
+fn p_synchronize() {
+    p_syncing = false;
+    while !p_check(TK_EOF) {
+        if p_match(TK_SEMICOLON) or p_match(TK_RBRACE) {
+            return;
+        }
+        k := p_cur().kind;
+        if k == TK_FN or k == TK_IF or k == TK_WHILE or k == TK_FOR or k == TK_MATCH or k == TK_RETURN or k == TK_IMPORT or k == TK_EXTERN or k == TK_PUB or k == TK_MACRO {
+            return;
+        }
+        p_advance();
+    }
+}
+
+fn p_expect(kind: Int, msg: String) Tok {
+    if p_check(kind) {
+        return p_advance();
+    }
+    p_error(msg);
+    return p_cur();
+}
+
+fn parse_type_params() [String] {
+    tps: [String] = [];
+    if p_match(TK_LBRACKET) {
+        tp := p_expect(TK_IDENT, "Expected type parameter name.");
+        tps.append(tp.lexeme);
+        while p_match(TK_COMMA) {
+            tp2 := p_expect(TK_IDENT, "Expected type parameter name.");
+            tps.append(tp2.lexeme);
+        }
+        p_expect(TK_RBRACKET, "Expected ']' after type parameters.");
+    }
+    return tps;
+}
+
+fn parse_type() Int {
+    t := p_cur();
+    if p_match(TK_BANG) {
+        rn := new_node(NK_TYPE, t.line);
+        ast_nodes[rn].op = 1;
+        ast_nodes[rn].a = -1;
+        ast_nodes[rn].b = parse_type();
+        return rn;
+    }
+    n := new_node(NK_TYPE, t.line);
+    is_c := false;
+    is_opt := false;
+
+    if p_match(TK_CONST) {
+        is_c = true;
+    }
+    if p_match(TK_QUESTION) {
+        is_opt = true;
+    }
+    if p_match(TK_CONST) {
+        is_c = true;
+    }
+
+    if p_match(TK_LBRACKET) {
+        elem := parse_type();
+        p_expect(TK_RBRACKET, "Expected ']' after list element type.");
+        ast_nodes[n].a = elem;
+    } else if p_match(TK_FN) {
+        ast_nodes[n].text_val = "__FN__";
+        p_expect(TK_LPAREN, "Expected '(' after 'fn' in function type.");
+        if !p_check(TK_RPAREN) {
+            ast_nodes[n].children.append(parse_type());
+            while p_match(TK_COMMA) {
+                ast_nodes[n].children.append(parse_type());
+            }
+        }
+        p_expect(TK_RPAREN, "Expected ')' after function type parameters.");
+        if !p_check(TK_COMMA) and !p_check(TK_RPAREN) and !p_check(TK_LBRACE) and !p_check(TK_EQUAL) and !p_check(TK_SEMICOLON) and !p_check(TK_RBRACKET) {
+            ast_nodes[n].a = parse_type();
+        }
+    } else if p_match(TK_LPAREN) {
+    if !p_check(TK_RPAREN) {
+        ast_nodes[n].children.append(parse_type());
+        while p_match(TK_COMMA) {
+            ast_nodes[n].children.append(parse_type());
+        }
+    }
+    p_expect(TK_RPAREN, "Expected ')' after tuple type.");
+} else {
+    id := p_expect(TK_IDENT, "Expected type name.");
+    ast_nodes[n].text_val = id.lexeme;
+    if p_match(TK_LBRACKET) {
+        ast_nodes[n].type_args.append(parse_type());
+        while p_match(TK_COMMA) {
+            ast_nodes[n].type_args.append(parse_type());
+        }
+        p_expect(TK_RBRACKET, "Expected ']' after type arguments.");
+    }
+}
+
+    if p_match(TK_CONST) {
+        is_c = true;
+    }
+
+    ast_nodes[n].flag = is_c;
+    ast_nodes[n].flag2 = is_opt;
+    if p_match(TK_BANG) {
+        rn := new_node(NK_TYPE, t.line);
+        ast_nodes[rn].op = 1;
+        ast_nodes[rn].a = n;
+        ast_nodes[rn].b = parse_type();
+        return rn;
+    }
+    return n;
+}
+
+fn parse_expr() Int {
+    return parse_assign();
+}
+
+fn parse_assign() Int {
+    lhs := parse_catch();
+    if p_match(TK_EQUAL) {
+        line := p_tokens[p_pos - 1].line;
+        rhs := parse_assign();
+        n := new_node(NK_ASSIGN, line);
+        ast_nodes[n].a = lhs;
+        ast_nodes[n].b = rhs;
+        ast_nodes[n].op = 0;
+        return n;
+    }
+    comp_op := 0;
+    if p_match(TK_PLUS_EQUAL) { comp_op = OP_ADD; }
+    else if p_match(TK_MINUS_EQUAL) { comp_op = OP_SUB; }
+    else if p_match(TK_STAR_EQUAL) { comp_op = OP_MUL; }
+    else if p_match(TK_SLASH_EQUAL) { comp_op = OP_DIV; }
+    if comp_op != 0 {
+        line := p_tokens[p_pos - 1].line;
+        rhs := parse_assign();
+        n := new_node(NK_ASSIGN, line);
+        ast_nodes[n].a = lhs;
+        ast_nodes[n].b = rhs;
+        ast_nodes[n].op = comp_op;
+        return n;
+    }
+    return lhs;
+}
+
+fn parse_catch() Int {
+    expr := parse_or();
+    while p_match(TK_CATCH) {
+        line := p_tokens[p_pos - 1].line;
+        n := new_node(NK_CATCH, line);
+        ast_nodes[n].a = expr;
+        if p_check(TK_IDENT) and p_peek(1).kind == TK_LBRACE {
+            err_tok := p_advance();
+            ast_nodes[n].text_val = err_tok.lexeme;
+            ast_nodes[n].b = parse_block();
+            ast_nodes[n].flag = true;
+        } else if p_check(TK_LBRACE) {
+            ast_nodes[n].b = parse_block();
+            ast_nodes[n].flag = true;
+        } else {
+            ast_nodes[n].b = parse_catch();
+            ast_nodes[n].flag = false;
+        }
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_or() Int {
+    expr := parse_and();
+    while p_match(TK_OR) {
+        line := p_tokens[p_pos - 1].line;
+        rhs := parse_and();
+        n := new_node(NK_BINARY, line);
+        ast_nodes[n].op = OP_OR;
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_and() Int {
+    expr := parse_bitor();
+    while p_match(TK_AND) {
+        line := p_tokens[p_pos - 1].line;
+        rhs := parse_bitor();
+        n := new_node(NK_BINARY, line);
+        ast_nodes[n].op = OP_AND;
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_bitor() Int {
+    expr := parse_bitxor();
+    while p_match(TK_PIPE) {
+        line := p_tokens[p_pos - 1].line;
+        rhs := parse_bitxor();
+        n := new_node(NK_BINARY, line);
+        ast_nodes[n].op = OP_BIT_OR;
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_bitxor() Int {
+    expr := parse_bitand();
+    while p_match(TK_CARET) {
+        line := p_tokens[p_pos - 1].line;
+        rhs := parse_bitand();
+        n := new_node(NK_BINARY, line);
+        ast_nodes[n].op = OP_BIT_XOR;
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_bitand() Int {
+    expr := parse_eq();
+    while p_match(TK_AMP) {
+        line := p_tokens[p_pos - 1].line;
+        rhs := parse_eq();
+        n := new_node(NK_BINARY, line);
+        ast_nodes[n].op = OP_BIT_AND;
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_eq() Int {
+    expr := parse_cmp();
+    while p_check(TK_EQUAL_EQUAL) or p_check(TK_BANG_EQUAL) {
+        t := p_advance();
+        rhs := parse_cmp();
+        n := new_node(NK_BINARY, t.line);
+        if t.kind == TK_EQUAL_EQUAL { ast_nodes[n].op = OP_EQ; } else { ast_nodes[n].op = OP_NEQ; }
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_cmp() Int {
+    expr := parse_shift();
+    while p_check(TK_LESS) or p_check(TK_LESS_EQUAL) or p_check(TK_GREATER) or p_check(TK_GREATER_EQUAL) {
+        t := p_advance();
+        rhs := parse_shift();
+        n := new_node(NK_BINARY, t.line);
+        if t.kind == TK_LESS { ast_nodes[n].op = OP_LT; }
+        if t.kind == TK_LESS_EQUAL { ast_nodes[n].op = OP_LEQ; }
+        if t.kind == TK_GREATER { ast_nodes[n].op = OP_GT; }
+        if t.kind == TK_GREATER_EQUAL { ast_nodes[n].op = OP_GEQ; }
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_shift() Int {
+    expr := parse_term();
+    while p_check(TK_SHL) or p_check(TK_SHR) {
+        t := p_advance();
+        rhs := parse_term();
+        n := new_node(NK_BINARY, t.line);
+        if t.kind == TK_SHL { ast_nodes[n].op = OP_SHL; } else { ast_nodes[n].op = OP_SHR; }
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_term() Int {
+    expr := parse_factor();
+    while p_check(TK_PLUS) or p_check(TK_MINUS) {
+        t := p_advance();
+        rhs := parse_factor();
+        n := new_node(NK_BINARY, t.line);
+        if t.kind == TK_PLUS { ast_nodes[n].op = OP_ADD; } else { ast_nodes[n].op = OP_SUB; }
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_cast() Int {
+    expr := parse_unary();
+    while p_match(TK_AS) {
+        line := p_tokens[p_pos - 1].line;
+        ty_node := parse_type();
+        n := new_node(NK_CAST, line);
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = ty_node;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_factor() Int {
+    expr := parse_cast();
+    while p_check(TK_STAR) or p_check(TK_SLASH) or p_check(TK_PERCENT) {
+        t := p_advance();
+        rhs := parse_cast();
+        n := new_node(NK_BINARY, t.line);
+        if t.kind == TK_STAR { ast_nodes[n].op = OP_MUL; }
+        if t.kind == TK_SLASH { ast_nodes[n].op = OP_DIV; }
+        if t.kind == TK_PERCENT { ast_nodes[n].op = OP_MOD; }
+        ast_nodes[n].a = expr;
+        ast_nodes[n].b = rhs;
+        expr = n;
+    }
+    return expr;
+}
+
+fn parse_unary() Int {
+    if p_match(TK_TRY) {
+        line := p_tokens[p_pos - 1].line;
+        rhs := parse_unary();
+        n := new_node(NK_TRY, line);
+        ast_nodes[n].a = rhs;
+        return n;
+    }
+    if p_check(TK_BANG) or p_check(TK_MINUS) or p_check(TK_TILDE) {
+        t := p_advance();
+        rhs := parse_unary();
+        n := new_node(NK_UNARY, t.line);
+        if t.kind == TK_BANG {
+            ast_nodes[n].op = OP_NOT;
+        } else if t.kind == TK_TILDE { ast_nodes[n].op = OP_BIT_NOT; } else { ast_nodes[n].op = OP_NEG; }
+        ast_nodes[n].a = rhs;
+        return n;
+    }
+    return parse_postfix();
+}
+
+fn parse_postfix() Int {
+    expr := parse_primary();
+    cont := true;
+    while cont {
+        if p_match(TK_LPAREN) {
+            line := p_tokens[p_pos - 1].line;
+            n := new_node(NK_CALL, line);
+            ast_nodes[n].a = expr;
+            ast_nodes[n].flag = false;
+            if !p_check(TK_RPAREN) {
+                ast_nodes[n].children.append(parse_expr());
+                while p_match(TK_COMMA) {
+                    ast_nodes[n].children.append(parse_expr());
+                }
+            }
+            p_expect(TK_RPAREN, "Expected ')' after call arguments.");
+            expr = n;
+        } else if p_check(TK_QUESTION) and p_peek(1).kind == TK_LPAREN {
+            line := p_cur().line;
+            p_advance();
+            p_advance();
+            n := new_node(NK_CALL, line);
+            ast_nodes[n].a = expr;
+            ast_nodes[n].flag = true;
+            if !p_check(TK_RPAREN) {
+                ast_nodes[n].children.append(parse_expr());
+                while p_match(TK_COMMA) {
+                    ast_nodes[n].children.append(parse_expr());
+                }
+            }
+            p_expect(TK_RPAREN, "Expected ')' after optional call arguments.");
+            expr = n;
+        } else if p_match(TK_LBRACKET) {
+            line := p_tokens[p_pos - 1].line;
+            n := new_node(NK_SUBSCRIPT, line);
+            ast_nodes[n].a = expr;
+            if !p_check(TK_RBRACKET) {
+                cont_sub := true;
+                while cont_sub {
+                    if p_check(TK_QUESTION) {
+                        p_advance();
+                        sub_ty := parse_type();
+                        ast_nodes[sub_ty].flag2 = true;
+                        ast_nodes[n].children.append(sub_ty);
+                    } else {
+                        ast_nodes[n].children.append(parse_expr());
+                    }
+                    if !p_match(TK_COMMA) {
+                        cont_sub = false;
+                    }
+                }
+            }
+            p_expect(TK_RBRACKET, "Expected ']' after subscript.");
+            if ast_nodes[n].children.length() > 0 {
+                ast_nodes[n].b = ast_nodes[n].children[0];
+            }
+            expr = n;
+        } else if p_match(TK_DOT) {
+            line := p_tokens[p_pos - 1].line;
+            mem := p_cur();
+            if mem.kind == TK_IDENT or mem.kind == TK_INT {
+                p_advance();
+                n := new_node(NK_MEMBER, line);
+                ast_nodes[n].a = expr;
+                ast_nodes[n].text_val = mem.lexeme;
+                expr = n;
+            } else if mem.kind == TK_FLOAT {
+                p_advance();
+                dot_pos := -1;
+                for fi in 0..String::length(mem.lexeme) {
+                    if String::at(mem.lexeme, fi) == "." and dot_pos < 0 {
+                        dot_pos = fi;
+                    }
+                }
+                p1 := "";
+                p2 := "";
+                for fi in 0..dot_pos { p1 = p1 + String::at(mem.lexeme, fi); }
+                for fi in (dot_pos + 1)..String::length(mem.lexeme) { p2 = p2 + String::at(mem.lexeme, fi); }
+                n1 := new_node(NK_MEMBER, line);
+                ast_nodes[n1].a = expr;
+                ast_nodes[n1].text_val = p1;
+                n2 := new_node(NK_MEMBER, line);
+                ast_nodes[n2].a = n1;
+                ast_nodes[n2].text_val = p2;
+                expr = n2;
+            } else {
+                p_error("Expected member name after '.'.");
+                cont = false;
+            }
+        } else {
+            cont = false;
+        }
+    }
+    return expr;
+}
+
+fn parse_primary() Int {
+    t := p_cur();
+
+    if p_match(TK_FN) {
+        n := new_node(NK_FN, t.line);
+        ast_nodes[n].text_val = "__anon_" + String::from_int(t.line) + "_" + String::from_int(n);
+        ast_nodes[n].flag = false;
+        p_expect(TK_LPAREN, "Expected '(' after 'fn'.");
+        if !p_check(TK_RPAREN) {
+            cont_p := true;
+            while cont_p {
+                pname := p_expect(TK_IDENT, "Expected parameter name.");
+                p_expect(TK_COLON, "Expected ':' after parameter name.");
+                pty := parse_type();
+                ast_nodes[n].field_names.append(pname.lexeme);
+                ast_nodes[n].children.append(pty);
+                if !p_match(TK_COMMA) {
+                    cont_p = false;
+                }
+            }
+        }
+        p_expect(TK_RPAREN, "Expected ')' after parameters.");
+        if !p_check(TK_LBRACE) {
+            ast_nodes[n].a = parse_type();
+        }
+        ast_nodes[n].b = parse_block();
+        return n;
+    }
+    if p_match(TK_INT) {
+        n := new_node(NK_INT, t.line);
+        ast_nodes[n].int_val = parse_int(t.lexeme);
+        ast_nodes[n].text_val = t.lexeme;
+        return n;
+    }
+    if p_match(TK_FLOAT) {
+        n := new_node(NK_FLOAT, t.line);
+        ast_nodes[n].text_val = t.lexeme;
+        return n;
+    }
+    if p_match(TK_TRUE) {
+        n := new_node(NK_BOOL, t.line);
+        ast_nodes[n].int_val = 1;
+        return n;
+    }
+    if p_match(TK_FALSE) {
+        n := new_node(NK_BOOL, t.line);
+        ast_nodes[n].int_val = 0;
+        return n;
+    }
+    if p_match(TK_NULL) {
+        return new_node(NK_NULL, t.line);
+    }
+    if p_match(TK_STRING) {
+        n := new_node(NK_STRING, t.line);
+        ast_nodes[n].text_val = t.lexeme;
+        return n;
+    }
+    if p_match(TK_HASH) {
+        dname := p_expect(TK_IDENT, "Expected directive or macro name after '#'.");
+        n := new_node(NK_DIRECTIVE, t.line);
+        ast_nodes[n].text_val = dname.lexeme;
+        if p_match(TK_LPAREN) {
+            if !p_check(TK_RPAREN) {
+                ast_nodes[n].children.append(parse_expr());
+                while p_match(TK_COMMA) {
+                    ast_nodes[n].children.append(parse_expr());
+                }
+            }
+            p_expect(TK_RPAREN, "Expected ')' after directive arguments.");
+        }
+        return n;
+    }
+    if p_match(TK_IDENT) {
+        n := new_node(NK_IDENT, t.line);
+        ast_nodes[n].parts.append(t.lexeme);
+        while p_match(TK_DOUBLE_COLON) {
+            part := p_expect(TK_IDENT, "Expected identifier after '::'.");
+            ast_nodes[n].parts.append(part.lexeme);
+        }
+        return n;
+    }
+    if p_match(TK_LPAREN) {
+        first := parse_expr();
+        if p_match(TK_COMMA) {
+            n := new_node(NK_TUPLE, t.line);
+            ast_nodes[n].children.append(first);
+            ast_nodes[n].children.append(parse_expr());
+            while p_match(TK_COMMA) {
+                ast_nodes[n].children.append(parse_expr());
+            }
+            p_expect(TK_RPAREN, "Expected ')' after tuple.");
+            return n;
+        }
+        p_expect(TK_RPAREN, "Expected ')' after expression.");
+        return first;
+    }
+    if p_match(TK_LBRACKET) {
+        n := new_node(NK_LIST, t.line);
+        if !p_check(TK_RBRACKET) {
+            ast_nodes[n].children.append(parse_expr());
+            while p_match(TK_COMMA) {
+                if !p_check(TK_RBRACKET) {
+                    ast_nodes[n].children.append(parse_expr());
+                }
+            }
+        }
+        p_expect(TK_RBRACKET, "Expected ']' after list literal.");
+        return n;
+    }
+    if p_match(TK_LBRACE) {
+        n := new_node(NK_STRUCT_LIT, t.line);
+        if !p_check(TK_RBRACE) {
+            cont := true;
+            while cont and !p_check(TK_RBRACE) and !p_check(TK_EOF) {
+                p_expect(TK_DOT, "Expected '.' before struct field initializer.");
+                fname := p_expect(TK_IDENT, "Expected field name.");
+                p_expect(TK_EQUAL, "Expected '=' after field name.");
+                fval := parse_expr();
+                ast_nodes[n].field_names.append(fname.lexeme);
+                ast_nodes[n].children.append(fval);
+                if !p_match(TK_COMMA) {
+                    cont = false;
+                }
+            }
+        }
+        p_expect(TK_RBRACE, "Expected '}' after struct literal.");
+        return n;
+    }
+
+    p_error("Expected expression.");
+    p_advance();
+    return new_node(NK_NULL, t.line);
+}
+
+fn parse_block() Int {
+    t := p_expect(TK_LBRACE, "Expected '{'.");
+    n := new_node(NK_BLOCK, t.line);
+    while !p_check(TK_RBRACE) and !p_check(TK_EOF) and !p_had_error {
+        ast_nodes[n].children.append(parse_decl_or_stmt());
+    }
+    p_expect(TK_RBRACE, "Expected '}'.");
+    return n;
+}
+
+fn parse_fn_decl(is_extern: Bool) Int {
+    t := p_expect(TK_FN, "Expected 'fn'.");
+    name_tok := p_expect(TK_IDENT, "Expected function name.");
+    fn_name := name_tok.lexeme;
+    while p_match(TK_DOUBLE_COLON) {
+        part := p_expect(TK_IDENT, "Expected identifier after '::'.");
+        fn_name = fn_name + "::" + part.lexeme;
+    }
+    n := new_node(NK_FN, t.line);
+    ast_nodes[n].text_val = fn_name;
+    ast_nodes[n].flag = is_extern;
+    ast_nodes[n].type_params = parse_type_params();
+
+    p_expect(TK_LPAREN, "Expected '(' after function name.");
+    if !p_check(TK_RPAREN) {
+        cont := true;
+        while cont {
+            pname := p_expect(TK_IDENT, "Expected parameter name.");
+            p_expect(TK_COLON, "Expected ':' after parameter name.");
+            pty := parse_type();
+            ast_nodes[n].field_names.append(pname.lexeme);
+            ast_nodes[n].children.append(pty);
+            if !p_match(TK_COMMA) {
+                cont = false;
+            }
+        }
+    }
+    p_expect(TK_RPAREN, "Expected ')' after parameters.");
+
+    if !p_check(TK_LBRACE) and !p_check(TK_SEMICOLON) {
+        ast_nodes[n].a = parse_type();
+    }
+
+    if is_extern {
+        p_expect(TK_SEMICOLON, "Expected ';' after extern fn declaration.");
+    } else {
+        ast_nodes[n].b = parse_block();
+    }
+    return n;
+}
+
+fn parse_attrs() String {
+    out := "";
+    sep := String::from_char_code(9);
+    nl := String::from_char_code(10);
+    while p_match(TK_AT_LBRACK) {
+        while !p_check(TK_RBRACKET) and !p_check(TK_EOF) and !p_had_error {
+            ktok := p_expect(TK_IDENT, "Expected attribute key.");
+            val := "true";
+            if p_match(TK_EQUAL) {
+                if p_check(TK_STRING) or p_check(TK_INT) or p_check(TK_FLOAT) or p_check(TK_TRUE) or p_check(TK_FALSE) or p_check(TK_IDENT) {
+                    val = p_advance().lexeme;
+                } else if p_match(TK_MINUS) {
+                    ntok := p_advance();
+                    val = "-" + ntok.lexeme;
+                } else {
+                    p_error("Expected attribute value.");
+                }
+            }
+            if out != "" { out = out + nl; }
+            out = out + ktok.lexeme + sep + val;
+            if !p_match(TK_COMMA) {
+                break;
+            }
+        }
+        p_expect(TK_RBRACKET, "Expected ']' after attribute list.");
+    }
+    return out;
+}
+
+fn parse_struct_def(name_tok: Tok, is_cstruct: Bool) Int {
+    if is_cstruct {
+        p_expect(TK_CSTRUCT, "Expected 'cstruct'.");
+    } else {
+        p_expect(TK_STRUCT, "Expected 'struct'.");
+    }
+    p_expect(TK_LBRACE, "Expected '{' after struct.");
+    n := new_node(NK_STRUCT_DEF, name_tok.line);
+    ast_nodes[n].text_val = name_tok.lexeme;
+    ast_nodes[n].flag = is_cstruct;
+    while !p_check(TK_RBRACE) and !p_check(TK_EOF) and !p_had_error {
+        tag_str := parse_attrs();
+        is_using := false;
+        if p_match(TK_USING) {
+            is_using = true;
+        }
+        fname := p_expect(TK_IDENT, "Expected field name.");
+        fty := -1;
+        is_c := false;
+        def_expr := -1;
+        p_expect(TK_COLON, "Expected ':' after field name.");
+        if p_match(TK_EQUAL) {
+            def_expr = parse_expr();
+        } else if p_match(TK_CONST) {
+            is_c = true;
+            p_expect(TK_EQUAL, "Expected '=' after 'const'.");
+            def_expr = parse_expr();
+        } else {
+            fty = parse_type();
+            is_c = ast_nodes[fty].flag;
+            if p_match(TK_EQUAL) {
+                def_expr = parse_expr();
+            }
+        }
+        ast_nodes[n].field_names.append(fname.lexeme);
+        ast_nodes[n].children.append(fty);
+        ast_nodes[n].field_consts.append(is_c);
+        ast_nodes[n].cap_outer.append(def_expr);
+        ast_nodes[n].binding_names.append(tag_str);
+        if is_using { ast_nodes[n].cap_inner.append(1); } else { ast_nodes[n].cap_inner.append(0); }
+        if !p_match(TK_COMMA) {
+            // allow trailing without comma if closing brace
+            if !p_check(TK_RBRACE) {
+                p_match(TK_SEMICOLON);
+            }
+        }
+    }
+    p_expect(TK_RBRACE, "Expected '}' after struct definition.");
+    return n;
+}
+
+fn parse_union_def(name_tok: Tok) Int {
+    p_expect(TK_UNION, "Expected 'union'.");
+    p_expect(TK_LBRACE, "Expected '{' after 'union'.");
+    n := new_node(NK_UNION_DEF, name_tok.line);
+    ast_nodes[n].text_val = name_tok.lexeme;
+    while !p_check(TK_RBRACE) and !p_check(TK_EOF) and !p_had_error {
+        vname := p_expect(TK_IDENT, "Expected variant name.");
+        vty := -1;
+        if p_match(TK_COLON) {
+            vty = parse_type();
+        }
+        ast_nodes[n].field_names.append(vname.lexeme);
+        ast_nodes[n].children.append(vty);
+        if !p_match(TK_COMMA) {
+            if !p_check(TK_RBRACE) {
+                p_match(TK_SEMICOLON);
+            }
+        }
+    }
+    p_expect(TK_RBRACE, "Expected '}' after union definition.");
+    return n;
+}
+
+fn parse_interface_def(name_tok: Tok) Int {
+    p_expect(TK_INTERFACE, "Expected 'interface'.");
+    p_expect(TK_LBRACE, "Expected '{' after 'interface'.");
+    n := new_node(NK_INTERFACE_DEF, name_tok.line);
+    ast_nodes[n].text_val = name_tok.lexeme;
+    while !p_check(TK_RBRACE) and !p_check(TK_EOF) and !p_had_error {
+        p_expect(TK_FN, "Expected 'fn' in interface.");
+        mname := p_expect(TK_IDENT, "Expected method name.");
+        p_expect(TK_LPAREN, "Expected '(' after method name.");
+        self_tok := p_expect(TK_IDENT, "Expected 'self' parameter.");
+        if self_tok.lexeme != "self" {
+            p_error("First parameter of interface method must be 'self'.");
+        }
+        if p_match(TK_COLON) {
+            // Optional `: Type` (ignored, always self)
+            _ := parse_type();
+        }
+        mnode := new_node(NK_FN, mname.line);
+        ast_nodes[mnode].text_val = mname.lexeme;
+        while p_match(TK_COMMA) and !p_check(TK_RPAREN) and !p_had_error {
+            _ := p_expect(TK_IDENT, "Expected parameter name.");
+            p_expect(TK_COLON, "Expected ':' after parameter name.");
+            pty := parse_type();
+            ast_nodes[mnode].children.append(pty);
+        }
+        p_expect(TK_RPAREN, "Expected ')' after parameters.");
+        if !p_check(TK_SEMICOLON) and !p_check(TK_COMMA) and !p_check(TK_RBRACE) {
+            ast_nodes[mnode].a = parse_type();
+        }
+        if !p_match(TK_SEMICOLON) {
+            p_match(TK_COMMA);
+        }
+        ast_nodes[n].field_names.append(mname.lexeme);
+        ast_nodes[n].children.append(mnode);
+    }
+    p_expect(TK_RBRACE, "Expected '}' after interface definition.");
+    return n;
+}
+
+fn parse_enum_def(name_tok: Tok) Int {
+    p_expect(TK_ENUM, "Expected 'enum'.");
+    p_expect(TK_LBRACE, "Expected '{' after 'enum'.");
+    n := new_node(NK_ENUM_DEF, name_tok.line);
+    ast_nodes[n].text_val = name_tok.lexeme;
+    while !p_check(TK_RBRACE) and !p_check(TK_EOF) and !p_had_error {
+        vname := p_expect(TK_IDENT, "Expected enum variant name.");
+        ast_nodes[n].field_names.append(vname.lexeme);
+        if p_match(TK_EQUAL) {
+            neg := p_match(TK_MINUS);
+            num_tok := p_expect(TK_INT, "Expected integer value in enum.");
+            val := parse_int(num_tok.lexeme);
+            if neg { val = -val; }
+            ast_nodes[n].field_consts.append(true);
+            ast_nodes[n].cap_outer.append(val);
+        } else {
+            ast_nodes[n].field_consts.append(false);
+            ast_nodes[n].cap_outer.append(0);
+        }
+        if !p_match(TK_COMMA) {
+            if !p_check(TK_RBRACE) {
+                p_match(TK_SEMICOLON);
+            }
+        }
+    }
+    p_expect(TK_RBRACE, "Expected '}' after enum definition.");
+    return n;
+}
+
+fn parse_var_decl(name_tok: Tok) Int {
+    p_expect(TK_COLON, "Expected ':' in declaration.");
+    n := new_node(NK_DECL, name_tok.line);
+    ast_nodes[n].text_val = name_tok.lexeme;
+
+    if p_match(TK_EQUAL) {
+        ast_nodes[n].b = parse_expr();
+    } else if p_check(TK_CONST) and p_peek(1).kind == TK_EQUAL {
+        p_advance();
+        p_advance();
+        ast_nodes[n].flag = true;
+        ast_nodes[n].b = parse_expr();
+    } else {
+        ast_nodes[n].a = parse_type();
+        if p_match(TK_EQUAL) {
+            ast_nodes[n].b = parse_expr();
+        }
+    }
+    p_expect(TK_SEMICOLON, "Expected ';' after declaration.");
+    return n;
+}
+
+fn parse_for_stmt() Int {
+    t := p_expect(TK_FOR, "Expected 'for'.");
+    // Check range-based for: for x in ... or for i, x in ...
+    if p_check(TK_IDENT) and p_peek(1).kind == TK_IN {
+        vtok := p_advance();
+        p_advance(); // in
+        it := parse_expr();
+        end_expr := -1;
+        if p_match(TK_DOT_DOT) {
+            end_expr = parse_expr();
+        }
+        body := parse_block();
+        n := new_node(NK_FOR_EACH, t.line);
+        ast_nodes[n].text_val = vtok.lexeme;
+        ast_nodes[n].a = it;
+        ast_nodes[n].b = end_expr;
+        ast_nodes[n].c = body;
+        return n;
+    }
+    if p_check(TK_IDENT) and p_peek(1).kind == TK_COMMA and p_peek(2).kind == TK_IDENT and p_peek(3).kind == TK_IN {
+        itok := p_advance();
+        p_advance(); // ,
+        vtok := p_advance();
+        p_advance(); // in
+        it := parse_expr();
+        end_expr := -1;
+        if p_match(TK_DOT_DOT) {
+            end_expr = parse_expr();
+        }
+        body := parse_block();
+        n := new_node(NK_FOR_EACH, t.line);
+        ast_nodes[n].text_val = vtok.lexeme;
+        ast_nodes[n].text_val2 = itok.lexeme;
+        ast_nodes[n].a = it;
+        ast_nodes[n].b = end_expr;
+        ast_nodes[n].c = body;
+        return n;
+    }
+
+    // C-style for: for (init; cond; step) { ... } or for init; cond; step { ... }
+    has_paren := p_match(TK_LPAREN);
+    init_node := -1;
+    if !p_match(TK_SEMICOLON) {
+        init_node = parse_decl_or_stmt();
+    }
+    cond_node := -1;
+    if !p_check(TK_SEMICOLON) {
+        cond_node = parse_expr();
+    }
+    p_expect(TK_SEMICOLON, "Expected ';' after for condition.");
+    step_node := -1;
+    if has_paren {
+        if !p_check(TK_RPAREN) {
+            step_node = parse_expr();
+        }
+        p_expect(TK_RPAREN, "Expected ')' after for clauses.");
+    } else if !p_check(TK_LBRACE) {
+        step_node = parse_expr();
+    }
+    body := parse_block();
+    n := new_node(NK_FOR_C, t.line);
+    ast_nodes[n].a = init_node;
+    ast_nodes[n].b = cond_node;
+    ast_nodes[n].c = step_node;
+    ast_nodes[n].d = body;
+    return n;
+}
+
+fn parse_match_stmt() Int {
+    t := p_expect(TK_MATCH, "Expected 'match'.");
+    subj := parse_expr();
+    p_expect(TK_LBRACE, "Expected '{' after match subject.");
+    n := new_node(NK_MATCH, t.line);
+    ast_nodes[n].a = subj;
+    while !p_check(TK_RBRACE) and !p_check(TK_EOF) and !p_had_error {
+        vname := p_expect(TK_IDENT, "Expected variant name in match arm.");
+        bname := "";
+        if p_match(TK_LPAREN) {
+            btok := p_expect(TK_IDENT, "Expected binding name.");
+            bname = btok.lexeme;
+            p_expect(TK_RPAREN, "Expected ')' after binding name.");
+        }
+        p_expect(TK_FAT_ARROW, "Expected '=>' in match arm.");
+        body := -1;
+        if p_check(TK_LBRACE) {
+            body = parse_block();
+        } else if p_match(TK_RETURN) {
+            rt := p_tokens[p_pos - 1];
+            rn := new_node(NK_RETURN, rt.line);
+            if !p_check(TK_COMMA) and !p_check(TK_RBRACE) {
+                ast_nodes[rn].a = parse_expr();
+            }
+            body = rn;
+        } else {
+            body = parse_expr();
+        }
+        ast_nodes[n].field_names.append(vname.lexeme);
+        ast_nodes[n].binding_names.append(bname);
+        ast_nodes[n].children.append(body);
+        p_match(TK_COMMA);
+    }
+    p_expect(TK_RBRACE, "Expected '}' after match arms.");
+    return n;
+}
+
+fn is_struct_or_union_def() Bool {
+    if !p_check(TK_IDENT) { return false; }
+    if p_peek(1).kind == TK_DOUBLE_COLON {
+        k2 := p_peek(2).kind;
+        return k2 == TK_STRUCT or k2 == TK_CSTRUCT or k2 == TK_UNION or k2 == TK_ENUM or k2 == TK_INTERFACE;
+    }
+    if p_peek(1).kind == TK_LBRACKET {
+        k := 2;
+        depth := 1;
+        while depth > 0 and p_peek(k).kind != TK_EOF {
+            pk := p_peek(k).kind;
+            if pk == TK_LBRACKET { depth = depth + 1; }
+            if pk == TK_RBRACKET { depth = depth - 1; }
+            k = k + 1;
+        }
+        if p_peek(k).kind == TK_DOUBLE_COLON {
+            kk := p_peek(k + 1).kind;
+            return kk == TK_STRUCT or kk == TK_CSTRUCT or kk == TK_UNION or kk == TK_ENUM or kk == TK_INTERFACE;
+        }
+    }
+    return false;
+}
+
+fn parse_if_stmt() Int {
+    t := p_expect(TK_IF, "Expected 'if'.");
+    cond := parse_expr();
+    then_b := parse_block();
+    else_b := -1;
+    if p_match(TK_ELSE) {
+        if p_check(TK_IF) {
+            else_b = parse_if_stmt();
+        } else {
+            else_b = parse_block();
+        }
+    }
+    n := new_node(NK_IF, t.line);
+    ast_nodes[n].a = cond;
+    ast_nodes[n].b = then_b;
+    ast_nodes[n].c = else_b;
+    return n;
+}
+
+fn is_bare_tuple_lhs() Int {
+    if !p_check(TK_IDENT) or p_peek(1).kind != TK_COMMA {
+        return 0;
+    }
+    k := 2;
+    while true {
+        if p_peek(k).kind != TK_IDENT { return 0; }
+        k = k + 1;
+        if p_peek(k).kind == TK_COMMA {
+            k = k + 1;
+        } else {
+            break;
+        }
+    }
+    if p_peek(k).kind == TK_COLON { return 1; }
+    if p_peek(k).kind == TK_EQUAL { return 2; }
+    return 0;
+}
+
+fn is_paren_tuple_decl() Bool {
+    if !p_check(TK_LPAREN) { return false; }
+    if p_peek(1).kind != TK_IDENT or p_peek(2).kind != TK_COMMA {
+        return false;
+    }
+    k := 3;
+    while true {
+        if p_peek(k).kind != TK_IDENT { return false; }
+        k = k + 1;
+        if p_peek(k).kind == TK_COMMA {
+            k = k + 1;
+        } else {
+            break;
+        }
+    }
+    if p_peek(k).kind != TK_RPAREN { return false; }
+    return p_peek(k + 1).kind == TK_COLON;
+}
+
+fn parse_tuple_decl(is_paren: Bool) Int {
+    line := p_cur().line;
+    if is_paren { p_advance(); }
+    n := new_node(NK_DECL, line);
+    first := p_expect(TK_IDENT, "Expected identifier in destructuring declaration.");
+    ast_nodes[n].binding_names.append(first.lexeme);
+    while p_match(TK_COMMA) {
+        nxt := p_expect(TK_IDENT, "Expected identifier after ',' in destructuring declaration.");
+        ast_nodes[n].binding_names.append(nxt.lexeme);
+    }
+    if is_paren {
+        p_expect(TK_RPAREN, "Expected ')' after destructuring pattern.");
+    }
+    p_expect(TK_COLON, "Expected ':' after destructuring pattern.");
+    if p_match(TK_EQUAL) {
+        ast_nodes[n].b = parse_expr();
+    } else if p_check(TK_CONST) and p_peek(1).kind == TK_EQUAL {
+        p_advance();
+        p_advance();
+        ast_nodes[n].flag = true;
+        ast_nodes[n].b = parse_expr();
+    } else {
+        ast_nodes[n].a = parse_type();
+        p_expect(TK_EQUAL, "Expected '=' in destructuring declaration.");
+        ast_nodes[n].b = parse_expr();
+    }
+    p_expect(TK_SEMICOLON, "Expected ';' after destructuring declaration.");
+    return n;
+}
+
+fn parse_bare_tuple_assign() Int {
+    line := p_cur().line;
+    lhs := new_node(NK_TUPLE, line);
+    first := p_expect(TK_IDENT, "Expected identifier in tuple assignment.");
+    id0 := new_node(NK_IDENT, first.line);
+    ast_nodes[id0].parts.append(first.lexeme);
+    ast_nodes[lhs].children.append(id0);
+    while p_match(TK_COMMA) {
+        nxt := p_expect(TK_IDENT, "Expected identifier after ',' in tuple assignment.");
+        idk := new_node(NK_IDENT, nxt.line);
+        ast_nodes[idk].parts.append(nxt.lexeme);
+        ast_nodes[lhs].children.append(idk);
+    }
+    eq := p_expect(TK_EQUAL, "Expected '=' in tuple assignment.");
+    rhs := parse_expr();
+    if p_match(TK_COMMA) {
+        tup := new_node(NK_TUPLE, eq.line);
+        ast_nodes[tup].children.append(rhs);
+        ast_nodes[tup].children.append(parse_expr());
+        while p_match(TK_COMMA) {
+            ast_nodes[tup].children.append(parse_expr());
+        }
+        rhs = tup;
+    }
+    p_expect(TK_SEMICOLON, "Expected ';' after tuple assignment.");
+    n := new_node(NK_ASSIGN, eq.line);
+    ast_nodes[n].a = lhs;
+    ast_nodes[n].b = rhs;
+    return n;
+}
+
+fn parse_decl_or_stmt() Int {
+    attrs := parse_attrs();
+    if p_match(TK_IMPORT) {
+        if attrs != "" { p_error("Attributes cannot be applied to 'import'."); }
+        t := p_tokens[p_pos - 1];
+        path_tok := p_expect(TK_STRING, "Expected string path after 'import'.");
+        p_expect(TK_SEMICOLON, "Expected ';' after import.");
+        n := new_node(NK_IMPORT, t.line);
+        ast_nodes[n].text_val = path_tok.lexeme;
+        return n;
+    }
+    if p_match(TK_EXTERN) {
+        fn_n := parse_fn_decl(true);
+        ast_nodes[fn_n].attrs = attrs;
+        return fn_n;
+    }
+    if p_match(TK_MACRO) {
+        mfn := parse_fn_decl(false);
+        ast_nodes[mfn].flag2 = true;
+        ast_nodes[mfn].attrs = attrs;
+        return mfn;
+    }
+    if p_check(TK_FN) {
+        fn_n := parse_fn_decl(false);
+        ast_nodes[fn_n].attrs = attrs;
+        return fn_n;
+    }
+    if is_struct_or_union_def() {
+        name_tok := p_advance();
+        tps := parse_type_params();
+        p_advance(); // ::
+        if p_check(TK_STRUCT) {
+            sn := parse_struct_def(name_tok, false);
+            ast_nodes[sn].type_params = tps;
+            ast_nodes[sn].attrs = attrs;
+            return sn;
+        }
+        if p_check(TK_CSTRUCT) {
+            sn := parse_struct_def(name_tok, true);
+            ast_nodes[sn].type_params = tps;
+            ast_nodes[sn].attrs = attrs;
+            return sn;
+        }
+        if p_check(TK_ENUM) {
+            en := parse_enum_def(name_tok);
+            ast_nodes[en].attrs = attrs;
+            return en;
+        }
+        if p_check(TK_INTERFACE) {
+            in_node := parse_interface_def(name_tok);
+            ast_nodes[in_node].attrs = attrs;
+            return in_node;
+        }
+        un := parse_union_def(name_tok);
+        ast_nodes[un].type_params = tps;
+        ast_nodes[un].attrs = attrs;
+        return un;
+    }
+    if p_match(TK_PUB) {
+        if is_bare_tuple_lhs() == 1 {
+            vn := parse_tuple_decl(false);
+            ast_nodes[vn].d = 1;
+            ast_nodes[vn].attrs = attrs;
+            return vn;
+        }
+        if is_paren_tuple_decl() {
+            vn := parse_tuple_decl(true);
+            ast_nodes[vn].d = 1;
+            ast_nodes[vn].attrs = attrs;
+            return vn;
+        }
+        if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON {
+            name_tok := p_advance();
+            vn := parse_var_decl(name_tok);
+            ast_nodes[vn].d = 1;
+            ast_nodes[vn].attrs = attrs;
+            return vn;
+        }
+        p_error("Expected global variable declaration after 'pub'.");
+        return new_node(NK_BLOCK, p_cur().line);
+    }
+    bare_tup := is_bare_tuple_lhs();
+    if bare_tup == 1 {
+        vn := parse_tuple_decl(false);
+        ast_nodes[vn].attrs = attrs;
+        return vn;
+    }
+    if bare_tup == 2 {
+        if attrs != "" { p_error("Attributes can only be applied to declarations."); }
+        return parse_bare_tuple_assign();
+    }
+    if is_paren_tuple_decl() {
+        vn := parse_tuple_decl(true);
+        ast_nodes[vn].attrs = attrs;
+        return vn;
+    }
+    if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON {
+        name_tok := p_advance();
+        vn := parse_var_decl(name_tok);
+        ast_nodes[vn].attrs = attrs;
+        return vn;
+    }
+    if attrs != "" {
+        p_error("Attributes can only be applied to declarations.");
+    }
+    if p_check(TK_IF) {
+        return parse_if_stmt();
+    }
+    if p_match(TK_WHILE) {
+        t := p_tokens[p_pos - 1];
+        cond := parse_expr();
+        body := parse_block();
+        n := new_node(NK_WHILE, t.line);
+        ast_nodes[n].a = cond;
+        ast_nodes[n].b = body;
+        return n;
+    }
+    if p_check(TK_FOR) {
+        return parse_for_stmt();
+    }
+    if p_check(TK_MATCH) {
+        return parse_match_stmt();
+    }
+    if p_match(TK_RETURN) {
+        t := p_tokens[p_pos - 1];
+        n := new_node(NK_RETURN, t.line);
+        if !p_check(TK_SEMICOLON) {
+            ast_nodes[n].a = parse_expr();
+        }
+        p_expect(TK_SEMICOLON, "Expected ';' after return.");
+        return n;
+    }
+    if p_match(TK_BREAK) {
+        t := p_tokens[p_pos - 1];
+        p_expect(TK_SEMICOLON, "Expected ';' after break.");
+        return new_node(NK_BREAK, t.line);
+    }
+    if p_match(TK_CONTINUE) {
+        t := p_tokens[p_pos - 1];
+        p_expect(TK_SEMICOLON, "Expected ';' after continue.");
+        return new_node(NK_CONTINUE, t.line);
+    }
+    if p_check(TK_LBRACE) {
+        return parse_block();
+    }
+
+    e := parse_expr();
+    p_expect(TK_SEMICOLON, "Expected ';' after expression.");
+    return e;
+}
+
+fn parse_program(tokens: [Tok], file_label: String) Int {
+    p_tokens = tokens;
+    p_pos = 0;
+    p_had_error = false;
+    p_err_count = 0;
+    p_syncing = false;
+    p_file = file_label;
+    prog := new_node(NK_PROGRAM, 1);
+    ast_nodes[prog].text_val = file_label;
+    while !p_check(TK_EOF) and p_err_count < 15 {
+        ast_nodes[prog].children.append(parse_decl_or_stmt());
+        if p_syncing {
+            p_synchronize();
+        }
+    }
+    return prog;
+}

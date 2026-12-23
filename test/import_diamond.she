@@ -1,0 +1,7 @@
+import "modules/vec2.she";
+import "modules/helper.she";
+
+a: Vec2 = { .x = 2, .y = 3 };
+b: Vec2 = { .x = 4, .y = 5 };
+c := Vec2::add(a, b);
+println(Vec2::sum(c));

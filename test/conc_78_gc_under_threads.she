@@ -1,0 +1,12 @@
+import "std/task.she";
+import "std/sys.she";
+import "std/str.she";
+a := AtomicInt::new(0);
+Thread::parallel_for(4, 4, fn(s: Int, e: Int) {
+    for i in 0..300 {
+        st := sprintf("g_%d_%d", s, i);
+        if i % 100 == 0 { Gc::collect(); }
+        if st.length() > 0 { a.add(1); }
+    }
+});
+println(a.get());

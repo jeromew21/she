@@ -1,0 +1,17 @@
+import "std/list.she";
+cols := [0, 0, 0, 0, 0, 0, 0, 0];
+d1 := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+d2 := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+sols := 0;
+fn solve(r: Int, n: Int) {
+    if r == n { sols = sols + 1; return; }
+    for c in 0..n {
+        if cols[c] == 0 and d1[r - c + n] == 0 and d2[r + c] == 0 {
+            cols[c] = 1; d1[r - c + n] = 1; d2[r + c] = 1;
+            solve(r + 1, n);
+            cols[c] = 0; d1[r - c + n] = 0; d2[r + c] = 0;
+        }
+    }
+}
+solve(0, 8);
+println(sols);

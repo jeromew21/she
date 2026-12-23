@@ -1,0 +1,93 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:params}) ${3:Void} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Define a she function"
+  },
+  "Macro Function": {
+    "prefix": "macro",
+    "body": [
+      "macro fn ${1:name}(${2:expr: Expr}) ${3:Stmt} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Define a compile-time macro function"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "${1:Name} :: struct {",
+      "    ${2:field}: ${3:Int},",
+      "}"
+    ],
+    "description": "Define a struct"
+  },
+  "CStruct": {
+    "prefix": "cstruct",
+    "body": [
+      "${1:Name} :: cstruct {",
+      "    ${2:field}: ${3:f32},",
+      "}"
+    ],
+    "description": "Define a C-ABI value struct"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "${1:Name} :: enum {",
+      "    ${2:VariantA},",
+      "    ${3:VariantB},",
+      "}"
+    ],
+    "description": "Define a type-safe enum"
+  },
+  "Union": {
+    "prefix": "union",
+    "body": [
+      "${1:Name} :: union {",
+      "    ${2:None},",
+      "    ${3:Some}: ${4:Int},",
+      "}"
+    ],
+    "description": "Define a tagged union"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "${1:Name} :: interface {",
+      "    fn ${2:method}(self) ${3:Void};",
+      "}"
+    ],
+    "description": "Define a structural interface"
+  },
+  "Catch": {
+    "prefix": "catch",
+    "body": [
+      "catch ${1:err} {",
+      "    ${2:println(err.message());}",
+      "}"
+    ],
+    "description": "Handle an error union with catch"
+  },
+  "Match": {
+    "prefix": "match",
+    "body": [
+      "match ${1:expr} {",
+      "    ${2:Variant} => ${3:println(\"ok\")},",
+      "    _ => {},",
+      "}"
+    ],
+    "description": "Pattern match on a union or enum"
+  },
+  "Embed": {
+    "prefix": "embed",
+    "body": [
+      "#embed(\"${1:path}\")"
+    ],
+    "description": "Embed a file as a string at compile time"
+  }
+}

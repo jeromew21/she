@@ -1,0 +1,5 @@
+import "std/task.she";
+a := AtomicInt::new(100);
+println(a.sub(35));
+a.set(10);
+println(a.get());

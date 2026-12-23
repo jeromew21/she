@@ -1,0 +1,274 @@
+/// std/list.she - Generic and numeric list utilities (supports UFCS via `List::*`)
+
+/// Appends `val` to the end of `xs`.
+fn List::append[T](xs: [T], val: T) {
+    __builtin_list_append(xs, val);
+}
+
+/// Deletes the element at index `idx` from `xs`.
+fn List::delete[T](xs: [T], idx: Int) {
+    __builtin_list_delete(xs, idx);
+}
+
+/// Returns the number of elements in `xs`.
+fn List::length[T](xs: [T]) Int {
+    return __builtin_list_length(xs);
+}
+
+/// Returns a shallow copy of `xs`.
+fn List::clone[T](xs: [T]) [T] {
+    out: [T] = [];
+    for x in xs {
+        out.append(x);
+    }
+    return out;
+}
+
+/// Returns a new list of length `n` filled with `val`.
+fn List::filled[T](n: Int, val: T) [T] {
+    out: [T] = [];
+    i := 0;
+    while i < n {
+        out.append(val);
+        i += 1;
+    }
+    return out;
+}
+
+/// Returns the first element of `xs`, or `null` if empty.
+fn List::first[T](xs: [T]) ?T {
+    if xs.length() == 0 { return null; }
+    return xs[0];
+}
+
+/// Returns the last element of `xs`, or `null` if empty.
+fn List::last[T](xs: [T]) ?T {
+    n := xs.length();
+    if n == 0 { return null; }
+    return xs[n - 1];
+}
+
+/// Removes and returns the last element of `xs`, or `null` if empty.
+fn List::pop[T](xs: [T]) ?T {
+    n := xs.length();
+    if n == 0 { return null; }
+    v := xs[n - 1];
+    xs.delete(n - 1);
+    return v;
+}
+
+/// Returns the index of the first element equal to `val`, or `-1` if not found.
+fn List::index_of[T](xs: [T], val: T) Int {
+    i := 0;
+    n := xs.length();
+    while i < n {
+        if xs[i] == val { return i; }
+        i += 1;
+    }
+    return -1;
+}
+
+/// Returns `true` if `xs` contains an element equal to `val`.
+fn List::contains[T](xs: [T], val: T) Bool {
+    return xs.index_of(val) >= 0;
+}
+
+/// Returns a new list with the elements of `xs` in reverse order.
+fn List::reverse[T](xs: [T]) [T] {
+    out: [T] = [];
+    i := xs.length() - 1;
+    while i >= 0 {
+        out.append(xs[i]);
+        i -= 1;
+    }
+    return out;
+}
+
+/// Returns a sub-list of `xs` from `start` (inclusive) to `end` (exclusive).
+fn List::slice[T](xs: [T], start: Int, end: Int) [T] {
+    out: [T] = [];
+    n := xs.length();
+    lo := start;
+    hi := end;
+    if lo < 0 { lo = 0; }
+    if hi > n { hi = n; }
+    i := lo;
+    while i < hi {
+        out.append(xs[i]);
+        i += 1;
+    }
+    return out;
+}
+
+/// Transforms each element of `xs` using `f` and returns a new list.
+fn List::map[T, U](xs: [T], f: fn(T) U) [U] {
+    out: [U] = [];
+    for x in xs {
+        out.append(f(x));
+    }
+    return out;
+}
+
+/// Returns a new list containing only elements for which `pred` returns `true`.
+fn List::filter[T](xs: [T], pred: fn(T) Bool) [T] {
+    out: [T] = [];
+    for x in xs {
+        if pred(x) {
+            out.append(x);
+        }
+    }
+    return out;
+}
+
+/// Folds `xs` from left to right starting at `init` using `f(acc, elem)`.
+fn List::reduce[T, U](xs: [T], init: U, f: fn(U, T) U) U {
+    acc := init;
+    for x in xs {
+        acc = f(acc, x);
+    }
+    return acc;
+}
+
+/// Returns `true` if `pred` returns `true` for at least one element of `xs`.
+fn List::any[T](xs: [T], pred: fn(T) Bool) Bool {
+    for x in xs {
+        if pred(x) { return true; }
+    }
+    return false;
+}
+
+/// Returns `true` if `pred` returns `true` for all elements of `xs`.
+fn List::all[T](xs: [T], pred: fn(T) Bool) Bool {
+    for x in xs {
+        if !pred(x) { return false; }
+    }
+    return true;
+}
+
+fn list_qsort_by[T](xs: [T], lo: Int, hi: Int, cmp: fn(T, T) Int) {
+    if lo >= hi { return; }
+    pivot := xs[(lo + hi) / 2];
+    i := lo;
+    j := hi;
+    while i <= j {
+        while cmp(xs[i], pivot) < 0 { i = i + 1; }
+        while cmp(xs[j], pivot) > 0 { j = j - 1; }
+        if i <= j {
+            tmp := xs[i];
+            xs[i] = xs[j];
+            xs[j] = tmp;
+            i += 1;
+            j -= 1;
+        }
+    }
+    if lo < j { list_qsort_by(xs, lo, j, cmp); }
+    if i < hi { list_qsort_by(xs, i, hi, cmp); }
+}
+
+/// Returns a sorted copy of `xs` using comparator `cmp(a, b)` (<0 if a<b, 0 if a==b, >0 if a>b).
+fn List::sort_by[T](xs: [T], cmp: fn(T, T) Int) [T] {
+    out := xs.clone();
+    n := out.length();
+    if n > 1 {
+        list_qsort_by(out, 0, n - 1, cmp);
+    }
+    return out;
+}
+
+/// Returns the sum of all integers in `xs`.
+fn List::sum(xs: [Int]) Int {
+    total := 0;
+    for x in xs {
+        total += x;
+    }
+    return total;
+}
+
+/// Returns the product of all integers in `xs`.
+fn List::product(xs: [Int]) Int {
+    prod := 1;
+    for x in xs {
+        prod *= x;
+    }
+    return prod;
+}
+
+/// Returns the minimum integer in `xs`, or `null` if empty.
+fn List::min_int(xs: [Int]) ?Int {
+    n := xs.length();
+    if n == 0 { return null; }
+    best := xs[0];
+    i := 1;
+    while i < n {
+        if xs[i] < best { best = xs[i]; }
+        i += 1;
+    }
+    return best;
+}
+
+/// Returns the maximum integer in `xs`, or `null` if empty.
+fn List::max_int(xs: [Int]) ?Int {
+    n := xs.length();
+    if n == 0 { return null; }
+    best := xs[0];
+    i := 1;
+    while i < n {
+        if xs[i] > best { best = xs[i]; }
+        i += 1;
+    }
+    return best;
+}
+
+/// Joins a list of strings with `sep` between elements.
+fn List::join(parts: [String], sep: String) String {
+    out := "";
+    i := 0;
+    n := parts.length();
+    while i < n {
+        if i > 0 { out = out + sep; }
+        out += parts[i];
+        i += 1;
+    }
+    return out;
+}
+
+/// Returns a list of integers `[start, start+1, ..., end-1]`.
+fn List::range(start: Int, end: Int) [Int] {
+    out: [Int] = [];
+    i := start;
+    while i < end {
+        out.append(i);
+        i += 1;
+    }
+    return out;
+}
+
+fn list_qsort_int(xs: [Int], lo: Int, hi: Int) {
+    if lo >= hi { return; }
+    pivot := xs[(lo + hi) / 2];
+    i := lo;
+    j := hi;
+    while i <= j {
+        while xs[i] < pivot { i = i + 1; }
+        while xs[j] > pivot { j = j - 1; }
+        if i <= j {
+            tmp := xs[i];
+            xs[i] = xs[j];
+            xs[j] = tmp;
+            i += 1;
+            j -= 1;
+        }
+    }
+    if lo < j { list_qsort_int(xs, lo, j); }
+    if i < hi { list_qsort_int(xs, i, hi); }
+}
+
+/// Returns a sorted copy of `xs` in ascending order.
+fn List::sort_int(xs: [Int]) [Int] {
+    out := xs.clone();
+    n := out.length();
+    if n > 1 {
+        list_qsort_int(out, 0, n - 1);
+    }
+    return out;
+}

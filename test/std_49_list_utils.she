@@ -1,0 +1,8 @@
+import "std/list.she";
+xs := [5, 2, 9, 1, 7];
+println(xs.sum());
+println(xs.min_int());
+println(xs.max_int());
+sorted := xs.sort_int();
+println(sorted[0]);
+println(sorted[4]);

@@ -1,0 +1,15 @@
+Direction::East
+true
+true
+E
+2
+HttpStatus::Created
+201
+created
+other
+-5
+HttpStatus::Ok
+null
+Direction::West
+Direction::North
+Direction::South

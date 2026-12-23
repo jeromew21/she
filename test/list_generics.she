@@ -1,0 +1,47 @@
+import "std/list.she";
+import "std/str.she";
+
+nums := [5, 1, 4, 2, 3];
+words := ["pear", "fig", "apple"];
+
+// index_of, contains, reverse, slice, clone
+println(nums.index_of(4));
+println(words.index_of("fig"));
+println(words.contains("apple"));
+println(words.contains("mango"));
+println(words.reverse());
+println(nums.slice(1, 4));
+println(words.slice(0, 2));
+
+cp := nums.clone();
+cp[0] = 99;
+println(nums[0]);
+println(cp[0]);
+
+// first, last, pop
+empty_ints: [Int] = [];
+println(empty_ints.first() == null);
+println(words.first());
+println(words.last());
+println(cp.pop());
+println(cp.length());
+
+// map, filter, reduce, any, all
+doubled := nums.map(fn(x: Int) Int { return x * 2; });
+println(doubled);
+evens := nums.filter(fn(x: Int) Bool { return x % 2 == 0; });
+println(evens);
+sum := nums.reduce(0, fn(acc: Int, x: Int) Int { return acc + x; });
+println(sum);
+labels := nums.slice(0, 3).map(fn(x: Int) String { return "#" + String::from_int(x); });
+println(labels.join(","));
+
+println(nums.any(fn(x: Int) Bool { return x > 4; }));
+println(nums.all(fn(x: Int) Bool { return x > 0; }));
+println(nums.all(fn(x: Int) Bool { return x > 2; }));
+
+// sort_by (descending Int, and String length)
+desc := nums.sort_by(fn(a: Int, b: Int) Int { return b - a; });
+println(desc);
+by_len := words.sort_by(fn(a: String, b: String) Int { return a.length() - b.length(); });
+println(by_len);

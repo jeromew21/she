@@ -1,0 +1,264 @@
+/// examples/web_app.she - Flagship `std/web.she` CRUD web app with in-memory store & interactive UI
+import "std/web.she";
+import "std/time.she";
+
+Note :: struct {
+    @[json = "id"]
+    id: Int,
+    @[json = "board"]
+    board: String,
+    @[json = "author"]
+    author: String,
+    @[json = "title"]
+    title: String,
+    @[json = "body"]
+    body: String,
+}
+
+CreateNoteReq :: struct {
+    @[path = "board", required]
+    board: String,
+    @[query = "author"]
+    author: String = "anon",
+    @[json = "title", required]
+    title: String,
+    @[json = "body"]
+    body: String = "",
+}
+
+UpdateNoteReq :: struct {
+    @[path = "id", required]
+    id: Int,
+    @[json = "title", required]
+    title: String,
+    @[json = "body"]
+    body: String = "",
+}
+
+g_next_id := 3;
+g_notes: [Note] = [
+    { .id = 1, .board = "general", .author = "ada", .title = "Welcome to she-web", .body = "Full CRUD backed by an in-memory store and @[...] reflection." },
+    { .id = 2, .board = "ideas", .author = "grace", .title = "Fiber-native HTTP", .body = "Each request runs in a cooperative stackful fiber." },
+];
+
+fn request_logger(ctx: Ctx, next: fn(Ctx) HttpResponse ! Error) HttpResponse ! Error {
+    t0 := Time::now_ms();
+    ctx.set_header("X-Powered-By", "she-web");
+    res := try next(ctx);
+    printf("[%s] %s -> %d (%dms)\n", ctx.method, ctx.path, res.status, Time::now_ms() - t0);
+    return res;
+}
+
+INDEX_HTML: const = """
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>she-web Notes CRUD</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; padding: 32px 16px; }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 28px; color: #f8fafc; }
+    .sub { color: #94a3b8; margin: 0 0 24px; font-size: 14px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+    input, textarea { background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; font: inherit; }
+    input { flex: 1; min-width: 140px; }
+    textarea { width: 100%; min-height: 64px; resize: vertical; margin-bottom: 10px; }
+    button { background: #3b82f6; color: white; border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+    button:hover { background: #2563eb; }
+    button.sec { background: #334155; }
+    button.sec:hover { background: #475569; }
+    button.del { background: #ef4444; }
+    button.del:hover { background: #dc2626; }
+    .note-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .badge { background: #0ea5e922; color: #38bdf8; border: 1px solid #0ea5e944; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+    .meta { color: #94a3b8; font-size: 12px; }
+    .err { color: #f87171; font-size: 13px; margin-top: 6px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>she-web Notes</h1>
+    <p class="sub">Simulated in-memory CRUD powered by <code>std/web.she</code>, <code>@[...]</code> binding, and <code>Json</code></p>
+
+    <div class="card">
+      <div class="row">
+        <input id="board" placeholder="Board (e.g. general)" value="general" />
+        <input id="author" placeholder="Author" value="jerome" />
+        <input id="title" placeholder="Note title *" />
+      </div>
+      <textarea id="body" placeholder="Note body..."></textarea>
+      <button onclick="createNote()">Add Note</button>
+      <div id="err" class="err"></div>
+    </div>
+
+    <div id="list"></div>
+  </div>
+
+  <script>
+    async function loadNotes() {
+      const res = await fetch('/notes');
+      const notes = await res.json();
+      const el = document.getElementById('list');
+      if (!notes.length) {
+        el.innerHTML = '<div class="card meta">No notes yet. Create one above!</div>';
+        return;
+      }
+      el.innerHTML = notes.map(n => `
+        <div class="card" id="note-${n.id}">
+          <div class="note-head">
+            <div>
+              <strong id="title-view-${n.id}">${esc(n.title)}</strong>
+              <span class="badge">${esc(n.board)}</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="sec" onclick="editNote(${n.id}, '${escAttr(n.title)}', '${escAttr(n.body)}')">Edit</button>
+              <button class="del" onclick="deleteNote(${n.id})">Delete</button>
+            </div>
+          </div>
+          <div style="margin:6px 0 8px;color:#cbd5e1;">${esc(n.body)}</div>
+          <div class="meta">#${n.id} · by ${esc(n.author)}</div>
+        </div>
+      `).join('');
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+    function escAttr(s) {
+      return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\n/g,' ');
+    }
+
+    async function createNote() {
+      const errEl = document.getElementById('err');
+      errEl.textContent = '';
+      const board = encodeURIComponent(document.getElementById('board').value.trim() || 'general');
+      const author = encodeURIComponent(document.getElementById('author').value.trim() || 'anon');
+      const title = document.getElementById('title').value.trim();
+      const body = document.getElementById('body').value.trim();
+      const res = await fetch(`/boards/${board}/notes?author=${author}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, body })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errEl.textContent = data.error || 'Failed to create note';
+        return;
+      }
+      document.getElementById('title').value = '';
+      document.getElementById('body').value = '';
+      loadNotes();
+    }
+
+    async function editNote(id, oldTitle, oldBody) {
+      const title = prompt('New title:', oldTitle);
+      if (title === null) return;
+      const body = prompt('New body:', oldBody);
+      if (body === null) return;
+      const res = await fetch(`/notes/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, body })
+      });
+      if (!res.ok) {
+        const d = await res.json();
+        alert(d.error || 'Update failed');
+        return;
+      }
+      loadNotes();
+    }
+
+    async function deleteNote(id) {
+      await fetch(`/notes/${id}`, { method: 'DELETE' });
+      loadNotes();
+    }
+
+    loadNotes();
+  </script>
+</body>
+</html>
+""";
+
+fn home_page(ctx: Ctx) HttpResponse ! Error {
+    return ctx.html(200, INDEX_HTML);
+}
+
+fn list_notes(ctx: Ctx) HttpResponse ! Error {
+    items: [String] = [];
+    for n in g_notes {
+        items.append(Json::encode(n));
+    }
+    return ctx.json(200, "[" + items.join(",") + "]");
+}
+
+fn get_note(ctx: Ctx) HttpResponse ! Error {
+    target := parse_int(ctx.param("id"));
+    for n in g_notes {
+        if n.id == target {
+            return ctx.json_val(200, n);
+        }
+    }
+    return WebError::not_found("note not found");
+}
+
+fn create_note(ctx: Ctx, req: CreateNoteReq) Note ! Error {
+    n: Note = {
+        .id = g_next_id,
+        .board = req.board,
+        .author = req.author,
+        .title = req.title,
+        .body = req.body,
+    };
+    g_next_id += 1;
+    g_notes.append(n);
+    return n;
+}
+
+fn update_note(ctx: Ctx, req: UpdateNoteReq) Note ! Error {
+    for n in g_notes {
+        if n.id == req.id {
+            n.title = req.title;
+            n.body = req.body;
+            return n;
+        }
+    }
+    return WebError::not_found("note not found");
+}
+
+fn delete_note(ctx: Ctx) HttpResponse ! Error {
+    target := parse_int(ctx.param("id"));
+    for i, n in g_notes {
+        if n.id == target {
+            g_notes.delete(i);
+            return ctx.json(200, "{\"deleted\":true}");
+        }
+    }
+    return WebError::not_found("note not found");
+}
+
+fn main() {
+    app := Web::new();
+    app.use(request_logger);
+    app.get("/", home_page);
+    app.get("/notes", list_notes);
+    app.get("/notes/:id", get_note);
+    app.delete("/notes/:id", delete_note);
+
+    WebApp::handle_json[CreateNoteReq, Note](app, "POST", "/boards/:board/notes", fn() CreateNoteReq {
+        r: CreateNoteReq = { .board = "", .title = "" };
+        return r;
+    }, create_note);
+
+    WebApp::handle_json[UpdateNoteReq, Note](app, "PUT", "/notes/:id", fn() UpdateNoteReq {
+        r: UpdateNoteReq = { .id = 0, .title = "" };
+        return r;
+    }, update_note);
+
+    app.listen(8080);
+}
+
+main();

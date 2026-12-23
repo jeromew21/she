@@ -1,0 +1,15 @@
+import "std/list.she";
+parent: [Int] = [];
+for i in 0..8 { parent.append(i); }
+fn find(x: Int) Int {
+    while parent[x] != x { x = parent[x]; }
+    return x;
+}
+fn unite(a: Int, b: Int) {
+    ra := find(a); rb := find(b);
+    if ra != rb { parent[rb] = ra; }
+}
+unite(0, 1); unite(1, 2); unite(3, 4); unite(5, 6); unite(6, 7); unite(4, 5);
+println(find(0) == find(2));
+println(find(0) == find(7));
+println(find(3) == find(7));

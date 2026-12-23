@@ -1,0 +1,17 @@
+import "std/json.she";
+raw := """{"user":{"id":42,"roles":["admin","dev"]},"ok":true}""";
+j := Json::parse(raw);
+match j {
+    Obj(m) => {
+        match m.get_or("user", Json::Null) {
+            Obj(u) => {
+                match u.get_or("id", Json::Null) {
+                    Int(id) => println(id),
+                    _ => {},
+                }
+            },
+            _ => {},
+        }
+    },
+    _ => {},
+}

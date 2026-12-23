@@ -1,0 +1,81 @@
+Direction :: enum {
+    North,
+    South,
+    East,
+    West,
+}
+
+fn Direction::label(self: Direction) String {
+    match self {
+        North => return "N",
+        South => return "S",
+        East => return "E",
+        West => return "W",
+    }
+    return "?";
+}
+
+HttpStatus :: enum {
+    Ok = 200,
+    Created,
+    Accepted,
+    NotFound = 404,
+}
+
+SignedCode :: enum {
+    Neg = -5,
+    Zero = 0,
+    Pos = 5,
+}
+
+Entity :: struct {
+    name: String,
+    dir: Direction,
+}
+
+fn check_status(s: HttpStatus) {
+    match s {
+        Ok => println("ok"),
+        Created => println("created"),
+        _ => println("other"),
+    }
+}
+
+fn show_opt(opt: ?HttpStatus) {
+    if opt == null {
+        println("null");
+    } else {
+        println(opt);
+    }
+}
+
+fn main() {
+    d := Direction::East;
+    println(d);
+    println(d == Direction::East);
+    println(d != Direction::North);
+    println(d.label());
+    println(d as Int);
+
+    st := HttpStatus::Created;
+    println(st);
+    println(st as Int);
+    check_status(st);
+    check_status(HttpStatus::NotFound);
+
+    sc := SignedCode::Neg;
+    println(sc as Int);
+
+    show_opt(HttpStatus::from_int(200));
+    show_opt(HttpStatus::from_int(999));
+
+    ent: Entity = { .name = "bot", .dir = Direction::West };
+    println(ent.dir);
+
+    dirs: [Direction] = [Direction::North, Direction::South];
+    for x in dirs {
+        println(x);
+    }
+}
+
+main();

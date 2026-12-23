@@ -1,0 +1,8 @@
+test/macro_comptime.she
+31
+42
+55
+=== COMPTIME ===
+true
+OK: x is positive
+FAIL: y is positive

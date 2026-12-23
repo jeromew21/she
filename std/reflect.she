@@ -1,0 +1,247 @@
+/// std/reflect.she - Compile-time struct reflection metadata and `@[...]` attribute helpers
+import "std/str.she";
+import "std/list.she";
+
+FieldMeta :: struct {
+    name: String,
+    type_name: String,
+    attrs: String,
+}
+
+TypeMeta :: struct {
+    name: String,
+    attrs: String,
+    fields: [FieldMeta],
+}
+
+fn Reflect::type_name[T]() String {
+    return __builtin_reflect_type_name[T]();
+}
+
+fn Reflect::type_attrs[T]() String {
+    return __builtin_reflect_type_attrs[T]();
+}
+
+/// Returns the variant name of enum value `val` (e.g. `Role::Admin` -> `"Admin"`), or `""`.
+fn Reflect::enum_name[T](val: T) String {
+    return __builtin_reflect_enum_name(val);
+}
+
+/// Returns the number of variants in enum `T`.
+fn Reflect::enum_count[T]() Int {
+    return __builtin_reflect_enum_count[T]();
+}
+
+/// Returns the variant name at index `idx` in enum `T`.
+fn Reflect::enum_variant_name[T](idx: Int) String {
+    return __builtin_reflect_enum_variant_name[T](idx);
+}
+
+/// Returns all variant names of enum `T` in declaration order.
+fn Reflect::enum_variants[T]() [String] {
+    out: [String] = [];
+    n := Reflect::enum_count[T]();
+    for i in 0..n {
+        out.append(Reflect::enum_variant_name[T](i));
+    }
+    return out;
+}
+
+UnionVariantMeta :: struct {
+    name: String,
+    type_name: String,
+}
+
+UnionMeta :: struct {
+    name: String,
+    variants: [UnionVariantMeta],
+}
+
+/// Returns the number of variants in tagged union `U`.
+fn Reflect::union_count[U]() Int {
+    return __builtin_reflect_union_count[U]();
+}
+
+/// Returns the variant name at index `idx` in tagged union `U`.
+fn Reflect::union_variant_name[U](idx: Int) String {
+    return __builtin_reflect_union_variant_name[U](idx);
+}
+
+/// Returns the payload type name at index `idx` in tagged union `U` (or `""` for unit variants).
+fn Reflect::union_variant_type[U](idx: Int) String {
+    return __builtin_reflect_union_variant_type[U](idx);
+}
+
+/// Returns all variant names of tagged union `U` in declaration order.
+fn Reflect::union_variants[U]() [String] {
+    out: [String] = [];
+    n := Reflect::union_count[U]();
+    for i in 0..n {
+        out.append(Reflect::union_variant_name[U](i));
+    }
+    return out;
+}
+
+/// Returns full `UnionMeta` for tagged union `U`.
+fn Reflect::union_of[U]() UnionMeta {
+    n := Reflect::union_count[U]();
+    vs: [UnionVariantMeta] = [];
+    for i in 0..n {
+        vm: UnionVariantMeta = {
+            .name = Reflect::union_variant_name[U](i),
+            .type_name = Reflect::union_variant_type[U](i),
+        };
+        vs.append(vm);
+    }
+    um: UnionMeta = {
+        .name = Reflect::type_name[U](),
+        .variants = vs,
+    };
+    return um;
+}
+
+/// Returns the 0-based active variant tag index of union value `u`.
+fn Reflect::union_tag[U](u: U) Int {
+    return __builtin_reflect_union_tag(u);
+}
+
+/// Returns the active variant name of union value `u`.
+fn Reflect::union_name[U](u: U) String {
+    return __builtin_reflect_union_variant_name_val(u);
+}
+
+fn Reflect::field_count[T]() Int {
+    return __builtin_reflect_field_count[T]();
+}
+
+fn Reflect::field_name[T](idx: Int) String {
+    return __builtin_reflect_field_name[T](idx);
+}
+
+fn Reflect::field_type[T](idx: Int) String {
+    return __builtin_reflect_field_type[T](idx);
+}
+
+fn Reflect::field_tag[T](idx: Int) String {
+    return __builtin_reflect_field_tag[T](idx);
+}
+
+fn Reflect::get_int[T](obj: T, idx: Int) Int {
+    return __builtin_reflect_get_int(obj, idx);
+}
+
+fn Reflect::get_double[T](obj: T, idx: Int) Double {
+    return __builtin_reflect_get_double(obj, idx);
+}
+
+fn Reflect::get_bool[T](obj: T, idx: Int) Bool {
+    return __builtin_reflect_get_bool(obj, idx);
+}
+
+fn Reflect::get_str[T](obj: T, idx: Int) String {
+    return __builtin_reflect_get_str(obj, idx);
+}
+
+fn Reflect::get_int_list[T](obj: T, idx: Int) [Int] {
+    return __builtin_reflect_get_int_list(obj, idx);
+}
+
+fn Reflect::get_str_list[T](obj: T, idx: Int) [String] {
+    return __builtin_reflect_get_str_list(obj, idx);
+}
+
+fn Reflect::set_int[T](obj: T, idx: Int, val: Int) {
+    __builtin_reflect_set_int(obj, idx, val);
+}
+
+fn Reflect::set_double[T](obj: T, idx: Int, val: Double) {
+    __builtin_reflect_set_double(obj, idx, val);
+}
+
+fn Reflect::set_bool[T](obj: T, idx: Int, val: Bool) {
+    __builtin_reflect_set_bool(obj, idx, val);
+}
+
+fn Reflect::set_str[T](obj: T, idx: Int, val: String) {
+    __builtin_reflect_set_str(obj, idx, val);
+}
+
+fn Reflect::set_int_list[T](obj: T, idx: Int, val: [Int]) {
+    __builtin_reflect_set_int_list(obj, idx, val);
+}
+
+fn Reflect::set_str_list[T](obj: T, idx: Int, val: [String]) {
+    __builtin_reflect_set_str_list(obj, idx, val);
+}
+
+fn Reflect::of[T]() TypeMeta {
+    n := Reflect::field_count[T]();
+    fs: [FieldMeta] = [];
+    i := 0;
+    while i < n {
+        fm: FieldMeta = {
+            .name = Reflect::field_name[T](i),
+            .type_name = Reflect::field_type[T](i),
+            .attrs = Reflect::field_tag[T](i),
+        };
+        fs.append(fm);
+        i += 1;
+    }
+    tm: TypeMeta = {
+        .name = Reflect::type_name[T](),
+        .attrs = Reflect::type_attrs[T](),
+        .fields = fs,
+    };
+    return tm;
+}
+
+fn attr_lookup(raw: String, key: String) String {
+    if raw.length() == 0 { return ""; }
+    nl := String::from_char_code(10);
+    sep := String::from_char_code(9);
+    for entry in raw.split(nl) {
+        tab := entry.index_of(sep);
+        if tab > 0 {
+            k := entry.slice(0, tab);
+            if k == key {
+                return entry.slice(tab + 1, entry.length());
+            }
+        }
+    }
+    return "";
+}
+
+fn attr_has(raw: String, key: String) Bool {
+    if raw.length() == 0 { return false; }
+    nl := String::from_char_code(10);
+    sep := String::from_char_code(9);
+    for entry in raw.split(nl) {
+        tab := entry.index_of(sep);
+        if tab > 0 {
+            if entry.slice(0, tab) == key {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Returns the value of attribute `key` from `@[key = val, ...]`, or `""` if absent.
+fn FieldMeta::attr(f: FieldMeta, key: String) String {
+    return attr_lookup(f.attrs, key);
+}
+
+/// Returns `true` if attribute `key` is present on the field.
+fn FieldMeta::has_attr(f: FieldMeta, key: String) Bool {
+    return attr_has(f.attrs, key);
+}
+
+/// Returns the value of attribute `key` on the struct, or `""` if absent.
+fn TypeMeta::attr(t: TypeMeta, key: String) String {
+    return attr_lookup(t.attrs, key);
+}
+
+/// Returns `true` if attribute `key` is present on the struct.
+fn TypeMeta::has_attr(t: TypeMeta, key: String) Bool {
+    return attr_has(t.attrs, key);
+}

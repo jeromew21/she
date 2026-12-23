@@ -1,0 +1,28 @@
+import "std/str.she";
+
+extern fn atoi(s: String) Int;
+
+fn apply_str(f: fn(String) Int, s: String) Int {
+    return f(s);
+}
+
+fn make_adder(x: Int) fn(Int) Int {
+    return fn(y: Int) Int { return x + y; };
+}
+
+// 1. String escapes
+s1 := "a\tb";
+s2 := "quote:\"hi\"";
+s3 := "bs:\\";
+println(s1);
+println(s2);
+println(s3);
+println("len_nl=" + String::from_int(String::length("x\ny")));
+
+// 2. extern fn as first-class value
+f := atoi;
+println(f("42"));
+println(apply_str(atoi, "123"));
+
+// 3. Indirect call
+println(make_adder(10)(5));

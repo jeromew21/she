@@ -1,0 +1,50 @@
+import "std/str.she";
+
+macro fn double_const(x: Int) Int {
+    return x * 2;
+}
+
+macro fn sum_to(n: Int) Int {
+    total := 0;
+    i := 1;
+    while i <= n {
+        total = total + i;
+        i = i + 1;
+    }
+    return total;
+}
+
+macro fn make_banner(name: String) String {
+    return "=== " + name + " ===";
+}
+
+macro fn assert_pos(expr: Expr, msg: String) Stmt {
+    cond := Ast::binary("<=", expr, Ast::int(0));
+    print_call := Ast::call("println", [Ast::string("FAIL: " + msg)]);
+    then_blk := Ast::block([print_call]);
+    else_blk := Ast::block([Ast::call("println", [Ast::string("OK: " + msg)])]);
+    return Ast::if_stmt(cond, then_blk, else_blk);
+}
+
+fn main() {
+    println(#file);
+    println(#line);
+
+    a := #double_const(21);
+    println(a);
+
+    b := #sum_to(10);
+    println(b);
+
+    println(#make_banner("COMPTIME"));
+
+    embedded := #embed("alg_01_dsu.she.correct");
+    println(String::length(embedded) > 0);
+
+    x := 42;
+    #assert_pos(x, "x is positive");
+    y := -5;
+    #assert_pos(y, "y is positive");
+}
+
+main();

@@ -1,0 +1,7 @@
+import "std/task.she";
+ch := Channel::buffered[Int](4);
+ch.send(10); ch.send(20); ch.close();
+println(ch.recv_or(-1));
+println(ch.recv_or(-1));
+println(ch.recv_or(-1));
+println(ch.is_closed());

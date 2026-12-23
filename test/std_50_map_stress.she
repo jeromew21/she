@@ -1,0 +1,12 @@
+import "std/map.she";
+import "std/str.she";
+m := Map::new[String, Int]();
+for i in 0..100 {
+    m.set("k_" + String::from_int(i), i * i);
+}
+for i in 0..50 {
+    m.delete("k_" + String::from_int(i));
+}
+println(m.len());
+println(m.has("k_10"));
+println(m.get_or("k_99", -1));

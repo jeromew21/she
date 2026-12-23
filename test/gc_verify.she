@@ -1,0 +1,34 @@
+// Verify GC collects unreachable objects while preserving live roots
+import "std/sys.she";
+Item :: struct {
+    id: Int,
+    label: String
+}
+
+live_items: [Item] = [
+    { .id = 1, .label = "keep-one" },
+    { .id = 2, .label = "keep-two" }
+];
+live_str := "still-" + "alive";
+
+fn make_garbage() {
+    for i in 0..50 {
+        s := "garbage_" + "payload_" + "string";
+        xs := [i, i + 1, i + 2];
+        it: Item = { .id = i, .label = s };
+    }
+}
+
+make_garbage();
+before := Gc::count();
+Gc::collect();
+after := Gc::count();
+
+println(before > 150);
+println(after < before);
+println(after < 50);
+
+// Verify live roots are intact
+println(live_items[0].id, live_items[0].label);
+println(live_items[1].id, live_items[1].label);
+println(live_str);

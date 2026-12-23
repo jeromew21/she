@@ -1,0 +1,139 @@
+/// std/os.she - OS process execution, environment, filesystem, and platform utilities
+import "std/str.she";
+import "std/error.she";
+
+/// Captured exit code and stdout/stderr from `Os::exec_output`.
+OsOutput :: struct {
+    code: Int,
+    output: String,
+}
+
+/// Returns the command-line arguments passed to the program.
+fn Os::args() [String] {
+    return __builtin_sys_args();
+}
+
+/// Executes a shell command and returns its exit code.
+fn Os::exec(cmd: String) Int {
+    return __builtin_os_exec(cmd);
+}
+
+/// Executes a shell command and captures its exit code and output.
+fn Os::exec_output(cmd: String) OsOutput {
+    out := __builtin_os_exec_capture(cmd);
+    code := __builtin_os_last_exit_code();
+    res: OsOutput = { .code = code, .output = out };
+    return res;
+}
+
+/// Returns the value of environment variable `name`, or `null` if unset.
+fn Os::getenv(name: String) ?String {
+    return __builtin_os_getenv(name);
+}
+
+/// Returns the value of environment variable `name`, or `fallback` if unset.
+fn Os::getenv_or(name: String, fallback: String) String {
+    return os_unwrap_str(__builtin_os_getenv(name), fallback);
+}
+
+g_os_tmp_str := "";
+fn os_set_tmp_str(s: String) {
+    g_os_tmp_str = s;
+}
+
+fn os_unwrap_str(v: ?String, fallback: String) String {
+    if v == null { return fallback; }
+    g_os_tmp_str = fallback;
+    os_set_tmp_str?(v);
+    return g_os_tmp_str;
+}
+
+fn Os::setenv(name: String, val: String) Bool {
+    return __builtin_os_setenv(name, val);
+}
+
+fn Os::cwd() String {
+    return __builtin_os_cwd();
+}
+
+fn Os::chdir(path: String) ! Error {
+    if !__builtin_os_chdir(path) {
+        return Error::new("failed to chdir to " + path);
+    }
+}
+
+fn Os::mkdir(path: String) ! Error {
+    if !__builtin_os_mkdir(path) {
+        return Error::new("failed to mkdir " + path);
+    }
+}
+
+fn Os::mkdir_all(path: String) ! Error {
+    if path == "" {
+        return Error::new("mkdir_all: empty path");
+    }
+    if __builtin_os_is_dir(path) { return; }
+    norm := path.replace("\\", "/");
+    parts := norm.split("/");
+    cur := "";
+    if norm.starts_with("/") {
+        cur = "/";
+    }
+    for idx, p in parts {
+        if p == "" { continue; }
+        if idx == 0 and p.length() == 2 and String::at(p, 1) == ":" {
+            cur = p;
+            continue;
+        }
+        if cur == "" or cur == "/" {
+            cur += p;
+        } else {
+            cur = cur + "/" + p;
+        }
+        if !__builtin_os_is_dir(cur) {
+            if !__builtin_os_mkdir(cur) {
+                return Error::new("failed to mkdir " + cur);
+            }
+        }
+    }
+}
+
+fn Os::remove(path: String) ! Error {
+    if !__builtin_os_remove(path) {
+        return Error::new("failed to remove " + path);
+    }
+}
+
+fn Os::rename(old_path: String, new_path: String) ! Error {
+    if !__builtin_os_rename(old_path, new_path) {
+        return Error::new("failed to rename " + old_path + " to " + new_path);
+    }
+}
+
+fn Os::listdir(path: String) [String] {
+    return __builtin_os_listdir(path);
+}
+
+fn Os::is_dir(path: String) Bool {
+    return __builtin_os_is_dir(path);
+}
+
+fn Os::is_file(path: String) Bool {
+    return __builtin_os_is_file(path);
+}
+
+fn Os::pid() Int {
+    return __builtin_os_pid();
+}
+
+fn Os::platform() String {
+    return __builtin_os_platform();
+}
+
+fn Os::arch() String {
+    return __builtin_os_arch();
+}
+
+fn Os::exit(code: Int) {
+    exit(code);
+}

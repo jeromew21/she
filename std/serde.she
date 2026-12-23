@@ -1,0 +1,251 @@
+/// std/serde.she - Standalone reflection-based binary serialization (`Codec` & `Serde`)
+/// Completely decoupled from JSON (`std/json.she`).
+import "std/str.she";
+import "std/list.she";
+import "std/fs.she";
+import "std/reflect.she";
+
+Codec :: struct {
+    is_read: Bool,
+    bytes: [Int],
+    pos: Int,
+}
+
+// --- Constructors ---
+
+/// Creates a new binary writer `Codec`.
+fn Codec::writer() Codec {
+    c: Codec = {
+        .is_read = false,
+        .bytes = [],
+        .pos = 0,
+    };
+    return c;
+}
+
+/// Creates a new binary reader `Codec` over raw byte values (`0..255`).
+fn Codec::reader(bs: [Int]) Codec {
+    c: Codec = {
+        .is_read = true,
+        .bytes = bs,
+        .pos = 0,
+    };
+    return c;
+}
+
+fn codec_hex_digit(n: Int) String {
+    return "0123456789abcdef".at(n);
+}
+
+fn codec_hex_val(ch: String) Int {
+    c := String::char_code(ch);
+    if c >= 48 and c <= 57 { return c - 48; }
+    if c >= 97 and c <= 102 { return c - 97 + 10; }
+    if c >= 65 and c <= 70 { return c - 65 + 10; }
+    return 0;
+}
+
+/// Creates a new binary reader `Codec` from a hex-encoded byte string.
+fn Codec::reader_hex(hex: String) Codec {
+    bs: [Int] = [];
+    n := hex.length();
+    i := 0;
+    while i + 1 < n {
+        hi := codec_hex_val(hex.at(i));
+        lo := codec_hex_val(hex.at(i + 1));
+        bs.append(hi * 16 + lo);
+        i += 2;
+    }
+    return Codec::reader(bs);
+}
+
+// --- Low-level binary helpers ---
+
+fn codec_write_u8(c: Codec, v: Int) {
+    b := v;
+    if b < 0 { b = 0; }
+    if b > 255 { b = b - (b / 256) * 256; }
+    c.bytes.append(b);
+}
+
+fn codec_read_u8(c: Codec) Int {
+    if c.pos >= c.bytes.length() { return 0; }
+    v := c.bytes[c.pos];
+    c.pos += 1;
+    return v;
+}
+
+fn codec_write_i64(c: Codec, v: Int) {
+    zz := 0;
+    if v >= 0 {
+        zz = v * 2;
+    } else {
+        zz = (0 - v) * 2 - 1;
+    }
+    tmp: [Int] = [];
+    for _ in 0..8 {
+        q := zz / 256;
+        tmp.append(zz - q * 256);
+        zz = q;
+    }
+    j := 7;
+    while j >= 0 {
+        c.bytes.append(tmp[j]);
+        j -= 1;
+    }
+}
+
+fn codec_read_i64(c: Codec) Int {
+    zz := 0;
+    for _ in 0..8 {
+        zz = zz * 256 + codec_read_u8(c);
+    }
+    if (zz - (zz / 2) * 2) == 0 {
+        return zz / 2;
+    }
+    return 0 - ((zz + 1) / 2);
+}
+
+fn codec_write_str_raw(c: Codec, s: String) {
+    n := s.length();
+    codec_write_i64(c, n);
+    for i in 0..n {
+        c.bytes.append(String::byte_at(s, i));
+    }
+}
+
+fn codec_read_str_raw(c: Codec) String {
+    n := codec_read_i64(c);
+    out := "";
+    for _ in 0..n {
+        out += String::from_char_code(codec_read_u8(c));
+    }
+    return out;
+}
+
+// --- Symmetric Binary Primitives ---
+
+fn Codec::int(c: Codec, val: Int) Int {
+    if !c.is_read {
+        codec_write_i64(c, val);
+        return val;
+    }
+    return codec_read_i64(c);
+}
+
+fn Codec::double(c: Codec, val: Double) Double {
+    if !c.is_read {
+        codec_write_i64(c, __builtin_double_to_bits(val));
+        return val;
+    }
+    return __builtin_bits_to_double(codec_read_i64(c));
+}
+
+fn Codec::bool(c: Codec, val: Bool) Bool {
+    if !c.is_read {
+        if val { codec_write_u8(c, 1); } else { codec_write_u8(c, 0); }
+        return val;
+    }
+    return codec_read_u8(c) != 0;
+}
+
+fn Codec::str(c: Codec, val: String) String {
+    if !c.is_read {
+        codec_write_str_raw(c, val);
+        return val;
+    }
+    return codec_read_str_raw(c);
+}
+
+fn Codec::int_list(c: Codec, val: [Int]) [Int] {
+    if !c.is_read {
+        codec_write_i64(c, val.length());
+        for x in val { codec_write_i64(c, x); }
+        return val;
+    }
+    n := codec_read_i64(c);
+    out: [Int] = [];
+    for _ in 0..n {
+        out.append(codec_read_i64(c));
+    }
+    return out;
+}
+
+fn Codec::str_list(c: Codec, val: [String]) [String] {
+    if !c.is_read {
+        codec_write_i64(c, val.length());
+        for s in val { codec_write_str_raw(c, s); }
+        return val;
+    }
+    n := codec_read_i64(c);
+    out: [String] = [];
+    for _ in 0..n {
+        out.append(codec_read_str_raw(c));
+    }
+    return out;
+}
+
+// --- Finishers ---
+
+fn Codec::to_bytes(c: Codec) [Int] {
+    return c.bytes;
+}
+
+fn Codec::to_hex(c: Codec) String {
+    out := "";
+    for b in c.bytes {
+        hi := b / 16;
+        lo := b - hi * 16;
+        out += codec_hex_digit(hi) + codec_hex_digit(lo);
+    }
+    return out;
+}
+
+// --- Recursive Reflection-Based Automatic Binary Struct Serialization ---
+// Automatically handles Int, Double, Bool, String, Enum, nested Structs, and Lists [T]
+// (including lists of structs), while skipping `@[serde_skip]` / `@[serde = "-"]` fields.
+
+fn Codec::write_struct[T](c: Codec, obj: T) {
+    __builtin_reflect_bin_write(obj, c.bytes);
+}
+
+fn Codec::read_struct[T](c: Codec, obj: T) T {
+    pos_box := [c.pos];
+    __builtin_reflect_bin_read(obj, c.bytes, pos_box);
+    c.pos = pos_box[0];
+    return obj;
+}
+
+fn Serde::to_bytes[T](obj: T) [Int] {
+    c := Codec::writer();
+    Codec::write_struct[T](c, obj);
+    return c.to_bytes();
+}
+
+fn Serde::from_bytes[T](bytes: [Int], obj: T) T {
+    c := Codec::reader(bytes);
+    return Codec::read_struct[T](c, obj);
+}
+
+fn Serde::to_hex[T](obj: T) String {
+    c := Codec::writer();
+    Codec::write_struct[T](c, obj);
+    return c.to_hex();
+}
+
+fn Serde::from_hex[T](hex: String, obj: T) T {
+    c := Codec::reader_hex(hex);
+    return Codec::read_struct[T](c, obj);
+}
+
+/// Serializes `obj` as binary and writes it to `path`, returning an `Error` on failure.
+fn Serde::to_file[T](path: String, obj: T) ! Error {
+    bs := Serde::to_bytes[T](obj);
+    try Fs::write_bytes(path, bs);
+}
+
+/// Reads binary bytes from `path` and deserializes them into `obj`, returning an `Error` on failure.
+fn Serde::from_file[T](path: String, obj: T) ! Error {
+    bs := try Fs::read_bytes(path);
+    Serde::from_bytes[T](bs, obj);
+}

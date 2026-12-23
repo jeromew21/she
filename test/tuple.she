@@ -1,0 +1,47 @@
+p: (Int, String) = (42, "she");
+println(p.0);
+println(p.1);
+
+q := (10, true, 2.5);
+println(q.0);
+println(q.1);
+println(q.2);
+
+println((1, "a") == (1, "a"));
+println((1, "a") != (1, "b"));
+
+fn swap(x: (Int, String)) (String, Int) {
+    return (x.1, x.0);
+}
+
+s := swap(p);
+println(s.0);
+println(s.1);
+
+m: (Int, Int) = (1, 2);
+m.0 = 99;
+println(m.0);
+println(m.1);
+
+partial: (Int, Int) = (20, 30);
+partial.1 = 45;
+println(partial.0);
+println(partial.1);
+
+nested := ((1, 2), 3);
+println(nested.0.1);
+println(nested.1);
+
+fn maybe_pair(n: Int) ?(Int, Int) {
+    if n <= 0 {
+        return null;
+    }
+    return (n, n * 10);
+}
+
+fn pair_sum(t: (Int, Int)) Int {
+    return t.0 + t.1;
+}
+
+println(pair_sum?(maybe_pair(-1)) == null);
+println(pair_sum?(maybe_pair(5)));

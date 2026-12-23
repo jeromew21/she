@@ -1,0 +1,3 @@
+import "std/list.she";
+help: [Int] = [];
+help.append("hello");

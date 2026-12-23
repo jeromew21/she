@@ -1,0 +1,5 @@
+U :: union { A: Int, B: String, C }
+println(U::A(5) == U::A(5));
+println(U::A(5) == U::A(6));
+println(U::C == U::C);
+println(U::B("hi") != U::C);

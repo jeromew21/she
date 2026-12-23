@@ -1,0 +1,26 @@
+Vec2 :: struct {
+    x: Int,
+    y: Int
+}
+
+fn Vec2::sum(v: Vec2) Int {
+    return v.x + v.y;
+}
+
+fn Vec2::version() Int {
+    return 42;
+}
+
+fn Int::add_ten(n: Int) Int {
+    return n + 10;
+}
+
+fn String::exclaim(s: String) String {
+    return s + "!";
+}
+
+v: Vec2 = { .x = 7, .y = 8 };
+println(Vec2::sum(v));
+println(Vec2::version());
+println(Int::add_ten(5));
+println(String::exclaim("she"));

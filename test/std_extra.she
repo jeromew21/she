@@ -1,0 +1,19 @@
+import "std/path.she";
+import "std/json.she";
+import "std/str.she";
+
+println(path_dir("a/b/c.she"));
+println(path_base("a/b/c.she"));
+println(path_ext("a/b/c.she"));
+println(path_join("a/b", "c.she"));
+
+q := String::from_char_code(34);
+raw := "{" + q + "name" + q + ":" + q + "she" + q + "," + q + "nums" + q + ":[1,2,3]," + q + "ok" + q + ":true}";
+parsed := Json::parse(raw);
+println(parsed.stringify());
+println(parsed.get("name").as_str());
+println(parsed.get("nums").at(1).as_int());
+println(parsed.get("ok").as_bool());
+println(parsed.get("missing").is_null());
+println(Json::parse("{bad}").is_null() == false);
+println(Json::parse("@").is_null());

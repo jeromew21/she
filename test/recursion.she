@@ -1,0 +1,66 @@
+// 1. Recursive functions (global and local)
+fn fact(n: Int) Int {
+    if n <= 1 {
+        return 1;
+    }
+    return n * fact(n - 1);
+}
+
+println(fact(6));
+
+fn fib(k: Int) Int {
+    if k <= 1 {
+        return k;
+    }
+    return fib(k - 1) + fib(k - 2);
+}
+
+fn outer(n: Int) Int {
+    fn id(x: Int) Int {
+        return x;
+    }
+    return fib(id(n));
+}
+
+println(outer(7));
+
+// 2. Recursive union + recursive type-namespaced evaluator
+Expr :: union {
+    Num: Int,
+    Add: (Expr, Expr),
+}
+
+fn Expr::eval(e: Expr) Int {
+    result: Int = 0;
+    match e {
+        Num(n) => {
+            result = n;
+        },
+        Add(pair) => {
+            result = Expr::eval(pair.0) + Expr::eval(pair.1);
+        },
+    }
+    return result;
+}
+
+tree := Expr::Add((
+    Expr::Num(10),
+    Expr::Add((Expr::Num(20), Expr::Num(12)))
+));
+println(Expr::eval(tree));
+
+// 3. Recursive struct (linked list) + optional call traversal
+Node :: struct {
+    val: Int,
+    next: ?Node,
+}
+
+fn Node::print_all(n: Node) {
+    println(n.val);
+    Node::print_all?(n.next);
+}
+
+n3: Node = { .val = 30, .next = null };
+n2: Node = { .val = 20, .next = n3 };
+n1: Node = { .val = 10, .next = n2 };
+Node::print_all(n1);

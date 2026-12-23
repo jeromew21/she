@@ -1,0 +1,1633 @@
+// 3D First-Person Arena Shooter in she (Raylib 3D)
+// Uses: cstruct + f32/u8/i32 direct Raylib bindings, std/math.she, std/vec.she (+,-,*,/), and tuple destructuring
+// Build: ./build/shec build examples/fps_arena.she -o /tmp/fps_arena examples/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+// Run:   /tmp/fps_arena
+
+import "std/raylib.she";
+import "std/list.she";
+import "std/math.she";
+import "std/vec.she";
+import "std/rand.she";
+
+// Direct C-ABI value structs matching Raylib
+RlColor :: cstruct {
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+}
+
+RlVec2 :: cstruct {
+    x: f32,
+    y: f32,
+}
+
+RlVec3 :: cstruct {
+    x: f32,
+    y: f32,
+    z: f32,
+}
+
+RlCamera3D :: cstruct {
+    position: RlVec3,
+    target: RlVec3,
+    up: RlVec3,
+    fovy: f32,
+    projection: i32,
+}
+
+extern fn ClearBackground(color: RlColor);
+extern fn BeginMode3D(camera: RlCamera3D);
+extern fn EndMode3D();
+extern fn DrawLine3D(startPos: RlVec3, endPos: RlVec3, color: RlColor);
+extern fn DrawPlane(centerPos: RlVec3, size: RlVec2, color: RlColor);
+extern fn DrawGrid(slices: i32, spacing: f32);
+extern fn DrawCube(position: RlVec3, width: f32, height: f32, length: f32, color: RlColor);
+extern fn DrawCubeWires(position: RlVec3, width: f32, height: f32, length: f32, color: RlColor);
+extern fn DrawSphere(centerPos: RlVec3, radius: f32, color: RlColor);
+extern fn DrawSphereWires(centerPos: RlVec3, radius: f32, rings: i32, slices: i32, color: RlColor);
+extern fn DrawCylinder(position: RlVec3, radiusTop: f32, radiusBottom: f32, height: f32, slices: i32, color: RlColor);
+extern fn DrawCylinderWires(position: RlVec3, radiusTop: f32, radiusBottom: f32, height: f32, slices: i32, color: RlColor);
+extern fn GetWorldToScreen(position: RlVec3, camera: RlCamera3D) RlVec2;
+
+W: const = 1280;
+H: const = 720;
+ARENA_HALF: const = 34.0;
+PLAYER_RADIUS: const = 0.55;
+EYE_HEIGHT: const = 1.65;
+GRAVITY: const = 22.0;
+JUMP_VEL: const = 9.4;
+MAX_MAG: const = 12;
+
+Key :: enum {
+    A = 65,
+    D = 68,
+    F = 70,
+    P = 80,
+    R = 82,
+    S = 83,
+    W = 87,
+}
+
+BoxKind :: enum {
+    Wall,
+    Pillar,
+    Crate,
+}
+
+EnemyKind :: enum {
+    Drone,
+    Rusher,
+    Heavy,
+}
+
+PickupKind :: enum {
+    Health,
+    Ammo,
+}
+
+fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
+    return r + g * 256 + b * 65536 + a * 16777216;
+}
+
+fn c_rgba(r: Int, g: Int, b: Int, a: Int) RlColor {
+    c: RlColor = { .r = r, .g = g, .b = b, .a = a };
+    return c;
+}
+
+fn v3f(x: Double, y: Double, z: Double) RlVec3 {
+    v: RlVec3 = { .x = x, .y = y, .z = z };
+    return v;
+}
+
+fn v2f(x: Double, y: Double) RlVec2 {
+    v: RlVec2 = { .x = x, .y = y };
+    return v;
+}
+
+COL_HP_GOOD: const     = rgba(62, 225, 130, 255);
+COL_HP_LOW: const      = rgba(245, 68, 82, 255);
+COL_AMMO: const        = rgba(75, 220, 255, 255);
+COL_LASER: const       = rgba(80, 245, 255, 255);
+COL_MUZZLE: const      = rgba(255, 230, 110, 255);
+COL_WHITE: const       = rgba(244, 247, 252, 255);
+COL_HUD_BG: const      = rgba(10, 14, 24, 210);
+COL_HUD_BORDER: const  = rgba(0, 200, 255, 130);
+COL_HURT: const        = rgba(230, 30, 45, 95);
+
+C_SKY: const         = c_rgba(8, 11, 22, 255);
+C_FLOOR: const       = c_rgba(18, 22, 34, 255);
+C_FLOOR_TILE: const  = c_rgba(24, 30, 46, 255);
+C_SHADOW: const      = c_rgba(6, 8, 14, 170);
+C_WALL: const        = c_rgba(34, 42, 62, 255);
+C_WALL_DARK: const   = c_rgba(22, 28, 42, 255);
+C_WALL_WIRE: const   = c_rgba(0, 210, 255, 255);
+C_NEON_PINK: const   = c_rgba(255, 55, 155, 255);
+C_NEON_CYAN: const   = c_rgba(50, 235, 255, 255);
+C_NEON_GLOW: const   = c_rgba(50, 235, 255, 75);
+C_PILLAR: const      = c_rgba(48, 58, 84, 255);
+C_PILLAR_WIRE: const = c_rgba(90, 220, 255, 255);
+C_CRATE: const       = c_rgba(96, 68, 46, 255);
+C_CRATE_WIRE: const  = c_rgba(235, 165, 85, 255);
+C_DRONE: const       = c_rgba(235, 62, 88, 255);
+C_DRONE_DARK: const  = c_rgba(110, 28, 44, 255);
+C_RUSHER: const      = c_rgba(255, 155, 35, 255);
+C_HEAVY: const       = c_rgba(175, 50, 230, 255);
+C_HEAVY_DARK: const  = c_rgba(85, 24, 120, 255);
+C_LASER: const       = c_rgba(80, 245, 255, 255);
+C_RICOCHET: const    = c_rgba(255, 95, 225, 255);
+C_EBULLET: const     = c_rgba(255, 65, 110, 255);
+C_MUZZLE: const      = c_rgba(255, 230, 110, 255);
+C_HP_GOOD: const     = c_rgba(62, 225, 130, 255);
+C_HP_GLOW: const     = c_rgba(62, 225, 130, 65);
+C_AMMO: const        = c_rgba(75, 220, 255, 255);
+C_AMMO_GLOW: const   = c_rgba(75, 220, 255, 65);
+C_WHITE: const       = c_rgba(244, 247, 252, 255);
+C_SUN: const         = c_rgba(255, 85, 145, 255);
+C_SUN_CORE: const    = c_rgba(255, 195, 110, 255);
+C_GUN_DARK: const    = c_rgba(28, 34, 48, 255);
+C_GUN_MID: const     = c_rgba(54, 66, 92, 255);
+
+VS_LIGHT: const = #embed("shaders/arena.vs");
+FS_LIGHT: const = #embed("shaders/arena.fs");
+
+flashlight_on := true;
+dyn_flash_x := 0.0;
+dyn_flash_y := 1.0;
+dyn_flash_z := 0.0;
+dyn_flash_r := 1.0;
+dyn_flash_g := 0.85;
+dyn_flash_b := 0.42;
+dyn_flash_int := 0.0;
+
+dyn_pulse_x := 0.0;
+dyn_pulse_y := 1.0;
+dyn_pulse_z := 0.0;
+dyn_pulse_r := 0.25;
+dyn_pulse_g := 0.92;
+dyn_pulse_b := 1.0;
+dyn_pulse_int := 0.0;
+
+sh_light := 0;
+t_floor := 0;
+t_wall := 0;
+t_pillar := 0;
+t_crate := 0;
+m_floor := 0;
+m_wall := 0;
+m_pillar := 0;
+m_crate := 0;
+m_drone := 0;
+m_rusher := 0;
+
+BoxCol :: struct {
+    x: Double,
+    y: Double,
+    z: Double,
+    w: Double,
+    h: Double,
+    l: Double,
+    col: RlColor,
+    wire: RlColor,
+    kind: BoxKind,
+}
+
+Enemy :: struct {
+    x: Double,
+    y: Double,
+    z: Double,
+    vx: Double,
+    vz: Double,
+    radius: Double,
+    hp: Int,
+    max_hp: Int,
+    speed: Double,
+    bob: Double,
+    hit_flash: Double,
+    fire_cd: Double,
+    kind: EnemyKind,
+}
+
+EnemyBullet :: struct {
+    pos: Vec3,
+    vel: Vec3,
+    life: Double,
+    bounces: Int,
+    col: RlColor,
+}
+
+Tracer :: struct {
+    start: RlVec3,
+    end: RlVec3,
+    life: Double,
+    col: RlColor,
+}
+
+Shockwave :: struct {
+    pos: RlVec3,
+    life: Double,
+    max_life: Double,
+    max_r: Double,
+    col: RlColor,
+}
+
+Particle3D :: struct {
+    pos: Vec3,
+    vel: Vec3,
+    life: Double,
+    size: Double,
+    col: RlColor,
+}
+
+Pickup :: struct {
+    x: Double,
+    y: Double,
+    z: Double,
+    kind: PickupKind,
+    bob: Double,
+    active: Bool,
+}
+
+Star :: struct {
+    x: Double,
+    y: Double,
+    z: Double,
+    size: Double,
+    col: RlColor,
+}
+
+Player :: struct {
+    x: Double,
+    y: Double,
+    z: Double,
+    vy: Double,
+    yaw: Double,
+    pitch: Double,
+    on_ground: Bool,
+    hp: Int,
+    max_hp: Int,
+    ammo: Int,
+    reload_t: Double,
+    fire_cd: Double,
+    recoil: Double,
+    hitmarker_t: Double,
+    hurt_t: Double,
+    invuln_t: Double,
+    walk_bob: Double,
+    score: Int,
+    kills: Int,
+    wave: Int,
+    wave_banner_t: Double,
+    paused: Bool,
+    dead: Bool,
+    time_s: Double,
+}
+
+boxes: [BoxCol] = [];
+enemies: [Enemy] = [];
+ebullets: [EnemyBullet] = [];
+tracers: [Tracer] = [];
+shockwaves: [Shockwave] = [];
+particles: [Particle3D] = [];
+pickups: [Pickup] = [];
+stars: [Star] = [];
+
+fn rand_range(lo: Double, hi: Double) Double {
+    r := Rand::range(0, 10000);
+    t := (r * 1.0) / 10000.0;
+    return lo + (hi - lo) * t;
+}
+
+fn add_box(x: Double, y: Double, z: Double, w: Double, h: Double, l: Double, col: RlColor, wire: RlColor, kind: BoxKind) {
+    b: BoxCol = {
+        .x = x,
+        .y = y,
+        .z = z,
+        .w = w,
+        .h = h,
+        .l = l,
+        .col = col,
+        .wire = wire,
+        .kind = kind,
+    };
+    boxes.append(b);
+}
+
+fn add_ramp(x1: Double, z1: Double, x2: Double, z2: Double, y_bot: Double, y_top: Double, width: Double, steps: Int, col: RlColor, wire: RlColor) {
+    i := 0;
+    dx := (x2 - x1) / steps;
+    dz := (z2 - z1) / steps;
+    dy := (y_top - y_bot) / steps;
+    is_x := Math::abs_f(dx) >= Math::abs_f(dz);
+    step_len := Math::sqrt(dx * dx + dz * dz) + 0.12;
+    while i < steps {
+        cx := x1 + dx * (i + 0.5);
+        cz := z1 + dz * (i + 0.5);
+        top_y := y_bot + dy * (i + 1);
+        h := top_y - y_bot;
+        if h < 0.25 { h = 0.25; }
+        cy := y_bot + h * 0.5;
+        if is_x {
+            add_box(cx, cy, cz, step_len, h, width, col, wire, BoxKind::Wall);
+        } else {
+            add_box(cx, cy, cz, width, h, step_len, col, wire, BoxKind::Wall);
+        }
+        i += 1;
+    }
+}
+
+fn build_arena() {
+    boxes = [];
+    // Perimeter walls (tall reflective cyber walls)
+    add_box(0.0, 4.0, -ARENA_HALF - 0.5, ARENA_HALF * 2.0 + 2.0, 8.0, 1.0, C_WALL, C_WALL_WIRE, BoxKind::Wall);
+    add_box(0.0, 4.0,  ARENA_HALF + 0.5, ARENA_HALF * 2.0 + 2.0, 8.0, 1.0, C_WALL, C_WALL_WIRE, BoxKind::Wall);
+    add_box(-ARENA_HALF - 0.5, 4.0, 0.0, 1.0, 8.0, ARENA_HALF * 2.0 + 2.0, C_WALL, C_WALL_WIRE, BoxKind::Wall);
+    add_box( ARENA_HALF + 0.5, 4.0, 0.0, 1.0, 8.0, ARENA_HALF * 2.0 + 2.0, C_WALL, C_WALL_WIRE, BoxKind::Wall);
+
+    // 4 Towering reflective neon pillars
+    add_box(-14.0, 4.2, -14.0, 2.4, 8.4, 2.4, C_PILLAR, C_PILLAR_WIRE, BoxKind::Pillar);
+    add_box( 14.0, 4.2, -14.0, 2.4, 8.4, 2.4, C_PILLAR, C_PILLAR_WIRE, BoxKind::Pillar);
+    add_box(-14.0, 4.2,  14.0, 2.4, 8.4, 2.4, C_PILLAR, C_PILLAR_WIRE, BoxKind::Pillar);
+    add_box( 14.0, 4.2,  14.0, 2.4, 8.4, 2.4, C_PILLAR, C_PILLAR_WIRE, BoxKind::Pillar);
+
+    // --- LEVEL 1 & 2: Central Two-Tier Command Tower ---
+    // Lower deck (top at y = 2.0)
+    add_box(0.0, 1.7, 0.0, 10.0, 0.6, 10.0, C_WALL_DARK, C_NEON_CYAN, BoxKind::Wall);
+    // Support columns under lower deck
+    add_box(-4.2, 0.85, -4.2, 1.1, 1.7, 1.1, C_PILLAR, C_PILLAR_WIRE, BoxKind::Pillar);
+    add_box( 4.2, 0.85, -4.2, 1.1, 1.7, 1.1, C_PILLAR, C_PILLAR_WIRE, BoxKind::Pillar);
+    add_box(-4.2, 0.85,  4.2, 1.1, 1.7, 1.1, C_PILLAR, C_PILLAR_WIRE, BoxKind::Pillar);
+    add_box( 4.2, 0.85,  4.2, 1.1, 1.7, 1.1, C_PILLAR, C_PILLAR_WIRE, BoxKind::Pillar);
+    // 4 wide ramps up to central lower deck
+    add_ramp(0.0, -10.5, 0.0, -5.0, 0.0, 2.0, 3.6, 7, C_WALL_DARK, C_NEON_CYAN);
+    add_ramp(0.0,  10.5, 0.0,  5.0, 0.0, 2.0, 3.6, 7, C_WALL_DARK, C_NEON_CYAN);
+    add_ramp(-10.5, 0.0, -5.0, 0.0, 0.0, 2.0, 3.6, 7, C_WALL_DARK, C_NEON_CYAN);
+    add_ramp( 10.5, 0.0,  5.0, 0.0, 0.0, 2.0, 3.6, 7, C_WALL_DARK, C_NEON_CYAN);
+
+    // Upper sniper pad (top at y = 4.2)
+    add_box(0.0, 3.9, 0.0, 5.2, 0.6, 5.2, C_WALL, C_NEON_PINK, BoxKind::Wall);
+    // Side step-ramps from lower deck (y=2.0) to upper pad (y=4.2)
+    add_ramp(-4.8, 0.0, -2.5, 0.0, 2.0, 4.2, 2.2, 6, C_WALL_DARK, C_NEON_PINK);
+    add_ramp( 4.8, 0.0,  2.5, 0.0, 2.0, 4.2, 2.2, 6, C_WALL_DARK, C_NEON_PINK);
+    // Cover crates on upper sniper pad
+    add_box(0.0, 4.7, -2.1, 2.4, 1.0, 0.8, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+    add_box(0.0, 4.7,  2.1, 2.4, 1.0, 0.8, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+
+    // --- LEVEL 2: Outer Elevated Catwalk Ring (top at y = 3.2) ---
+    // North & South mezzanines
+    add_box(0.0, 2.9, -24.5, 30.0, 0.6, 6.5, C_WALL_DARK, C_NEON_PINK, BoxKind::Wall);
+    add_box(0.0, 2.9,  24.5, 30.0, 0.6, 6.5, C_WALL_DARK, C_NEON_PINK, BoxKind::Wall);
+    // East & West overlook bridges connecting N & S mezzanines
+    add_box(-24.5, 2.9, 0.0, 6.5, 0.6, 42.5, C_WALL_DARK, C_NEON_CYAN, BoxKind::Wall);
+    add_box( 24.5, 2.9, 0.0, 6.5, 0.6, 42.5, C_WALL_DARK, C_NEON_CYAN, BoxKind::Wall);
+
+    // Ramps from ground floor (y=0) up to North/South mezzanines (y=3.2)
+    add_ramp(-10.0, -13.0, -10.0, -21.2, 0.0, 3.2, 3.4, 10, C_WALL_DARK, C_NEON_PINK);
+    add_ramp( 10.0,  13.0,  10.0,  21.2, 0.0, 3.2, 3.4, 10, C_WALL_DARK, C_NEON_PINK);
+    add_ramp(-13.0,  10.0, -21.2,  10.0, 0.0, 3.2, 3.4, 10, C_WALL_DARK, C_NEON_CYAN);
+    add_ramp( 13.0, -10.0,  21.2, -10.0, 0.0, 3.2, 3.4, 10, C_WALL_DARK, C_NEON_CYAN);
+
+    // Cover crates on elevated catwalks (y_top = 3.2 -> crate center y = 3.95)
+    add_box( 0.0, 3.95, -22.2, 3.6, 1.5, 1.2, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+    add_box( 0.0, 3.95,  22.2, 3.6, 1.5, 1.2, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+    add_box(-22.2, 3.95,  0.0, 1.2, 1.5, 3.6, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+    add_box( 22.2, 3.95,  0.0, 1.2, 1.5, 3.6, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+
+    // Ground-floor tactical crates & corner cover
+    add_box(-19.5, 0.9, -19.5, 3.0, 1.8, 1.6, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+    add_box( 19.5, 0.9, -19.5, 3.0, 1.8, 1.6, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+    add_box(-19.5, 0.9,  19.5, 3.0, 1.8, 1.6, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+    add_box( 19.5, 0.9,  19.5, 3.0, 1.8, 1.6, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+    add_box(-7.5, 0.85, -16.5, 3.2, 1.7, 1.8, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+    add_box( 7.5, 0.85,  16.5, 3.2, 1.7, 1.8, C_CRATE, C_CRATE_WIRE, BoxKind::Crate);
+
+    // Distant cyber-sky stars/motes
+    stars = [];
+    i := 0;
+    while i < 75 {
+        ang := rand_range(0.0, 6.283);
+        dist := rand_range(55.0, 110.0);
+        scol := C_WHITE;
+        if i - (i / 3) * 3 == 0 { scol = C_NEON_CYAN; }
+        if i - (i / 5) * 5 == 0 { scol = C_NEON_PINK; }
+        st: Star = {
+            .x = Math::cos(ang) * dist,
+            .y = rand_range(12.0, 52.0),
+            .z = Math::sin(ang) * dist,
+            .size = rand_range(0.22, 0.55),
+            .col = scol,
+        };
+        stars.append(st);
+        i += 1;
+    }
+}
+
+fn add_pickup(x: Double, y: Double, z: Double, kind: PickupKind, bob: Double) {
+    pk: Pickup = {
+        .x = x,
+        .y = y,
+        .z = z,
+        .kind = kind,
+        .bob = bob,
+        .active = true,
+    };
+    pickups.append(pk);
+}
+
+fn init_pickups() {
+    pickups = [];
+    // Ground corners
+    add_pickup(-29.0, 0.75, -29.0, PickupKind::Health, 0.0);
+    add_pickup( 29.0, 0.75,  29.0, PickupKind::Health, 1.5);
+    add_pickup(-29.0, 0.75,  29.0, PickupKind::Ammo, 3.0);
+    add_pickup( 29.0, 0.75, -29.0, PickupKind::Ammo, 4.5);
+    // Elevated platforms
+    add_pickup(0.0, 4.95, 0.0, PickupKind::Health, 0.8);
+    add_pickup(-24.5, 3.95, 0.0, PickupKind::Ammo, 2.1);
+    add_pickup( 24.5, 3.95, 0.0, PickupKind::Ammo, 3.7);
+}
+
+fn spawn_wave(wave: Int, px: Double, pz: Double) {
+    count := 2 + wave;
+    if count > 10 { count = 10; }
+    i := 0;
+    while i < count {
+        sx := 0.0;
+        sy := 1.15;
+        sz := 0.0;
+        edge := Rand::range(0, 5);
+        if edge == 0 { sx = rand_range(-30.0, 30.0); sz = -30.5; }
+        if edge == 1 { sx = rand_range(-30.0, 30.0); sz =  30.5; }
+        if edge == 2 { sx = -30.5; sz = rand_range(-30.0, 30.0); }
+        if edge == 3 { sx =  30.5; sz = rand_range(-30.0, 30.0); }
+        if edge == 4 {
+            // Spawn on elevated mezzanine
+            if Rand::range(0, 2) == 0 { sx = rand_range(-12.0, 12.0); sz = -24.5; } else { sx = rand_range(-12.0, 12.0); sz = 24.5; }
+            sy = 4.35;
+        }
+
+        dx := sx - px;
+        dz := sz - pz;
+        if dx * dx + dz * dz < 81.0 {
+            sx = -sx;
+            sz = -sz;
+        }
+
+        roll := Rand::range(0, 10);
+        kind := EnemyKind::Drone;
+        hp := 3 + wave / 2;
+        spd := 2.0 + Math::min_f(1.5, wave * 0.12);
+        rad := 0.65;
+        if wave >= 2 and roll >= 7 {
+            kind = EnemyKind::Rusher;
+            hp = 2 + wave / 3;
+            spd = 3.2 + Math::min_f(1.8, wave * 0.15);
+            rad = 0.55;
+        } else if wave >= 3 and roll <= 1 {
+            kind = EnemyKind::Heavy;
+            hp = 7 + wave;
+            spd = 1.4 + Math::min_f(1.0, wave * 0.08);
+            rad = 0.95;
+        }
+
+        e: Enemy = {
+            .x = sx,
+            .y = sy,
+            .z = sz,
+            .vx = 0.0,
+            .vz = 0.0,
+            .radius = rad,
+            .hp = hp,
+            .max_hp = hp,
+            .speed = spd,
+            .bob = rand_range(0.0, 6.28),
+            .hit_flash = 0.0,
+            .fire_cd = rand_range(0.9, 2.1),
+            .kind = kind,
+        };
+        enemies.append(e);
+        i += 1;
+    }
+}
+
+fn spawn_particles(pos: Vec3, count: Int, speed: Double, col: RlColor) {
+    i := 0;
+    while i < count {
+        ang := rand_range(0.0, 6.283);
+        up := rand_range(0.2, 1.0);
+        spd := rand_range(speed * 0.4, speed);
+        pt: Particle3D = {
+            .pos = pos,
+            .vel = Vec3::new(Math::cos(ang) * spd, up * spd, Math::sin(ang) * spd),
+            .life = rand_range(0.25, 0.6),
+            .size = rand_range(0.08, 0.18),
+            .col = col,
+        };
+        particles.append(pt);
+        i += 1;
+    }
+}
+
+fn spawn_shockwave(pos: Vec3, max_r: Double, col: RlColor) {
+    sw: Shockwave = {
+        .pos = v3f(pos.x, pos.y, pos.z),
+        .life = 0.26,
+        .max_life = 0.26,
+        .max_r = max_r,
+        .col = col,
+    };
+    shockwaves.append(sw);
+}
+
+fn resolve_xz_collisions_3d(x: Double, y: Double, z: Double, radius: Double, height: Double, step_up: Double) (Double, Double) {
+    nx := x;
+    nz := z;
+    i := 0;
+    while i < boxes.length() {
+        b := boxes[i];
+        b_bot := b.y - b.h * 0.5;
+        b_top := b.y + b.h * 0.5;
+        if b_top > y + step_up and b_bot < y + height {
+            hw := b.w * 0.5;
+            hl := b.l * 0.5;
+            cx := Math::clamp_f(nx, b.x - hw, b.x + hw);
+            cz := Math::clamp_f(nz, b.z - hl, b.z + hl);
+            dx := nx - cx;
+            dz := nz - cz;
+            d2 := dx * dx + dz * dz;
+            if d2 < radius * radius {
+                if d2 > 0.00001 {
+                    d := Math::sqrt(d2);
+                    push := radius - d;
+                    nx = nx + (dx / d) * push;
+                    nz = nz + (dz / d) * push;
+                } else {
+                    pen_x := (hw + radius) - Math::abs_f(nx - b.x);
+                    pen_z := (hl + radius) - Math::abs_f(nz - b.z);
+                    if pen_x < pen_z {
+                        if nx < b.x { nx = b.x - hw - radius; } else { nx = b.x + hw + radius; }
+                    } else if nz < b.z { nz = b.z - hl - radius; } else { nz = b.z + hl + radius; }
+                }
+            }
+        }
+        i += 1;
+    }
+    lim := ARENA_HALF - radius;
+    return (Math::clamp_f(nx, -lim, lim), Math::clamp_f(nz, -lim, lim));
+}
+
+fn ground_height_at(x: Double, y: Double, z: Double, radius: Double, step_up: Double) Double {
+    best_y := 0.0;
+    r := radius * 0.85;
+    i := 0;
+    while i < boxes.length() {
+        b := boxes[i];
+        b_top := b.y + b.h * 0.5;
+        if b_top <= y + step_up and b_top > best_y {
+            hw := b.w * 0.5 + r;
+            hl := b.l * 0.5 + r;
+            if Math::abs_f(x - b.x) <= hw and Math::abs_f(z - b.z) <= hl {
+                best_y = b_top;
+            }
+        }
+        i += 1;
+    }
+    return best_y;
+}
+
+fn ray_box_norm(orig: Vec3, dir: Vec3, b: BoxCol) (Double, Vec3) {
+    min_x := b.x - b.w * 0.5;
+    max_x := b.x + b.w * 0.5;
+    min_y := b.y - b.h * 0.5;
+    max_y := b.y + b.h * 0.5;
+    min_z := b.z - b.l * 0.5;
+    max_z := b.z + b.l * 0.5;
+
+    tmin := 0.0;
+    tmax := 200.0;
+    nx := 0.0;
+    ny := 0.0;
+    nz := 0.0;
+
+    if Math::abs_f(dir.x) < 0.000001 {
+        if orig.x < min_x or orig.x > max_x { return (-1.0, Vec3::new(0.0, 0.0, 0.0)); }
+    } else {
+        inv := 1.0 / dir.x;
+        t1 := (min_x - orig.x) * inv;
+        t2 := (max_x - orig.x) * inv;
+        sx := -1.0;
+        if t1 > t2 { t1, t2 = t2, t1; sx = 1.0; }
+        if t1 > tmin { tmin = t1; nx = sx; ny = 0.0; nz = 0.0; }
+        if t2 < tmax { tmax = t2; }
+        if tmin > tmax { return (-1.0, Vec3::new(0.0, 0.0, 0.0)); }
+    }
+
+    if Math::abs_f(dir.y) < 0.000001 {
+        if orig.y < min_y or orig.y > max_y { return (-1.0, Vec3::new(0.0, 0.0, 0.0)); }
+    } else {
+        inv := 1.0 / dir.y;
+        t1 := (min_y - orig.y) * inv;
+        t2 := (max_y - orig.y) * inv;
+        sy := -1.0;
+        if t1 > t2 { t1, t2 = t2, t1; sy = 1.0; }
+        if t1 > tmin { tmin = t1; nx = 0.0; ny = sy; nz = 0.0; }
+        if t2 < tmax { tmax = t2; }
+        if tmin > tmax { return (-1.0, Vec3::new(0.0, 0.0, 0.0)); }
+    }
+
+    if Math::abs_f(dir.z) < 0.000001 {
+        if orig.z < min_z or orig.z > max_z { return (-1.0, Vec3::new(0.0, 0.0, 0.0)); }
+    } else {
+        inv := 1.0 / dir.z;
+        t1 := (min_z - orig.z) * inv;
+        t2 := (max_z - orig.z) * inv;
+        sz := -1.0;
+        if t1 > t2 { t1, t2 = t2, t1; sz = 1.0; }
+        if t1 > tmin { tmin = t1; nx = 0.0; ny = 0.0; nz = sz; }
+        if t2 < tmax { tmax = t2; }
+        if tmin > tmax { return (-1.0, Vec3::new(0.0, 0.0, 0.0)); }
+    }
+
+    if tmin >= 0.0 { return (tmin, Vec3::new(nx, ny, nz)); }
+    return (-1.0, Vec3::new(0.0, 0.0, 0.0));
+}
+
+fn ray_box(orig: Vec3, dir: Vec3, b: BoxCol) Double {
+    (t, _) := ray_box_norm(orig, dir, b);
+    return t;
+}
+
+fn has_los(a: Vec3, b: Vec3) Bool {
+    d := b - a;
+    dist := d.len();
+    if dist < 0.05 { return true; }
+    dir := d / dist;
+    bi := 0;
+    while bi < boxes.length() {
+        wt := ray_box(a, dir, boxes[bi]);
+        if wt > 0.0 and wt < dist - 0.15 {
+            return false;
+        }
+        bi += 1;
+    }
+    return true;
+}
+
+fn ray_sphere(orig: Vec3, dir: Vec3, center: Vec3, r: Double) Double {
+    f := orig - center;
+    b := f.dot(dir);
+    c := f.len_sq() - r * r;
+    disc := b * b - c;
+    if disc < 0.0 { return -1.0; }
+    t := -b - Math::sqrt(disc);
+    if t >= 0.0 { return t; }
+    return -1.0;
+}
+
+fn new_player() Player {
+    np: Player = {
+        .x = 0.0,
+        .y = 0.0,
+        .z = 15.0,
+        .vy = 0.0,
+        .yaw = -1.5708,
+        .pitch = 0.0,
+        .on_ground = true,
+        .hp = 100,
+        .max_hp = 100,
+        .ammo = MAX_MAG,
+        .reload_t = 0.0,
+        .fire_cd = 0.0,
+        .recoil = 0.0,
+        .hitmarker_t = 0.0,
+        .hurt_t = 0.0,
+        .invuln_t = 0.0,
+        .walk_bob = 0.0,
+        .score = 0,
+        .kills = 0,
+        .wave = 1,
+        .wave_banner_t = 2.2,
+        .paused = false,
+        .dead = false,
+        .time_s = 0.0,
+    };
+    return np;
+}
+
+fn reset_game() Player {
+    enemies = [];
+    ebullets = [];
+    tracers = [];
+    shockwaves = [];
+    particles = [];
+    init_pickups();
+    np := new_player();
+    spawn_wave(1, np.x, np.z);
+    return np;
+}
+
+fn fire_weapon(p: Player) Player {
+    p.ammo -= 1;
+    p.fire_cd = 0.14;
+    p.recoil = 1.0;
+
+    eye := Vec3::new(p.x, p.y + EYE_HEIGHT, p.z);
+    cp := Math::cos(p.pitch);
+    dir := Vec3::new(cp * Math::cos(p.yaw), Math::sin(p.pitch), cp * Math::sin(p.yaw));
+    right := Vec3::new(-Math::sin(p.yaw), 0.0, Math::cos(p.yaw));
+    muzzle := eye + dir * 0.72 + right * 0.24 - Vec3::new(0.0, 0.17, 0.0);
+
+    dyn_flash_x = muzzle.x;
+    dyn_flash_y = muzzle.y;
+    dyn_flash_z = muzzle.z;
+    dyn_flash_r = 1.0;
+    dyn_flash_g = 0.85;
+    dyn_flash_b = 0.42;
+    dyn_flash_int = 2.6;
+
+    cur_orig := eye;
+    cur_dir := dir;
+    vis_start := muzzle;
+    bounce := 0;
+    while bounce <= 2 {
+        best_t := 85.0;
+        hit_box_idx := -1;
+        hit_norm := Vec3::new(0.0, 1.0, 0.0);
+        bi := 0;
+        while bi < boxes.length() {
+            (wt, wn) := ray_box_norm(cur_orig, cur_dir, boxes[bi]);
+            if wt > 0.0 and wt < best_t {
+                best_t = wt;
+                hit_box_idx = bi;
+                hit_norm = wn;
+            }
+            bi += 1;
+        }
+
+        hit_idx := -1;
+        ei := 0;
+        while ei < enemies.length() {
+            e := enemies[ei];
+            et := ray_sphere(cur_orig, cur_dir, Vec3::new(e.x, e.y, e.z), e.radius * 1.18);
+            if et > 0.0 and et < best_t {
+                best_t = et;
+                hit_idx = ei;
+            }
+            ei += 1;
+        }
+
+        hit_pt := cur_orig + cur_dir * best_t;
+        tcol := C_LASER;
+        if bounce > 0 { tcol = C_RICOCHET; }
+        tr: Tracer = {
+            .start = v3f(vis_start.x, vis_start.y, vis_start.z),
+            .end = v3f(hit_pt.x, hit_pt.y, hit_pt.z),
+            .life = 0.12,
+            .col = tcol,
+        };
+        tracers.append(tr);
+
+        dyn_pulse_x = hit_pt.x;
+        dyn_pulse_y = hit_pt.y;
+        dyn_pulse_z = hit_pt.z;
+        dyn_pulse_r = 0.25;
+        dyn_pulse_g = 0.92;
+        dyn_pulse_b = 1.0;
+        if bounce > 0 { dyn_pulse_r = 1.0; dyn_pulse_g = 0.35; dyn_pulse_b = 0.88; }
+        dyn_pulse_int = 2.4;
+
+        if hit_idx >= 0 {
+            e := enemies[hit_idx];
+            e.hp -= 1;
+            e.hit_flash = 0.12;
+            e.vx = e.vx + cur_dir.x * 5.0;
+            e.vz = e.vz + cur_dir.z * 5.0;
+            p.hitmarker_t = 0.15;
+            spawn_particles(hit_pt, 10, 6.5, C_MUZZLE);
+            spawn_shockwave(hit_pt, 0.9, C_MUZZLE);
+            if e.hp <= 0 {
+                ecol := C_DRONE;
+                pts := 100;
+                if e.kind == EnemyKind::Rusher { ecol = C_RUSHER; pts = 140; }
+                if e.kind == EnemyKind::Heavy { ecol = C_HEAVY; pts = 250; }
+                if bounce > 0 { pts = pts + 50; }
+                epos := Vec3::new(e.x, e.y, e.z);
+                spawn_particles(epos, 24, 10.0, ecol);
+                spawn_shockwave(epos, e.radius * 2.8, ecol);
+                dyn_flash_x = epos.x;
+                dyn_flash_y = epos.y + 0.5;
+                dyn_flash_z = epos.z;
+                dyn_flash_r = 1.0;
+                dyn_flash_g = 0.30;
+                dyn_flash_b = 0.50;
+                if e.kind == EnemyKind::Rusher { dyn_flash_r = 1.0; dyn_flash_g = 0.62; dyn_flash_b = 0.15; }
+                if e.kind == EnemyKind::Heavy { dyn_flash_r = 0.75; dyn_flash_g = 0.25; dyn_flash_b = 1.0; }
+                dyn_flash_int = 3.8;
+                p.score += pts;
+                p.kills += 1;
+                enemies.delete(hit_idx);
+            } else {
+                enemies[hit_idx] = e;
+            }
+            bounce = 99;
+        } else if hit_box_idx >= 0 {
+            hb := boxes[hit_box_idx];
+            // Metallic outer walls and neon pillars reflect shots; crates absorb
+            if (hb.kind == BoxKind::Wall or hb.kind == BoxKind::Pillar) and bounce < 2 {
+                spawn_particles(hit_pt, 7, 5.5, C_RICOCHET);
+                spawn_shockwave(hit_pt, 0.65, C_RICOCHET);
+                cur_dir = cur_dir - hit_norm * (2.0 * cur_dir.dot(hit_norm));
+                cur_orig = hit_pt + hit_norm * 0.03;
+                vis_start = hit_pt;
+                bounce += 1;
+            } else {
+                spawn_particles(hit_pt, 6, 4.5, tcol);
+                spawn_shockwave(hit_pt, 0.55, tcol);
+                bounce = 99;
+            }
+        } else {
+            bounce = 99;
+        }
+    }
+
+    if p.ammo <= 0 and p.reload_t <= 0.0 {
+        p.reload_t = 1.05;
+    }
+    return p;
+}
+
+fn draw_sky_and_environment(time_s: Double) {
+    // Distant retro-synth sun & orbital rings
+    DrawSphere(v3f(0.0, 22.0, -95.0), 14.0, C_SUN);
+    DrawSphere(v3f(0.0, 24.5, -93.0), 9.5, C_SUN_CORE);
+    DrawCylinderWires(v3f(0.0, 22.0, -95.0), 21.0, 21.0, 0.4, 24, C_NEON_PINK);
+
+    // Distant perimeter monolith towers outside arena
+    DrawCube(v3f(-36.0, 14.0, -36.0), 5.0, 28.0, 5.0, C_WALL_DARK);
+    DrawCubeWires(v3f(-36.0, 14.0, -36.0), 5.1, 28.1, 5.1, C_NEON_PINK);
+    DrawCube(v3f( 36.0, 16.0, -36.0), 5.0, 32.0, 5.0, C_WALL_DARK);
+    DrawCubeWires(v3f( 36.0, 16.0, -36.0), 5.1, 32.1, 5.1, C_NEON_CYAN);
+    DrawCube(v3f(-36.0, 15.0,  36.0), 5.0, 30.0, 5.0, C_WALL_DARK);
+    DrawCubeWires(v3f(-36.0, 15.0,  36.0), 5.1, 30.1, 5.1, C_NEON_CYAN);
+    DrawCube(v3f( 36.0, 13.0,  36.0), 5.0, 26.0, 5.0, C_WALL_DARK);
+    DrawCubeWires(v3f( 36.0, 13.0,  36.0), 5.1, 26.1, 5.1, C_NEON_PINK);
+
+    // Overhead cyber-dome arches
+    DrawCube(v3f(0.0, 15.5, -12.0), 68.0, 0.35, 0.55, C_WALL_DARK);
+    DrawCubeWires(v3f(0.0, 15.5, -12.0), 68.1, 0.4, 0.6, C_NEON_CYAN);
+    DrawCube(v3f(0.0, 15.5,  12.0), 68.0, 0.35, 0.55, C_WALL_DARK);
+    DrawCubeWires(v3f(0.0, 15.5,  12.0), 68.1, 0.4, 0.6, C_NEON_PINK);
+    DrawCube(v3f(-12.0, 15.5, 0.0), 0.55, 0.35, 68.0, C_WALL_DARK);
+    DrawCubeWires(v3f(-12.0, 15.5, 0.0), 0.6, 0.4, 68.1, C_NEON_CYAN);
+    DrawCube(v3f( 12.0, 15.5, 0.0), 0.55, 0.35, 68.0, C_WALL_DARK);
+    DrawCubeWires(v3f( 12.0, 15.5, 0.0), 0.6, 0.4, 68.1, C_NEON_PINK);
+
+    // Stars / sky motes
+    si := 0;
+    while si < stars.length() {
+        st := stars[si];
+        pulse := st.size + Math::sin(time_s * 2.5 + si * 0.7) * 0.08;
+        DrawCube(v3f(st.x, st.y, st.z), pulse, pulse, pulse, st.col);
+        si += 1;
+    }
+
+    // Floor & subtle checkered center pad + neon grid
+    Rl::draw_model_ex(m_floor, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, RL_WHITE);
+    DrawPlane(v3f(0.0, 0.01, 0.0), v2f(14.0, 14.0), C_FLOOR_TILE);
+    DrawGrid(44, 1.0);
+    DrawCylinderWires(v3f(0.0, 0.02, 0.0), 6.5, 6.5, 0.02, 24, C_NEON_CYAN);
+}
+
+fn draw_architecture(time_s: Double) {
+    bi := 0;
+    while bi < boxes.length() {
+        b := boxes[bi];
+        if b.kind == BoxKind::Crate {
+            Rl::draw_model_ex(m_crate, b.x, b.y, b.z, 0.0, 1.0, 0.0, 0.0, b.w, b.h, b.l, RL_WHITE);
+        } else if b.kind == BoxKind::Pillar {
+            Rl::draw_model_ex(m_pillar, b.x, b.y, b.z, 0.0, 1.0, 0.0, 0.0, b.w, b.h, b.l, RL_WHITE);
+        } else {
+            Rl::draw_model_ex(m_wall, b.x, b.y, b.z, 0.0, 1.0, 0.0, 0.0, b.w, b.h, b.l, RL_WHITE);
+        }
+        DrawCubeWires(v3f(b.x, b.y, b.z), b.w + 0.02, b.h + 0.02, b.l + 0.02, b.wire);
+
+        if b.kind == BoxKind::Pillar {
+            // Pillar base plinth, top capital, and glowing energy band
+            DrawCube(v3f(b.x, 0.25, b.z), b.w + 0.5, 0.5, b.l + 0.5, C_WALL_DARK);
+            DrawCube(v3f(b.x, b.h - 0.25, b.z), b.w + 0.5, 0.5, b.l + 0.5, C_WALL_DARK);
+            DrawCube(v3f(b.x, b.y + 0.4, b.z), b.w + 0.14, 0.22, b.l + 0.14, C_NEON_CYAN);
+            DrawCube(v3f(b.x, b.y - 0.9, b.z), b.w + 0.14, 0.16, b.l + 0.14, C_NEON_PINK);
+        } else if b.kind == BoxKind::Wall and b.h > 4.0 {
+            // Perimeter wall glowing trim stripe
+            DrawCube(v3f(b.x, 3.6, b.z), b.w + 0.08, 0.18, b.l + 0.08, C_NEON_CYAN);
+            DrawCube(v3f(b.x, 1.2, b.z), b.w + 0.08, 0.12, b.l + 0.08, C_NEON_PINK);
+        }
+        bi += 1;
+    }
+
+    // 4 Corner beacon spires
+    beacon_h := 1.2 + Math::sin(time_s * 3.0) * 0.25;
+    DrawSphere(v3f(-32.5, 8.8 + beacon_h * 0.3, -32.5), 0.65, C_NEON_PINK);
+    DrawSphere(v3f( 32.5, 8.8 + beacon_h * 0.3, -32.5), 0.65, C_NEON_CYAN);
+    DrawSphere(v3f(-32.5, 8.8 + beacon_h * 0.3,  32.5), 0.65, C_NEON_CYAN);
+    DrawSphere(v3f( 32.5, 8.8 + beacon_h * 0.3,  32.5), 0.65, C_NEON_PINK);
+}
+
+fn draw_enemy_model(e: Enemy) {
+    // Ground shadow disc
+    DrawCylinder(v3f(e.x, 0.02, e.z), e.radius * 0.95, e.radius * 0.95, 0.02, 12, C_SHADOW);
+
+    col := C_DRONE;
+    dark := C_DRONE_DARK;
+    if e.kind == EnemyKind::Rusher { col = C_RUSHER; dark = C_WALL_DARK; }
+    if e.kind == EnemyKind::Heavy { col = C_HEAVY; dark = C_HEAVY_DARK; }
+    if e.hit_flash > 0.0 { col = C_WHITE; dark = C_WHITE; }
+
+    if e.kind == EnemyKind::Drone {
+        // Armored drone + side wing fins + glowing eye
+        s := e.radius * 1.45;
+        tint := rgba(235, 62, 88, 255);
+        if e.hit_flash > 0.0 { tint = COL_WHITE; }
+        Rl::draw_model_ex(m_drone, e.x, e.y, e.z, 0.0, 1.0, 0.0, 0.0, s, s, s, tint);
+        DrawCubeWires(v3f(e.x, e.y, e.z), s + 0.06, s + 0.06, s + 0.06, C_WHITE);
+        wing_y := e.y + Math::sin(e.bob * 2.0) * 0.14;
+        DrawCube(v3f(e.x, wing_y, e.z), s * 1.85, s * 0.28, s * 0.45, dark);
+        DrawSphere(v3f(e.x, e.y + 0.08, e.z), s * 0.28, C_MUZZLE);
+    } else if e.kind == EnemyKind::Rusher {
+        // Plasma rusher sphere + orbiting wireframe shell
+        tint := rgba(255, 155, 35, 255);
+        if e.hit_flash > 0.0 { tint = COL_WHITE; }
+        r := e.radius * 0.85;
+        Rl::draw_model_ex(m_rusher, e.x, e.y, e.z, 0.0, 1.0, 0.0, 0.0, r, r, r, tint);
+        DrawSphereWires(v3f(e.x, e.y, e.z), e.radius * 1.15, 8, 8, C_WHITE);
+        DrawCylinderWires(v3f(e.x, e.y, e.z), e.radius * 1.3, e.radius * 1.3, 0.12, 10, C_MUZZLE);
+    } else {
+        // Heavy brute: torso cylinder + shoulder pauldrons + head visor
+        DrawCylinder(v3f(e.x, e.y - 0.6, e.z), e.radius * 0.78, e.radius * 0.95, 1.75, 10, col);
+        DrawCylinderWires(v3f(e.x, e.y - 0.6, e.z), e.radius * 0.82, e.radius * 0.98, 1.78, 10, C_WHITE);
+        DrawCube(v3f(e.x, e.y + 0.55, e.z), e.radius * 2.1, 0.55, e.radius * 0.95, dark);
+        DrawCube(v3f(e.x, e.y + 1.05, e.z), e.radius * 0.9, 0.45, e.radius * 0.9, dark);
+        DrawCube(v3f(e.x, e.y + 1.08, e.z), e.radius * 0.96, 0.16, e.radius * 0.96, C_NEON_CYAN);
+    }
+}
+
+fn draw_viewmodel_3d(p: Player) {
+    // Dedicated 3D pass with camera at origin so weapon never clips into walls
+    vm_cam: RlCamera3D = {
+        .position = v3f(0.0, 0.0, 0.0),
+        .target = v3f(0.0, 0.0, -1.0),
+        .up = v3f(0.0, 1.0, 0.0),
+        .fovy = 60.0,
+        .projection = RL_CAMERA_PERSPECTIVE,
+    };
+    BeginMode3D(vm_cam);
+
+    bx := Math::sin(p.walk_bob) * 0.018;
+    by := Math::abs_f(Math::cos(p.walk_bob)) * 0.016 + p.recoil * 0.025;
+    bz := p.recoil * 0.11;
+    drop := 0.0;
+    if p.reload_t > 0.0 {
+        drop = Math::sin((1.05 - p.reload_t) * 3.0) * 0.16;
+    }
+
+    gx := 0.27 + bx;
+    gy := -0.23 - by - drop;
+    gz := -0.52 + bz;
+
+    // Rifle chassis, upper rail, barrel, glowing plasma core, optic
+    DrawCube(v3f(gx, gy, gz), 0.10, 0.11, 0.44, C_GUN_DARK);
+    DrawCubeWires(v3f(gx, gy, gz), 0.105, 0.115, 0.445, C_NEON_CYAN);
+    DrawCube(v3f(gx, gy + 0.07, gz - 0.04), 0.07, 0.05, 0.34, C_GUN_MID);
+    DrawCube(v3f(gx, gy + 0.01, gz - 0.26), 0.045, 0.045, 0.28, C_GUN_MID);
+    DrawCube(v3f(gx, gy + 0.02, gz - 0.08), 0.106, 0.022, 0.24, C_LASER);
+    DrawCubeWires(v3f(gx, gy + 0.125, gz + 0.02), 0.055, 0.045, 0.09, C_NEON_CYAN);
+    DrawCube(v3f(gx, gy + 0.125, gz + 0.02), 0.01, 0.01, 0.01, C_NEON_PINK);
+
+    if p.recoil > 0.62 {
+        DrawSphere(v3f(gx, gy + 0.01, gz - 0.44), 0.085, C_MUZZLE);
+        DrawSphereWires(v3f(gx, gy + 0.01, gz - 0.44), 0.13, 6, 6, C_LASER);
+    }
+
+    EndMode3D();
+}
+
+fn draw_enemy_hp_bars(cam: RlCamera3D) {
+    ei := 0;
+    while ei < enemies.length() {
+        e := enemies[ei];
+        if e.hp < e.max_hp {
+            top_y := e.y + e.radius + 0.7;
+            if e.kind == EnemyKind::Heavy { top_y = e.y + 1.65; }
+            scr := GetWorldToScreen(v3f(e.x, top_y, e.z), cam);
+            sx: Int = Math::lround(scr.x);
+            sy: Int = Math::lround(scr.y);
+            if sx > 20 and sx < W - 20 and sy > 20 and sy < H - 20 {
+                bw := 48;
+                Rl::draw_rect(sx - bw / 2 - 1, sy - 1, bw + 2, 8, rgba(8, 10, 18, 220));
+                fill := (e.hp * bw) / e.max_hp;
+                if fill > 0 {
+                    Rl::draw_rect(sx - bw / 2, sy, fill, 6, COL_HP_LOW);
+                }
+            }
+        }
+        ei += 1;
+    }
+}
+
+fn draw_minimap(p: Player, sw: Int) {
+    sz := 148;
+    mx0 := sw - sz - 18;
+    my0 := 60;
+    Rl::draw_rect(mx0, my0, sz, sz, COL_HUD_BG);
+    Rl::draw_rect_lines(mx0, my0, sz, sz, COL_HUD_BORDER);
+
+    scale := (sz * 1.0) / (ARENA_HALF * 2.0 + 4.0);
+    cx := mx0 + sz / 2;
+    cy := my0 + sz / 2;
+
+    // Pillars & crates on radar
+    bi := 4;
+    while bi < boxes.length() {
+        b := boxes[bi];
+        rx := cx + Math::lround(b.x * scale);
+        rz := cy + Math::lround(b.z * scale);
+        rw := Math::max(3, Math::lround(b.w * scale));
+        rl := Math::max(3, Math::lround(b.l * scale));
+        Rl::draw_rect(rx - rw / 2, rz - rl / 2, rw, rl, rgba(70, 90, 120, 200));
+        bi += 1;
+    }
+
+    // Pickups
+    pi := 0;
+    while pi < pickups.length() {
+        pk := pickups[pi];
+        if pk.active {
+            rx := cx + Math::lround(pk.x * scale);
+            rz := cy + Math::lround(pk.z * scale);
+            pcol := COL_HP_GOOD;
+            if pk.kind == PickupKind::Ammo { pcol = COL_AMMO; }
+            Rl::draw_circle(rx, rz, 2.5, pcol);
+        }
+        pi += 1;
+    }
+
+    // Enemies
+    ei := 0;
+    while ei < enemies.length() {
+        e := enemies[ei];
+        rx := cx + Math::lround(e.x * scale);
+        rz := cy + Math::lround(e.z * scale);
+        Rl::draw_circle(rx, rz, 3.0, COL_HP_LOW);
+        ei += 1;
+    }
+
+    // Player dot + look direction
+    px := cx + Math::lround(p.x * scale);
+    pz := cy + Math::lround(p.z * scale);
+    lx := px + Math::lround(Math::cos(p.yaw) * 11.0);
+    lz := pz + Math::lround(Math::sin(p.yaw) * 11.0);
+    Rl::draw_line(px, pz, lx, lz, COL_LASER);
+    Rl::draw_circle(px, pz, 3.5, COL_WHITE);
+}
+
+fn draw_hud(p: Player, sw: Int, sh: Int) {
+    cx := sw / 2;
+    cy := sh / 2;
+
+    if p.hurt_t > 0.0 {
+        Rl::draw_rect(0, 0, sw, sh, COL_HURT);
+    }
+
+    // Dynamic crosshair
+    gap := 7 + Math::lround(p.recoil * 15.0);
+    ch_col := COL_WHITE;
+    if p.hitmarker_t > 0.0 {
+        ch_col = COL_HP_LOW;
+        Rl::draw_line(cx - 12, cy - 12, cx - 5, cy - 5, COL_HP_LOW);
+        Rl::draw_line(cx + 5, cy - 5, cx + 12, cy - 12, COL_HP_LOW);
+        Rl::draw_line(cx - 12, cy + 12, cx - 5, cy + 5, COL_HP_LOW);
+        Rl::draw_line(cx + 5, cy + 5, cx + 12, cy + 12, COL_HP_LOW);
+    }
+    Rl::draw_rect(cx - gap - 10, cy - 1, 10, 2, ch_col);
+    Rl::draw_rect(cx + gap, cy - 1, 10, 2, ch_col);
+    Rl::draw_rect(cx - 1, cy - gap - 10, 2, 10, ch_col);
+    Rl::draw_rect(cx - 1, cy + gap, 2, 10, ch_col);
+    Rl::draw_circle(cx, cy, 2.0, COL_LASER);
+
+    // Top-left stats
+    Rl::draw_rect(18, 18, 260, 88, COL_HUD_BG);
+    Rl::draw_rect_lines(18, 18, 260, 88, COL_HUD_BORDER);
+    Rl::draw_text(sprintf("WAVE %d", p.wave), 32, 28, 24, COL_LASER);
+    Rl::draw_text(sprintf("SCORE %d   KILLS %d", p.score, p.kills), 32, 58, 18, COL_WHITE);
+    Rl::draw_text(sprintf("ENEMIES %d   FPS %d", enemies.length(), Rl::fps()), 32, 82, 15, rgba(170, 185, 210, 255));
+
+    // Bottom-left HP bar
+    Rl::draw_rect(18, sh - 80, 264, 62, COL_HUD_BG);
+    Rl::draw_rect_lines(18, sh - 80, 264, 62, COL_HUD_BORDER);
+    hp_col := COL_HP_GOOD;
+    if p.hp <= 35 { hp_col = COL_HP_LOW; }
+    Rl::draw_text(sprintf("HP %d", p.hp), 32, sh - 70, 20, COL_WHITE);
+    Rl::draw_rect(32, sh - 40, 234, 10, rgba(45, 52, 68, 255));
+    fill_w := (p.hp * 234) / p.max_hp;
+    if fill_w > 0 {
+        Rl::draw_rect(32, sh - 40, fill_w, 10, hp_col);
+    }
+
+    // Bottom-right Ammo
+    Rl::draw_rect(sw - 224, sh - 78, 206, 58, COL_HUD_BG);
+    Rl::draw_rect_lines(sw - 224, sh - 78, 206, 58, COL_HUD_BORDER);
+    if p.reload_t > 0.0 {
+        Rl::draw_text("RELOADING...", sw - 204, sh - 60, 21, COL_MUZZLE);
+    } else {
+        Rl::draw_text(sprintf("AMMO %d / %d", p.ammo, MAX_MAG), sw - 204, sh - 60, 21, COL_AMMO);
+    }
+
+    // Minimap & Controls
+    draw_minimap(p, sw);
+    Rl::draw_rect(sw - 348, 18, 330, 34, COL_HUD_BG);
+    Rl::draw_rect_lines(sw - 348, 18, 330, 34, COL_HUD_BORDER);
+    Rl::draw_text("WASD Move  Space Jump  LMB Shoot  F Light  R Reload  P Pause", sw - 388, 28, 12, rgba(185, 200, 220, 255));
+
+    if p.wave_banner_t > 0.0 and !p.dead {
+        msg := sprintf("WAVE %d", p.wave);
+        tw := Rl::measure_text(msg, 46);
+        Rl::draw_text(msg, cx - tw / 2, 110, 46, COL_LASER);
+    }
+
+    if p.paused and !p.dead {
+        Rl::draw_rect(0, 0, sw, sh, rgba(8, 10, 18, 150));
+        t := "PAUSED";
+        tw := Rl::measure_text(t, 48);
+        Rl::draw_text(t, cx - tw / 2, cy - 48, 48, COL_WHITE);
+        sub := "Press P to Resume  |  ESC to Quit";
+        sw2 := Rl::measure_text(sub, 20);
+        Rl::draw_text(sub, cx - sw2 / 2, cy + 14, 20, COL_LASER);
+    }
+
+    if p.dead {
+        Rl::draw_rect(0, 0, sw, sh, rgba(35, 6, 10, 180));
+        t := "GAME OVER";
+        tw := Rl::measure_text(t, 54);
+        Rl::draw_text(t, cx - tw / 2, cy - 70, 54, COL_HP_LOW);
+        sub := sprintf("Final Score: %d   Wave: %d", p.score, p.wave);
+        sw2 := Rl::measure_text(sub, 24);
+        Rl::draw_text(sub, cx - sw2 / 2, cy, 24, COL_WHITE);
+        sub2 := "Press R to Restart  |  ESC to Quit";
+        sw3 := Rl::measure_text(sub2, 20);
+        Rl::draw_text(sub2, cx - sw3 / 2, cy + 40, 20, COL_LASER);
+    }
+}
+
+fn main() {
+    Rand::seed_time();
+    Rl::set_config_flags(RL_FLAG_MSAA_4X_HINT);
+    Rl::init_window(W, H, "NEON BREACH 3D - First Person Arena (she + Raylib)");
+    Rl::set_target_fps(120);
+    Rl::disable_cursor();
+
+    build_arena();
+
+    // Load lighting shader, procedural textures, and 3D models
+    sh_light = Rl::load_shader_mem(VS_LIGHT, FS_LIGHT);
+    t_floor = Rl::gen_cyber_floor_tex();
+    t_wall = Rl::gen_panel_tex(rgba(44, 54, 78, 255), rgba(0, 210, 255, 255));
+    t_pillar = Rl::gen_panel_tex(rgba(58, 70, 102, 255), rgba(255, 65, 165, 255));
+    t_crate = Rl::gen_crate_tex();
+
+    m_floor = Rl::gen_plane_model(ARENA_HALF * 2.0 + 6.0, ARENA_HALF * 2.0 + 6.0, 12, 12);
+    Rl::set_model_texture(m_floor, t_floor);
+    Rl::set_model_shader(m_floor, sh_light);
+
+    m_wall = Rl::gen_cube_model(1.0, 1.0, 1.0);
+    Rl::set_model_texture(m_wall, t_wall);
+    Rl::set_model_shader(m_wall, sh_light);
+
+    m_pillar = Rl::gen_cube_model(1.0, 1.0, 1.0);
+    Rl::set_model_texture(m_pillar, t_pillar);
+    Rl::set_model_shader(m_pillar, sh_light);
+
+    m_crate = Rl::gen_cube_model(1.0, 1.0, 1.0);
+    Rl::set_model_texture(m_crate, t_crate);
+    Rl::set_model_shader(m_crate, sh_light);
+
+    m_drone = Rl::gen_cube_model(1.0, 1.0, 1.0);
+    Rl::set_model_shader(m_drone, sh_light);
+
+    m_rusher = Rl::gen_sphere_model(1.0, 12, 12);
+    Rl::set_model_shader(m_rusher, sh_light);
+
+    p := reset_game();
+
+    while !Rl::window_should_close() {
+        dt := Rl::frame_time();
+        if dt > 0.05 { dt = 0.05; }
+        p.time_s += dt;
+
+        if Rl::is_key_pressed(Key::P as Int) and !p.dead {
+            p.paused = !p.paused;
+            if p.paused { Rl::enable_cursor(); } else { Rl::disable_cursor(); }
+        }
+        if Rl::is_key_pressed(Key::F as Int) and !p.dead {
+            flashlight_on = !flashlight_on;
+        }
+        if dyn_flash_int > 0.0 {
+            dyn_flash_int = Math::max_f(0.0, dyn_flash_int - dt * 14.0);
+        }
+        if dyn_pulse_int > 0.0 {
+            dyn_pulse_int = Math::max_f(0.0, dyn_pulse_int - dt * 10.0);
+        }
+
+        if p.dead and Rl::is_key_pressed(Key::R as Int) {
+            p = reset_game();
+            Rl::disable_cursor();
+        }
+
+        if !p.paused and !p.dead {
+            mdx := Rl::mouse_delta_x();
+            mdy := Rl::mouse_delta_y();
+            sens := 0.0024;
+            p.yaw = p.yaw + mdx * sens;
+            p.pitch = Math::clamp_f(p.pitch - mdy * sens, -1.42, 1.42);
+
+            fx := Math::cos(p.yaw);
+            fz := Math::sin(p.yaw);
+            rx := -Math::sin(p.yaw);
+            rz := Math::cos(p.yaw);
+
+            mx := 0.0;
+            mz := 0.0;
+            if Rl::is_key_down(Key::W as Int) { mx = mx + fx; mz = mz + fz; }
+            if Rl::is_key_down(Key::S as Int) { mx = mx - fx; mz = mz - fz; }
+            if Rl::is_key_down(Key::D as Int) { mx = mx + rx; mz = mz + rz; }
+            if Rl::is_key_down(Key::A as Int) { mx = mx - rx; mz = mz - rz; }
+
+            mlen := Math::sqrt(mx * mx + mz * mz);
+            move_spd := 7.2;
+            if Rl::is_key_down(RL_KEY_LEFT_SHIFT) { move_spd = 10.6; }
+            if mlen > 0.001 {
+                mx = (mx / mlen) * move_spd * dt;
+                mz = (mz / mlen) * move_spd * dt;
+                p.walk_bob = p.walk_bob + dt * move_spd * 1.45;
+            }
+
+            (p.x, p.z) = resolve_xz_collisions_3d(p.x + mx, p.y, p.z + mz, PLAYER_RADIUS, EYE_HEIGHT, 0.55);
+
+            if Rl::is_key_pressed(RL_KEY_SPACE) and p.on_ground {
+                p.vy = JUMP_VEL;
+                p.on_ground = false;
+            }
+            p.vy = p.vy - GRAVITY * dt;
+            p.y = p.y + p.vy * dt;
+            floor_y := ground_height_at(p.x, p.y, p.z, PLAYER_RADIUS, 0.55);
+            if p.y <= floor_y {
+                p.y = floor_y;
+                p.vy = 0.0;
+                p.on_ground = true;
+            } else if p.vy < 0.0 and p.y - floor_y > 0.08 {
+                p.on_ground = false;
+            }
+
+            if p.fire_cd > 0.0 { p.fire_cd = p.fire_cd - dt; }
+            if p.recoil > 0.0 { p.recoil = Math::max_f(0.0, p.recoil - dt * 7.5); }
+            if p.hitmarker_t > 0.0 { p.hitmarker_t = p.hitmarker_t - dt; }
+            if p.hurt_t > 0.0 { p.hurt_t = p.hurt_t - dt; }
+            if p.invuln_t > 0.0 { p.invuln_t = p.invuln_t - dt; }
+            if p.wave_banner_t > 0.0 { p.wave_banner_t = p.wave_banner_t - dt; }
+
+            if p.reload_t > 0.0 {
+                p.reload_t -= dt;
+                if p.reload_t <= 0.0 {
+                    p.reload_t = 0.0;
+                    p.ammo = MAX_MAG;
+                }
+            } else if Rl::is_key_pressed(Key::R as Int) and p.ammo < MAX_MAG {
+                p.reload_t = 1.05;
+            }
+
+            if Rl::is_mouse_button_down(RL_MOUSE_LEFT) and p.fire_cd <= 0.0 and p.reload_t <= 0.0 and p.ammo > 0 {
+                p = fire_weapon(p);
+            }
+
+            pi := 0;
+            while pi < pickups.length() {
+                pk := pickups[pi];
+                if pk.active {
+                    pk.bob = pk.bob + dt * 3.0;
+                    dx := pk.x - p.x;
+                    dy := pk.y - (p.y + 0.9);
+                    dz := pk.z - p.z;
+                    if dx * dx + dz * dz < 1.8 and Math::abs_f(dy) < 1.8 {
+                        if pk.kind == PickupKind::Health and p.hp < p.max_hp {
+                            p.hp = Math::min(p.max_hp, p.hp + 30);
+                            pk.active = false;
+                        } else if pk.kind == PickupKind::Ammo {
+                            p.ammo = MAX_MAG;
+                            p.reload_t = 0.0;
+                            pk.active = false;
+                        }
+                    }
+                    pickups[pi] = pk;
+                }
+                pi += 1;
+            }
+
+            ei := 0;
+            while ei < enemies.length() {
+                e := enemies[ei];
+                e.bob = e.bob + dt * 3.5;
+                if e.hit_flash > 0.0 { e.hit_flash = e.hit_flash - dt; }
+
+                dx := p.x - e.x;
+                dz := p.z - e.z;
+                dist := Math::sqrt(dx * dx + dz * dz);
+                if dist > 0.05 {
+                    desired_spd := e.speed;
+                    if e.kind != EnemyKind::Rusher and dist < 7.5 {
+                        desired_spd = e.speed * 0.25;
+                    }
+                    nx := (dx / dist) * desired_spd;
+                    nz := (dz / dist) * desired_spd;
+                    e.vx = Math::lerp(e.vx, nx, Math::min_f(1.0, dt * 6.0));
+                    e.vz = Math::lerp(e.vz, nz, Math::min_f(1.0, dt * 6.0));
+                }
+
+                (e.x, e.z) = resolve_xz_collisions_3d(e.x + e.vx * dt, e.y - 1.15, e.z + e.vz * dt, e.radius, 2.0, 0.65);
+                eg := ground_height_at(e.x, e.y - 1.15, e.z, e.radius, 0.65);
+                e.y = Math::lerp(e.y, eg + 1.15 + Math::sin(e.bob) * 0.18, Math::min_f(1.0, dt * 8.0));
+
+                // Enemy shooting
+                e.fire_cd -= dt;
+                if e.fire_cd <= 0.0 and dist < 34.0 {
+                    epos := Vec3::new(e.x, e.y + 0.1, e.z);
+                    ptarget := Vec3::new(p.x, p.y + 1.25, p.z);
+                    if has_los(epos, ptarget) {
+                        bdir := (ptarget - epos).normalized();
+                        bspd := 17.5;
+                        bcol := C_EBULLET;
+                        if e.kind == EnemyKind::Heavy { bspd = 21.0; bcol = C_HEAVY; }
+                        eb: EnemyBullet = {
+                            .pos = epos + bdir * (e.radius + 0.25),
+                            .vel = bdir * bspd,
+                            .life = 4.0,
+                            .bounces = 2,
+                            .col = bcol,
+                        };
+                        ebullets.append(eb);
+                        spawn_particles(eb.pos, 4, 3.0, bcol);
+                        cd_min := Math::max_f(0.85, 1.75 - p.wave * 0.08);
+                        cd_max := Math::max_f(1.5, 2.8 - p.wave * 0.1);
+                        e.fire_cd = rand_range(cd_min, cd_max);
+                    } else {
+                        e.fire_cd = 0.45;
+                    }
+                }
+
+                if dist < e.radius + PLAYER_RADIUS + 0.25 and p.invuln_t <= 0.0 and p.y < 1.6 {
+                    dmg := 14;
+                    if e.kind == EnemyKind::Heavy { dmg = 22; }
+                    p.hp = Math::max(0, p.hp - dmg);
+                    p.hurt_t = 0.28;
+                    p.invuln_t = 0.65;
+                    if p.hp <= 0 {
+                        p.dead = true;
+                        Rl::enable_cursor();
+                    }
+                }
+                enemies[ei] = e;
+                ei += 1;
+            }
+
+            // Enemy bouncing bullets update
+            ebi := ebullets.length() - 1;
+            while ebi >= 0 {
+                eb := ebullets[ebi];
+                eb.life -= dt;
+                removed := false;
+                if eb.life <= 0.0 {
+                    ebullets.delete(ebi);
+                    removed = true;
+                } else {
+                    step := eb.vel * dt;
+                    step_len := step.len();
+                    if step_len > 0.0001 {
+                        sdir := step / step_len;
+                        best_bt := step_len;
+                        hit_bi := -1;
+                        hit_bn := Vec3::new(0.0, 1.0, 0.0);
+                        bi := 0;
+                        while bi < boxes.length() {
+                            (wt, wn) := ray_box_norm(eb.pos, sdir, boxes[bi]);
+                            if wt >= 0.0 and wt <= best_bt {
+                                best_bt = wt;
+                                hit_bi = bi;
+                                hit_bn = wn;
+                            }
+                            bi += 1;
+                        }
+                        if hit_bi >= 0 {
+                            hpt := eb.pos + sdir * best_bt;
+                            hb := boxes[hit_bi];
+                            if (hb.kind == BoxKind::Wall or hb.kind == BoxKind::Pillar) and eb.bounces > 0 {
+                                eb.vel = eb.vel - hit_bn * (2.0 * eb.vel.dot(hit_bn));
+                                eb.pos = hpt + hit_bn * 0.06;
+                                eb.bounces -= 1;
+                                spawn_particles(hpt, 5, 4.0, C_RICOCHET);
+                            } else {
+                                spawn_particles(hpt, 6, 4.0, eb.col);
+                                ebullets.delete(ebi);
+                                removed = true;
+                            }
+                        } else {
+                            eb.pos += step;
+                        }
+                    }
+                    if !removed {
+                        pcenter := Vec3::new(p.x, p.y + 1.1, p.z);
+                        if (eb.pos - pcenter).len() < PLAYER_RADIUS + 0.25 {
+                            if p.invuln_t <= 0.0 {
+                                p.hp = Math::max(0, p.hp - 12);
+                                p.hurt_t = 0.26;
+                                p.invuln_t = 0.45;
+                                if p.hp <= 0 {
+                                    p.dead = true;
+                                    Rl::enable_cursor();
+                                }
+                            }
+                            spawn_particles(eb.pos, 8, 5.0, eb.col);
+                            ebullets.delete(ebi);
+                            removed = true;
+                        }
+                    }
+                    if !removed {
+                        ebullets[ebi] = eb;
+                    }
+                }
+                ebi -= 1;
+            }
+
+            if enemies.length() == 0 and !p.dead {
+                p.wave += 1;
+                p.wave_banner_t = 2.2;
+                init_pickups();
+                spawn_wave(p.wave, p.x, p.z);
+            }
+
+            ti := tracers.length() - 1;
+            while ti >= 0 {
+                tr := tracers[ti];
+                tr.life -= dt;
+                if tr.life <= 0.0 {
+                    tracers.delete(ti);
+                } else {
+                    tracers[ti] = tr;
+                }
+                ti -= 1;
+            }
+
+            swi := shockwaves.length() - 1;
+            while swi >= 0 {
+                sw := shockwaves[swi];
+                sw.life -= dt;
+                if sw.life <= 0.0 {
+                    shockwaves.delete(swi);
+                } else {
+                    shockwaves[swi] = sw;
+                }
+                swi -= 1;
+            }
+
+            pti := particles.length() - 1;
+            while pti >= 0 {
+                pt := particles[pti];
+                pt.life -= dt;
+                if pt.life <= 0.0 {
+                    particles.delete(pti);
+                } else {
+                    pt.vel.y = pt.vel.y - 16.0 * dt;
+                    pt.pos = pt.pos + pt.vel * dt;
+                    if pt.pos.y < 0.05 { pt.pos.y = 0.05; pt.vel.y = -pt.vel.y * 0.4; }
+                    particles[pti] = pt;
+                }
+                pti -= 1;
+            }
+        }
+
+        // --- Render ---
+        Rl::begin_drawing();
+        ClearBackground(C_SKY);
+
+        eye_y := p.y + EYE_HEIGHT + Math::sin(p.walk_bob) * 0.04;
+        cp := Math::cos(p.pitch);
+        look_x := cp * Math::cos(p.yaw);
+        look_y := Math::sin(p.pitch);
+        look_z := cp * Math::sin(p.yaw);
+
+        Rl::set_shader_vec3(sh_light, "viewPos", p.x, eye_y, p.z);
+        Rl::set_shader_vec3(sh_light, "viewDir", look_x, look_y, look_z);
+        Rl::set_shader_float(sh_light, "time", p.time_s);
+        fl_val := 0.0;
+        if flashlight_on { fl_val = 1.0; }
+        Rl::set_shader_float(sh_light, "flashlightOn", fl_val);
+        Rl::set_shader_vec3(sh_light, "flashPos", dyn_flash_x, dyn_flash_y, dyn_flash_z);
+        Rl::set_shader_vec3(sh_light, "flashColor", dyn_flash_r, dyn_flash_g, dyn_flash_b);
+        Rl::set_shader_float(sh_light, "flashIntensity", dyn_flash_int);
+        Rl::set_shader_vec3(sh_light, "pulsePos", dyn_pulse_x, dyn_pulse_y, dyn_pulse_z);
+        Rl::set_shader_vec3(sh_light, "pulseColor", dyn_pulse_r, dyn_pulse_g, dyn_pulse_b);
+        Rl::set_shader_float(sh_light, "pulseIntensity", dyn_pulse_int);
+
+        cam: RlCamera3D = {
+            .position = v3f(p.x, eye_y, p.z),
+            .target = v3f(p.x + look_x, eye_y + look_y, p.z + look_z),
+            .up = v3f(0.0, 1.0, 0.0),
+            .fovy = 72.0,
+            .projection = RL_CAMERA_PERSPECTIVE,
+        };
+        BeginMode3D(cam);
+
+        draw_sky_and_environment(p.time_s);
+        draw_architecture(p.time_s);
+
+        // Pickups + vertical beacon beams + ground shadows
+        pi := 0;
+        while pi < pickups.length() {
+            pk := pickups[pi];
+            if pk.active {
+                py := pk.y + Math::sin(pk.bob) * 0.16;
+                pcol := C_HP_GOOD;
+                pglow := C_HP_GLOW;
+                if pk.kind == PickupKind::Ammo { pcol = C_AMMO; pglow = C_AMMO_GLOW; }
+                DrawCylinder(v3f(pk.x, 0.02, pk.z), 0.55, 0.55, 0.02, 12, C_SHADOW);
+                DrawCylinder(v3f(pk.x, 0.0, pk.z), 0.12, 0.35, 3.6, 8, pglow);
+                DrawCube(v3f(pk.x, py, pk.z), 0.55, 0.55, 0.55, pcol);
+                DrawCubeWires(v3f(pk.x, py, pk.z), 0.68, 0.68, 0.68, C_WHITE);
+            }
+            pi += 1;
+        }
+
+        // Enemies
+        ei := 0;
+        while ei < enemies.length() {
+            draw_enemy_model(enemies[ei]);
+            ei += 1;
+        }
+
+        // Enemy plasma bolts
+        ebi := 0;
+        while ebi < ebullets.length() {
+            eb := ebullets[ebi];
+            DrawSphere(v3f(eb.pos.x, eb.pos.y, eb.pos.z), 0.16, C_WHITE);
+            DrawSphereWires(v3f(eb.pos.x, eb.pos.y, eb.pos.z), 0.24, 5, 6, eb.col);
+            ebi += 1;
+        }
+
+        // Multi-line glowing laser tracers
+        ti := 0;
+        while ti < tracers.length() {
+            tr := tracers[ti];
+            DrawLine3D(tr.start, tr.end, C_WHITE);
+            DrawLine3D(v3f(tr.start.x + 0.02, tr.start.y + 0.02, tr.start.z), v3f(tr.end.x + 0.02, tr.end.y + 0.02, tr.end.z), tr.col);
+            DrawLine3D(v3f(tr.start.x - 0.02, tr.start.y - 0.02, tr.start.z), v3f(tr.end.x - 0.02, tr.end.y - 0.02, tr.end.z), tr.col);
+            ti += 1;
+        }
+
+        // Impact shockwaves
+        swi := 0;
+        while swi < shockwaves.length() {
+            sw := shockwaves[swi];
+            prog := 1.0 - (sw.life / sw.max_life);
+            DrawSphereWires(sw.pos, 0.15 + prog * sw.max_r, 6, 8, sw.col);
+            swi += 1;
+        }
+
+        // 3D particles
+        pti := 0;
+        while pti < particles.length() {
+            pt := particles[pti];
+            DrawCube(v3f(pt.pos.x, pt.pos.y, pt.pos.z), pt.size, pt.size, pt.size, pt.col);
+            pti += 1;
+        }
+
+        EndMode3D();
+
+        // 3D weapon viewmodel pass + world-space HP bars + HUD
+        draw_viewmodel_3d(p);
+        draw_enemy_hp_bars(cam);
+        draw_hud(p, Rl::screen_width(), Rl::screen_height());
+        Rl::end_drawing();
+    }
+
+    Rl::unload_model(m_floor);
+    Rl::unload_model(m_wall);
+    Rl::unload_model(m_pillar);
+    Rl::unload_model(m_crate);
+    Rl::unload_model(m_drone);
+    Rl::unload_model(m_rusher);
+    Rl::unload_texture(t_floor);
+    Rl::unload_texture(t_wall);
+    Rl::unload_texture(t_pillar);
+    Rl::unload_texture(t_crate);
+    Rl::unload_shader(sh_light);
+    Rl::close_window();
+}
+
+main();

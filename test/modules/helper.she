@@ -1,0 +1,5 @@
+import "vec2.she";
+
+fn Vec2::sum(v: Vec2) Int {
+    return v.x + v.y;
+}

@@ -1,0 +1,74 @@
+import "std/task.she";
+import "std/str.she";
+import "std/list.she";
+
+fn mix_bits(x: Int) Int {
+    h := (x ^ (x >> 3)) & 65535;
+    h = (h * 2654435761) & 1048575;
+    return (h ^ (~x & 255)) & 1048575;
+}
+
+N: const = 1600;
+results: [Int] = [];
+for i in 0..N {
+    results.append(0);
+}
+
+grand_xor := SyncMutex::new(0);
+processed := AtomicInt::new(0);
+
+// 4 OS threads, each running cooperative fibers + allocating strings to trigger STW GC
+Thread::parallel_for(N, 4, fn(start: Int, end: Int) {
+    Scope::run(fn(sc: Scope) {
+        ch := Channel::buffered[Int](16);
+        mid := start + (end - start) / 2;
+
+        t1 := sc.fork(fn() Int {
+            acc := 0;
+            for i in start..mid {
+                tag := sprintf("w_%d", i);
+                v := mix_bits(i + tag.length());
+                results[i] = v;
+                acc = acc ^ v;
+                ch.send(1);
+            }
+            return acc;
+        });
+
+        t2 := sc.fork(fn() Int {
+            acc := 0;
+            for i in mid..end {
+                tag := sprintf("w_%d", i);
+                v := mix_bits(i + tag.length());
+                results[i] = v;
+                acc = acc ^ v;
+                ch.send(1);
+            }
+            return acc;
+        });
+
+        sc.spawn(fn() {
+            want := end - start;
+            for k in 0..want {
+                processed.add(ch.recv_or(0));
+            }
+        });
+
+        worker_xor := t1.join() ^ t2.join();
+        grand_xor.update(fn(cur: Int) Int { return cur ^ worker_xor; });
+    });
+});
+
+// Verify against sequential reference
+ref_xor := 0;
+mismatch := 0;
+for i in 0..N {
+    tag := sprintf("w_%d", i);
+    expected := mix_bits(i + tag.length());
+    if results[i] != expected {
+        mismatch = mismatch + 1;
+    }
+    ref_xor = ref_xor ^ expected;
+}
+
+printf("processed=%d mismatch=%d match=%b\n", processed.get(), mismatch, grand_xor.get() == ref_xor);

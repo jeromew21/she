@@ -1,0 +1,20 @@
+import "std/str.she";
+import "std/list.she";
+a := "ABCBDAB";
+b := "BDCABA";
+n := a.length(); m := b.length();
+dp: [Int] = [];
+for i in 0..((n + 1) * (m + 1)) { dp.append(0); }
+for i in 1..(n + 1) {
+    for j in 1..(m + 1) {
+        if a.byte_at(i - 1) == b.byte_at(j - 1) {
+            dp[i * (m + 1) + j] = dp[(i - 1) * (m + 1) + j - 1] + 1;
+        } else {
+            x := dp[(i - 1) * (m + 1) + j];
+            y := dp[i * (m + 1) + j - 1];
+            if y > x { x = y; }
+            dp[i * (m + 1) + j] = x;
+        }
+    }
+}
+println(dp[n * (m + 1) + m]);

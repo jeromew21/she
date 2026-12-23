@@ -1,0 +1,70 @@
+/// std/vec.she - 2D and 3D floating-point vectors with operator overloading
+import "std/math.she";
+
+/// 2D vector with `x`, `y` components and arithmetic operator overloads.
+Vec2 :: struct {
+    x: Double,
+    y: Double,
+}
+
+/// 3D vector with `x`, `y`, `z` components and arithmetic operator overloads.
+Vec3 :: struct {
+    x: Double,
+    y: Double,
+    z: Double,
+}
+
+/// Constructs a `Vec2`.
+fn Vec2::new(x: Double, y: Double) Vec2 {
+    v: Vec2 = { .x = x, .y = y };
+    return v;
+}
+
+fn Vec2::op_add(self: Vec2, o: Vec2) Vec2 { return Vec2::new(self.x + o.x, self.y + o.y); }
+fn Vec2::op_sub(self: Vec2, o: Vec2) Vec2 { return Vec2::new(self.x - o.x, self.y - o.y); }
+fn Vec2::op_mul(self: Vec2, s: Double) Vec2 { return Vec2::new(self.x * s, self.y * s); }
+fn Vec2::op_div(self: Vec2, s: Double) Vec2 { return Vec2::new(self.x / s, self.y / s); }
+fn Vec2::op_neg(self: Vec2) Vec2 { return Vec2::new(-self.x, -self.y); }
+fn Vec2::op_eq(self: Vec2, o: Vec2) Bool { return self.x == o.x and self.y == o.y; }
+fn Vec2::dot(self: Vec2, o: Vec2) Double { return self.x * o.x + self.y * o.y; }
+fn Vec2::len_sq(self: Vec2) Double { return self.x * self.x + self.y * self.y; }
+fn Vec2::len(self: Vec2) Double { return Math::sqrt(self.len_sq()); }
+fn Vec2::normalized(self: Vec2) Vec2 {
+    l := self.len();
+    if l < 0.000001 { return Vec2::new(0.0, 0.0); }
+    return self / l;
+}
+fn Vec2::lerp(self: Vec2, o: Vec2, t: Double) Vec2 {
+    return Vec2::new(Math::lerp(self.x, o.x, t), Math::lerp(self.y, o.y, t));
+}
+
+/// Constructs a `Vec3`.
+fn Vec3::new(x: Double, y: Double, z: Double) Vec3 {
+    v: Vec3 = { .x = x, .y = y, .z = z };
+    return v;
+}
+
+fn Vec3::op_add(self: Vec3, o: Vec3) Vec3 { return Vec3::new(self.x + o.x, self.y + o.y, self.z + o.z); }
+fn Vec3::op_sub(self: Vec3, o: Vec3) Vec3 { return Vec3::new(self.x - o.x, self.y - o.y, self.z - o.z); }
+fn Vec3::op_mul(self: Vec3, s: Double) Vec3 { return Vec3::new(self.x * s, self.y * s, self.z * s); }
+fn Vec3::op_div(self: Vec3, s: Double) Vec3 { return Vec3::new(self.x / s, self.y / s, self.z / s); }
+fn Vec3::op_neg(self: Vec3) Vec3 { return Vec3::new(-self.x, -self.y, -self.z); }
+fn Vec3::op_eq(self: Vec3, o: Vec3) Bool { return self.x == o.x and self.y == o.y and self.z == o.z; }
+fn Vec3::dot(self: Vec3, o: Vec3) Double { return self.x * o.x + self.y * o.y + self.z * o.z; }
+fn Vec3::cross(self: Vec3, o: Vec3) Vec3 {
+    return Vec3::new(
+        self.y * o.z - self.z * o.y,
+        self.z * o.x - self.x * o.z,
+        self.x * o.y - self.y * o.x
+    );
+}
+fn Vec3::len_sq(self: Vec3) Double { return self.x * self.x + self.y * self.y + self.z * self.z; }
+fn Vec3::len(self: Vec3) Double { return Math::sqrt(self.len_sq()); }
+fn Vec3::normalized(self: Vec3) Vec3 {
+    l := self.len();
+    if l < 0.000001 { return Vec3::new(0.0, 0.0, 0.0); }
+    return self / l;
+}
+fn Vec3::lerp(self: Vec3, o: Vec3, t: Double) Vec3 {
+    return Vec3::new(Math::lerp(self.x, o.x, t), Math::lerp(self.y, o.y, t), Math::lerp(self.z, o.z, t));
+}

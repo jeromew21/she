@@ -1,0 +1,66 @@
+{
+  "name": "she-lang",
+  "displayName": "She Language",
+  "description": "Syntax highlighting, snippets, and Language Server (LSP) support for the she programming language.",
+  "version": "0.1.0",
+  "publisher": "she-lang",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:she"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "she",
+        "aliases": [
+          "She",
+          "she"
+        ],
+        "extensions": [
+          ".she"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "she",
+        "scopeName": "source.she",
+        "path": "./syntaxes/she.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "she",
+        "path": "./snippets/she.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "she.restartLsp",
+        "title": "She: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "title": "She",
+      "properties": {
+        "she.lsp.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the she-lsp executable. Defaults to <workspace>/build/she-lsp or 'she-lsp' on PATH."
+        },
+        "she.compiler.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the shec compiler executable passed via SHEC_PATH to she-lsp."
+        }
+      }
+    }
+  }
+}

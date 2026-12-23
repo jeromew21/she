@@ -1,0 +1,35 @@
+import "std/list.she";
+import "std/map.she";
+// Simple O(n) LRU cache of cap 2
+keys: [String] = [];
+vals := Map::new[String, Int]();
+fn touch(k: String) {
+    for i, x in keys {
+        if x == k { keys.delete(i); break; }
+    }
+    keys.append(k);
+}
+fn put(k: String, v: Int) {
+    if vals.has(k) {
+        vals.set(k, v);
+        touch(k);
+    } else {
+        if keys.length() >= 2 {
+            ev := keys[0];
+            keys.delete(0);
+            vals.delete(ev);
+        }
+        vals.set(k, v);
+        keys.append(k);
+    }
+}
+fn get(k: String) Int {
+    if !vals.has(k) { return -1; }
+    touch(k);
+    return vals.get_or(k, -1);
+}
+put("a", 1); put("b", 2);
+println(get("a"));
+put("c", 3);
+println(get("b"));
+println(get("c"));

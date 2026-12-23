@@ -1,0 +1,11 @@
+import "std/list.she";
+xs := [2, 1, 5, 1, 3, 2];
+k := 3;
+best := 0;
+cur := 0;
+for i in 0..xs.length() {
+    cur = cur + xs[i];
+    if i >= k { cur = cur - xs[i - k]; }
+    if i >= k - 1 and cur > best { best = cur; }
+}
+println(best);

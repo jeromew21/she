@@ -1,0 +1,19 @@
+import "std/list.she";
+N: const = 50;
+is_p: [Bool] = [];
+for i in 0..(N + 1) { is_p.append(true); }
+is_p[0] = false; is_p[1] = false;
+p := 2;
+while p * p <= N {
+    if is_p[p] {
+        m := p * p;
+        while m <= N {
+            is_p[m] = false;
+            m = m + p;
+        }
+    }
+    p = p + 1;
+}
+cnt := 0;
+for i in 2..(N + 1) { if is_p[i] { cnt = cnt + 1; } }
+println(cnt);

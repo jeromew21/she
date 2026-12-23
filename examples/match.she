@@ -1,0 +1,22 @@
+AST :: union {
+    Expression: Int,
+    Binary: (Int, Int),
+    Empty,
+}
+
+fn eval(node: AST) Int {
+    match node {
+        Expression(v) => return v,
+        Binary(pair)  => return pair.0 + pair.1,
+        _             => return 0,
+    }
+    return 0;
+}
+
+a: AST = AST::Expression(58);
+b: ?AST = AST::Binary((10, 32));
+
+println(eval(a));
+if b != null {
+    println(eval(b));
+}

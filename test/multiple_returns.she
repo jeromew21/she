@@ -1,0 +1,51 @@
+fn divmod(a: Int, b: Int) (Int, Int) {
+    q: Int = 0;
+    rem: Int = a;
+    while rem >= b {
+        rem = rem - b;
+        q = q + 1;
+    }
+    return (q, rem);
+}
+
+dm := divmod(17, 5);
+println(dm.0);
+println(dm.1);
+
+fn parse_positive(n: Int) (Bool, String) {
+    if n <= 0 {
+        return (false, "must be positive");
+    }
+    return (true, "ok");
+}
+
+r1 := parse_positive(-2);
+println(r1.0);
+println(r1.1);
+
+r2 := parse_positive(9);
+println(r2.0);
+println(r2.1);
+
+fn stats(x: Int, y: Double) (Int, Double, String) {
+    return (x, y * 2.0, "done");
+}
+
+st := stats(4, 3.0);
+println(st.0);
+println(st.1);
+println(st.2);
+
+fn try_pair(flag: Bool) ?(Int, String) {
+    if !flag {
+        return null;
+    }
+    return (42, "yes");
+}
+
+fn format_pair(p: (Int, String)) String {
+    return p.1;
+}
+
+println(format_pair?(try_pair(false)) == null);
+println(format_pair?(try_pair(true)));
