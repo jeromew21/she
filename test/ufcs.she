@@ -20,7 +20,7 @@ fn Vec2::maybe_pos(n: Int) ?Vec2 {
     return { .x = n, .y = n * 2 };
 }
 
-fn add_ten(x: Int) Int {
+fn Int::add_ten(x: Int) Int {
     return x + 10;
 }
 

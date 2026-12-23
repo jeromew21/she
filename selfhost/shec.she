@@ -118,14 +118,24 @@ fn find_runtime_lib(exe_path: String) String {
     if exe_dir != "." {
         cand := exe_dir + "/libshe_runtime.a";
         if Fs::exists(cand) { return cand; }
+        cand_lib := exe_dir + "/she_runtime.lib";
+        if Fs::exists(cand_lib) { return cand_lib; }
         cand2 := exe_dir + "/../lib/she/libshe_runtime.a";
         if Fs::exists(cand2) { return cand2; }
+        cand2_lib := exe_dir + "/../lib/she/she_runtime.lib";
+        if Fs::exists(cand2_lib) { return cand2_lib; }
     }
     if Fs::exists("build/libshe_runtime.a") {
         return "build/libshe_runtime.a";
     }
+    if Fs::exists("build/she_runtime.lib") {
+        return "build/she_runtime.lib";
+    }
     if Fs::exists("libshe_runtime.a") {
         return "libshe_runtime.a";
+    }
+    if Fs::exists("she_runtime.lib") {
+        return "she_runtime.lib";
     }
     if Fs::exists("runtime/she_runtime.c") {
         return "runtime/she_runtime.c";
@@ -282,9 +292,13 @@ fn main_driver() Int {
     } else if debug_mode {
         opt_flag = "-g " + opt_flag;
     }
-    cc_bin := Os::getenv_or("CC", "cc");
-    sys_libs := "";
     plat := Os::platform();
+    default_cc := "cc";
+    if plat == "windows" {
+        default_cc = "clang";
+    }
+    cc_bin := Os::getenv_or("CC", default_cc);
+    sys_libs := "";
     if plat == "linux" {
         sys_libs = " -lpthread -lm";
     } else if plat == "windows" {

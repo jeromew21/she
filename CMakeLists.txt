@@ -1,0 +1,109 @@
+cmake_minimum_required(VERSION 3.16)
+project(she C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+if(MSVC AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR
+        "Bootstrapping she requires Clang to compile bootstrap/shec.ll. "
+        "Re-configure with -DCMAKE_C_COMPILER=clang (e.g. Ninja + LLVM) or -T ClangCL (Visual Studio).")
+endif()
+
+# Place built libraries alongside executables so shec finds she_runtime automatically.
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
+add_library(she_runtime STATIC runtime/she_runtime.c)
+target_include_directories(she_runtime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/runtime")
+set_target_properties(she_runtime PROPERTIES OUTPUT_NAME "she_runtime")
+
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(she_runtime PRIVATE -O2 -Wall -Wextra)
+endif()
+
+set(SHE_SYS_LIBS "")
+if(WIN32)
+    list(APPEND SHE_SYS_LIBS -lws2_32)
+elseif(UNIX AND NOT APPLE)
+    list(APPEND SHE_SYS_LIBS -lpthread -lm)
+endif()
+
+set(SHEC_BOOT_EXE "${CMAKE_CURRENT_BINARY_DIR}/shec_boot${CMAKE_EXECUTABLE_SUFFIX}")
+set(SHEC_EXE "${CMAKE_CURRENT_BINARY_DIR}/shec${CMAKE_EXECUTABLE_SUFFIX}")
+set(SHE_LSP_EXE "${CMAKE_CURRENT_BINARY_DIR}/she-lsp${CMAKE_EXECUTABLE_SUFFIX}")
+
+file(GLOB SHE_SELFHOST_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/*.she")
+file(GLOB SHE_STD_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/std/*.she")
+file(GLOB SHE_LSP_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lsp/*.she" "${CMAKE_CURRENT_SOURCE_DIR}/lsp/*.c")
+
+# Stage 1: compile bootstrap/shec.ll + she_runtime -> shec_boot
+add_custom_command(
+    OUTPUT "${SHEC_BOOT_EXE}"
+    COMMAND "${CMAKE_C_COMPILER}" -O2 -Wno-override-module
+        "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/shec.ll"
+        "$<TARGET_FILE:she_runtime>"
+        -o "${SHEC_BOOT_EXE}"
+        ${SHE_SYS_LIBS}
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/shec.ll" she_runtime
+    COMMENT "Linking bootstrap compiler (shec_boot)"
+    VERBATIM
+)
+
+# Stage 2: self-host compile selfhost/shec.she -> shec
+add_custom_command(
+    OUTPUT "${SHEC_EXE}"
+    COMMAND "${CMAKE_COMMAND}" -E env "CC=${CMAKE_C_COMPILER}"
+        "${SHEC_BOOT_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${SHEC_EXE}"
+    DEPENDS "${SHEC_BOOT_EXE}" ${SHE_SELFHOST_SRCS} ${SHE_STD_SRCS}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Building self-hosted compiler (shec)"
+    VERBATIM
+)
+
+add_custom_target(shec_bin ALL DEPENDS "${SHEC_EXE}")
+
+# Language server: she-lsp
+add_custom_command(
+    OUTPUT "${SHE_LSP_EXE}"
+    COMMAND "${CMAKE_COMMAND}" -E env "CC=${CMAKE_C_COMPILER}"
+        "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/lsp/she_lsp.she" "${CMAKE_CURRENT_SOURCE_DIR}/lsp/lsp_io.c" -o "${SHE_LSP_EXE}"
+    DEPENDS "${SHEC_EXE}" ${SHE_LSP_SRCS} ${SHE_STD_SRCS}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Building she-lsp"
+    VERBATIM
+)
+
+add_custom_target(she_lsp_bin ALL DEPENDS "${SHE_LSP_EXE}")
+
+# Bootstrap fixed-point verification (Stage 2 == Stage 3)
+set(SHEC_S2_EXE "${CMAKE_CURRENT_BINARY_DIR}/shec_s2${CMAKE_EXECUTABLE_SUFFIX}")
+set(SHEC_S2_LL "${CMAKE_CURRENT_BINARY_DIR}/shec_s2.ll")
+set(SHEC_S3_LL "${CMAKE_CURRENT_BINARY_DIR}/shec_s3.ll")
+
+add_custom_target(bootstrap
+    COMMAND "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${CMAKE_CURRENT_BINARY_DIR}/shec_s2" --emit-ll
+    COMMAND "${CMAKE_C_COMPILER}" -O0 -Wno-override-module
+        "${SHEC_S2_LL}" "$<TARGET_FILE:she_runtime>" -o "${SHEC_S2_EXE}" ${SHE_SYS_LIBS}
+    COMMAND "${SHEC_S2_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${CMAKE_CURRENT_BINARY_DIR}/shec_s3" --emit-ll
+    COMMAND "${CMAKE_COMMAND}" -E compare_files "${SHEC_S2_LL}" "${SHEC_S3_LL}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${SHEC_S2_EXE}" "${SHEC_S2_LL}" "${SHEC_S3_LL}"
+    DEPENDS shec_bin
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Verifying Stage 2 == Stage 3 bootstrap"
+    VERBATIM
+)
+
+# Documentation generator
+add_custom_target(docs
+    COMMAND "${SHEC_EXE}" run "${CMAKE_CURRENT_SOURCE_DIR}/tools/docgen.she"
+    DEPENDS shec_bin
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Generating stdlib API docs"
+    VERBATIM
+)
+
+# Install rules
+install(PROGRAMS "${SHEC_EXE}" "${SHE_LSP_EXE}" DESTINATION bin)
+install(TARGETS she_runtime ARCHIVE DESTINATION lib/she)
+install(FILES ${SHE_STD_SRCS} DESTINATION lib/she/std)

@@ -1,0 +1,11 @@
+Point :: struct {
+    x: Int,
+    y: Int,
+}
+
+fn sum_coords(p: Point) Int {
+    return p.x + p.y;
+}
+
+p: Point = { .x = 3, .y = 4 };
+println(p.sum_coords());

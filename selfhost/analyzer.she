@@ -1654,13 +1654,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 }
             }
             if sid < 0 {
-                sid = lookup_sym(mname);
-            }
-            if sid < 0 {
                 gfn_nid := find_gen_fn(target_name);
-                if gfn_nid < 0 {
-                    gfn_nid = find_gen_fn(mname);
-                }
                 if gfn_nid >= 0 {
                     gdef := ast_nodes[gfn_nid];
                     inferred: [Int] = [];
