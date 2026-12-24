@@ -45,20 +45,43 @@ cmake --install build --prefix ~/.local # Install shec, she-lsp, runtime, and st
 ## CLI
 
 ```sh
-shec run hello.she                  # Compile and run
-shec build app.she -o app           # Compile to a native binary (-O2 default)
-shec build app.she -o app -O0       # Optimization level (-O0..-O3)
-shec build app.she -o app -g        # Emit DWARF debug line info
-shec build app.she -o app --emit-ll # Emit LLVM IR (app.ll)
-shec build                          # Build project defined in build.she
-shec test                           # Run project or repo tests
-shec --help                         # List build.she steps and -D options
+shec run hello.she                    # Compile and run
+shec build app.she -o app             # Compile to a native binary (-O2 default)
+shec build app.she -o app -O0         # Optimization level (-O0..-O3)
+shec build app.she -o app -g          # Emit DWARF debug line info
+shec build app.she -o app --emit-ll   # Emit LLVM IR (app.ll)
+shec build app.she -q                 # Suppress build progress output (--quiet)
+shec build app.she --error-format=json # Emit diagnostics as single-line JSON
+shec build app.she --color=never      # Color mode: auto (default), always, never
+shec build                            # Build project defined in build.she
+shec test                             # Run project or repo tests
+shec --help                           # Show CLI options (or build.she steps)
 ```
 
 Extra C files and linker flags can be passed after `-o <output>`:
 
 ```sh
 shec build app.she -o app helper.c -lm
+```
+
+## Diagnostics
+
+`shec` reports parse and type errors with source snippets, column carets, ANSI color (`--color=auto|always|never`, respecting `NO_COLOR`), an optional secondary `note:` span pointing to the relevant declaration, and optional machine-readable JSON output (`--error-format=json`):
+
+```text
+error: `S` does not satisfy interface `I`
+  at app.she:6:12
+  |
+5 |     s: S = { .x = 1 };
+6 |     i: I = s;
+  |            ^ method `m` first parameter must be `S`
+7 | }
+  |
+note: required by `I` here:
+  at app.she:1:18
+  |
+1 | I :: interface { fn m(self) Int; }
+  |                  ^^^^^^^^^^^^^^^
 ```
 
 ---
@@ -86,11 +109,18 @@ if (flags & 4) != 0 {
 for i in 0..5 {
     println(i);
 }
+
+// `defer` runs in LIFO order on scope exit, `return`, `try`, `break`, or `continue`
+{
+    defer println("cleanup 1");
+    defer { println("cleanup 2"); }
+    println("work");
+}
 ```
 
-### Strings & Formatting
+### Strings, Slicing & Formatting
 
-Strings are UTF-8 byte slices with concatenation (`+`), multiline dedented literals (`"""..."""`), `std/str.she` helpers, and type-checked `printf` / `sprintf`.
+Strings are UTF-8 byte slices with concatenation (`+`), multiline dedented literals (`"""..."""`), `std/str.she` helpers, and type-checked `printf` / `sprintf`. Both `String` and `[T]` lists support `[start..end]`, `[..end]`, and `[start..]` slicing.
 
 ```she
 import "std/str.she";
@@ -103,18 +133,98 @@ banner := """
 msg := sprintf("v%d pi=%.2f ok=%b", 1, 3.14159, true);
 printf("%s\n%s\n", banner, msg);
 
+s := "abcdef";
+sub := s[1..4];   // "bcd"
+head := s[..3];   // "abc"
+tail := s[4..];   // "ef"
+
 parts := "a,b,c".split(",");
 println(parts.join(" | "));
 ```
 
+### Characters (`Char`) & Byte Literals (`u8`)
+
+- `'a'` is a 32-bit Unicode scalar value of type `Char` (supports escapes like `'\n'`, `'\x42'`, `'\u{00E9}'`, emoji `'🚀'`, `as Int` / `as Char`, `match`, `Map[Char, V]`, `%c`/`%v` formatting, `Char::is_digit`/`is_alpha`/`is_space`, `String::from_char`, and `str.char_at(i)`).
+- `b'a'` is an 8-bit unsigned byte literal of type `u8` (e.g. `b'0'`, `b'\n'`, `b'\xFF'`), useful for `[u8; N]` buffers and C FFI.
+
+```she
+import "std/str.she";
+
+ch := '🚀';
+esc := '\u{00E9}';
+code := ch as Int;
+letter := 65 as Char; // 'A'
+
+byte := b'x';
+newline_b := b'\n';
+printf("ch=%c byte=%c code=%d\n", ch, byte, code);
+
+is_d := Char::is_digit('7');
+s := String::from_char(esc);
+first := "héllo".char_at(1); // 'é'
+```
+
+### Fixed-Size Arrays (`[T; N]`)
+
+Fixed-size arrays `[T; N]` have compile-time constant lengths, value semantics (assignment copies by value), `==` / `!=` equality, `.length()`, `for i, v in arr`, slicing `arr[start..end]` (returning `[T]`), repeat initializers `[val; N]`, and inline layout inside `struct` and `cstruct`.
+
+```she
+LEN: const = 3;
+
+Vec3f :: cstruct {
+    v: [Double; 3],
+}
+
+a: [Int; 4] = [10, 20, 30, 40];
+zeros := [0; 4];
+buf: [u8; 256];              // zero-initialized
+c: [Int; LEN + 1] = [5; LEN + 1];
+
+b := a;
+b[0] = 99;                   // `a[0]` is still 10
+sl := a[1..3];               // `[20, 30]` as `[Int]`
+
+mat: [[Int; 2]; 2] = [[1, 2], [3, 4]];
+println(a.length(), a == b, mat[1][0]);
+```
+
+### Heap References (`Ref[T]`) & Mutable Slices (`Slice[T]`)
+
+- `Ref::new(val)` heap-boxes a value for shared mutation via `.val`. `Ref[[T; N]]` also supports direct `r[i]`, `r.length()`, `for i, v in r`, and `[_; N]` inferred repeat initialization.
+- `Slice[T]` is a zero-copy mutable view into a `Ref[[T; N]]` or `[T]` list (`x.view(start, end)`, `x.as_slice()`, `s[i]`, `s[a..b]`, `s.length()`, `s.to_list()`). Slices over `[T]` lists survive `list.append(...)` reallocations.
+
+```she
+// Shared scalar box
+counter := Ref::new(0);
+inc := fn() { counter.val += 1; };
+inc();
+println(counter.val); // 1
+
+// Shared fixed-size array + zero-copy mutable slice
+ra: Ref[[Int; 4]] = Ref::new([_; 4]);
+ra[0] = 10;
+ra[1] = 20;
+sl := ra.view(0, 2);
+sl[1] = 99;           // mutates `ra[1]` in place
+
+// Slice over a growable list
+xs := [1, 2, 3, 4];
+v := xs.view(1, 3);
+xs.append(5);
+v[0] = 77;            // updates `xs[1]` even after list growth
+```
+
 ### Optionals (`?T`) & Error Unions (`T ! E`)
+
+Optionals support `??` null-coalescing (short-circuiting). Error-union results (`T ! E` and `! E`) must be handled with `try` or `catch` and cannot be silently ignored.
 
 ```she
 import "std/error.she";
 import "std/fs.she";
 
-port: ?Int = 8080;
-if port != null {
+maybe_port: ?Int = null;
+port := maybe_port ?? 8080;
+if maybe_port != null {
     println("port is set");
 }
 
@@ -211,27 +321,36 @@ Shape :: union {
     Empty,
 }
 
-fn describe(s: Shape, k: Key) {
-    match s {
-        Circle(r) => printf("circle r=%d\n", r),
-        Rect(p)   => printf("rect %dx%d\n", p.x, p.y),
-        _         => println("empty"),
+fn describe(s: Shape, k: Key, n: Int) String {
+    // `match` works as a statement or expression, with `if` guards and `|` multi-patterns
+    shape_desc := match s {
+        Circle(r) if r > 10 => "big circle",
+        Circle(r)           => sprintf("circle r=%d", r),
+        Rect | Empty        => "rect or empty",
+    };
+
+    // Match on enums, Int, String, and Bool
+    match k {
+        Space | Enter => println("action key"),
+        Esc           => println("esc"),
     }
 
-    match k {
-        Space => println("space"),
-        Enter => println("enter"),
-        Esc   => println("esc"),
-    }
+    size_label := match n {
+        0         => "zero",
+        1 | 2 | 3 => "small",
+        x if x > 10 => "big",
+        _         => "mid",
+    };
 
     code := k as Int;
     parsed: ?Key = Key::from_int(code);
+    return shape_desc + " (" + size_label + ")";
 }
 ```
 
-### `using` Embedding, Structural `interface`s & Generics
+### `using` Embedding, Structural `interface`s & Generic Bounds
 
-`using` promotes fields and methods from an embedded field onto the enclosing struct. Interfaces are satisfied structurally without an `implements` clause. Generics use `[T]`.
+`using` promotes fields and methods from an embedded field onto the enclosing struct. Interfaces are satisfied structurally without an `implements` clause. Generics use `[T]` and support interface constraints (`[T: Iface]`, `[T: A + B]`) on functions, structs, and unions.
 
 ```she
 Greeter :: interface {
@@ -246,9 +365,13 @@ User :: struct {
     id: Int,
 }
 
+fn welcome[T: Greeter](x: T) {
+    println(x.greet());
+}
+
 u: User = { .base = { .name = "Alice" }, .id = 1 };
 g: Greeter = u;
-println(g.greet());
+welcome(u);
 ```
 
 ### Attributes (`@[...]`), Reflection & Serde
@@ -342,15 +465,52 @@ extern fn puts(s: String) Int;
 puts("Hello from libc");
 ```
 
-### Project Build (`build.she`)
+### Project Build System (`build.she`)
+
+When `build.she` is present in the working directory, `shec` compiles and caches `.she-cache/build_bin` (rebuilding it only when `build.she` or `shec` changes) and forwards project commands to it:
+
+```sh
+shec                 # Build all targets defined in build.she
+shec build           # Same as `shec`
+shec test            # Run all registered test_dir() suites in parallel (8 workers)
+shec <step>          # Run a custom step (e.g. `shec run`, `shec clean`)
+shec --help          # Print available steps and targets
+shec -Dforce         # Force full rebuild ignoring mtime cache
+shec -Dopt=-O0       # Override optimization level (default: -O2)
+shec run -- arg1     # Forward arguments after `--` to `b.run_target(...)`
+```
+
+Incremental rebuilds check `mtime` across `build.she`, `c_src(...)` files, the root `.she` file, and all transitive `import`ed `.she` dependencies. On Windows, `.exe` is appended automatically to default target outputs.
 
 ```she
 import "std/build.she";
+import "std/os.she";
 
 b := Build::init();
-app := b.exe("myapp", "src/main.she").out("bin/myapp");
+
+// Read custom -D flags or options
+mode := b.option("mode", "dev");
+verbose := b.has_flag("verbose");
+
+// Define executable targets (default output: .she-cache/bin/<name>)
+app := b.exe("myapp", "src/main.she")
+    .out("bin/myapp")
+    .opt("-O2")
+    .c_src("src/native.c")
+    .flags("-lm");
+
+// Register parallel test directories (*.she.correct & err_*.she.error)
 b.test_dir("test");
-b.step("run", "Build and run myapp", fn() { b.run_target(app); });
+
+// Register custom steps
+b.step("run", "Build and run myapp", fn() {
+    b.run_target(app);
+});
+
+b.step("clean", "Remove .she-cache", fn() {
+    Os::exec("rm -rf .she-cache");
+});
+
 b.finish();
 ```
 
@@ -365,10 +525,12 @@ Generated API docs are in [`docs/api/README.md`](docs/api/README.md) (`make docs
 | `std/str.she` | Slicing, searching, splitting, trimming, case conversion, `join` |
 | `std/list.she` | `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `slice`, `map`, `filter`, `reduce`, `any`, `all`, `sort_by`, `sum`, `sort_int` |
 | `std/map.she` | `Map[K, V]` open-addressing hash map with `Hash::of` |
+| `std/set.she` | `Set[T]` generic hash set (`add`, `has`, `remove`, `unite`, `intersect`, `diff`) |
+| `std/regex.she` | Regular expression engine (`Regex::compile`, `is_match`, `find`, `find_all`, `replace_all`) & `glob_match` |
 | `std/vec.she` | `Vec2`, `Vec3`, `Vec4` vector math |
 | `std/math.she` | `PI`, `TAU`, `E`, `abs`, `clamp`, `pow`, `gcd`, `lcm`, `lerp` |
 | `std/rand.she` | SplitMix64 / xorshift64\* PRNG (`range`, `chance`, `float`, `range_f`) |
-| `std/time.she` | `Time::now_ms`, `Time::sleep_ms` |
+| `std/time.she` | `Time::now_ms`, `Time::sleep_ms`, `DateTime`, ISO-8601 (`from_unix_ms`, `to_unix_ms`, `format_iso`, `parse_iso`) |
 | `std/error.she` | `Error` interface, `ErrorBase`, `SimpleError`, `Error::new`, `Error::with_code` |
 | `std/fs.she` | `Fs::read_file`, `write_file`, `read_bytes`, `write_bytes`, `exists`, `mtime` |
 | `std/path.she` | `path_dir`, `path_base`, `path_ext`, `path_join` |
@@ -406,7 +568,7 @@ ln -s /path/to/she/vscode-she ~/.vscode/extensions/she-lang
 - `examples/web_app.she`: Full-CRUD web app using `std/web.she`
 - `examples/http_server.she`: `#embed` HTML + `Serde` JSON server
 - `examples/concurrency.she`: `Scope`, `Channel[T]`, `Mutex[T]`, `Thread::parallel_for`
-- `examples/error_handling.she`, `examples/oop.she`, `examples/json_and_serde.she`, `examples/macros_and_comptime.she`, `examples/match.she`, `examples/lisp.she`
+- `examples/error_handling.she`, `examples/oop.she`, `examples/refs_and_slices.she`, `examples/json_and_serde.she`, `examples/macros_and_comptime.she`, `examples/match.she`, `examples/lisp.she`
 - `examples/editor.she`: Graphical Vim-modal text editor (Raylib + `examples/she_raylib.c`)
 - `examples/tanks_server.she` + `examples/tanks_client.she`: Multiplayer arena (`./build/shec tanks`)
 - `examples/fps_arena.she`, `examples/space_invaders.she`, `examples/pong.she`, `examples/dungeon_gui.she`, `examples/raylib_demo.she`
