@@ -1,4 +1,5 @@
 import "std/json.she";
+import "std/fmt.she";
 @[json]
 Rec :: struct {
     @[json = "rec_id"]
@@ -11,5 +12,5 @@ js := Json::encode(r1);
 println(js);
 r2: Rec = { .id = 0 };
 Json::decode(js, r2);
-printf("%d:%d:%b
+Fmt::printf("%d:%d:%b
 ", r2.id, r2.tags.length(), r2.active);

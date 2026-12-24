@@ -12,6 +12,7 @@ import "std/fs.she";
 import "std/os.she";
 import "std/time.she";
 import "std/rand.she";
+import "std/fmt.she";
 
 extern fn sin(x: Double) Double;
 extern fn cos(x: Double) Double;
@@ -165,7 +166,7 @@ fn draw_remote_tank(t: RemoteTank, is_me: Bool, local_ang: Double) {
     if is_me {
         draw_txt("YOU", lround(cx) - 12, lround(cy) - 32, 12, col_gold);
     } else {
-        lbl := sprintf("P%d", t.id);
+        lbl := Fmt::sprintf("P%d", t.id);
         draw_txt(lbl, lround(cx) - 8, lround(cy) - 32, 12, col_white);
     }
 }
@@ -304,19 +305,19 @@ if args.length() > 1 {
     server_url = args[1];
 }
 
-printf("Joining %s...\n", server_url);
+Fmt::printf("Joining %s...\n", server_url);
 client := HttpClient::new(server_url);
 join_res := client.post("/join", "application/json", "{}");
 if !join_res.is_ok() {
-    printf("Failed to connect to %s (%s)\n", server_url, join_res.error);
+    Fmt::printf("Failed to connect to %s (%s)\n", server_url, join_res.error);
     client.close();
     exit(1);
 }
 my_id := j_int(j_get(Json::parse(join_res.body), "id"), 1);
-printf("Joined as Player %d\n", my_id);
+Fmt::printf("Joined as Player %d\n", my_id);
 
 init_base_walls();
-init_payload := sprintf("""{"id":%d,"ix":0,"iy":0,"ang":0,"shoot":0,"mine":0}""", my_id);
+init_payload := Fmt::sprintf("""{"id":%d,"ix":0,"iy":0,"ang":0,"shoot":0,"mine":0}""", my_id);
 init_res := client.post("/input", "application/json", init_payload);
 if init_res.is_ok() {
     apply_snapshot(init_res.body);
@@ -328,7 +329,7 @@ net: NetInput = {
 };
 
 Rl::set_config_flags(RL_FLAG_WINDOW_HIGHDPI);
-Rl::init_window(W, H, sprintf("Wii Play Tanks Online (Player %d)", my_id));
+Rl::init_window(W, H, Fmt::sprintf("Wii Play Tanks Online (Player %d)", my_id));
 Rl::set_target_fps(0);
 if Fs::exists(FONT_PATH) {
     font_h = Rl::load_font(FONT_PATH, 32);
@@ -339,7 +340,7 @@ Scope::run(fn(s: Scope) {
     s.spawn(fn() {
         while net.running {
             t0 := Time::now_ms();
-            payload := sprintf("""{"id":%d,"ix":%d,"iy":%d,"ang":%d,"shoot":%d,"mine":%d}""",
+            payload := Fmt::sprintf("""{"id":%d,"ix":%d,"iy":%d,"ang":%d,"shoot":%d,"mine":%d}""",
                                my_id, lround(net.ix * 100.0), lround(net.iy * 100.0), lround(net.ang * 1000.0), net.shoot, net.mine);
             net.shoot = 0;
             net.mine = 0;
@@ -472,16 +473,16 @@ Scope::run(fn(s: Scope) {
         // Scoreboard HUD
         sb_parts: [String] = [];
         for t in r_tanks {
-            sb_parts.append(sprintf("P%d:%d", t.id, t.kills));
+            sb_parts.append(Fmt::sprintf("P%d:%d", t.id, t.kills));
         }
-        hud_txt := sprintf("YOU: P%d   %s   PING: %dms", my_id, String::join(sb_parts, "  "), net.ping_ms);
+        hud_txt := Fmt::sprintf("YOU: P%d   %s   PING: %dms", my_id, String::join(sb_parts, "  "), net.ping_ms);
         hud_w := measure_txt(hud_txt, 15) + 28;
         Rl::draw_rect_rounded(12.0, 8.0, hud_w * 1.0, 28.0, 0.4, 6, col_hud_bg);
         draw_txt(hud_txt, 26, 14, 15, col_white);
 
         if match_winner[0] > 0 {
             Rl::draw_rect_rounded(W / 2 - 190.0, H / 2 - 48.0, 380.0, 96.0, 0.3, 6, col_hud_bg);
-            wt := sprintf("PLAYER %d WINS!", match_winner[0]);
+            wt := Fmt::sprintf("PLAYER %d WINS!", match_winner[0]);
             draw_txt(wt, W / 2 - measure_txt(wt, 30) / 2, H / 2 - 24, 30, col_gold);
             st := "Next round starting...";
             draw_txt(st, W / 2 - measure_txt(st, 15) / 2, H / 2 + 16, 15, col_white);

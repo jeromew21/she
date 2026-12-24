@@ -4,6 +4,7 @@ import "std/list.she";
 import "std/set.she";
 import "std/regex.she";
 import "std/time.she";
+import "std/fmt.she";
 
 Fmt :: interface {
     fn fmt(self) String;
@@ -89,7 +90,7 @@ fn format_box_pair[T: Fmt](bx: Box[T], code: Int) String {
         k if k > 10 => (bx.item.fmt()[..2], k),
         _ => ("other", 0),
     };
-    return sprintf("%04d:%-6s", num, lbl);
+    return Fmt::sprintf("%04d:%-6s", num, lbl);
 }
 
 // 5) Nested For x Defer x Match stmt x Break/Continue x ??

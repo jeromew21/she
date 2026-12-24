@@ -1,5 +1,6 @@
 /// std/build.she - Pure-she Zig-style build system
 import "std/str.she";
+import "std/fmt.she";
 import "std/list.she";
 import "std/map.she";
 import "std/fs.she";
@@ -266,7 +267,7 @@ fn Build::build_target(b: Build, t: BuildTarget) Bool {
         esc := String::from_char_code(27);
         __builtin_eprint(esc + "[1;36mBuilding" + esc + "[0m " + esc + "[1m" + t.name + esc + "[0m " + esc + "[2m(" + t.out_path + ")" + esc + "[0m\n");
     } else {
-        printf("Building %s (%s)\n", t.name, t.out_path);
+        Fmt::printf("Building %s (%s)\n", t.name, t.out_path);
     }
     rc := Os::exec(cmd);
     return rc == 0;
@@ -366,7 +367,7 @@ fn run_test_dir_parallel_(shec: String, dir: String) Bool {
     for msg in errs {
         println(msg);
     }
-    printf("Passed: %d, Failed: %d\n", passed.get(), failed.get());
+    Fmt::printf("Passed: %d, Failed: %d\n", passed.get(), failed.get());
     return failed.get() == 0;
 }
 
@@ -379,7 +380,7 @@ fn Build::finish(b: Build) {
             println("  test                 Run tests in parallel");
         }
         for s in b.steps {
-            printf("  %-20s %s\n", s.name, s.desc);
+            Fmt::printf("  %-20s %s\n", s.name, s.desc);
         }
         println("Options:");
         println("  -Dopt=-O0|-O2        Override optimization level");
@@ -406,7 +407,7 @@ fn Build::finish(b: Build) {
                 return;
             }
         }
-        printf("[Error] Unknown build step '%s'. Run with --help.\n", b.step_name);
+        Fmt::printf("[Error] Unknown build step '%s'. Run with --help.\n", b.step_name);
         exit(1);
     }
 

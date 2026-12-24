@@ -1,3 +1,4 @@
+import "std/fmt.she";
 fn main() {
-    printf("%-10s %-10fs\n", "foo", "bar");
+    Fmt::printf("%-10s %-10fs\n", "foo", "bar");
 }

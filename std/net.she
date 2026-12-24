@@ -74,7 +74,7 @@ fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) ?UdpPacket {
     pkt: UdpPacket = {
         .data = parts[0],
         .host = parts[1],
-        .port = parse_int(parts[2]),
+        .port = Int::parse(parts[2]) catch 0,
     };
     return pkt;
 }

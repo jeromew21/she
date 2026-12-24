@@ -4,6 +4,7 @@ import "std/task.she";
 import "std/http.she";
 import "std/net.she";
 import "std/ws.she";
+import "std/fmt.she";
 
 Shape :: union { Circle: Int, Square: Int, Empty }
 
@@ -109,7 +110,7 @@ ai := AtomicInt::new(0);
 Thread::parallel_for(400, 4, fn(start: Int, end: Int) {
     local_sum := 0;
     for idx in start..end {
-        s := sprintf("gc_item_%d", idx);
+        s := Fmt::sprintf("gc_item_%d", idx);
         if s.length() > 0 {
             local_sum = local_sum + 1;
         }

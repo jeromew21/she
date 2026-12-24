@@ -7,6 +7,7 @@ import "std/list.she";
 import "std/rand.she";
 import "std/fs.she";
 import "std/time.she";
+import "std/fmt.she";
 
 Hero :: struct {
     name: String,
@@ -58,7 +59,7 @@ println("=== " + hero.name + "'S DUNGEON RUN ===");
 floor := 1;
 while floor <= 6 and hero.hp > 0 {
     m := spawn_monster(floor);
-    printf("Floor %d: Encountered %s (HP %d, ATK %d)\n", floor, m.name, m.hp, m.atk);
+    Fmt::printf("Floor %d: Encountered %s (HP %d, ATK %d)\n", floor, m.name, m.hp, m.atk);
 
     while m.hp > 0 and hero.hp > 0 {
         roll := hero.atk + Rand::range(-2, 5);
@@ -83,9 +84,9 @@ while floor <= 6 and hero.hp > 0 {
         // Rest & heal between floors
         heal := Rand::range(4, 10);
         hero.hp = Math::min(hero.max_hp, hero.hp + heal);
-        printf("  -> Defeated %s! +%dg (HP: %d/%d)\n", m.name, m.reward_gold, hero.hp, hero.max_hp);
+        Fmt::printf("  -> Defeated %s! +%dg (HP: %d/%d)\n", m.name, m.reward_gold, hero.hp, hero.max_hp);
     } else {
-        printf("  -> %s fell on floor %d!\n", hero.name, floor);
+        Fmt::printf("  -> %s fell on floor %d!\n", hero.name, floor);
     }
 
     floor += 1;
@@ -96,13 +97,13 @@ sorted_dmg := damage_rolls.sort();
 
 report: [String] = [
     "--- SUMMARY ---",
-    sprintf("Hero: %s", hero.name),
-    sprintf("Floors cleared: %d/6", floors_cleared),
-    sprintf("Total gold: %d", hero.gold),
-    sprintf("Monsters slain: %s", slain_log.join(", ")),
-    sprintf("Total damage dealt: %d", damage_rolls.sum()),
-    sprintf("Best hit: %d", sorted_dmg[sorted_dmg.length() - 1]),
-    sprintf("Simulation time: %dms", elapsed),
+    Fmt::sprintf("Hero: %s", hero.name),
+    Fmt::sprintf("Floors cleared: %d/6", floors_cleared),
+    Fmt::sprintf("Total gold: %d", hero.gold),
+    Fmt::sprintf("Monsters slain: %s", slain_log.join(", ")),
+    Fmt::sprintf("Total damage dealt: %d", damage_rolls.sum()),
+    Fmt::sprintf("Best hit: %d", sorted_dmg[sorted_dmg.length() - 1]),
+    Fmt::sprintf("Simulation time: %dms", elapsed),
 ];
 
 report_text := report.join(String::from_char_code(10));

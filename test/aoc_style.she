@@ -12,7 +12,7 @@ aim := 0;
 for cmd in cmds {
     parts := cmd.trim().split(" ");
     op := parts[0];
-    val := parse_int(parts[1]);
+    val := Int::parse(parts[1]) catch 0;
     if op == "forward" {
         x = x + val;
         depth = depth + aim * val;

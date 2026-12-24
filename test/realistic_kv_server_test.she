@@ -5,6 +5,7 @@ import "std/task.she";
 import "std/json.she";
 import "std/map.she";
 import "std/str.she";
+import "std/fmt.she";
 
 Item :: struct {
     @[json = "k"]
@@ -119,4 +120,4 @@ Scope::run(fn(s: Scope) {
 
 udp_src.close();
 udp_sink.close();
-printf("reqs=%d sum=%d\n", req_count.get(), total_sum.get());
+Fmt::printf("reqs=%d sum=%d\n", req_count.get(), total_sum.get());

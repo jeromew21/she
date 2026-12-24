@@ -2,6 +2,7 @@ import "std/reflect.she";
 import "std/json.she";
 import "std/serde.she";
 import "std/list.she";
+import "std/fmt.she";
 
 fn check(cond: Bool, msg: String) {
     if !cond {
@@ -12,7 +13,7 @@ fn check(cond: Bool, msg: String) {
 
 fn check_int(a: Int, b: Int, msg: String) {
     if a != b {
-        printf("FAIL: %s got %d expected %d\n", msg, a, b);
+        Fmt::printf("FAIL: %s got %d expected %d\n", msg, a, b);
         exit(1);
     }
 }

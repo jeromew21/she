@@ -1,3 +1,4 @@
+import "std/fmt.she";
 Cfg :: struct {
     host: String = "localhost",
     port: Int = 8080,
@@ -5,7 +6,7 @@ Cfg :: struct {
 }
 c1: Cfg = {};
 c2: Cfg = { .port = 9090 };
-printf("%s:%d:%b
+Fmt::printf("%s:%d:%b
 ", c1.host, c1.port, c1.tls);
-printf("%s:%d:%b
+Fmt::printf("%s:%d:%b
 ", c2.host, c2.port, c2.tls);

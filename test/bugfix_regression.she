@@ -2,16 +2,17 @@ import "std/map.she";
 import "std/json.she";
 import "std/serde.she";
 import "std/str.she";
+import "std/fmt.she";
 
 // 1. Map tombstone rehashing stress test
 m := Map::new[String, Int]();
 for i in 0..80 {
-    k := sprintf("k%d", i);
+    k := Fmt::sprintf("k%d", i);
     m.set(k, i);
     m.delete(k);
 }
 for i in 0..30 {
-    m.set(sprintf("live%d", i), i * 10);
+    m.set(Fmt::sprintf("live%d", i), i * 10);
 }
 if m.len() != 30 or !m.has("live29") {
     println("FAIL: map tombstone rehash");
@@ -63,7 +64,7 @@ fn make_adder(t: (Int, Int, Int)) fn(Int) Int {
 }
 g_fn := make_adder((10, 20, 30));
 for gi in 0..600 {
-    tmp_gc := sprintf("gc_%d", gi);
+    tmp_gc := Fmt::sprintf("gc_%d", gi);
 }
 if g_fn(5) != 65 {
     println("FAIL: global closure or >16B capture");

@@ -4208,7 +4208,7 @@ fn emit_call(nid: Int) String {
 }
 
 fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int, dummy: Bool) String {
-    if sym.is_builtin {
+    if sym.is_builtin or sym.name == "Fmt::printf" or sym.name == "Fmt::sprintf" {
         nm := sym.name;
         if nm == "print" or nm == "println" {
             for i, av in args_vals {
@@ -4219,7 +4219,7 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             }
             return "0";
         }
-        if nm == "printf" or nm == "sprintf" {
+        if nm == "__builtin_printf" or nm == "__builtin_sprintf" or nm == "Fmt::printf" or nm == "Fmt::sprintf" {
             nfmt := args_vals.length() - 1;
             arr_ptr := "null";
             if nfmt > 0 {
@@ -4278,7 +4278,7 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
                     }
                 }
             }
-            if nm == "printf" {
+            if nm == "__builtin_printf" or nm == "Fmt::printf" {
                 emit("  call void @she_printf(ptr " + args_vals[0] + ", i64 " + String::from_int(nfmt) + ", ptr " + arr_ptr + ")");
                 return "0";
             }
@@ -4286,17 +4286,17 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             emit("  " + r + " = call ptr @she_sprintf(ptr " + args_vals[0] + ", i64 " + String::from_int(nfmt) + ", ptr " + arr_ptr + ")");
             return r;
         }
-        if nm == "input" {
+        if nm == "__builtin_input" {
             r := next_tmp();
             emit("  " + r + " = call ptr @she_input()");
             return r;
         }
-        if nm == "parse_int" {
+        if nm == "__builtin_parse_int" {
             r := next_tmp();
             emit("  " + r + " = call i64 @she_parse_int_str(ptr " + args_vals[0] + ")");
             return r;
         }
-        if nm == "parse_double" {
+        if nm == "__builtin_parse_double" {
             r := next_tmp();
             emit("  " + r + " = call double @she_parse_double_str(ptr " + args_vals[0] + ")");
             return r;

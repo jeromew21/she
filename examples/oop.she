@@ -1,6 +1,7 @@
 /// examples/oop.she - OOP patterns in `she`: `using` embedding, structural `interface`s, and function-pointer hooks
 import "std/list.she";
 import "std/str.she";
+import "std/fmt.she";
 
 // --- 1. Interfaces (structural polymorphism, no `implements` needed) ---
 
@@ -31,7 +32,7 @@ fn Entity::move_by(e: Entity, dx: Int, dy: Int) {
 }
 
 fn Entity::pos_str(e: Entity) String {
-    return sprintf("(%d, %d)", e.x, e.y);
+    return Fmt::sprintf("(%d, %d)", e.x, e.y);
 }
 
 // --- 3. Concrete types embedding Entity + optional fn-pointer behaviors ---
@@ -53,7 +54,7 @@ fn Player::tick(p: Player, dt: Int) {
 }
 
 fn Player::draw(p: Player) String {
-    return sprintf("[Player %s hp=%d @ %s]", p.name, p.hp, p.pos_str());
+    return Fmt::sprintf("[Player %s hp=%d @ %s]", p.name, p.hp, p.pos_str());
 }
 
 Enemy :: struct {
@@ -68,7 +69,7 @@ fn Enemy::tick(e: Enemy, dt: Int) {
 }
 
 fn Enemy::draw(e: Enemy) String {
-    return sprintf("[Enemy:%s %s @ %s]", e.kind, e.name, e.pos_str());
+    return Fmt::sprintf("[Enemy:%s %s @ %s]", e.kind, e.name, e.pos_str());
 }
 
 // Static sign / prop: Drawable only (not Tickable or Movable)
@@ -79,7 +80,7 @@ Sign :: struct {
 }
 
 fn Sign::draw(s: Sign) String {
-    return sprintf("[Sign \"%s\" @ (%d, %d)]", s.label, s.x, s.y);
+    return Fmt::sprintf("[Sign \"%s\" @ (%d, %d)]", s.label, s.x, s.y);
 }
 
 // --- 4. Reusable AI strategies (functions / closures) ---
@@ -112,7 +113,7 @@ fn main() {
         .base = b_hero,
         .hp = 100,
         .on_damage = fn(dmg: Int) {
-            printf("  -> Event: Aria took %d damage!\n", dmg);
+            Fmt::printf("  -> Event: Aria took %d damage!\n", dmg);
         },
     };
 

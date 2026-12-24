@@ -7,6 +7,7 @@ import "std/math.she";
 import "std/rand.she";
 import "std/tween.she";
 import "std/fs.she";
+import "std/fmt.she";
 
 extern fn sin(x: Double) Double;
 extern fn cos(x: Double) Double;
@@ -861,7 +862,7 @@ while !Rl::window_should_close() {
     Rl::draw_line(lround(mx), lround(my) + 6, lround(mx), lround(my) + 15, rgba(20, 20, 30, 200));
 
     // Top HUD pill (JetBrains Mono)
-    hud_txt := sprintf("MISSION %d/%d   LIVES %d   ENEMIES %d   KILLS %d", mission, max_missions, lives, count_enemies(), kills);
+    hud_txt := Fmt::sprintf("MISSION %d/%d   LIVES %d   ENEMIES %d   KILLS %d", mission, max_missions, lives, count_enemies(), kills);
     hud_w := measure_txt(hud_txt, 15) + 28;
     Rl::draw_rect_rounded(12.0, 8.0, hud_w * 1.0, 28.0, 0.4, 6, col_hud_bg);
     draw_txt(hud_txt, 26, 14, 15, col_white);
@@ -874,7 +875,7 @@ while !Rl::window_should_close() {
     // Mission banner
     if !banner_tw.is_done() and state == 0 {
         by := lround(-60.0 + banner_tw.value() * 140.0);
-        mtxt := sprintf("MISSION %d", mission);
+        mtxt := Fmt::sprintf("MISSION %d", mission);
         mw := measure_txt(mtxt, 28);
         Rl::draw_rect_rounded(W / 2 - 140.0, by * 1.0, 280.0, 54.0, 0.35, 6, col_hud_bg);
         draw_txt(mtxt, W / 2 - mw / 2, by + 13, 28, col_gold);
@@ -894,7 +895,7 @@ while !Rl::window_should_close() {
     } else if state == 3 {
         Rl::draw_rect_rounded(W / 2 - 200.0, H / 2 - 70.0, 400.0, 140.0, 0.25, 6, col_hud_bg);
         vt := "VICTORY!";
-        st := sprintf("All %d missions cleared! Kills: %d", max_missions, kills);
+        st := Fmt::sprintf("All %d missions cleared! Kills: %d", max_missions, kills);
         rt := "Press R or Enter to play again";
         draw_txt(vt, W / 2 - measure_txt(vt, 34) / 2, H / 2 - 44, 34, col_gold);
         draw_txt(st, W / 2 - measure_txt(st, 16) / 2, H / 2 + 2, 16, col_white);

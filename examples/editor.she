@@ -8,6 +8,7 @@ import "std/fs.she";
 import "std/time.she";
 import "std/os.she";
 import "std/raylib.she";
+import "std/fmt.she";
 
 
 // Font, DPI, mouse wheel, and clipboard helpers (std/she_raylib.c)
@@ -630,7 +631,7 @@ fn find_next() {
                 sel_col = start_c + pos;
                 cur_col = sel_col + find_query.length();
                 has_sel = true;
-                status_msg = sprintf("Match at Ln %d, Col %d", r + 1, sel_col + 1);
+                status_msg = Fmt::sprintf("Match at Ln %d, Col %d", r + 1, sel_col + 1);
                 return;
             }
         }
@@ -993,11 +994,11 @@ fn exec_vim_command(raw: String) {
             load_file_if_exists();
         }
     } else if cmd.length() > 0 and is_digit(cmd[0]) {
-        ln := parse_int(cmd);
+        ln := Int::parse(cmd) catch 0;
         if ln >= 1 {
             cur_row = Math::clamp(ln - 1, 0, lines.length() - 1);
             cur_col = 0;
-            status_msg = sprintf("Line %d", cur_row + 1);
+            status_msg = Fmt::sprintf("Line %d", cur_row + 1);
         } else {
             status_msg = "Unknown command: :" + cmd;
         }
@@ -1022,12 +1023,12 @@ while !Rl::window_should_close() and !should_quit {
     if mod and key_pressed(Key::Equal) {
         if font_size < 36 {
             font_size += 2;
-            status_msg = sprintf("Zoom: %dpx", font_size);
+            status_msg = Fmt::sprintf("Zoom: %dpx", font_size);
         }
     } else if mod and key_pressed(Key::Minus) {
         if font_size > 12 {
             font_size -= 2;
-            status_msg = sprintf("Zoom: %dpx", font_size);
+            status_msg = Fmt::sprintf("Zoom: %dpx", font_size);
         }
     }
 
@@ -1541,7 +1542,7 @@ while !Rl::window_should_close() and !should_quit {
     draw_txt(title, 14, 10, 17, col_accent);
 
     dpi_pct := Rl::dpi_scale_pct();
-    pos_label := sprintf("Ln %d, Col %d  |  %dpx (%d%% DPI)", cur_row + 1, cur_col + 1, font_size, dpi_pct);
+    pos_label := Fmt::sprintf("Ln %d, Col %d  |  %dpx (%d%% DPI)", cur_row + 1, cur_col + 1, font_size, dpi_pct);
     draw_txt(pos_label, win_w - measure_txt(pos_label, 16) - 14, 11, 16, col_muted);
 
     // Optional Find bar
@@ -1661,7 +1662,7 @@ while !Rl::window_should_close() and !should_quit {
         if dirty { status_col = col_peach; }
         draw_txt(status_msg, 18 + mode_w, win_h - STATUS_BAR_H + 7, 15, status_col);
     }
-    hints := sprintf("Ln %d/%d  Col %d | i/a/o v dd/yy/p J %% Cmd+/ :w :q", cur_row + 1, lines.length(), cur_col + 1);
+    hints := Fmt::sprintf("Ln %d/%d  Col %d | i/a/o v dd/yy/p J %% Cmd+/ :w :q", cur_row + 1, lines.length(), cur_col + 1);
     draw_txt(hints, win_w - measure_txt(hints, 14) - 14, win_h - STATUS_BAR_H + 8, 14, col_muted);
 
     Rl::end_drawing();

@@ -10,6 +10,7 @@ import "std/math.she";
 import "std/os.she";
 import "std/list.she";
 import "std/str.she";
+import "std/fmt.she";
 
 extern fn sin(x: Double) Double;
 extern fn cos(x: Double) Double;
@@ -426,14 +427,14 @@ fn build_snapshot_json() String {
     for p in players {
         al := 0;
         if p.alive { al = 1; }
-        t_parts.append(sprintf("[%d,%d,%d,%d,%d,%d,%d]",
+        t_parts.append(Fmt::sprintf("[%d,%d,%d,%d,%d,%d,%d]",
                                p.id, lround(p.x * 10.0), lround(p.y * 10.0),
                                lround(p.turret_ang * 1000.0), lround(p.recoil * 100.0), al, p.kills));
     }
     s_parts: [String] = [];
     for sh in shells {
         if sh.active {
-            s_parts.append(sprintf("[%d,%d,%d,%d,%d]", lround(sh.x * 10.0), lround(sh.y * 10.0), sh.owner, lround(sh.dx * 10.0), lround(sh.dy * 10.0)));
+            s_parts.append(Fmt::sprintf("[%d,%d,%d,%d,%d]", lround(sh.x * 10.0), lround(sh.y * 10.0), sh.owner, lround(sh.dx * 10.0), lround(sh.dy * 10.0)));
         }
     }
     m_parts: [String] = [];
@@ -441,7 +442,7 @@ fn build_snapshot_json() String {
         if mn.active {
             bl := 0;
             if mn.timer < 1.3 and (lround(mn.timer * 10.0) % 2 == 0) { bl = 1; }
-            m_parts.append(sprintf("[%d,%d,%d]", lround(mn.x * 10.0), lround(mn.y * 10.0), bl));
+            m_parts.append(Fmt::sprintf("[%d,%d,%d]", lround(mn.x * 10.0), lround(mn.y * 10.0), bl));
         }
     }
     c_parts: [String] = [];
@@ -452,7 +453,7 @@ fn build_snapshot_json() String {
             }
         }
     }
-    return sprintf("""{"tick":%d,"winner":%d,"tanks":[%s],"shells":[%s],"mines":[%s],"crates":[%s]}""",
+    return Fmt::sprintf("""{"tick":%d,"winner":%d,"tanks":[%s],"shells":[%s],"mines":[%s],"crates":[%s]}""",
                    tick_num[0], winner_id[0],
                    String::join(t_parts, ","),
                    String::join(s_parts, ","),
@@ -463,18 +464,18 @@ fn build_snapshot_json() String {
 port := 8080;
 args := Os::args();
 if args.length() > 1 {
-    p := parse_int(args[1]);
+    p := Int::parse(args[1]) catch 0;
     if p > 0 { port = p; }
 }
 
 init_arena();
 srv := HttpServer::listen_addr("0.0.0.0", port);
 if srv.fd < 0 {
-    printf("Failed to bind port %d\n", port);
+    Fmt::printf("Failed to bind port %d\n", port);
     exit(1);
 }
 
-printf("Tanks HTTP server listening on http://127.0.0.1:%d\n", srv.port());
+Fmt::printf("Tanks HTTP server listening on http://127.0.0.1:%d\n", srv.port());
 
 Scope::run(fn(s: Scope) {
     // 60 Hz authoritative simulation loop
@@ -497,8 +498,8 @@ Scope::run(fn(s: Scope) {
             id := next_id[0];
             next_id[0] += 1;
             players.append(spawn_player(id));
-            printf("Player %d joined (total=%d)\n", id, players.length());
-            return HttpResponse::json(200, sprintf("""{"id":%d}""", id));
+            Fmt::printf("Player %d joined (total=%d)\n", id, players.length());
+            return HttpResponse::json(200, Fmt::sprintf("""{"id":%d}""", id));
         } else if req.method == "POST" and req.path == "/input" {
             j := Json::parse(req.body);
             pid := j_int(j_get(j, "id"), -1);

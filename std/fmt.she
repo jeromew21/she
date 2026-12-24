@@ -1,0 +1,29 @@
+/// std/fmt.she - Type-checked formatted printing and string formatting
+
+/// Prints a formatted string to standard output.
+///
+/// Supports `%s` (String), `%d` (Int/u8/u16), `%f` (Double), `%b` (Bool),
+/// `%c` (Char), `%v` (any scalar), and `%%`.
+///
+/// ```she
+/// import "std/fmt.she";
+///
+/// Fmt::printf("hello %s (%d)\n", "world", 42);
+/// ```
+fn Fmt::printf(fmt: String) {
+    return;
+}
+
+/// Formats values according to `fmt` and returns the resulting `String`.
+///
+/// Supports `%s` (String), `%d` (Int/u8/u16), `%f` (Double), `%b` (Bool),
+/// `%c` (Char), `%v` (any scalar), and `%%`.
+///
+/// ```she
+/// import "std/fmt.she";
+///
+/// msg := Fmt::sprintf("%s=%d", "count", 3);
+/// ```
+fn Fmt::sprintf(fmt: String) String {
+    return "";
+}

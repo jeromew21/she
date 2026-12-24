@@ -4,6 +4,7 @@ import "std/list.she";
 import "std/set.she";
 import "std/regex.she";
 import "std/time.she";
+import "std/fmt.she";
 
 Fmt :: interface {
     fn fmt(self) String;
@@ -152,7 +153,7 @@ fn main() {
         Mid => "mid",
         High => "high",
     };
-    println(sprintf("%-6s:%03d", k_str, 7));
+    println(Fmt::sprintf("%-6s:%03d", k_str, 7));
 
     // 10) Union x ?? x Slice
     p: Payload = Payload::Nums([10, 20, 30, 40]);

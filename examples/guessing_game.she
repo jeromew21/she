@@ -1,4 +1,6 @@
 import "std/rand.she";
+import "std/os.she";
+import "std/str.she";
 
 Rand::seed_time();
 secret: Int = Rand::range(0, 10);
@@ -7,7 +9,7 @@ guess_count: Int = 0;
 
 while x != secret {
     print("Enter your guess: ");
-    x = parse_int(input() ?? "0");
+    x = Int::parse(Os::input() ?? "0") catch 0;
     print("You guessed ");
     println(x);
     if x < secret {

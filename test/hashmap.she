@@ -1,5 +1,6 @@
 import "std/map.she";
 import "std/str.she";
+import "std/fmt.she";
 
 Point :: struct { x: Int, y: Int }
 Shape :: union { Dot, Box: Point }
@@ -19,7 +20,7 @@ println(m.len(), m.has("banana"));
 
 // Rehash test (> 40 keys)
 for i in 0..45 {
-    m.set(sprintf("key_%d", i), i * i);
+    m.set(Fmt::sprintf("key_%d", i), i * i);
 }
 println(m.len());
 println(m.get("key_0"), m.get("key_12"), m.get("key_44"));

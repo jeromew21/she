@@ -2,6 +2,7 @@
 // Run: ./build/shec run examples/concurrency.she
 
 import "std/task.she";
+import "std/fmt.she";
 
 fn main() {
     println("=== 1. Structured Concurrency: Scope::run + fork/join ===");
@@ -14,7 +15,7 @@ fn main() {
             Task::sleep_ms(15);
             return 22;
         });
-        printf("Joined result: %d\n", a.join() + b.join());
+        Fmt::printf("Joined result: %d\n", a.join() + b.join());
     });
 
     println("\n=== 2. Channel[Int] + Mutex[Int] ===");
@@ -37,7 +38,7 @@ fn main() {
             }
         });
     });
-    printf("Channel sum: %d\n", total.get());
+    Fmt::printf("Channel sum: %d\n", total.get());
 
     println("\n=== 3. Multi-Core OS Threads (Thread::parallel_for + AtomicInt) ===");
     atomic_sum := AtomicInt::new(0);
@@ -48,7 +49,7 @@ fn main() {
         }
         atomic_sum.add(local);
     });
-    printf("Parallel sum 0..99: %d\n", atomic_sum.get());
+    Fmt::printf("Parallel sum 0..99: %d\n", atomic_sum.get());
 }
 
 main();

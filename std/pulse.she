@@ -1,5 +1,6 @@
 /// std/pulse.she - Flagship fiber-native Pulse web framework with routing, middleware, `Error` handling, and `@[...]` reflection binding
 import "std/str.she";
+import "std/fmt.she";
 import "std/list.she";
 import "std/map.she";
 import "std/json.she";
@@ -185,7 +186,7 @@ fn RequestContext::bind[T](req_context: RequestContext, out: T) T ! Error {
             if field.type_name == "String" {
                 Reflect::set_str(out, field_pos, raw);
             } else if field.type_name == "Int" {
-                Reflect::set_int(out, field_pos, parse_int(raw));
+                Reflect::set_int(out, field_pos, Int::parse(raw) catch 0);
             } else if field.type_name == "Bool" {
                 Reflect::set_bool(out, field_pos, raw == "true" or raw == "1");
             }
@@ -432,7 +433,7 @@ fn PulseApp::dispatch(app: PulseApp, req: HttpRequest) HttpResponse {
 /// Starts the HTTP server on `host:port` and serves requests using cooperative fibers.
 fn PulseApp::listen_addr(app: PulseApp, host: String, port: Int) {
     srv := HttpServer::listen_addr(host, port);
-    printf("pulse listening on http://%s:%d\n", host, srv.port());
+    Fmt::printf("pulse listening on http://%s:%d\n", host, srv.port());
     srv.serve(fn(req: HttpRequest) HttpResponse {
         return app.dispatch(req);
     });

@@ -1,5 +1,6 @@
 /// std/str.she - String manipulation utilities (supports UFCS via `String::*`)
 import "std/list.she";
+import "std/error.she";
 
 /// Returns the byte length of `s`.
 fn String::length(s: String) Int {
@@ -248,4 +249,105 @@ fn String::to_lower(s: String) String {
         i += 1;
     }
     return String::join(parts, "");
+}
+
+/// Parses a base-10 integer from `s`, trimming surrounding ASCII whitespace.
+/// Returns an `Error` if `s` is empty or contains non-digit characters.
+///
+/// ```she
+/// import "std/str.she";
+///
+/// n := Int::parse("42") catch 0;
+/// ```
+fn Int::parse(s: String) Int ! Error {
+    t := s.trim();
+    n := t.length();
+    if n == 0 {
+        return Error::new("invalid integer: empty string");
+    }
+    i := 0;
+    first := t.byte_at(0);
+    if first == 43 or first == 45 {
+        i = 1;
+    }
+    if i >= n {
+        return Error::new("invalid integer: " + s);
+    }
+    while i < n {
+        b := t.byte_at(i);
+        if b < 48 or b > 57 {
+            return Error::new("invalid integer: " + s);
+        }
+        i += 1;
+    }
+    return __builtin_parse_int(t);
+}
+
+/// Parses a floating-point number from `s`, trimming surrounding ASCII whitespace.
+/// Returns an `Error` if `s` is empty or not a valid decimal float literal.
+///
+/// ```she
+/// import "std/str.she";
+///
+/// x := Double::parse("3.14") catch 0.0;
+/// ```
+fn Double::parse(s: String) Double ! Error {
+    t := s.trim();
+    n := t.length();
+    if n == 0 {
+        return Error::new("invalid double: empty string");
+    }
+    i := 0;
+    first := t.byte_at(0);
+    if first == 43 or first == 45 {
+        i = 1;
+    }
+    saw_digit := false;
+    while i < n {
+        b := t.byte_at(i);
+        if b >= 48 and b <= 57 {
+            saw_digit = true;
+            i += 1;
+        } else {
+            break;
+        }
+    }
+    if i < n and t.byte_at(i) == 46 {
+        i += 1;
+        while i < n {
+            b := t.byte_at(i);
+            if b >= 48 and b <= 57 {
+                saw_digit = true;
+                i += 1;
+            } else {
+                break;
+            }
+        }
+    }
+    if !saw_digit {
+        return Error::new("invalid double: " + s);
+    }
+    if i < n and (t.byte_at(i) == 101 or t.byte_at(i) == 69) {
+        i += 1;
+        if i < n and (t.byte_at(i) == 43 or t.byte_at(i) == 45) {
+            i += 1;
+        }
+        exp_digits := 0;
+        while i < n {
+            b := t.byte_at(i);
+            if b >= 48 and b <= 57 {
+                exp_digits += 1;
+                i += 1;
+            } else {
+                break;
+            }
+        }
+        if exp_digits == 0 {
+            return Error::new("invalid double: " + s);
+        }
+    }
+    if i != n {
+        return Error::new("invalid double: " + s);
+    }
+    return __builtin_parse_double(t);
 }

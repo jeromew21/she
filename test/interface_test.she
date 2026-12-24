@@ -1,3 +1,4 @@
+import "std/fmt.she";
 // Test: Go-style structural interfaces + `using` promotion + ?Interface + [Interface]
 
 Error :: interface {
@@ -46,7 +47,7 @@ fn NetErr::code(self: NetErr) Int {
 }
 
 fn print_err(e: Error) {
-    printf("[%d] %s\n", e.code(), e.message());
+    Fmt::printf("[%d] %s\n", e.code(), e.message());
 }
 
 fn maybe_err(fail: Bool) ?Error {

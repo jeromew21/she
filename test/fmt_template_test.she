@@ -1,5 +1,6 @@
 import "std/template.she";
 import "std/map.she";
+import "std/fmt.she";
 
 // 1. Multiline strings with dedent and embedded quotes
 doc := """
@@ -12,9 +13,9 @@ inline := """single line""";
 println(inline);
 
 // 2. printf and sprintf
-s1 := sprintf("name=%s id=%04d hex=%x pi=%.2f ok=%b pct=100%%", "she", 7, 255, 3.14159, true);
+s1 := Fmt::sprintf("name=%s id=%04d hex=%x pi=%.2f ok=%b pct=100%%", "she", 7, 255, 3.14159, true);
 println(s1);
-printf("fmt:%v,%v,%v\n", 42, 2.5, false);
+Fmt::printf("fmt:%v,%v,%v\n", 42, 2.5, false);
 
 // 3. std/template.she
 tmpl := """

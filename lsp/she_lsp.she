@@ -602,7 +602,7 @@ fn parse_diag_line(err_line: String, target_path: String) ?Json {
             if num_part[k] == " " { sp = k; break; }
         }
         if sp >= 0 { num_part = num_part.slice(0, sp); }
-        parsed := parse_int(num_part);
+        parsed := Int::parse(num_part) catch 0;
         if parsed >= 1 { ln_num = parsed; }
     }
 
@@ -772,9 +772,11 @@ fn get_doc_syms(uri: String) [LspSym] {
 }
 
 fn builtin_hover(word: String) String {
-    if word == "println" { return "`fn println(val: Any)` — Prints a value followed by a newline."; }
-    if word == "printf" { return "`fn printf(fmt: String, ...)` — Formatted print to stdout."; }
-    if word == "sprintf" { return "`fn sprintf(fmt: String, ...) String` — Formats a string."; }
+    if word == "print" { return "`fn print(vals: Any...)` — Prints one or more values to stdout without a trailing newline."; }
+    if word == "println" { return "`fn println(vals: Any...)` — Prints one or more values to stdout followed by a newline."; }
+    if word == "exit" { return "`fn exit(code: Int)` — Terminates the process immediately with exit status `code`."; }
+    if word == "Fmt::printf" { return "`fn Fmt::printf(fmt: String, ...)` — Type-checked formatted print to stdout (`std/fmt.she`)."; }
+    if word == "Fmt::sprintf" { return "`fn Fmt::sprintf(fmt: String, ...) String` — Type-checked string formatting (`std/fmt.she`)."; }
     if word == "#embed" { return "`#embed(path: String) String` — Compile-time file embedding directive."; }
     if word == "#file" { return "`#file String` — Current source file path at compile time."; }
     if word == "#line" { return "`#line Int` — Current source line number at compile time."; }
@@ -1272,6 +1274,14 @@ fn handle_completion(id: Json, params: Json) {
         seen.set(d, true);
     }
 
+    builtins := ["print", "println", "exit"];
+    for b in builtins {
+        if !seen.has(b) {
+            items.append(make_comp_item_doc(b, 3, "builtin", builtin_hover(b)));
+            seen.set(b, true);
+        }
+    }
+
     for s in collect_all_visible_syms(uri) {
         if !seen.has(s.name) {
             items.append(make_comp_item_doc(s.name, s.comp_kind, s.detail, s.doc));
@@ -1482,6 +1492,27 @@ fn handle_signature_help(id: Json, params: Json) {
         recv_ty := find_local_type(uri, text, call_line, recv_name);
         sym_opt = find_symbol_method(uri, recv_ty, meth_name);
         is_dot_call = true;
+    } else if callee == "print" or callee == "println" or callee == "exit" {
+        bdetail := "fn exit(code: Int)";
+        bdoc := "Terminates the process immediately with exit status `code`.";
+        if callee == "print" {
+            bdetail = "fn print(vals: Any...)";
+            bdoc = "Prints one or more values to stdout without a trailing newline.";
+        } else if callee == "println" {
+            bdetail = "fn println(vals: Any...)";
+            bdoc = "Prints one or more values to stdout followed by a newline.";
+        }
+        bsym: LspSym = {
+            .name = callee,
+            .detail = bdetail,
+            .doc = bdoc,
+            .kind = 12,
+            .comp_kind = 3,
+            .line = 0,
+            .col = 0,
+            .uri = uri,
+        };
+        sym_opt = bsym;
     } else {
         sym_opt = find_symbol_exact(uri, callee);
     }
@@ -1491,6 +1522,11 @@ fn handle_signature_help(id: Json, params: Json) {
         return;
     }
     sym := unwrap_sym(sym_opt);
+    if callee == "Fmt::printf" {
+        sym.detail = "fn Fmt::printf(fmt: String, ...)";
+    } else if callee == "Fmt::sprintf" {
+        sym.detail = "fn Fmt::sprintf(fmt: String, ...) String";
+    }
     op := sym.detail.index_of("(");
     cp := sym.detail.index_of(")");
     if op < 0 or cp <= op {
@@ -1506,6 +1542,12 @@ fn handle_signature_help(id: Json, params: Json) {
             if sym.name.contains("::") and raw_params.length() >= 1 {
                 active_param += 1;
             }
+        }
+    }
+
+    if (callee == "print" or callee == "println" or callee == "Fmt::printf" or callee == "Fmt::sprintf") and raw_params.length() > 0 {
+        if active_param >= raw_params.length() {
+            active_param = raw_params.length() - 1;
         }
     }
 

@@ -4,6 +4,7 @@
 import "std/json.she";
 import "std/serde.she";
 import "std/reflect.she";
+import "std/fmt.she";
 
 Role :: enum {
     Admin,
@@ -29,9 +30,9 @@ User :: struct {
 fn main() {
     println("=== 1. Reflection Metadata ===");
     meta := Reflect::of[User]();
-    printf("Struct %s (%d fields):\n", meta.name, meta.fields.length());
+    Fmt::printf("Struct %s (%d fields):\n", meta.name, meta.fields.length());
     for f in meta.fields {
-        printf("  - %s: %s (json=%s)\n", f.name, f.type_name, f.attr("json"));
+        Fmt::printf("  - %s: %s (json=%s)\n", f.name, f.type_name, f.attr("json"));
     }
 
     println("\n=== 2. JSON Reflection Roundtrip (std/json.she) ===");
@@ -53,7 +54,7 @@ fn main() {
             r_str = Reflect::enum_name(r);
         }
     }
-    printf("JSON decoded -> id=%d name=%s role=%s score=%.1f tags=%d\n",
+    Fmt::printf("JSON decoded -> id=%d name=%s role=%s score=%.1f tags=%d\n",
            decoded.id, decoded.name, r_str, decoded.score, decoded.tags.length());
 
     println("\n=== 3. Dynamic Json::try_parse & Pattern Match ===");
@@ -74,11 +75,11 @@ fn main() {
     println("\n=== 4. Recursive Binary Serde (std/serde.she) ===");
     bytes := Serde::to_bytes(u);
     hex := Serde::to_hex(u);
-    printf("Binary encoded %d bytes (hex: %s)\n", bytes.length(), hex);
+    Fmt::printf("Binary encoded %d bytes (hex: %s)\n", bytes.length(), hex);
 
     from_bin: User = { .id = 0, .name = "" };
     Serde::from_bytes(bytes, from_bin);
-    printf("Binary decoded -> id=%d name=%s score=%.1f tags=%d token=%s\n",
+    Fmt::printf("Binary decoded -> id=%d name=%s score=%.1f tags=%d token=%s\n",
            from_bin.id, from_bin.name, from_bin.score, from_bin.tags.length(), from_bin.token);
 }
 

@@ -1,6 +1,7 @@
 // 5-way (N choose 5) feature interaction matrix — stress-testing compiler & runtime
 import "std/str.she";
 import "std/map.she";
+import "std/fmt.she";
 
 Fmt :: interface {
     fn fmt(self) String;
@@ -16,7 +17,7 @@ Tag :: struct {
 }
 
 fn Tag::fmt(self: Tag) String {
-    return sprintf("%s(%c)", self.id, self.ch);
+    return Fmt::sprintf("%s(%c)", self.id, self.ch);
 }
 
 fn Tag::key(self: Tag) String {
@@ -51,7 +52,7 @@ fn char_array_closure_match_defer(input: [Char; 3], log: [String]) String {
             _ => "other",
         };
         buf[idx] = 'Z';
-        return sprintf("%c:%s", c, lbl);
+        return Fmt::sprintf("%c:%s", c, lbl);
     };
     a := step(0);
     b := step(1);
@@ -87,7 +88,7 @@ fn parse_byte_frame(frame: [u8; 4]) [u8] ! FrameErr {
 
 fn run_frame_checked(frame: [u8; 4]) String ! FrameErr {
     sl := try parse_byte_frame(frame);
-    return sprintf("%c%c(%d)", sl[0], sl[1], sl.length());
+    return Fmt::sprintf("%c%c(%d)", sl[0], sl[1], sl.length());
 }
 
 // 4) Union([Char; 2], ?u8) x Match->Tuple x Char::is_alpha/from_char x ?? x Sprintf
@@ -100,7 +101,7 @@ fn inspect_packet(p: Packet) String {
         ByteOpt(ob) => (Char::from_int((ob ?? b'?') as Int), "byte_opt"),
         Empty => ('_', "empty"),
     };
-    return sprintf("%s:%c", kind, ch);
+    return Fmt::sprintf("%s:%c", kind, ch);
 }
 
 // 5) Generic [T: Fmt + Keyed] x [_; 2] default array x Nested For+Defer x Closure->?T x ??

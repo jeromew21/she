@@ -1,5 +1,6 @@
 import "std/str.she";
 import "std/map.she";
+import "std/fmt.she";
 
 fn classify(c: Char) String {
     return match c {
@@ -40,9 +41,9 @@ fn main() {
     println(cbuf[1]);
 
     bbuf: [u8; 2] = [b'O', b'K'];
-    printf("%c%c\n", bbuf[0], bbuf[1]);
-    printf("ch=%c v=%v\n", c5, c1);
-    s := sprintf("%c-%c", 'X', 'Y');
+    Fmt::printf("%c%c\n", bbuf[0], bbuf[1]);
+    Fmt::printf("ch=%c v=%v\n", c5, c1);
+    s := Fmt::sprintf("%c-%c", 'X', 'Y');
     println(s);
 
     // Match, Map, std/str helpers

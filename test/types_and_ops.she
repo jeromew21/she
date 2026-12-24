@@ -27,7 +27,7 @@ for i, e in entries {
     println(i, e.key, e.coords.0, e.coords.1);
 }
 
-// String & parse_int builtins
+// String & Int::parse
 word := "Hello";
 println(word.length(), word[1], "A".char_code(), String::from_char_code(66));
-println(parse_int("12345") + 5);
+println((Int::parse("12345") catch 0) + 5);

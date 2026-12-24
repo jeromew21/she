@@ -683,7 +683,7 @@ fn parse_primary() Int {
     }
     if p_match(TK_INT) {
         n := p_node(NK_INT, t);
-        ast_nodes[n].int_val = parse_int(t.lexeme);
+        ast_nodes[n].int_val = __builtin_parse_int(t.lexeme);
         ast_nodes[n].text_val = t.lexeme;
         return n;
     }
@@ -715,12 +715,12 @@ fn parse_primary() Int {
     }
     if p_match(TK_CHAR) {
         n := p_node(NK_CHAR, t);
-        ast_nodes[n].int_val = parse_int(t.lexeme);
+        ast_nodes[n].int_val = __builtin_parse_int(t.lexeme);
         return n;
     }
     if p_match(TK_BYTE) {
         n := p_node(NK_BYTE, t);
-        ast_nodes[n].int_val = parse_int(t.lexeme);
+        ast_nodes[n].int_val = __builtin_parse_int(t.lexeme);
         return n;
     }
     if p_match(TK_HASH) {
@@ -1037,7 +1037,7 @@ fn parse_enum_def(name_tok: Tok) Int {
         if p_match(TK_EQUAL) {
             neg := p_match(TK_MINUS);
             num_tok := p_expect(TK_INT, "Expected integer value in enum.");
-            val := parse_int(num_tok.lexeme);
+            val := __builtin_parse_int(num_tok.lexeme);
             if neg { val = -val; }
             ast_nodes[n].field_consts.append(true);
             ast_nodes[n].cap_outer.append(val);
@@ -1125,14 +1125,14 @@ fn parse_match_pattern() Int {
     t := p_cur();
     if p_match(TK_INT) {
         pn := p_node(NK_INT, t);
-        ast_nodes[pn].int_val = parse_int(t.lexeme);
+        ast_nodes[pn].int_val = __builtin_parse_int(t.lexeme);
         ast_nodes[pn].text_val = t.lexeme;
         return pn;
     }
     if p_match(TK_MINUS) {
         nt := p_expect(TK_INT, "Expected integer literal after '-' in match pattern.");
         pn := p_node(NK_INT, t);
-        ast_nodes[pn].int_val = -parse_int(nt.lexeme);
+        ast_nodes[pn].int_val = -__builtin_parse_int(nt.lexeme);
         ast_nodes[pn].text_val = "-" + nt.lexeme;
         return pn;
     }
@@ -1143,12 +1143,12 @@ fn parse_match_pattern() Int {
     }
     if p_match(TK_CHAR) {
         pn := p_node(NK_CHAR, t);
-        ast_nodes[pn].int_val = parse_int(t.lexeme);
+        ast_nodes[pn].int_val = __builtin_parse_int(t.lexeme);
         return pn;
     }
     if p_match(TK_BYTE) {
         pn := p_node(NK_BYTE, t);
-        ast_nodes[pn].int_val = parse_int(t.lexeme);
+        ast_nodes[pn].int_val = __builtin_parse_int(t.lexeme);
         return pn;
     }
     if p_match(TK_TRUE) {

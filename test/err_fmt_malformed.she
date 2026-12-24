@@ -1,7 +1,8 @@
+import "std/fmt.she";
 fn main() {
-    a := sprintf("bad %q", "x");
-    b := sprintf("trailing %");
-    c := sprintf("%s %d", "only");
-    d := sprintf("%s", "one", "two");
+    a := Fmt::sprintf("bad %q", "x");
+    b := Fmt::sprintf("trailing %");
+    c := Fmt::sprintf("%s %d", "only");
+    d := Fmt::sprintf("%s", "one", "two");
     println(a, b, c, d);
 }

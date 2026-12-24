@@ -16,6 +16,7 @@ import "std/fs.she";
 import "std/os.she";
 import "std/str.she";
 import "helpers/n5_mod_helper.she";
+import "std/fmt.she";
 
 macro fn ct_mul2(x: Int) Int {
     return x * 2;
@@ -37,7 +38,7 @@ AuditError :: struct {
 }
 
 fn AuditError::message(e: AuditError) String {
-    return sprintf("[%s] %s (%d)", e.stage, e.msg, e.code);
+    return Fmt::sprintf("[%s] %s (%d)", e.stage, e.msg, e.code);
 }
 
 Kind :: enum { Fast, Safe }
@@ -212,7 +213,7 @@ fn main() Int {
     total := total_ref.val;
 
     tmp_path := "/tmp/she_n6_all_features.txt";
-    Fs::write_file(tmp_path, sprintf("sum=%d,uniq=%d,atom=%d", total, seen.len(), atom.get())) catch {
+    Fs::write_file(tmp_path, Fmt::sprintf("sum=%d,uniq=%d,atom=%d", total, seen.len(), atom.get())) catch {
         return 2;
     };
     file_txt := Fs::read_file(tmp_path) catch "";

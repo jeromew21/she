@@ -18,7 +18,7 @@ TemplateContext :: struct {
 }
 ```
 
-_Defined at [`std/template.she:8`](https://github.com/jeromew21/she/blob/main/std/template.she#L8)_
+_Defined at [`std/template.she:9`](https://github.com/jeromew21/she/blob/main/std/template.she#L9)_
 
 ## Functions
 
@@ -30,7 +30,7 @@ Creates an empty `TemplateContext`.
 fn TemplateContext::new() TemplateContext
 ```
 
-_Defined at [`std/template.she:13`](https://github.com/jeromew21/she/blob/main/std/template.she#L13)_
+_Defined at [`std/template.she:14`](https://github.com/jeromew21/she/blob/main/std/template.she#L14)_
 
 ### `TemplateContext::set`
 
@@ -40,7 +40,7 @@ Sets a `String` variable on `c` and returns `c` for chaining.
 fn TemplateContext::set(c: TemplateContext, key: String, val: String) TemplateContext
 ```
 
-_Defined at [`std/template.she:21`](https://github.com/jeromew21/she/blob/main/std/template.she#L21)_
+_Defined at [`std/template.she:22`](https://github.com/jeromew21/she/blob/main/std/template.she#L22)_
 
 ### `TemplateContext::set_int`
 
@@ -50,7 +50,7 @@ Sets an `Int` variable on `c` and returns `c` for chaining.
 fn TemplateContext::set_int(c: TemplateContext, key: String, val: Int) TemplateContext
 ```
 
-_Defined at [`std/template.she:27`](https://github.com/jeromew21/she/blob/main/std/template.she#L27)_
+_Defined at [`std/template.she:28`](https://github.com/jeromew21/she/blob/main/std/template.she#L28)_
 
 ### `TemplateContext::set_double`
 
@@ -60,7 +60,7 @@ Sets a `Double` variable on `c` and returns `c` for chaining.
 fn TemplateContext::set_double(c: TemplateContext, key: String, val: Double) TemplateContext
 ```
 
-_Defined at [`std/template.she:33`](https://github.com/jeromew21/she/blob/main/std/template.she#L33)_
+_Defined at [`std/template.she:34`](https://github.com/jeromew21/she/blob/main/std/template.she#L34)_
 
 ### `TemplateContext::set_bool`
 
@@ -70,7 +70,7 @@ Sets a `Bool` variable on `c` and returns `c` for chaining.
 fn TemplateContext::set_bool(c: TemplateContext, key: String, val: Bool) TemplateContext
 ```
 
-_Defined at [`std/template.she:39`](https://github.com/jeromew21/she/blob/main/std/template.she#L39)_
+_Defined at [`std/template.she:40`](https://github.com/jeromew21/she/blob/main/std/template.she#L40)_
 
 ### `TemplateContext::set_list`
 
@@ -80,7 +80,7 @@ Sets a `[String]` list variable on `c` and returns `c` for chaining.
 fn TemplateContext::set_list(c: TemplateContext, key: String, items: [String]) TemplateContext
 ```
 
-_Defined at [`std/template.she:45`](https://github.com/jeromew21/she/blob/main/std/template.she#L45)_
+_Defined at [`std/template.she:46`](https://github.com/jeromew21/she/blob/main/std/template.she#L46)_
 
 ### `TemplateContext::set_json`
 
@@ -90,7 +90,7 @@ Sets an arbitrary `Json` value on `c` and returns `c` for chaining.
 fn TemplateContext::set_json(c: TemplateContext, key: String, val: Json) TemplateContext
 ```
 
-_Defined at [`std/template.she:55`](https://github.com/jeromew21/she/blob/main/std/template.she#L55)_
+_Defined at [`std/template.she:56`](https://github.com/jeromew21/she/blob/main/std/template.she#L56)_
 
 ### `TemplateContext::set_struct[T]`
 
@@ -100,7 +100,7 @@ Reflects all fields of struct `obj` (recursively) into `c` under `key` without r
 fn TemplateContext::set_struct[T](c: TemplateContext, key: String, obj: T) TemplateContext
 ```
 
-_Defined at [`std/template.she:67`](https://github.com/jeromew21/she/blob/main/std/template.she#L67)_
+_Defined at [`std/template.she:68`](https://github.com/jeromew21/she/blob/main/std/template.she#L68)_
 
 ### `Template::escape_html`
 
@@ -110,7 +110,7 @@ Escapes `&`, `<`, `>`, `"`, and `'` for safe HTML interpolation.
 fn Template::escape_html(s: String) String
 ```
 
-_Defined at [`std/template.she:73`](https://github.com/jeromew21/she/blob/main/std/template.she#L73)_
+_Defined at [`std/template.she:74`](https://github.com/jeromew21/she/blob/main/std/template.she#L74)_
 
 ### `Template::render_json`
 
@@ -121,7 +121,7 @@ conditionals (`{{#if flag}}`), and loops over scalar or object arrays (`{{#each 
 fn Template::render_json(src: String, data: Json) String
 ```
 
-_Defined at [`std/template.she:300`](https://github.com/jeromew21/she/blob/main/std/template.she#L300)_
+_Defined at [`std/template.she:301`](https://github.com/jeromew21/she/blob/main/std/template.she#L301)_
 
 ### `Template::render`
 
@@ -140,7 +140,7 @@ html := Template::render("<h1>{{title}}</h1>{{#each items}}<li>{{.}}</li>{{/each
 fn Template::render(src: String, ctx: TemplateContext) String
 ```
 
-_Defined at [`std/template.she:315`](https://github.com/jeromew21/she/blob/main/std/template.she#L315)_
+_Defined at [`std/template.she:316`](https://github.com/jeromew21/she/blob/main/std/template.she#L316)_
 
 ### `Template::render_map`
 
@@ -150,7 +150,7 @@ Renders `src` from a `Map[String, String]`.
 fn Template::render_map(src: String, vars: Map[String, String]) String
 ```
 
-_Defined at [`std/template.she:320`](https://github.com/jeromew21/she/blob/main/std/template.she#L320)_
+_Defined at [`std/template.she:321`](https://github.com/jeromew21/she/blob/main/std/template.she#L321)_
 
 ### `Template::render_struct[T]`
 
@@ -171,4 +171,4 @@ html := Template::render_struct("<h1>{{title}}</h1>{{#each users}}<li>{{name}} (
 fn Template::render_struct[T](src: String, obj: T) String
 ```
 
-_Defined at [`std/template.she:340`](https://github.com/jeromew21/she/blob/main/std/template.she#L340)_
+_Defined at [`std/template.she:341`](https://github.com/jeromew21/she/blob/main/std/template.she#L341)_

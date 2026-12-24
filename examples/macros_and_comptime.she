@@ -2,6 +2,7 @@
 // Run: ./build/shec run examples/macros_and_comptime.she
 
 import "std/str.she";
+import "std/fmt.she";
 
 // Embed a file directly into the compiled binary as a String constant
 EMBEDDED_HTML: const = #embed("web/index.html");
@@ -50,19 +51,19 @@ fn log_msg(lvl: LogLevel, file: String, line: Int, msg: String) {
         Warn  => tag = "WARN",
         Error => tag = "ERROR",
     }
-    printf("[%s] %s:%d: %s\n", tag, file, line, msg);
+    Fmt::printf("[%s] %s:%d: %s\n", tag, file, line, msg);
 }
 
 fn main() {
     println("=== Compile-Time Macros & Directives ===");
-    printf("Running %s (started at line %d)\n", #file, #line);
-    printf("Embedded HTML size: %d bytes\n", EMBEDDED_HTML.length());
+    Fmt::printf("Running %s (started at line %d)\n", #file, #line);
+    Fmt::printf("Embedded HTML size: %d bytes\n", EMBEDDED_HTML.length());
 
-    printf("#sum_to(10) = %d\n", #sum_to(10));
+    Fmt::printf("#sum_to(10) = %d\n", #sum_to(10));
 
     n := 21;
-    printf("#twice(%d) = %d\n", n, #twice(n));
-    printf("#square(7) = %d\n", #square(7));
+    Fmt::printf("#twice(%d) = %d\n", n, #twice(n));
+    Fmt::printf("#square(7) = %d\n", #square(7));
 
     #assert_pos(n, "n is positive");
 

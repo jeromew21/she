@@ -1,6 +1,7 @@
 // N^2 interactions: Interface bounds [T: A + B] x generics (fn/struct) x defer x ?? x slicing x match x try/catch x closures x printf
 import "std/str.she";
 import "std/set.she";
+import "std/fmt.she";
 
 Printable :: interface {
     fn format(self) String;
@@ -35,7 +36,7 @@ fn process[T: Printable + Keyed](b: Boxed[T], opt: ?T, log: [String], fail: Bool
         _ => "other",
     };
     if fail { return false; }
-    return sprintf("[%s:%s]", tag, chosen.format());
+    return Fmt::sprintf("[%s:%s]", tag, chosen.format());
 }
 
 fn collect_keys[T: Keyed](items: [T]) Set[String] {

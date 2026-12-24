@@ -6,6 +6,7 @@ import "std/list.she";
 import "std/math.she";
 import "std/rand.she";
 import "std/tween.she";
+import "std/fmt.she";
 
 extern fn lround(x: Double) Int;
 
@@ -535,9 +536,9 @@ while !Rl::window_should_close() {
     }
 
     // Top HUD
-    Rl::draw_text(sprintf("SCORE  %05d", score), 24, 14, 22, col_hud);
-    Rl::draw_text(sprintf("HI-SCORE  %05d", hi_score), 300, 14, 22, col_octo);
-    Rl::draw_text(sprintf("WAVE %d", wave), 680, 14, 22, col_crab);
+    Rl::draw_text(Fmt::sprintf("SCORE  %05d", score), 24, 14, 22, col_hud);
+    Rl::draw_text(Fmt::sprintf("HI-SCORE  %05d", hi_score), 300, 14, 22, col_octo);
+    Rl::draw_text(Fmt::sprintf("WAVE %d", wave), 680, 14, 22, col_crab);
     Rl::draw_rect(0, 44, W, 2, col_line);
 
     // UFO
@@ -592,20 +593,20 @@ while !Rl::window_should_close() {
 
     // Bottom status bar
     Rl::draw_rect(0, H - 34, W, 2, col_line);
-    Rl::draw_text(sprintf("LIVES: %d", lives), 24, H - 26, 18, col_player);
+    Rl::draw_text(Fmt::sprintf("LIVES: %d", lives), 24, H - 26, 18, col_player);
     Rl::draw_text("A/D or Arrows: Move    Space: Fire    R: Restart", 280, H - 25, 16, col_muted);
 
     // Wave banner
     if wave_banner_timer > 0.0 and !game_over {
         bx := lround(-240.0 + wave_banner.value() * 540.0);
-        Rl::draw_text(sprintf("WAVE %d", wave), bx, 330, 36, col_hud);
+        Rl::draw_text(Fmt::sprintf("WAVE %d", wave), bx, 330, 36, col_hud);
     }
 
     if game_over {
         Rl::draw_rect(210, 250, 380, 170, rgba(15, 23, 42, 235));
         Rl::draw_rect_lines(210, 250, 380, 170, col_ufo);
         Rl::draw_text("GAME OVER", 295, 275, 36, col_ufo);
-        Rl::draw_text(sprintf("FINAL SCORE: %d", score), 295, 330, 22, col_hud);
+        Rl::draw_text(Fmt::sprintf("FINAL SCORE: %d", score), 295, 330, 22, col_hud);
         Rl::draw_text("Press R or Enter to play again", 255, 372, 18, col_muted);
     }
 

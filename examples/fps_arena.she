@@ -8,6 +8,7 @@ import "std/list.she";
 import "std/math.she";
 import "std/vec.she";
 import "std/rand.she";
+import "std/fmt.she";
 
 // Direct C-ABI value structs matching Raylib
 RlColor :: cstruct {
@@ -1117,16 +1118,16 @@ fn draw_hud(p: Player, sw: Int, sh: Int) {
     // Top-left stats
     Rl::draw_rect(18, 18, 260, 88, COL_HUD_BG);
     Rl::draw_rect_lines(18, 18, 260, 88, COL_HUD_BORDER);
-    Rl::draw_text(sprintf("WAVE %d", p.wave), 32, 28, 24, COL_LASER);
-    Rl::draw_text(sprintf("SCORE %d   KILLS %d", p.score, p.kills), 32, 58, 18, COL_WHITE);
-    Rl::draw_text(sprintf("ENEMIES %d   FPS %d", enemies.length(), Rl::fps()), 32, 82, 15, rgba(170, 185, 210, 255));
+    Rl::draw_text(Fmt::sprintf("WAVE %d", p.wave), 32, 28, 24, COL_LASER);
+    Rl::draw_text(Fmt::sprintf("SCORE %d   KILLS %d", p.score, p.kills), 32, 58, 18, COL_WHITE);
+    Rl::draw_text(Fmt::sprintf("ENEMIES %d   FPS %d", enemies.length(), Rl::fps()), 32, 82, 15, rgba(170, 185, 210, 255));
 
     // Bottom-left HP bar
     Rl::draw_rect(18, sh - 80, 264, 62, COL_HUD_BG);
     Rl::draw_rect_lines(18, sh - 80, 264, 62, COL_HUD_BORDER);
     hp_col := COL_HP_GOOD;
     if p.hp <= 35 { hp_col = COL_HP_LOW; }
-    Rl::draw_text(sprintf("HP %d", p.hp), 32, sh - 70, 20, COL_WHITE);
+    Rl::draw_text(Fmt::sprintf("HP %d", p.hp), 32, sh - 70, 20, COL_WHITE);
     Rl::draw_rect(32, sh - 40, 234, 10, rgba(45, 52, 68, 255));
     fill_w := (p.hp * 234) / p.max_hp;
     if fill_w > 0 {
@@ -1139,7 +1140,7 @@ fn draw_hud(p: Player, sw: Int, sh: Int) {
     if p.reload_t > 0.0 {
         Rl::draw_text("RELOADING...", sw - 204, sh - 60, 21, COL_MUZZLE);
     } else {
-        Rl::draw_text(sprintf("AMMO %d / %d", p.ammo, MAX_MAG), sw - 204, sh - 60, 21, COL_AMMO);
+        Rl::draw_text(Fmt::sprintf("AMMO %d / %d", p.ammo, MAX_MAG), sw - 204, sh - 60, 21, COL_AMMO);
     }
 
     // Minimap & Controls
@@ -1149,7 +1150,7 @@ fn draw_hud(p: Player, sw: Int, sh: Int) {
     Rl::draw_text("WASD Move  Space Jump  LMB Shoot  F Light  R Reload  P Pause", sw - 388, 28, 12, rgba(185, 200, 220, 255));
 
     if p.wave_banner_t > 0.0 and !p.dead {
-        msg := sprintf("WAVE %d", p.wave);
+        msg := Fmt::sprintf("WAVE %d", p.wave);
         tw := Rl::measure_text(msg, 46);
         Rl::draw_text(msg, cx - tw / 2, 110, 46, COL_LASER);
     }
@@ -1169,7 +1170,7 @@ fn draw_hud(p: Player, sw: Int, sh: Int) {
         t := "GAME OVER";
         tw := Rl::measure_text(t, 54);
         Rl::draw_text(t, cx - tw / 2, cy - 70, 54, COL_HP_LOW);
-        sub := sprintf("Final Score: %d   Wave: %d", p.score, p.wave);
+        sub := Fmt::sprintf("Final Score: %d   Wave: %d", p.score, p.wave);
         sw2 := Rl::measure_text(sub, 24);
         Rl::draw_text(sub, cx - sw2 / 2, cy, 24, COL_WHITE);
         sub2 := "Press R to Restart  |  ESC to Quit";

@@ -1,4 +1,5 @@
 import "std/list.she";
+import "std/fmt.she";
 INF: const = 999999;
 // 4x4 adjacency matrix
 w := [
@@ -21,5 +22,5 @@ for step in 0..4 {
         if cand < dist[v] { dist[v] = cand; }
     }
 }
-printf("%d %d %d %d
+Fmt::printf("%d %d %d %d
 ", dist[0], dist[1], dist[2], dist[3]);

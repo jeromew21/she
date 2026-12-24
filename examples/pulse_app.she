@@ -1,6 +1,7 @@
 /// examples/pulse_app.she - Flagship `std/pulse.she` CRUD web app with in-memory store & interactive UI
 import "std/pulse.she";
 import "std/time.she";
+import "std/fmt.she";
 
 @[json]
 Note :: struct {
@@ -41,7 +42,7 @@ fn request_logger(req_context: RequestContext, next: fn(RequestContext) HttpResp
     t0 := Time::now_ms();
     req_context.set_header("X-Powered-By", "Pulse");
     res := try next(req_context);
-    printf("[%s] %s -> %d (%dms)\n", req_context.method, req_context.path, res.status, Time::now_ms() - t0);
+    Fmt::printf("[%s] %s -> %d (%dms)\n", req_context.method, req_context.path, res.status, Time::now_ms() - t0);
     return res;
 }
 
@@ -188,7 +189,7 @@ fn list_notes(req_context: RequestContext) HttpResponse ! Error {
 }
 
 fn get_note(req_context: RequestContext) HttpResponse ! Error {
-    target := parse_int(req_context.param("id"));
+    target := try Int::parse(req_context.param("id"));
     for note in g_notes {
         if note.id == target {
             return req_context.json_val(200, note);
@@ -222,7 +223,7 @@ fn update_note(req_context: RequestContext, req: UpdateNoteReq) Note ! Error {
 }
 
 fn delete_note(req_context: RequestContext) HttpResponse ! Error {
-    target := parse_int(req_context.param("id"));
+    target := try Int::parse(req_context.param("id"));
     for pos, note in g_notes {
         if note.id == target {
             g_notes.delete(pos);

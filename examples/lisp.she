@@ -2,6 +2,7 @@
 
 import "std/list.she";
 import "std/str.she";
+import "std/os.she";
 Expr :: union {
     Num: Int,
     Sym: String,
@@ -347,7 +348,7 @@ println("Lisp REPL (type 'quit' or Ctrl-D to exit)");
 state: ReplState = { .env = env, .running = true };
 while state.running {
     print("lisp> ");
-    line := input();
+    line := Os::input();
     if line == null {
         println("");
         state.running = false;

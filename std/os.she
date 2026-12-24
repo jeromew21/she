@@ -13,6 +13,18 @@ fn Os::args() [String] {
     return __builtin_sys_args();
 }
 
+/// Reads a single line from standard input (without the trailing newline),
+/// or returns `null` on EOF.
+///
+/// ```she
+/// import "std/os.she";
+///
+/// line := Os::input() ?? "";
+/// ```
+fn Os::input() ?String {
+    return __builtin_input();
+}
+
 /// Executes a shell command and returns its exit code.
 fn Os::exec(cmd: String) Int {
     return __builtin_os_exec(cmd);

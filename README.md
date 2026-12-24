@@ -121,18 +121,19 @@ for i in 0..5 {
 
 ### Strings, Slicing & Formatting
 
-Strings are UTF-8 byte slices with concatenation (`+`), multiline dedented literals (`"""..."""`), `std/str.she` helpers, and type-checked `printf` / `sprintf`. Both `String` and `[T]` lists support `[start..end]`, `[..end]`, and `[start..]` slicing.
+Strings are UTF-8 byte slices with concatenation (`+`), multiline dedented literals (`"""..."""`), `std/str.she` helpers (`Int::parse`, `Double::parse`, `split`, `join`, `trim`), and type-checked `Fmt::printf` / `Fmt::sprintf` from `std/fmt.she`. Both `String` and `[T]` lists support `[start..end]`, `[..end]`, and `[start..]` slicing.
 
 ```she
 import "std/str.she";
+import "std/fmt.she";
 
 banner := """
     Line 1
     Line 2
     """;
 
-msg := sprintf("v%d pi=%.2f ok=%b", 1, 3.14159, true);
-printf("%s\n%s\n", banner, msg);
+msg := Fmt::sprintf("v%d pi=%.2f ok=%b", 1, 3.14159, true);
+Fmt::printf("%s\n%s\n", banner, msg);
 
 s := "abcdef";
 sub := s[1..4];   // "bcd"
@@ -150,6 +151,7 @@ println(parts.join(" | "));
 
 ```she
 import "std/str.she";
+import "std/fmt.she";
 
 ch := '🚀';
 esc := '\u{00E9}';
@@ -158,7 +160,7 @@ letter := 65 as Char; // 'A'
 
 byte := b'x';
 newline_b := b'\n';
-printf("ch=%c byte=%c code=%d\n", ch, byte, code);
+Fmt::printf("ch=%c byte=%c code=%d\n", ch, byte, code);
 
 is_d := Char::is_digit('7');
 s := String::from_char(esc);
@@ -332,7 +334,7 @@ fn describe(s: Shape, k: Key, n: Int) String {
     // `match` works as a statement or expression, with `if` guards and `|` multi-patterns
     shape_desc := match s {
         Circle(r) if r > 10 => "big circle",
-        Circle(r)           => sprintf("circle r=%d", r),
+        Circle(r)           => Fmt::sprintf("circle r=%d", r),
         Rect | Empty        => "rect or empty",
     };
 
@@ -401,7 +403,7 @@ Role :: enum { Admin, Member, Guest }
 
 meta := Reflect::of[Config]();
 for f in meta.fields {
-    printf("%s (%s) env=%s\n", f.name, f.type_name, f.attr("env"));
+    Fmt::printf("%s (%s) env=%s\n", f.name, f.type_name, f.attr("env"));
 }
 
 println(Reflect::enum_name(Role::Admin)); // "Admin"
@@ -424,7 +426,7 @@ macro fn twice(x: Expr) Expr {
     return Ast::binary("+", x, x);
 }
 
-printf("%s:%d -> %d\n", #file, #line, #twice(21)); // 42
+Fmt::printf("%s:%d -> %d\n", #file, #line, #twice(21)); // 42
 ```
 
 ### Concurrency & Threads (`std/task.she`)
@@ -524,13 +526,22 @@ b.finish();
 
 ---
 
-## Standard Library (`std/`)
+## Global Builtins & Standard Library (`std/`)
+
+Only three functions are globally available without an import:
+
+| Builtin | Signature | Description |
+| --- | --- | --- |
+| `print` | `fn print(vals: Any...) Void` | Prints one or more values to stdout without a trailing newline. |
+| `println` | `fn println(vals: Any...) Void` | Prints one or more values to stdout followed by a newline. |
+| `exit` | `fn exit(code: Int) Void` | Terminates the process immediately with exit status `code`. |
 
 Generated API docs are in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`make docs` to regenerate). See also [`docs/roadmap.md`](docs/roadmap.md).
 
 | Module | Contents |
 | --- | --- |
-| `std/str.she` | Slicing, searching, splitting, trimming, case conversion, `join` |
+| `std/fmt.she` | Type-checked `Fmt::printf`, `Fmt::sprintf` |
+| `std/str.she` | `Int::parse`, `Double::parse`, slicing, searching, splitting, trimming, case conversion, `join` |
 | `std/list.she` | `Ordered` trait, `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `slice`, `map`, `filter`, `reduce`, `any`, `all`, `sort`, `sort_by`, `min`, `max`, `sum` |
 | `std/map.she` | `Map[K, V]` open-addressing hash map with `Hash::of` |
 | `std/set.she` | `Set[T]` generic hash set (`add`, `has`, `remove`, `unite`, `intersect`, `diff`) |
@@ -542,7 +553,7 @@ Generated API docs are in [`docs/api/index.html`](docs/api/index.html) (searchab
 | `std/error.she` | `Error` interface, `ErrorBase`, `SimpleError`, `Error::new`, `Error::with_code` |
 | `std/fs.she` | `Fs::read_file`, `write_file`, `read_bytes`, `write_bytes`, `exists`, `mtime` |
 | `std/path.she` | Cross-platform paths: `Path::sep`, `Path::is_abs`, `Path::join`, `Path::join_all`, `Path::normalize`, `Path::dir`/`base`/`ext` |
-| `std/os.she` | `Os::args`, `exec`, `exec_output`, `exec_parallel`, `getenv`/`setenv`, `cwd`/`chdir`, `mkdir_all`, `listdir`, `platform`, `arch` |
+| `std/os.she` | `Os::args`, `Os::input`, `exec`, `exec_output`, `exec_parallel`, `getenv`/`setenv`, `cwd`/`chdir`, `mkdir_all`, `listdir`, `platform`, `arch` |
 | `std/dl.she` | Dynamic shared library loading (`Dl::open`, `Dl::sym`, `Dl::call1`, `Dl::close`) for plugins and live hot reloading |
 | `std/sys.she` | `Gc::collect`, `Gc::count`, `Hash::of` |
 | `std/json.she` | `Json` union, `Json::parse`, `Json::try_parse` (`Json ! Error`), `Json::stringify`, `Json::pretty`, opt-in `Json::encode`/`Json::decode` (`@[json]`) |

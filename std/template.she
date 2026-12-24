@@ -1,5 +1,6 @@
 /// std/template.she - HTML/text template engine with auto-escaping, conditionals, and loops
 import "std/str.she";
+import "std/fmt.she";
 import "std/map.she";
 import "std/list.she";
 import "std/json.she";
@@ -183,7 +184,7 @@ fn tmpl_json_to_str_(v: Json) String {
     match v {
         Str(s) => return s,
         Int(n) => return String::from_int(n),
-        Float(f) => return sprintf("%g", f),
+        Float(f) => return Fmt::sprintf("%g", f),
         Bool(b) => {
             if b { return "true"; }
             return "false";

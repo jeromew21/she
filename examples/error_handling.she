@@ -3,6 +3,7 @@ import "std/error.she";
 import "std/fs.she";
 import "std/os.she";
 import "std/str.she";
+import "std/fmt.she";
 
 /// Domain-specific error embedding `ErrorBase` via `using` and overriding `message`.
 ConfigError :: struct {
@@ -13,9 +14,9 @@ ConfigError :: struct {
 
 fn ConfigError::message(e: ConfigError) String {
     if e.line > 0 {
-        return sprintf("%s (%s:%d, code=%d)", e.msg, e.path, e.line, e.code);
+        return Fmt::sprintf("%s (%s:%d, code=%d)", e.msg, e.path, e.line, e.code);
     }
-    return sprintf("%s (%s, code=%d)", e.msg, e.path, e.code);
+    return Fmt::sprintf("%s (%s, code=%d)", e.msg, e.path, e.code);
 }
 
 /// Custom error that inherits `ErrorBase::message` directly via `using`.
@@ -44,7 +45,7 @@ fn parse_port(raw: String, path: String, line_num: Int) Int ! Error {
             return err;
         }
     }
-    p := parse_int(trimmed);
+    p := try Int::parse(trimmed);
     if p < 1 or p > 65535 {
         b: ErrorBase = { .msg = "port out of range 1..65535", .code = 422 };
         err: ValidationError = { .base = b, .field = "port" };
@@ -101,11 +102,11 @@ fn load_config(path: String) ServerConfig ! Error {
 
 fn load_or_default(label: String, path: String) ServerConfig {
     cfg := load_config(path) catch err {
-        printf("[%s] error: %s -> using default\n", label, err.message());
+        Fmt::printf("[%s] error: %s -> using default\n", label, err.message());
         def: ServerConfig = { .host = "127.0.0.1", .port = 8080 };
         return def;
     };
-    printf("[%s] ok: %s:%d\n", label, cfg.host, cfg.port);
+    Fmt::printf("[%s] ok: %s:%d\n", label, cfg.host, cfg.port);
     return cfg;
 }
 

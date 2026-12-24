@@ -1,10 +1,11 @@
 import "std/http.she";
 import "std/task.she";
 import "std/map.she";
+import "std/fmt.she";
 
 srv := HttpServer::listen(0);
 port := srv.port();
-base := sprintf("http://127.0.0.1:%d", port);
+base := Fmt::sprintf("http://127.0.0.1:%d", port);
 
 Scope::run(fn(s: Scope) {
     // Run server in background fiber handling 4 concurrent requests

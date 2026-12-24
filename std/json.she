@@ -1,5 +1,6 @@
 /// std/json.she - JSON parser & serializer using `Map[String, Json]` (supports UFCS via `Json::*`)
 import "std/str.she";
+import "std/fmt.she";
 import "std/list.she";
 import "std/map.she";
 import "std/reflect.she";
@@ -228,9 +229,9 @@ fn jp_parse_val_(p: JsonParser) Json {
         }
     }
     if is_float {
-        return Json::Float(parse_double(p.src.slice(start, p.pos)));
+        return Json::Float(Double::parse(p.src.slice(start, p.pos)) catch 0.0);
     }
-    return Json::Int(parse_int(p.src.slice(start, int_end)));
+    return Json::Int(Int::parse(p.src.slice(start, int_end)) catch 0);
 }
 
 /// Parses a JSON string into a `Json` value (returns `Json::Null` on invalid input).
@@ -323,7 +324,7 @@ fn json_stringify_into_(j: Json, parts: [String]) {
             if b { parts.append("true"); } else { parts.append("false"); }
         },
         Int(n) => { parts.append(String::from_int(n)); },
-        Float(f) => { parts.append(sprintf("%g", f)); },
+        Float(f) => { parts.append(Fmt::sprintf("%g", f)); },
         Str(s) => {
             parts.append(q);
             parts.append(json_escape_str_(s));
@@ -369,7 +370,7 @@ fn json_pretty_rec_(j: Json, indent: Int, parts: [String]) {
             if b { parts.append("true"); } else { parts.append("false"); }
         },
         Int(n) => { parts.append(String::from_int(n)); },
-        Float(f) => { parts.append(sprintf("%g", f)); },
+        Float(f) => { parts.append(Fmt::sprintf("%g", f)); },
         Str(s) => {
             parts.append(q);
             parts.append(json_escape_str_(s));

@@ -3,9 +3,10 @@ import "std/fs.she";
 import "std/os.she";
 import "std/str.she";
 import "std/time.she";
+import "std/fmt.she";
 
 fn main() {
-    base := sprintf("/tmp/she_build_deps_%d", Os::pid());
+    base := Fmt::sprintf("/tmp/she_build_deps_%d", Os::pid());
     Os::mkdir_all(base) catch {};
     defer {
         Os::remove(base + "/main.she") catch {};

@@ -871,9 +871,9 @@ fn an_type_mismatch_err_2(rhs_nid: Int, msg: String, expected: Int, actual: Int,
     help := fallback_help;
     if help == "" and expected >= 0 and actual >= 0 {
         if expected == TY_INT and actual == TY_STRING {
-            help = "use `parse_int(...)` to parse a `String` as `Int`";
+            help = "use `Int::parse(...)` (from `std/str.she`) to parse a `String` as `Int`";
         } else if expected == TY_DOUBLE and actual == TY_STRING {
-            help = "use `parse_float(...)` to parse a `String` as `Double`";
+            help = "use `Double::parse(...)` (from `std/str.she`) to parse a `String` as `Double`";
         } else if expected == TY_STRING and is_int_like_ty(actual) {
             help = "use `String::from_int(...)` to convert `" + types[actual].name + "` to `String`";
         } else if is_float_like_ty(expected) and is_int_like_ty(actual) {
@@ -1251,7 +1251,7 @@ fn is_const_lvalue(nid: Int) Bool {
         }
         if oty >= 0 and types[oty].kind == TKIND_TUPLE {
             if is_const_lvalue(n.a) { return true; }
-            idx := parse_int(n.text_val);
+            idx := __builtin_parse_int(n.text_val);
             if idx >= 0 and idx < types[oty].part_consts.length() {
                 return types[oty].part_consts[idx];
             }
@@ -1307,14 +1307,15 @@ fn register_builtin(name: String, params: [Int], ret_ty: Int) {
 fn register_all_builtins() {
     register_builtin("print", [TY_ANY], TY_VOID);
     register_builtin("println", [TY_ANY], TY_VOID);
-    register_builtin("printf", [TY_STRING], TY_VOID);
-    register_builtin("sprintf", [TY_STRING], TY_STRING);
-    register_builtin("input", [], make_opt_type(TY_STRING));
-    register_builtin("parse_int", [TY_STRING], TY_INT);
     register_builtin("exit", [TY_INT], TY_VOID);
 
     any_list := make_list_type(TY_ANY);
     // Standardized __builtin_* primitives wrapped by std/*.she
+    register_builtin("__builtin_printf", [TY_STRING], TY_VOID);
+    register_builtin("__builtin_sprintf", [TY_STRING], TY_STRING);
+    register_builtin("__builtin_input", [], make_opt_type(TY_STRING));
+    register_builtin("__builtin_parse_int", [TY_STRING], TY_INT);
+    register_builtin("__builtin_parse_double", [TY_STRING], TY_DOUBLE);
     register_builtin("__builtin_str_length", [TY_STRING], TY_INT);
     register_builtin("__builtin_str_slice", [TY_STRING, TY_INT, TY_INT], TY_STRING);
     register_builtin("__builtin_str_index_of", [TY_STRING, TY_STRING], TY_INT);
@@ -1334,7 +1335,6 @@ fn register_all_builtins() {
     register_builtin("__builtin_fs_write_bytes", [TY_STRING, make_list_type(TY_INT)], TY_BOOL);
     register_builtin("__builtin_fs_exists", [TY_STRING], TY_BOOL);
     register_builtin("__builtin_fs_mtime", [TY_STRING], TY_INT);
-    register_builtin("parse_double", [TY_STRING], TY_DOUBLE);
     register_builtin("__builtin_double_to_bits", [TY_DOUBLE], TY_INT);
     register_builtin("__builtin_bits_to_double", [TY_INT], TY_DOUBLE);
     register_builtin("__builtin_time_now_ms", [], TY_INT);
@@ -2116,9 +2116,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
             if is_int_like_ty(src_ty) and dst_ty == TY_STRING {
                 cast_help = "use `String::from_int(...)` instead of `as String`";
             } else if src_ty == TY_STRING and is_int_like_ty(dst_ty) {
-                cast_help = "use `parse_int(...)` instead of `as " + types[dst_ty].name + "`";
+                cast_help = "use `Int::parse(...)` instead of `as " + types[dst_ty].name + "`";
             } else if src_ty == TY_STRING and is_float_like_ty(dst_ty) {
-                cast_help = "use `parse_float(...)` instead of `as " + types[dst_ty].name + "`";
+                cast_help = "use `Double::parse(...)` instead of `as " + types[dst_ty].name + "`";
             }
             an_error_node(nid, "invalid cast from `" + types[src_ty].name + "` to `" + types[dst_ty].name + "`", "cannot cast `" + types[src_ty].name + "` to `" + types[dst_ty].name + "`", cast_help);
         }
@@ -2531,7 +2531,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 } else if !types_compatible(lt, rt) and !types_compatible(rt, lt) {
                     cmp_help := "";
                     if (lt == TY_STRING and is_int_like_ty(rt)) or (rt == TY_STRING and is_int_like_ty(lt)) {
-                        cmp_help = "convert `Int` with `String::from_int(...)` or parse with `parse_int(...)`";
+                        cmp_help = "convert `Int` with `String::from_int(...)` or parse with `Int::parse(...)`";
                     }
                     an_error_node(nid, "cannot compare incompatible types `" + types[lt].name + "` and `" + types[rt].name + "`", "incompatible types", cmp_help);
                 }
@@ -2800,7 +2800,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 an_error_node(nid, "tuple member `" + node.text_val + "` must be a non-negative integer index", "expected tuple index like `.0`", "");
                 ty = TY_ERROR;
             } else {
-                idx := parse_int(node.text_val);
+                idx := __builtin_parse_int(node.text_val);
                 if idx < 0 or idx >= types[ot].parts.length() {
                     an_error_node(nid, "tuple index `" + node.text_val + "` out of bounds", "tuple has " + String::from_int(types[ot].parts.length()) + " element(s)", "");
                     ty = TY_ERROR;
@@ -3480,7 +3480,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     fty := analyze_expr(callee_id, -1);
                     if types[fty].kind == TKIND_FN {
                         is_variadic_print := cnode.kind == NK_IDENT and cnode.parts.length() == 1 and (cnode.parts[0] == "print" or cnode.parts[0] == "println");
-                        is_variadic_fmt := cnode.kind == NK_IDENT and cnode.parts.length() == 1 and (cnode.parts[0] == "printf" or cnode.parts[0] == "sprintf");
+                        is_variadic_fmt := cnode.kind == NK_IDENT and ((cnode.parts.length() == 1 and (cnode.parts[0] == "__builtin_printf" or cnode.parts[0] == "__builtin_sprintf")) or (cnode.parts.length() == 2 and cnode.parts[0] == "Fmt" and (cnode.parts[1] == "printf" or cnode.parts[1] == "sprintf")));
                         csid_err := ast_nodes[callee_id].sym_id;
                         if is_variadic_fmt {
                             if node.children.length() < 1 {

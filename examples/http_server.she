@@ -2,6 +2,7 @@ import "std/http.she";
 import "std/time.she";
 import "std/template.she";
 import "std/json.she";
+import "std/fmt.she";
 
 HOME_TMPL: const = #embed("web/index.html");
 
@@ -35,7 +36,7 @@ if srv.fd < 0 {
     exit(1);
 }
 
-printf("Listening on http://127.0.0.1:%d\n", srv.port());
+Fmt::printf("Listening on http://127.0.0.1:%d\n", srv.port());
 
 srv.serve(fn(req: HttpRequest) HttpResponse {
     if req.path == "/" {
@@ -50,6 +51,6 @@ srv.serve(fn(req: HttpRequest) HttpResponse {
         };
         return HttpResponse::json(200, Json::encode(payload));
     } else {
-        return HttpResponse::text(404, sprintf("Not Found: %s", req.path));
+        return HttpResponse::text(404, Fmt::sprintf("Not Found: %s", req.path));
     }
 });

@@ -1,5 +1,6 @@
 import "std/os.she";
 import "std/fs.she";
+import "std/fmt.she";
 
 // 1. Platform, arch, pid, cwd
 println(Os::platform() != "");
@@ -27,7 +28,7 @@ bad := Os::exec_output("exit 7");
 println(bad.code);
 
 // 4. Directories & files in /tmp
-base := sprintf("/tmp/she_os_test_%d", Os::pid());
+base := Fmt::sprintf("/tmp/she_os_test_%d", Os::pid());
 sub := base + "/a/b";
 ok_mkdir := true;
 Os::mkdir_all(sub) catch { ok_mkdir = false; };

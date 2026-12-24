@@ -155,7 +155,7 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
                     if db < 48 or db > 57 { is_digits = false; break; }
                 }
                 if is_digits {
-                    cl := parse_int(v);
+                    cl := Int::parse(v) catch 0;
                     if cl >= 0 and cl <= 67108864 {
                         content_len = cl;
                     }
@@ -353,7 +353,7 @@ fn http_parse_response(raw: String) HttpResponse {
     if lines.length() > 0 {
         parts := lines[0].trim().split(" ");
         if parts.length() >= 2 {
-            status = parse_int(parts[1]);
+            status = Int::parse(parts[1]) catch 0;
         }
     }
     is_chunked := false;
@@ -411,7 +411,7 @@ fn http_parse_url(url: String) HttpUrl {
     col := hostport.index_of(":");
     if col >= 0 {
         host = hostport.slice(0, col);
-        port = parse_int(hostport.slice(col + 1, hostport.length()));
+        port = Int::parse(hostport.slice(col + 1, hostport.length())) catch 0;
     }
     if host == "" {
         bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid url host" };
