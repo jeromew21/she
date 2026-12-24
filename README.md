@@ -601,6 +601,24 @@ Generated API docs are in [`docs/api/index.html`](docs/api/index.html) (searchab
 
 ---
 
+## Benchmarks
+
+Measured on **Apple M5 (`Darwin arm64`)** — median of 3 runs after 1 warmup run, measuring full process wall-clock time:
+- **`she`**: `shec build -O2` (LLVM)
+- **C++**: `clang++ -O2` (Apple Clang 21.0.0)
+- **Go**: `go build` (Go 1.27.5)
+- **Java**: `javac` + `java` (OpenJDK 27.0.1.1 — includes JVM startup & JIT warmup)
+- **Python**: `python3` (CPython 3.15.3)
+
+| Workload | `she` (`-O2`) | C++ (`-O2`) | Go 1.27 | Java 27 | Python 3.15 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **`fib(44)`** *(recursive scalar compute)* | 1.04 s | 1.11 s | 1.58 s | **0.96 s** | 37.66 s |
+| **`sieve(10,000,000 × 100)`** *(Sieve of Eratosthenes)* | 2.77 s (`[Bool]`)<br>**0.92 s** (`Ptr[u8]`) | **0.92 s** | 1.43 s | 1.56 s | 2.90 s |
+| **`tree(depth 14 × 500)`** *(~16.4M heap nodes)* | 1.88 s | 0.25 s | 0.13 s | **0.09 s** | 2.27 s |
+| **`log_agg(10,000,000)`** *(split, parse, `Map[String, Int]`)* | 1.91 s | 0.47 s | 0.49 s | **0.29 s** | 3.09 s |
+
+---
+
 ## LSP & Editor Extension
 
 `lsp/she_lsp.she` + `lsp/lsp_io.c` implement an LSP server with fast in-process diagnostics (directly lexing, parsing, and typechecking unsaved buffers in memory without spawning `shec`), context-aware `.` and `::` completion, signature help, richer hover docs (with member summaries and defining module), go-to-definition, find references, workspace-wide symbol rename (including unsaved buffers), document highlight, document & workspace symbols, folding ranges, canonical source formatting (including import sorting/deduplication), and auto-import quick-fix code actions (for stdlib and workspace symbols). `vscode-she/` provides syntax highlighting, snippets, and LSP integration for VS Code and Antigravity.
