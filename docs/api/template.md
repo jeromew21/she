@@ -131,8 +131,8 @@ Renders an HTML/text template with a `TemplateContext`.
 import "std/template.she";
 
 ctx := TemplateContext::new()
-.set("title", "Items")
-.set_list("items", ["A", "B"]);
+    .set("title", "Items")
+    .set_list("items", ["A", "B"]);
 html := Template::render("<h1>{{title}}</h1>{{#each items}}<li>{{.}}</li>{{/each}}", ctx);
 ```
 

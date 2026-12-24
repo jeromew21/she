@@ -14,8 +14,8 @@ Structural error interface implemented by any type with `fn message(self) String
 
 ```she
 fn parse_port(s: String) Int ! SimpleError {
-if s == "" { return Error::new("empty port"); }
-return 8080;
+    if s == "" { return Error::new("empty port"); }
+    return 8080;
 }
 port := parse_port("") catch 80;
 ```

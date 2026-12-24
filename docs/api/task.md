@@ -264,7 +264,7 @@ Note: use `AtomicInt` or `SyncMutex` when mutating shared state across threads.
 ```she
 sum := AtomicInt::new(0);
 Thread::parallel_for(100, 4, fn(s: Int, e: Int) {
-for i in s..e { sum.add(i); }
+    for i in s..e { sum.add(i); }
 });
 ```
 

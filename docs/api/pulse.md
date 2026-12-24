@@ -326,8 +326,8 @@ import "std/pulse.she";
 
 app := Pulse::new();
 app.get("/users/:id", fn(req_context: RequestContext) HttpResponse ! Error {
-id := req_context.param("id");
-return req_context.text(200, "user " + id);
+    id := req_context.param("id");
+    return req_context.text(200, "user " + id);
 });
 ```
 

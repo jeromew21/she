@@ -10,11 +10,11 @@ import "std/list.she";
 
 ### `Ordered` (Interface)
 
-Structural ordering trait (`cmp` returns `< 0`, `0`, or `> 0`).
+Structural ordering trait (`op_cmp` returns `< 0`, `0`, or `> 0`, and enables `<`, `<=`, `>`, `>=` on structs).
 
 ```she
 Ordered :: interface {
-    fn cmp(self, other: Self) Int;
+    fn op_cmp(self, other: Self) Int;
 }
 ```
 
@@ -230,34 +230,34 @@ fn List::product(xs: [Int]) Int
 
 _Defined at [`std/list.she:196`](https://github.com/jeromew21/she/blob/main/std/list.she#L196)_
 
-### `Int::cmp`
+### `Int::op_cmp`
 
 ```she
-fn Int::cmp(a: Int, b: Int) Int
+fn Int::op_cmp(a: Int, b: Int) Int
 ```
 
 _Defined at [`std/list.she:209`](https://github.com/jeromew21/she/blob/main/std/list.she#L209)_
 
-### `Double::cmp`
+### `Double::op_cmp`
 
 ```she
-fn Double::cmp(a: Double, b: Double) Int
+fn Double::op_cmp(a: Double, b: Double) Int
 ```
 
 _Defined at [`std/list.she:215`](https://github.com/jeromew21/she/blob/main/std/list.she#L215)_
 
-### `Char::cmp`
+### `Char::op_cmp`
 
 ```she
-fn Char::cmp(a: Char, b: Char) Int
+fn Char::op_cmp(a: Char, b: Char) Int
 ```
 
 _Defined at [`std/list.she:221`](https://github.com/jeromew21/she/blob/main/std/list.she#L221)_
 
-### `String::cmp`
+### `String::op_cmp`
 
 ```she
-fn String::cmp(a: String, b: String) Int
+fn String::op_cmp(a: String, b: String) Int
 ```
 
 _Defined at [`std/list.she:229`](https://github.com/jeromew21/she/blob/main/std/list.she#L229)_

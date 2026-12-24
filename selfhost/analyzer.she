@@ -798,6 +798,35 @@ fn format_iface_sig(iface: InterfaceInfo, mi: Int) String {
     return sig;
 }
 
+fn resolve_gen_iface_method(concrete_ty: Int, target_name: String) Int {
+    gfn_nid := find_gen_fn(target_name);
+    if gfn_nid < 0 { return -1; }
+    gdef := ast_nodes[gfn_nid];
+    inferred: [Int] = [];
+    for tp in gdef.type_params {
+        inferred.append(-1);
+    }
+    if gdef.children.length() > 0 {
+        unify_type_pattern(gdef.children[0], concrete_ty, gdef.type_params, inferred);
+    }
+    for inf in inferred {
+        if inf < 0 { return -1; }
+    }
+    for bi, bstr in gdef.type_bounds {
+        if bstr == "" or bi >= inferred.length() { continue; }
+        targ := inferred[bi];
+        if targ < 0 or targ == TY_ERROR { continue; }
+        parts := bstr.split("+");
+        for iface_name in parts {
+            iid := find_interface(iface_name);
+            if iid < 0 or !satisfies_interface(targ, iid) {
+                return -1;
+            }
+        }
+    }
+    return instantiate_generic_fn(gfn_nid, inferred, -1);
+}
+
 fn explain_interface_mismatch(concrete_ty: Int, iid: Int) {
     g_iface_fail_label = "does not satisfy interface `" + interfaces[iid].name + "`";
     g_iface_fail_note_nid = -1;
@@ -812,6 +841,9 @@ fn explain_interface_mismatch(concrete_ty: Int, iid: Int) {
         mnid := -1;
         if mi < iface.method_nodes.length() { mnid = iface.method_nodes[mi]; }
         msid := lookup_sym(prefix + "::" + mname);
+        if msid < 0 and types[concrete_ty].kind == TKIND_STRUCT and structs[types[concrete_ty].ref_id].gen_base != "" {
+            msid = resolve_gen_iface_method(concrete_ty, prefix + "::" + mname);
+        }
         via_using := false;
         if msid < 0 and types[concrete_ty].kind == TKIND_STRUCT {
             unames: [String] = [];
@@ -1030,6 +1062,9 @@ fn satisfies_interface(concrete_ty: Int, iid: Int) Bool {
     }
     for mi, mname in iface.method_names {
         msid := lookup_sym(prefix + "::" + mname);
+        if msid < 0 and types[concrete_ty].kind == TKIND_STRUCT and structs[types[concrete_ty].ref_id].gen_base != "" {
+            msid = resolve_gen_iface_method(concrete_ty, prefix + "::" + mname);
+        }
         via_using := false;
         if msid < 0 and types[concrete_ty].kind == TKIND_STRUCT {
             unames: [String] = [];
@@ -1085,16 +1120,25 @@ fn types_compatible(expected: Int, actual: Int) Bool {
         }
     }
     if types[expected].kind == TKIND_LIST and types[actual].kind == TKIND_LIST {
-        return types_compatible(types[expected].elem_ty, types[actual].elem_ty);
+        ee := types[expected].elem_ty;
+        ae := types[actual].elem_ty;
+        if ee == TY_ANY or ae == TY_ANY { return true; }
+        return types_compatible(ee, ae) and types_compatible(ae, ee);
     }
     if types[expected].kind == TKIND_ARRAY and types[actual].kind == TKIND_ARRAY {
-        return types[expected].ref_id == types[actual].ref_id and types_compatible(types[expected].elem_ty, types[actual].elem_ty);
+        ee := types[expected].elem_ty;
+        ae := types[actual].elem_ty;
+        return types[expected].ref_id == types[actual].ref_id and types_compatible(ee, ae) and types_compatible(ae, ee);
     }
     if types[expected].kind == TKIND_REF and types[actual].kind == TKIND_REF {
-        return types_compatible(types[expected].elem_ty, types[actual].elem_ty);
+        ee := types[expected].elem_ty;
+        ae := types[actual].elem_ty;
+        return types_compatible(ee, ae) and types_compatible(ae, ee);
     }
     if types[expected].kind == TKIND_SLICE and types[actual].kind == TKIND_SLICE {
-        return types_compatible(types[expected].elem_ty, types[actual].elem_ty);
+        ee := types[expected].elem_ty;
+        ae := types[actual].elem_ty;
+        return types_compatible(ee, ae) and types_compatible(ae, ee);
     }
     if types[expected].kind == TKIND_TUPLE and types[actual].kind == TKIND_TUPLE {
         if types[expected].parts.length() != types[actual].parts.length() { return false; }
@@ -1105,9 +1149,12 @@ fn types_compatible(expected: Int, actual: Int) Bool {
     }
     if types[expected].kind == TKIND_FN and types[actual].kind == TKIND_FN {
         if types[expected].parts.length() != types[actual].parts.length() { return false; }
-        if !types_compatible(types[expected].elem_ty, types[actual].elem_ty) { return false; }
+        er := types[expected].elem_ty;
+        ar := types[actual].elem_ty;
+        if er != TY_ANY and !(types_compatible(er, ar) and types_compatible(ar, er)) { return false; }
         for i, ep in types[expected].parts {
-            if !types_compatible(ep, types[actual].parts[i]) { return false; }
+            ap := types[actual].parts[i];
+            if ep != TY_ANY and !(types_compatible(ep, ap) and types_compatible(ap, ep)) { return false; }
         }
         return true;
     }
@@ -2076,7 +2123,42 @@ fn op_method_name(op: Int) String {
     if op == OP_MOD { return "op_mod"; }
     if op == OP_EQ { return "op_eq"; }
     if op == OP_NEQ { return "op_neq"; }
+    if op == OP_LT or op == OP_LEQ or op == OP_GT or op == OP_GEQ { return "op_cmp"; }
     return "";
+}
+
+fn resolve_struct_op_sym(lhs_ty: Int, mname: String, rhs_ty: Int, call_nid: Int) Int {
+    prefix := types[lhs_ty].name;
+    if structs[types[lhs_ty].ref_id].gen_base != "" {
+        prefix = structs[types[lhs_ty].ref_id].gen_base;
+    }
+    target_name := prefix + "::" + mname;
+    op_sym := lookup_sym(target_name);
+    if op_sym >= 0 {
+        return op_sym;
+    }
+    gfn_nid := find_gen_fn(target_name);
+    if gfn_nid >= 0 {
+        gdef := ast_nodes[gfn_nid];
+        inferred: [Int] = [];
+        for tp in gdef.type_params {
+            inferred.append(-1);
+        }
+        if gdef.children.length() > 0 {
+            unify_type_pattern(gdef.children[0], lhs_ty, gdef.type_params, inferred);
+        }
+        if rhs_ty >= 0 and gdef.children.length() > 1 {
+            unify_type_pattern(gdef.children[1], rhs_ty, gdef.type_params, inferred);
+        }
+        all_ok := true;
+        for inf in inferred {
+            if inf < 0 { all_ok = false; }
+        }
+        if all_ok {
+            return instantiate_generic_fn(gfn_nid, inferred, call_nid);
+        }
+    }
+    return -1;
 }
 
 fn analyze_expr(nid: Int, expected_ty: Int) Int {
@@ -2478,8 +2560,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
             }
             ty = TY_INT;
         } else if node.op == OP_NEG and rt >= 0 and types[rt].kind == TKIND_STRUCT {
-            op_sym := lookup_sym(types[rt].name + "::op_neg");
-            if op_sym >= 0 and syms[op_sym].is_fn {
+            op_sym := resolve_struct_op_sym(rt, "op_neg", -1, nid);
+            if op_sym >= 0 and syms[op_sym].is_fn and types[syms[op_sym].type_id].parts.length() == 1 and types_compatible(types[syms[op_sym].type_id].parts[0], rt) {
                 ast_nodes[nid].sym_id = op_sym;
                 ty = types[syms[op_sym].type_id].elem_ty;
             } else {
@@ -2502,10 +2584,22 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
         if lt >= 0 and types[lt].kind == TKIND_STRUCT {
             mname := op_method_name(node.op);
             if mname != "" {
-                op_sym := lookup_sym(types[lt].name + "::" + mname);
+                op_sym := resolve_struct_op_sym(lt, mname, rt, nid);
                 if op_sym >= 0 and syms[op_sym].is_fn {
                     fty := syms[op_sym].type_id;
-                    if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) {
+                    if mname == "op_cmp" {
+                        if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) and types[fty].elem_ty == TY_INT {
+                            ast_nodes[nid].sym_id = op_sym;
+                            ty = TY_BOOL;
+                            handled_op = true;
+                        }
+                    } else if mname == "op_eq" or mname == "op_neq" {
+                        if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) and types[fty].elem_ty == TY_BOOL {
+                            ast_nodes[nid].sym_id = op_sym;
+                            ty = TY_BOOL;
+                            handled_op = true;
+                        }
+                    } else if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) {
                         ast_nodes[nid].sym_id = op_sym;
                         ty = types[fty].elem_ty;
                         handled_op = true;
@@ -3434,6 +3528,11 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                     all_ok = false;
                                 }
                             }
+                            if (gnm == "List::append" or gnm == "List::delete") and node.children.length() > 0 {
+                                if is_const_lvalue(node.children[0]) {
+                                    an_error_2(node.children[0], "cannot mutate `const` list", "cannot mutate", "declared `const` here:", const_lvalue_decl_node(node.children[0]), "declare without `: const` (e.g. `xs := [...]`) to allow mutation");
+                                }
+                            }
                             if all_ok {
                                 gsid := instantiate_generic_fn(gfn_nid, inferred, nid);
                                 if gsid >= 0 {
@@ -3632,7 +3731,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 if !ok_comp and lt >= 0 and types[lt].kind == TKIND_STRUCT {
                     mname := op_method_name(node.op);
                     if mname != "" {
-                        op_sym := lookup_sym(types[lt].name + "::" + mname);
+                        op_sym := resolve_struct_op_sym(lt, mname, rt, nid);
                         if op_sym >= 0 and syms[op_sym].is_fn {
                             fty := syms[op_sym].type_id;
                             if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) and types_compatible(lt, types[fty].elem_ty) {

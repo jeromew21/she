@@ -152,7 +152,11 @@ fn parse_module(rel_path: String, src: String) DocModule {
         }
 
         if tr.starts_with("///") {
-            doc_txt := tr.slice(3, tr.length()).trim();
+            after := tr.slice(3, tr.length());
+            if after.starts_with(" ") {
+                after = after.slice(1, after.length());
+            }
+            doc_txt := after.trim_right();
             if in_header and overview == "" and items.length() == 0 {
                 overview = doc_txt;
             } else if in_header and overview != "" and items.length() == 0 and pending.length() == 0 {
@@ -730,34 +734,35 @@ function renderSymCard(m, it, showMod, isSelected) {
 }
 
 function renderHome(totalSyms) {
-  const concepts = `
+  const hero = `
     <div class="hero">
       <h2>she Standard Library</h2>
       <p>${MODS.length} modules · ${totalSyms} documented symbols. Press <code>/</code> or <code>⌘K</code> to fuzzy search.</p>
+    </div>`;
+  const builtins = `
+    <h3>Global Builtins</h3>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px;">Only three functions are globally available without an <code>import</code> (see <code>std/fmt.she</code> for <code>Fmt::printf</code> / <code>Fmt::sprintf</code>, <code>std/os.she</code> for <code>Os::input</code>, and <code>std/str.she</code> for <code>Int::parse</code> / <code>Double::parse</code>):</p>
+    <div class="sym">
+      <div class="sym-head"><div class="sym-name">print</div><div class="sym-meta"><span class="badge b-fn">builtin</span></div></div>
+      ${codeBlock("fn print(vals: Any...)")}
+      <div class="doc"><p>Prints one or more values to stdout without a trailing newline.</p></div>
     </div>
-    <div class="concepts">
-      <div class="concept-card">
-        <h3>Value Arrays vs <code>Ref[T]</code> &amp; <code>Slice[T]</code></h3>
-        <p><code>[T; N]</code> fixed arrays copy by value. Wrap with <code>Ref::new(...)</code> for shared heap mutation, and pass <code>.as_slice()</code> / <code>.view(a, b)</code> as <code>Slice[T]</code>.</p>
-        ${codeBlock("a: [Int; 3] = [1, 2, 3]; // value copy\nr := Ref::new([1, 2, 3]);\ns := r.view(0, 2);        // mutable Slice[Int]")}
-      </div>
-      <div class="concept-card">
-        <h3>Optionals <code>?T</code> &amp; Coalescing <code>??</code></h3>
-        <p>Functions like <code>Map::get</code> return <code>?T</code>. Unwrap with <code>?? fallback</code> or guard against <code>null</code>.</p>
-        ${codeBlock("val := m.get(\"key\") ?? 0;")}
-      </div>
-      <div class="concept-card">
-        <h3>Error Unions <code>! E</code> &amp; <code>try</code> / <code>catch</code></h3>
-        <p>Propagate errors with <code>try</code> or handle inline with <code>catch</code>.</p>
-        ${codeBlock("data := Fs::read_file(\"a.txt\") catch \"\";\nres := try parse_config(data);")}
-      </div>
+    <div class="sym">
+      <div class="sym-head"><div class="sym-name">println</div><div class="sym-meta"><span class="badge b-fn">builtin</span></div></div>
+      ${codeBlock("fn println(vals: Any...)")}
+      <div class="doc"><p>Prints one or more values to stdout followed by a newline.</p></div>
+    </div>
+    <div class="sym">
+      <div class="sym-head"><div class="sym-name">exit</div><div class="sym-meta"><span class="badge b-fn">builtin</span></div></div>
+      ${codeBlock("fn exit(code: Int)")}
+      <div class="doc"><p>Terminates the process immediately with exit status <code>code</code>.</p></div>
     </div>`;
   const cards = MODS.map(m => `
     <div class="mod-card" onclick="openMod('${esc(m.mod_name)}')">
       <div class="mod-card-title"><span>${esc(m.rel_path)}</span><span class="nav-count">${m.items.length}</span></div>
       <div class="mod-card-desc">${esc(m.overview || "Standard library module")}</div>
     </div>`).join("");
-  document.getElementById("content").innerHTML = concepts + `<h3>Modules</h3><div class="mod-grid">${cards}</div>`;
+  document.getElementById("content").innerHTML = hero + builtins + `<h3>Modules</h3><div class="mod-grid">${cards}</div>`;
   document.getElementById("toc").innerHTML = `<div class="toc-title">Quick Jump</div>` +
     MODS.map(m => `<a class="toc-link" href="#${esc(m.mod_name)}">${esc(m.mod_name)}</a>`).join("");
 }
@@ -773,7 +778,7 @@ function renderRoadmap() {
       <div class="roadmap-item"><strong>Self-Hosted Compiler &amp; Fixed-Point Bootstrap</strong><p>Lexer, parser, typechecker, comptime/macros, and LLVM IR codegen in <code>selfhost/*.she</code> with verified stage-2 == stage-3 IR.</p></div>
       <div class="roadmap-item"><strong>Core Type System</strong><p>Fixed-size value arrays <code>[T; N]</code>, <code>Ref[T]</code>, <code>Slice[T]</code>, generics with interface bounds, <code>union</code>/<code>enum</code>/<code>struct</code>/<code>cstruct</code>, tuples, closures, <code>defer</code>, <code>?T</code> optionals, <code>T ! Error</code> error propagation, and module-private functions (<code>priv fn</code>).</p></div>
       <div class="roadmap-item"><strong>Fast Parallel Builds &amp; Tooling</strong><p>8-way parallel LLVM compilation (<code>posix_spawn</code> / <code>CreateProcess</code>), pure-<code>she</code> build system (<code>std/build.she</code>), <code>she-lsp</code> + VS Code extension, and searchable API docs.</p></div>
-      <div class="roadmap-item"><strong>Standard Library &amp; Test Suite</strong><p>28 stdlib modules (fibers, channels, OS threads, HTTP/WebSockets, Pulse, async logging, opt-in JSON/Serde, regex, reflection, Raylib) backed by 252 tests + security/malformed-input fuzzers.</p></div>
+      <div class="roadmap-item"><strong>Standard Library &amp; Test Suite</strong><p>29 stdlib modules (fibers, channels, OS threads, HTTP/WebSockets, Pulse, async logging, opt-in JSON/Serde, regex, reflection, Raylib) backed by 252 tests + security/malformed-input fuzzers.</p></div>
     </div>
     <div class="roadmap-sec" id="rm-09">
       <h3><span class="badge st-next">0.9</span> Polish, Tooling &amp; Portability</h3>

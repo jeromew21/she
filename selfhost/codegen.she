@@ -696,7 +696,51 @@ fn wrap_opt_if_needed(val: String, val_ty: Int, target_ty: Int) String {
         return agg;
     }
     if types[target_ty].kind != TKIND_OPT { return coerce_val(val, val_ty, target_ty); }
-    if types[val_ty].kind == TKIND_OPT { return val; }
+    if types[val_ty].kind == TKIND_OPT {
+        if val_ty == target_ty { return val; }
+        src_elem := types[val_ty].elem_ty;
+        dst_elem := types[target_ty].elem_ty;
+        if is_ptr_opt(val_ty) and is_ptr_opt(target_ty) and types[dst_elem].kind != TKIND_INTERFACE { return val; }
+        has_v := "";
+        if is_ptr_opt(val_ty) {
+            has_v = next_tmp();
+            emit("  " + has_v + " = icmp ne ptr " + val + ", null");
+        } else {
+            has_v = next_tmp();
+            emit("  " + has_v + " = extractvalue " + ll_type(val_ty) + " " + val + ", 0");
+        }
+        some_lbl := next_lbl("opt_cast_some");
+        none_lbl := next_lbl("opt_cast_none");
+        end_lbl := next_lbl("opt_cast_end");
+        slot := next_tmp();
+        emit_alloca("  " + slot + " = alloca " + ll_type(target_ty));
+        emit("  br i1 " + has_v + ", label %" + some_lbl + ", label %" + none_lbl);
+        emit_label(some_lbl);
+        inner := val;
+        if !is_ptr_opt(val_ty) {
+            inner = next_tmp();
+            emit("  " + inner + " = extractvalue " + ll_type(val_ty) + " " + val + ", 1");
+        }
+        c_inner := coerce_val(inner, src_elem, dst_elem);
+        if is_ptr_opt(target_ty) {
+            emit("  store ptr " + c_inner + ", ptr " + slot);
+        } else {
+            tll := ll_type(target_ty);
+            w1 := next_tmp();
+            w2 := next_tmp();
+            emit("  " + w1 + " = insertvalue " + tll + " undef, i1 true, 0");
+            emit("  " + w2 + " = insertvalue " + tll + " " + w1 + ", " + ll_type(dst_elem) + " " + c_inner + ", 1");
+            emit("  store " + tll + " " + w2 + ", ptr " + slot);
+        }
+        emit("  br label %" + end_lbl);
+        emit_label(none_lbl);
+        emit("  store " + ll_type(target_ty) + " " + ll_zero(target_ty) + ", ptr " + slot);
+        emit("  br label %" + end_lbl);
+        emit_label(end_lbl);
+        res := next_tmp();
+        emit("  " + res + " = load " + ll_type(target_ty) + ", ptr " + slot);
+        return res;
+    }
     if is_ptr_opt(target_ty) {
         if val_ty == TY_NULL { return "null"; }
         return coerce_val(val, val_ty, types[target_ty].elem_ty);
@@ -705,10 +749,11 @@ fn wrap_opt_if_needed(val: String, val_ty: Int, target_ty: Int) String {
     if val_ty == TY_NULL {
         return "zeroinitializer";
     }
+    cv := coerce_val(val, val_ty, types[target_ty].elem_ty);
     t1 := next_tmp();
     t2 := next_tmp();
     emit("  " + t1 + " = insertvalue " + lty + " undef, i1 true, 0");
-    emit("  " + t2 + " = insertvalue " + lty + " " + t1 + ", " + ll_type(val_ty) + " " + val + ", 1");
+    emit("  " + t2 + " = insertvalue " + lty + " " + t1 + ", " + ll_type(types[target_ty].elem_ty) + " " + cv + ", 1");
     return t2;
 }
 
@@ -2219,6 +2264,17 @@ fn emit_expr(nid: Int) String {
 
         if node.sym_id >= 0 {
             sym := syms[node.sym_id];
+            if node.op == OP_LT or node.op == OP_LEQ or node.op == OP_GT or node.op == OP_GEQ {
+                cmp_res := next_tmp();
+                emit("  " + cmp_res + " = call i64 @" + sym.ir_name + "(ptr null, " + ll_type(lty) + " " + lv + ", " + ll_type(rty) + " " + rv + ")");
+                pred := "slt";
+                if node.op == OP_LEQ { pred = "sle"; }
+                if node.op == OP_GT { pred = "sgt"; }
+                if node.op == OP_GEQ { pred = "sge"; }
+                r := next_tmp();
+                emit("  " + r + " = icmp " + pred + " i64 " + cmp_res + ", 0");
+                return r;
+            }
             r := next_tmp();
             emit("  " + r + " = call " + ll_type(ty) + " @" + sym.ir_name + "(ptr null, " + ll_type(lty) + " " + lv + ", " + ll_type(rty) + " " + rv + ")");
             return r;
@@ -2307,6 +2363,22 @@ fn emit_expr(nid: Int) String {
                 r := next_tmp();
                 if node.op == OP_EQ { emit("  " + r + " = icmp eq ptr " + rv + ", null"); }
                 else { emit("  " + r + " = icmp ne ptr " + rv + ", null"); }
+                return r;
+            }
+            if types[lty].kind == TKIND_OPT and (rty == TY_NULL or ast_nodes[node.b].kind == NK_NULL) {
+                has_v := next_tmp();
+                emit("  " + has_v + " = extractvalue " + ll_type(lty) + " " + lv + ", 0");
+                if node.op == OP_NEQ { return has_v; }
+                r := next_tmp();
+                emit("  " + r + " = xor i1 " + has_v + ", true");
+                return r;
+            }
+            if types[rty].kind == TKIND_OPT and (lty == TY_NULL or ast_nodes[node.a].kind == NK_NULL) {
+                has_v := next_tmp();
+                emit("  " + has_v + " = extractvalue " + ll_type(rty) + " " + rv + ", 0");
+                if node.op == OP_NEQ { return has_v; }
+                r := next_tmp();
+                emit("  " + r + " = xor i1 " + has_v + ", true");
                 return r;
             }
             eq_tid := lty;

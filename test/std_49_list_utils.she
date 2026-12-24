@@ -5,8 +5,8 @@ Score :: struct {
     val: Int,
 }
 
-fn Score::cmp(self: Score, other: Score) Int {
-    return self.val.cmp(other.val);
+fn Score::op_cmp(self: Score, other: Score) Int {
+    return self.val.op_cmp(other.val);
 }
 
 xs := [5, 2, 9, 1, 7];
@@ -27,5 +27,10 @@ cs := ['z', 'a', 'm'];
 println(cs.min() ?? ' ');
 
 scores: [Score] = [{ .name = "B", .val = 20 }, { .name = "A", .val = 10 }];
+if !(scores[1] < scores[0]) { println("FAIL <"); exit(1); }
+if !(scores[1] <= scores[0]) { println("FAIL <="); exit(1); }
+if !(scores[0] > scores[1]) { println("FAIL >"); exit(1); }
+if !(scores[0] >= scores[1]) { println("FAIL >="); exit(1); }
+if scores[0] < scores[1] { println("FAIL !<"); exit(1); }
 println((scores.min() ?? { .name = "", .val = 0 }).name);
 println(scores.sort()[1].name);

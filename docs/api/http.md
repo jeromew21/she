@@ -259,7 +259,7 @@ Starts an HTTP server listening on `0.0.0.0:port`.
 ```she
 srv := HttpServer::listen(8080);
 srv.serve(fn(req: HttpRequest) HttpResponse {
-return HttpResponse::ok("hello " + req.path);
+    return HttpResponse::ok("hello " + req.path);
 });
 ```
 

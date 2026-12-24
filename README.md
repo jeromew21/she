@@ -255,6 +255,12 @@ Any function can be namespaced with `Namespace::name(...)`. Namespaces are used 
 #### Module-Private Functions (`priv fn`)
 Any non-`extern` function marked `priv fn` (such as `priv fn helper()` or `priv fn Point::helper()`) is **module-private**: the compiler rejects calls to it from other files, mangles it per module so different files can define the same helper name without collisions, and excludes it from generated API docs and cross-module LSP completions.
 
+#### Operator Overloading (`op_*`)
+`struct` and `cstruct` types (including generic structs) overload operators via `Type::op_*` methods:
+- Arithmetic: `op_add` (`+`, `+=`), `op_sub` (`-`, `-=`), `op_mul` (`*`, `*=`), `op_div` (`/`, `/=`), `op_mod` (`%`), `op_neg` (unary `-`)
+- Equality: `op_eq` (`==`), `op_neq` (`!=`) — returning `Bool`
+- Ordering: `op_cmp(self, rhs) Int` — powers `<`, `<=`, `>`, `>=` and satisfies `Ordered` (`std/list.she`) for `.sort()`, `.min()`, and `.max()`
+
 #### Pattern Matching & Block Comments
 - `match` supports both qualified (`Json::Str(s)`, `Color::Red`) and unqualified (`Str(s)`, `Red`) union/enum patterns, guards (`if ...`), exhaustiveness checking, and duplicate-arm rejection.
 - Nestable block comments (`/* ... /* ... */ ... */`) are supported alongside `//` line comments and `///` doc comments.
