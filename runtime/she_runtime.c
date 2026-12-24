@@ -115,7 +115,7 @@ typedef struct GCSlab {
 #define GC_SMALL_MAX_SIZE 256
 #define GC_SMALL_CLASSES 9
 #define GC_SMALL_BITMAP_WORDS 64
-#define GC_SMALL_EMPTY_CACHE_MAX 8
+#define GC_SMALL_EMPTY_CACHE_MAX 32
 
 typedef struct GCSmallBlock {
     struct GCSmallBlock *next;
@@ -168,7 +168,7 @@ typedef struct GCState {
     size_t mark_stack_cap;
 } GCState;
 
-#define GC_MIN_THRESHOLD 65536
+#define GC_MIN_THRESHOLD 262144
 
 static const uint16_t g_gc_class_sizes[GC_SMALL_CLASSES] = {
     16, 24, 32, 48, 64, 96, 128, 192, 256
@@ -1129,8 +1129,10 @@ static inline int gc_popcount64(uint64_t v) {
 #endif
 }
 
-static void *gc_small_alloc(size_t size, bool scan) {
-    int cls = gc_size_to_class(size);
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void *gc_small_alloc_slow(int cls, bool scan) {
     gc_lock();
     for (;;) {
         GCSmallBlock *blk = g_gc.small_active[cls];
@@ -1173,6 +1175,9 @@ static void *gc_small_alloc(size_t size, bool scan) {
             blk->live_count++;
             g_gc.count++;
             void *ptr = blk->data + (size_t)idx * blk->slot_size;
+            if (scan) {
+                memset(ptr, 0, blk->slot_size);
+            }
             gc_unlock();
             return ptr;
         }
@@ -1195,6 +1200,9 @@ static void *gc_small_alloc(size_t size, bool scan) {
                         blk->live_count++;
                         g_gc.count++;
                         void *ptr = blk->data + idx * blk->slot_size;
+                        if (scan) {
+                            memset(ptr, 0, blk->slot_size);
+                        }
                         gc_unlock();
                         return ptr;
                     }
@@ -1203,6 +1211,32 @@ static void *gc_small_alloc(size_t size, bool scan) {
         }
         g_gc.small_active[cls] = NULL;
     }
+}
+
+static inline void *gc_small_alloc(size_t size, bool scan) {
+    int cls = gc_size_to_class(size);
+    if (!g_multithreaded) {
+        GCSmallBlock *blk = g_gc.small_active[cls];
+        if (blk != NULL && blk->bump_idx < blk->capacity) {
+            uint16_t idx = blk->bump_idx++;
+            size_t w = idx >> 6;
+            uint64_t bit = 1ULL << (idx & 63);
+            blk->alloc_bits[w] |= bit;
+            if (scan) {
+                blk->scan_bits[w] |= bit;
+            } else {
+                blk->scan_bits[w] &= ~bit;
+            }
+            blk->live_count++;
+            g_gc.count++;
+            void *ptr = blk->data + (size_t)idx * blk->slot_size;
+            if (scan) {
+                memset(ptr, 0, blk->slot_size);
+            }
+            return ptr;
+        }
+    }
+    return gc_small_alloc_slow(cls, scan);
 }
 
 static void gc_mark_ptr(void *p);
@@ -1891,9 +1925,7 @@ void *she_alloc(int64_t size) {
     }
     if (size <= GC_SMALL_MAX_SIZE) {
         gc_maybe_collect();
-        void *mem = gc_small_alloc((size_t)size, true);
-        memset(mem, 0, (size_t)size);
-        return mem;
+        return gc_small_alloc((size_t)size, true);
     }
     void *mem = calloc(1, (size_t)size);
     if (!mem) {
@@ -1902,6 +1934,25 @@ void *she_alloc(int64_t size) {
     }
     gc_maybe_collect();
     return gc_register(mem, (size_t)size, GC_RAW);
+}
+
+static void *she_alloc_atomic(int64_t size) {
+    if (size <= 0) {
+        size = 1;
+    }
+    if (size <= GC_SMALL_MAX_SIZE) {
+        gc_maybe_collect();
+        void *mem = gc_small_alloc((size_t)size, false);
+        memset(mem, 0, (size_t)size);
+        return mem;
+    }
+    void *mem = calloc(1, (size_t)size);
+    if (!mem) {
+        fprintf(stderr, "Runtime error: out of memory in she_alloc_atomic\n");
+        exit(1);
+    }
+    gc_maybe_collect();
+    return gc_register(mem, (size_t)size, GC_STRING);
 }
 
 SheString *she_str_from_cstr(const char *s, int64_t len) {
@@ -2236,31 +2287,38 @@ SheList *she_list_new(int64_t elem_size, int64_t initial_count) {
     if (initial_count < 0) {
         initial_count = 0;
     }
-    SheList *list = (SheList *)malloc(sizeof(SheList));
-    if (!list) {
-        fprintf(stderr, "Runtime error: out of memory in she_list_new\n");
-        exit(1);
-    }
+    gc_maybe_collect();
+    SheList *list = (SheList *)gc_small_alloc(sizeof(SheList), true);
     list->count = initial_count;
-    list->capacity = initial_count;
     list->elem_size = elem_size;
     if (initial_count == 0) {
-        list->data = NULL;
-    } else {
-        if ((uint64_t)initial_count > SIZE_MAX / (size_t)elem_size) {
-            free(list);
-            fprintf(stderr, "Runtime error: list size overflow in she_list_new\n");
-            exit(1);
+        if (elem_size <= (int64_t)sizeof(list->inline_buf)) {
+            list->data = list->inline_buf;
+            list->capacity = (int64_t)sizeof(list->inline_buf) / elem_size;
+        } else {
+            list->data = NULL;
+            list->capacity = 0;
         }
-        list->data = (uint8_t *)calloc((size_t)initial_count, (size_t)elem_size);
-        if (!list->data) {
-            free(list);
-            fprintf(stderr, "Runtime error: out of memory in she_list_new\n");
-            exit(1);
-        }
+        return list;
     }
-    gc_maybe_collect();
-    return (SheList *)gc_register(list, sizeof(SheList), GC_LIST);
+    if ((uint64_t)initial_count > SIZE_MAX / (size_t)elem_size) {
+        fprintf(stderr, "Runtime error: list size overflow in she_list_new\n");
+        exit(1);
+    }
+    size_t bytes = (size_t)initial_count * (size_t)elem_size;
+    if (bytes <= sizeof(list->inline_buf)) {
+        list->data = list->inline_buf;
+        list->capacity = (int64_t)sizeof(list->inline_buf) / elem_size;
+        return list;
+    }
+    list->capacity = 0;
+    list->data = NULL;
+    uint8_t *buf = (elem_size >= (int64_t)sizeof(void *))
+        ? (uint8_t *)she_alloc((int64_t)bytes)
+        : (uint8_t *)she_alloc_atomic((int64_t)bytes);
+    list->data = buf;
+    list->capacity = initial_count;
+    return list;
 }
 
 void she_list_append(SheList *list, const void *elem_ptr) {
@@ -2274,10 +2332,12 @@ void she_list_append(SheList *list, const void *elem_ptr) {
             fprintf(stderr, "Runtime error: list capacity overflow\n");
             exit(1);
         }
-        uint8_t *new_data = (uint8_t *)realloc(list->data, (size_t)new_cap * (size_t)list->elem_size);
-        if (!new_data) {
-            fprintf(stderr, "Runtime error: out of memory in she_list_append\n");
-            exit(1);
+        size_t new_bytes = (size_t)new_cap * (size_t)list->elem_size;
+        uint8_t *new_data = (list->elem_size >= (int64_t)sizeof(void *))
+            ? (uint8_t *)she_alloc((int64_t)new_bytes)
+            : (uint8_t *)she_alloc_atomic((int64_t)new_bytes);
+        if (list->count > 0 && list->data != NULL) {
+            memcpy(new_data, list->data, (size_t)list->count * (size_t)list->elem_size);
         }
         list->capacity = new_cap;
         list->data = new_data;
@@ -2346,6 +2406,7 @@ void she_list_delete(SheList *list, int64_t idx) {
                 (size_t)tail * (size_t)list->elem_size);
     }
     list->count--;
+    memset(list->data + list->count * list->elem_size, 0, (size_t)list->elem_size);
 }
 
 SheList *she_list_slice(const SheList *list, int64_t start, int64_t end) {

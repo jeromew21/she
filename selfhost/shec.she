@@ -10,8 +10,48 @@ import "selfhost/codegen.she";
 import "std/list.she";
 import "std/fs.she";
 import "std/os.she";
+import "std/task.she";
 
-extern fn she_os_exec_parallel(cmds: [String]) Int;
+g_prog_active := AtomicInt::new(0);
+g_prog_msg := SyncMutex::new[String]("");
+g_prog_start_ms := 0;
+g_prog_has_thread := false;
+g_prog_thread: ?Thread = null;
+
+fn progress_stop() {
+    g_prog_active.set(0);
+    if g_prog_has_thread {
+        g_prog_has_thread = false;
+        g_prog_thread?.join();
+        g_prog_thread = null;
+        __builtin_eprint("\r\x1b[2K");
+    }
+}
+
+fn progress_update(msg: String) {
+    g_prog_msg.set(msg);
+}
+
+fn progress_start(msg: String) {
+    progress_stop();
+    g_prog_msg.set(msg);
+    g_prog_start_ms = __builtin_time_now_ms();
+    g_prog_active.set(1);
+    g_prog_has_thread = true;
+    g_prog_thread = Thread::spawn(fn() {
+        frames := ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+        frame := 0;
+        while g_prog_active.get() != 0 {
+            m := g_prog_msg.get();
+            elapsed_ms := __builtin_time_now_ms() - g_prog_start_ms;
+            tenths := elapsed_ms / 100;
+            line := "\r\x1b[2K\x1b[36m" + frames[frame % 10] + "\x1b[0m " + m + " \x1b[2m(" + String::from_int(tenths / 10) + "." + String::from_int(tenths % 10) + "s)\x1b[0m";
+            __builtin_eprint(line);
+            frame += 1;
+            __builtin_time_sleep_ms(80);
+        }
+    });
+}
 
 loaded_map := Map::new[String, Int]();
 ordered_progs: [Int] = [];
@@ -344,6 +384,7 @@ fn main_driver() Int {
     opt_flag := "-O2";
     has_opt := false;
     extra_args := "";
+    run_args := "";
 
     i := 1;
     if i < args.length() and args[i] == "build" {
@@ -351,9 +392,9 @@ fn main_driver() Int {
     } else if i < args.length() and args[i] == "run" {
         run_mode = true;
         tmp_dir := Os::getenv("TEMP") ?? Os::getenv("TMP") ?? "/tmp";
-        out_path = tmp_dir + "/shec_run_bin";
+        out_path = tmp_dir + "/shec_run_" + String::from_int(Os::pid());
         if Os::platform() == "windows" {
-            out_path = tmp_dir + "/shec_run_bin.exe";
+            out_path = tmp_dir + "/shec_run_" + String::from_int(Os::pid()) + ".exe";
         }
         i = 2;
     }
@@ -411,6 +452,8 @@ fn main_driver() Int {
         } else {
             if input_path == "" {
                 input_path = a;
+            } else if run_mode {
+                run_args = run_args + " " + shec_sh_quote_(a);
             } else {
                 extra_args = extra_args + " " + a;
             }
@@ -438,32 +481,32 @@ fn main_driver() Int {
     ordered_progs = [];
 
     if show_progress {
-        __builtin_progress_start("[1/4] Parsing...");
+        progress_start("[1/4] Parsing...");
     }
     if !load_module_dfs(input_path) {
-        if show_progress { __builtin_progress_stop(); }
+        if show_progress { progress_stop(); }
         diag_flush();
         return 1;
     }
     t_after_parse := __builtin_time_now_ms();
 
     if show_progress {
-        __builtin_progress_update("[2/4] Typechecking " + String::from_int(ordered_progs.length()) + " module(s)...");
+        progress_update("[2/4] Typechecking " + String::from_int(ordered_progs.length()) + " module(s)...");
     }
     analyze_modules(ordered_progs);
     if an_had_error {
-        if show_progress { __builtin_progress_stop(); }
+        if show_progress { progress_stop(); }
         diag_flush();
         return 1;
     }
     if diag_queue.length() > 0 {
-        if show_progress { __builtin_progress_stop(); }
+        if show_progress { progress_stop(); }
         diag_flush();
     }
     t_after_check := __builtin_time_now_ms();
 
     if show_progress {
-        __builtin_progress_update("[3/4] Generating LLVM IR...");
+        progress_update("[3/4] Generating LLVM IR...");
     }
     cg_debug_info = debug_mode;
     cg_shared_mode = shared_mode;
@@ -475,14 +518,19 @@ fn main_driver() Int {
     t_after_ir := __builtin_time_now_ms();
     ll_path := out_path + ".ll";
 
-    if chunks.length() == 1 {
+    obj_cache_dir := ".she-cache/obj";
+    use_obj_cache := true;
+    Os::mkdir_all(obj_cache_dir) catch {
+        use_obj_cache = false;
+    };
+    if emit_ll or (!use_obj_cache and chunks.length() == 1) {
         Fs::write_file(ll_path, chunks[0]) catch err {
-            if show_progress { __builtin_progress_stop(); }
+            if show_progress { progress_stop(); }
             println("[Error] Could not write LLVM IR to " + ll_path + " (" + err.message() + ")");
             return 1;
         };
         if emit_ll {
-            if show_progress { __builtin_progress_stop(); }
+            if show_progress { progress_stop(); }
             println("Wrote LLVM IR to " + ll_path);
             return 0;
         }
@@ -496,7 +544,7 @@ fn main_driver() Int {
         opt_flag = "-g " + opt_flag;
     }
     if show_progress {
-        __builtin_progress_update("[4/4] Linking " + out_path + " (" + opt_flag + ")...");
+        progress_update("[4/4] Linking " + out_path + " (" + opt_flag + ")...");
     }
     plat := Os::platform();
     default_cc := "cc";
@@ -512,6 +560,7 @@ fn main_driver() Int {
     }
 
     pic_flag := "";
+    lto_flag := "";
     link_mode_flags := "";
     link_rt := " " + shec_sh_quote_(rt_lib);
     if shared_mode {
@@ -531,14 +580,41 @@ fn main_driver() Int {
         } else if plat == "linux" {
             link_mode_flags = " -Wl,--export-dynamic";
         }
+        if use_obj_cache and !debug_mode and (opt_flag == "-O2" or opt_flag == "-O3") and (plat == "macos" or cc_bin.contains("clang")) {
+            rt_c := "";
+            if Fs::exists("runtime/she_runtime.c") {
+                rt_c = "runtime/she_runtime.c";
+            } else {
+                exe_dir := shec_dir_(args[0]);
+                cand_c := shec_join_(shec_dir_(exe_dir), "runtime/she_runtime.c");
+                if Fs::exists(cand_c) { rt_c = cand_c; }
+            }
+            if rt_c != "" {
+                rt_src := Fs::read_file(rt_c) catch "";
+                if rt_src != "" {
+                    rt_h_path := shec_join_(shec_dir_(rt_c), "she_runtime.h");
+                    rt_hdr := Fs::read_file(rt_h_path) catch "";
+                    rt_hash := shec_fnv1a_hex_(rt_src + "|" + rt_hdr + "|" + opt_flag + "|thinlto|" + plat);
+                    rt_lto_o := obj_cache_dir + "/rt_" + rt_hash + ".o";
+                    if !Fs::exists(rt_lto_o) {
+                        rt_tmp_o := obj_cache_dir + "/rt_" + rt_hash + "." + String::from_int(__builtin_time_now_ms()) + ".tmp.o";
+                        rt_cmd := cc_bin + " " + opt_flag + " -flto=thin -c " + shec_sh_quote_(rt_c) + " -o " + shec_sh_quote_(rt_tmp_o);
+                        if Os::exec(rt_cmd) == 0 {
+                            Os::rename(rt_tmp_o, rt_lto_o) catch {};
+                        } else {
+                            Os::remove(rt_tmp_o) catch {};
+                        }
+                    }
+                    if Fs::exists(rt_lto_o) {
+                        lto_flag = " -flto=thin";
+                        link_rt = " " + shec_sh_quote_(rt_lto_o);
+                    }
+                }
+            }
+        }
     }
 
     rc := 0;
-    obj_cache_dir := ".she-cache/obj";
-    use_obj_cache := true;
-    Os::mkdir_all(obj_cache_dir) catch {
-        use_obj_cache = false;
-    };
     if use_obj_cache {
         n_chunks := chunks.length();
         chunk_lls: [String] = [];
@@ -549,7 +625,7 @@ fn main_driver() Int {
         now_ms := String::from_int(__builtin_time_now_ms());
         for k in 0..n_chunks {
             ks := String::from_int(k);
-            key_hash := shec_fnv1a_hex_(chunks[k] + "|" + opt_flag + "|" + pic_flag + "|" + plat);
+            key_hash := shec_fnv1a_hex_(chunks[k] + "|" + opt_flag + "|" + pic_flag + "|" + lto_flag + "|" + plat);
             cached_o := obj_cache_dir + "/" + key_hash + ".o";
             if Fs::exists(cached_o) {
                 chunk_os.append(shec_sh_quote_(cached_o));
@@ -557,7 +633,7 @@ fn main_driver() Int {
                 c_ll := ll_path + "." + ks + ".ll";
                 tmp_o := obj_cache_dir + "/" + key_hash + "." + now_ms + "." + ks + ".tmp.o";
                 Fs::write_file(c_ll, chunks[k]) catch err {
-                    if show_progress { __builtin_progress_stop(); }
+                    if show_progress { progress_stop(); }
                     println("[Error] Could not write LLVM IR to " + c_ll + " (" + err.message() + ")");
                     return 1;
                 };
@@ -565,11 +641,11 @@ fn main_driver() Int {
                 tmp_os.append(tmp_o);
                 cache_targets.append(cached_o);
                 chunk_os.append(shec_sh_quote_(cached_o));
-                c_cmds.append(cc_bin + " " + opt_flag + pic_flag + " -c -Wno-override-module " + shec_sh_quote_(c_ll) + " -o " + shec_sh_quote_(tmp_o));
+                c_cmds.append(cc_bin + " " + opt_flag + pic_flag + lto_flag + " -c -Wno-override-module " + shec_sh_quote_(c_ll) + " -o " + shec_sh_quote_(tmp_o));
             }
         }
         if c_cmds.length() > 0 {
-            rc = she_os_exec_parallel(c_cmds);
+            rc = Os::exec_parallel(c_cmds);
             if rc == 0 {
                 for ci in 0..tmp_os.length() {
                     Os::rename(tmp_os[ci], cache_targets[ci]) catch {};
@@ -581,7 +657,7 @@ fn main_driver() Int {
         }
         if rc == 0 {
             obj_args := String::join(chunk_os, " ");
-            l_cmd := cc_bin + " " + opt_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
+            l_cmd := cc_bin + " " + opt_flag + lto_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
             rc = Os::exec(l_cmd);
         } else {
             for t_o in tmp_os {
@@ -603,7 +679,7 @@ fn main_driver() Int {
             c_ll := ll_path + "." + ks + ".ll";
             c_o := ll_path + "." + ks + ".o";
             Fs::write_file(c_ll, chunks[k]) catch err {
-                if show_progress { __builtin_progress_stop(); }
+                if show_progress { progress_stop(); }
                 println("[Error] Could not write LLVM IR to " + c_ll + " (" + err.message() + ")");
                 return 1;
             };
@@ -612,7 +688,7 @@ fn main_driver() Int {
             chunk_os_q.append(shec_sh_quote_(c_o));
             c_cmds.append(cc_bin + " " + opt_flag + pic_flag + " -c -Wno-override-module " + shec_sh_quote_(c_ll) + " -o " + shec_sh_quote_(c_o));
         }
-        rc = she_os_exec_parallel(c_cmds);
+        rc = Os::exec_parallel(c_cmds);
         if rc == 0 {
             obj_args := String::join(chunk_os_q, " ");
             l_cmd := cc_bin + " " + opt_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
@@ -623,7 +699,7 @@ fn main_driver() Int {
             Os::remove(chunk_os[k]) catch {};
         }
     }
-    if show_progress { __builtin_progress_stop(); }
+    if show_progress { progress_stop(); }
     if rc != 0 {
         println("[Error] Linker failed with exit code " + String::from_int(rc));
         return 1;
@@ -661,7 +737,7 @@ fn main_driver() Int {
         __builtin_eprint(hdr + dtl);
     }
     if run_mode {
-        run_rc := Os::exec(shec_sh_quote_(out_path));
+        run_rc := Os::exec(shec_sh_quote_(out_path) + run_args);
         Os::remove(out_path) catch {};
         if run_rc != 0 { return 1; }
     }

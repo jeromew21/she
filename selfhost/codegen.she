@@ -546,10 +546,29 @@ fn intern_str_lit(s: String) String {
         esc := escape_llvm_str(s);
         decl := gname + " = private unnamed_addr constant [" + String::from_int(len + 1) + " x i8] c\"" + esc + "\\00\"";
         cg_str_decls.append(decl);
+        sdecl := gname + ".str = private unnamed_addr constant { i64, ptr } { i64 " + len_s + ", ptr " + gname + " }";
+        cg_str_decls.append(sdecl);
     }
-    res := next_tmp();
-    emit("  " + res + " = call ptr @she_str_from_cstr(ptr " + gname + ", i64 " + len_s + ")");
-    return res;
+    return gname + ".str";
+}
+
+fn intern_unit_union(vidx: Int) String {
+    vs := String::from_int(vidx);
+    key := "__she_unit_u:" + vs;
+    existing := cg_str_map.get(key);
+    if existing != null {
+        return existing ?? "";
+    }
+    gname := "@.uu" + vs;
+    cg_str_map.set(key, gname);
+    decl := gname + " = private unnamed_addr constant { i64, ptr } { i64 " + vs + ", ptr null }";
+    cg_str_decls.append(decl);
+    return gname;
+}
+
+fn union_payload_inline(tid: Int) Bool {
+    lt := ll_type(tid);
+    return lt == "ptr" or lt == "i64" or lt == "double" or lt == "i1" or lt == "i8" or lt == "i16" or lt == "i32" or lt == "float";
 }
 
 fn emit_sizeof(tid: Int) String {
@@ -1513,14 +1532,19 @@ fn emit_eq_inner(lv: String, rv: String, tid: Int) String {
                 pp2 := next_tmp();
                 emit("  " + pp1 + " = getelementptr inbounds { i64, ptr }, ptr " + lv + ", i32 0, i32 1");
                 emit("  " + pp2 + " = getelementptr inbounds { i64, ptr }, ptr " + rv + ", i32 0, i32 1");
-                p1 := next_tmp();
-                p2 := next_tmp();
-                emit("  " + p1 + " = load ptr, ptr " + pp1);
-                emit("  " + p2 + " = load ptr, ptr " + pp2);
                 v1 := next_tmp();
                 v2 := next_tmp();
-                emit("  " + v1 + " = load " + ll_type(vt) + ", ptr " + p1);
-                emit("  " + v2 + " = load " + ll_type(vt) + ", ptr " + p2);
+                if union_payload_inline(vt) {
+                    emit("  " + v1 + " = load " + ll_type(vt) + ", ptr " + pp1);
+                    emit("  " + v2 + " = load " + ll_type(vt) + ", ptr " + pp2);
+                } else {
+                    p1 := next_tmp();
+                    p2 := next_tmp();
+                    emit("  " + p1 + " = load ptr, ptr " + pp1);
+                    emit("  " + p2 + " = load ptr, ptr " + pp2);
+                    emit("  " + v1 + " = load " + ll_type(vt) + ", ptr " + p1);
+                    emit("  " + v2 + " = load " + ll_type(vt) + ", ptr " + p2);
+                }
                 sub := emit_eq(v1, v2, vt);
                 emit("  store i1 " + sub + ", ptr " + res_slot);
                 emit("  br label %" + end_l);
@@ -1534,6 +1558,11 @@ fn emit_eq_inner(lv: String, rv: String, tid: Int) String {
         emit_label(end_l);
         r := next_tmp();
         emit("  " + r + " = load i1, ptr " + res_slot);
+        return r;
+    }
+    if tid == TY_DOUBLE or tid == TY_F32 {
+        r := next_tmp();
+        emit("  " + r + " = fcmp oeq " + ll_type(tid) + " " + lv + ", " + rv);
         return r;
     }
     r := next_tmp();
@@ -1778,11 +1807,15 @@ fn emit_hash_val_inner(val: String, tid: Int) String {
                 emit("  br i1 " + cm + ", label %" + arm_l + ", label %" + nxt_l);
                 emit_label(arm_l);
                 pp := next_tmp();
-                p1 := next_tmp();
                 v1 := next_tmp();
                 emit("  " + pp + " = getelementptr inbounds { i64, ptr }, ptr " + val + ", i32 0, i32 1");
-                emit("  " + p1 + " = load ptr, ptr " + pp);
-                emit("  " + v1 + " = load " + ll_type(vt) + ", ptr " + p1);
+                if union_payload_inline(vt) {
+                    emit("  " + v1 + " = load " + ll_type(vt) + ", ptr " + pp);
+                } else {
+                    p1 := next_tmp();
+                    emit("  " + p1 + " = load ptr, ptr " + pp);
+                    emit("  " + v1 + " = load " + ll_type(vt) + ", ptr " + p1);
+                }
                 ph := emit_hash_val(v1, vt);
                 comb := emit_hash_combine(th, ph);
                 emit("  store i64 " + comb + ", ptr " + res_slot);
@@ -1859,6 +1892,22 @@ fn ensure_extern_wrapper(sym: SymInfo) String {
             body = body + "  " + gep + " = getelementptr inbounds { i64, ptr }, ptr " + aname + ", i32 0, i32 1" + nl;
             body = body + "  " + cstr + " = load ptr, ptr " + gep + nl;
             call_args = call_args + "ptr " + cstr;
+        } else if is_cstruct_ty(pty) {
+            abi_ty := cstruct_abi_type(pty);
+            if abi_ty == "ptr" {
+                slot := "%cs_p_" + String::from_int(i);
+                body = body + "  " + slot + " = alloca " + ll_type(pty) + nl;
+                body = body + "  store " + ll_type(pty) + " " + aname + ", ptr " + slot + nl;
+                call_args = call_args + "ptr " + slot;
+            } else {
+                slot := "%cs_s_" + String::from_int(i);
+                loaded := "%cs_v_" + String::from_int(i);
+                body = body + "  " + slot + " = alloca " + abi_ty + nl;
+                body = body + "  store " + abi_ty + " zeroinitializer, ptr " + slot + nl;
+                body = body + "  store " + ll_type(pty) + " " + aname + ", ptr " + slot + nl;
+                body = body + "  " + loaded + " = load " + abi_ty + ", ptr " + slot + nl;
+                call_args = call_args + abi_ty + " " + loaded;
+            }
         } else {
             call_args = call_args + ll_type(pty) + " " + aname;
         }
@@ -1867,6 +1916,23 @@ fn ensure_extern_wrapper(sym: SymInfo) String {
     fn_txt := "define " + ll_type(ret_ty) + " @" + wname + "(" + sig + ") {" + nl + "entry:" + nl + body;
     if ret_ty == TY_VOID {
         fn_txt = fn_txt + "  call void @" + sym.ir_name + "(" + call_args + ")" + nl + "  ret void" + nl + "}" + nl;
+    } else if is_cstruct_ty(ret_ty) {
+        abi_rty := cstruct_abi_type(ret_ty);
+        rty_ll := ll_type(ret_ty);
+        if abi_rty == "ptr" {
+            sret_args := "ptr sret(" + rty_ll + ") %sret_slot";
+            if call_args != "" { sret_args = sret_args + ", " + call_args; }
+            fn_txt = fn_txt + "  %sret_slot = alloca " + rty_ll + nl;
+            fn_txt = fn_txt + "  call void @" + sym.ir_name + "(" + sret_args + ")" + nl;
+            fn_txt = fn_txt + "  %r = load " + rty_ll + ", ptr %sret_slot" + nl;
+            fn_txt = fn_txt + "  ret " + rty_ll + " %r" + nl + "}" + nl;
+        } else {
+            fn_txt = fn_txt + "  %ra = call " + abi_rty + " @" + sym.ir_name + "(" + call_args + ")" + nl;
+            fn_txt = fn_txt + "  %rslot = alloca " + abi_rty + nl;
+            fn_txt = fn_txt + "  store " + abi_rty + " %ra, ptr %rslot" + nl;
+            fn_txt = fn_txt + "  %r = load " + rty_ll + ", ptr %rslot" + nl;
+            fn_txt = fn_txt + "  ret " + rty_ll + " %r" + nl + "}" + nl;
+        }
     } else {
         fn_txt = fn_txt + "  %r = call " + ll_type(ret_ty) + " @" + sym.ir_name + "(" + call_args + ")" + nl;
         if ret_ty == TY_STRING {
@@ -2030,13 +2096,7 @@ fn emit_expr(nid: Int) String {
             for j, uvn in un.variant_names {
                 if uvn == node.parts[1] { vidx = j; }
             }
-            up := next_tmp();
-            emit("  " + up + " = call ptr @she_alloc(i64 16)");
-            emit("  store i64 " + String::from_int(vidx) + ", ptr " + up);
-            pp := next_tmp();
-            emit("  " + pp + " = getelementptr inbounds { i64, ptr }, ptr " + up + ", i32 0, i32 1");
-            emit("  store ptr null, ptr " + pp);
-            return up;
+            return intern_unit_union(vidx);
         }
         sym := syms[node.sym_id];
         if sym.is_fn {
@@ -2412,29 +2472,52 @@ fn emit_expr(nid: Int) String {
         }
         // <, <=, >, >=
         r := next_tmp();
-        if lty == TY_DOUBLE or rty == TY_DOUBLE {
-            if lty == TY_INT {
+        if lty == TY_DOUBLE or rty == TY_DOUBLE or lty == TY_F32 or rty == TY_F32 {
+            flt_ty := TY_DOUBLE;
+            if lty != TY_DOUBLE and rty != TY_DOUBLE { flt_ty = TY_F32; }
+            flt_ll := ll_type(flt_ty);
+            if is_int_k(types[lty].kind) {
+                lv = coerce_val(lv, lty, TY_INT);
                 conv := next_tmp();
-                emit("  " + conv + " = sitofp i64 " + lv + " to double");
+                emit("  " + conv + " = sitofp i64 " + lv + " to " + flt_ll);
                 lv = conv;
+            } else {
+                lv = coerce_val(lv, lty, flt_ty);
             }
-            if rty == TY_INT {
+            if is_int_k(types[rty].kind) {
+                rv = coerce_val(rv, rty, TY_INT);
                 conv := next_tmp();
-                emit("  " + conv + " = sitofp i64 " + rv + " to double");
+                emit("  " + conv + " = sitofp i64 " + rv + " to " + flt_ll);
                 rv = conv;
+            } else {
+                rv = coerce_val(rv, rty, flt_ty);
             }
             pred := "olt";
             if node.op == OP_LEQ { pred = "ole"; }
             if node.op == OP_GT { pred = "ogt"; }
             if node.op == OP_GEQ { pred = "oge"; }
-            emit("  " + r + " = fcmp " + pred + " double " + lv + ", " + rv);
+            emit("  " + r + " = fcmp " + pred + " " + flt_ll + " " + lv + ", " + rv);
         } else if lty == TY_CHAR {
             pred := "ult";
             if node.op == OP_LEQ { pred = "ule"; }
             if node.op == OP_GT { pred = "ugt"; }
             if node.op == OP_GEQ { pred = "uge"; }
             emit("  " + r + " = icmp " + pred + " i32 " + lv + ", " + rv);
+        } else if (lty == TY_U8 or lty == TY_U16 or lty == TY_U32) and lty == rty {
+            pred := "ult";
+            if node.op == OP_LEQ { pred = "ule"; }
+            if node.op == OP_GT { pred = "ugt"; }
+            if node.op == OP_GEQ { pred = "uge"; }
+            emit("  " + r + " = icmp " + pred + " " + ll_type(lty) + " " + lv + ", " + rv);
+        } else if lty == TY_I32 and rty == TY_I32 {
+            pred := "slt";
+            if node.op == OP_LEQ { pred = "sle"; }
+            if node.op == OP_GT { pred = "sgt"; }
+            if node.op == OP_GEQ { pred = "sge"; }
+            emit("  " + r + " = icmp " + pred + " i32 " + lv + ", " + rv);
         } else {
+            lv = coerce_val(lv, lty, TY_INT);
+            rv = coerce_val(rv, rty, TY_INT);
             pred := "slt";
             if node.op == OP_LEQ { pred = "sle"; }
             if node.op == OP_GT { pred = "sgt"; }
@@ -2795,6 +2878,66 @@ fn emit_expr(nid: Int) String {
     if k == NK_MEMBER {
         ov := emit_expr(node.a);
         oty := ast_nodes[node.a].type_id;
+        if node.flag and types[oty].kind == TKIND_OPT {
+            has_val := "";
+            unwrapped := "";
+            elem_ty := types[oty].elem_ty;
+            if is_ptr_opt(oty) {
+                has_val = next_tmp();
+                emit("  " + has_val + " = icmp ne ptr " + ov + ", null");
+                unwrapped = ov;
+            } else {
+                has_val = next_tmp();
+                emit("  " + has_val + " = extractvalue " + ll_type(oty) + " " + ov + ", 0");
+                unwrapped = next_tmp();
+                emit("  " + unwrapped + " = extractvalue " + ll_type(oty) + " " + ov + ", 1");
+            }
+            some_lbl := next_lbl("mem_some");
+            none_lbl := next_lbl("mem_none");
+            end_lbl := next_lbl("mem_end");
+            res_slot := next_tmp();
+            emit_alloca("  " + res_slot + " = alloca " + ll_type(node.type_id));
+            emit("  br i1 " + has_val + ", label %" + some_lbl + ", label %" + none_lbl);
+            emit_label(some_lbl);
+            fval := "0";
+            fty := TY_INT;
+            if types[elem_ty].kind == TKIND_STRUCT {
+                st := structs[types[elem_ty].ref_id];
+                fidx := 0;
+                for i, fnm in st.field_names {
+                    if fnm == node.text_val { fidx = i; }
+                }
+                fty = st.field_types[fidx];
+                if st.is_cstruct {
+                    fval = next_tmp();
+                    emit("  " + fval + " = extractvalue " + ll_type(elem_ty) + " " + unwrapped + ", " + String::from_int(fidx));
+                } else {
+                    fp := next_tmp();
+                    emit("  " + fp + " = getelementptr inbounds %struct." + sanitize_ir(st.name) + ", ptr " + unwrapped + ", i32 0, i32 " + String::from_int(fidx));
+                    fval = next_tmp();
+                    emit("  " + fval + " = load " + ll_type(fty) + ", ptr " + fp);
+                }
+            } else if types[elem_ty].kind == TKIND_TUPLE {
+                idx := __builtin_parse_int(node.text_val);
+                fty = types[elem_ty].parts[idx];
+                fval = next_tmp();
+                emit("  " + fval + " = extractvalue " + ll_type(elem_ty) + " " + unwrapped + ", " + node.text_val);
+            } else if types[elem_ty].kind == TKIND_REF {
+                fty = types[elem_ty].elem_ty;
+                fval = next_tmp();
+                emit("  " + fval + " = load " + ll_type(fty) + ", ptr " + unwrapped);
+            }
+            wrapped := wrap_opt_if_needed(fval, fty, node.type_id);
+            emit("  store " + ll_type(node.type_id) + " " + wrapped + ", ptr " + res_slot);
+            emit("  br label %" + end_lbl);
+            emit_label(none_lbl);
+            emit("  store " + ll_type(node.type_id) + " " + ll_zero(node.type_id) + ", ptr " + res_slot);
+            emit("  br label %" + end_lbl);
+            emit_label(end_lbl);
+            r := next_tmp();
+            emit("  " + r + " = load " + ll_type(node.type_id) + ", ptr " + res_slot);
+            return r;
+        }
         if types[oty].kind == TKIND_OPT {
             oty = types[oty].elem_ty;
         }
@@ -2879,16 +3022,28 @@ fn emit_expr(nid: Int) String {
                     emit("  " + res + " = call " + ll_type(lty) + " @" + op_sym.ir_name + "(ptr null, " + ll_type(lty) + " " + old_v + ", " + rll + " " + rv + ")");
                 } else if lty == TY_STRING and node.op == OP_ADD {
                     emit("  " + res + " = call ptr @she_str_concat(ptr " + old_v + ", ptr " + rv + ")");
-                } else if lty == TY_DOUBLE {
-                    if node.op == OP_ADD { emit("  " + res + " = fadd double " + old_v + ", " + rv); }
-                    if node.op == OP_SUB { emit("  " + res + " = fsub double " + old_v + ", " + rv); }
-                    if node.op == OP_MUL { emit("  " + res + " = fmul double " + old_v + ", " + rv); }
-                    if node.op == OP_DIV { emit("  " + res + " = fdiv double " + old_v + ", " + rv); }
+                } else if lty == TY_DOUBLE or lty == TY_F32 {
+                    rv2 := coerce_val(rv, rty, lty);
+                    flt_ll := ll_type(lty);
+                    if node.op == OP_ADD { emit("  " + res + " = fadd " + flt_ll + " " + old_v + ", " + rv2); }
+                    if node.op == OP_SUB { emit("  " + res + " = fsub " + flt_ll + " " + old_v + ", " + rv2); }
+                    if node.op == OP_MUL { emit("  " + res + " = fmul " + flt_ll + " " + old_v + ", " + rv2); }
+                    if node.op == OP_DIV { emit("  " + res + " = fdiv " + flt_ll + " " + old_v + ", " + rv2); }
                 } else {
-                    if node.op == OP_ADD { emit("  " + res + " = add i64 " + old_v + ", " + rv); }
-                    if node.op == OP_SUB { emit("  " + res + " = sub i64 " + old_v + ", " + rv); }
-                    if node.op == OP_MUL { emit("  " + res + " = mul i64 " + old_v + ", " + rv); }
-                    if node.op == OP_DIV { emit("  " + res + " = sdiv i64 " + old_v + ", " + rv); }
+                    rv2 := coerce_val(rv, rty, lty);
+                    int_ll := ll_type(lty);
+                    is_u := (lty == TY_U8 or lty == TY_U16 or lty == TY_U32);
+                    if node.op == OP_ADD { emit("  " + res + " = add " + int_ll + " " + old_v + ", " + rv2); }
+                    if node.op == OP_SUB { emit("  " + res + " = sub " + int_ll + " " + old_v + ", " + rv2); }
+                    if node.op == OP_MUL { emit("  " + res + " = mul " + int_ll + " " + old_v + ", " + rv2); }
+                    if node.op == OP_DIV {
+                        if is_u { emit("  " + res + " = udiv " + int_ll + " " + old_v + ", " + rv2); }
+                        else { emit("  " + res + " = sdiv " + int_ll + " " + old_v + ", " + rv2); }
+                    }
+                    if node.op == OP_MOD {
+                        if is_u { emit("  " + res + " = urem " + int_ll + " " + old_v + ", " + rv2); }
+                        else { emit("  " + res + " = srem " + int_ll + " " + old_v + ", " + rv2); }
+                    }
                 }
                 emit("  store " + ll_type(lty) + " " + res + ", ptr " + old_slot);
                 emit("  call void @she_list_set(ptr " + lp + ", i64 " + iv + ", ptr " + old_slot + ", i64 " + String::from_int(node.line) + ")");
@@ -2921,22 +3076,35 @@ fn emit_expr(nid: Int) String {
             old_v := next_tmp();
             emit("  " + old_v + " = load " + ll_type(lty) + ", ptr " + lptr);
             res := next_tmp();
+            rty := ast_nodes[node.b].type_id;
             if node.sym_id >= 0 {
                 op_sym := syms[node.sym_id];
-                rll := ll_type(ast_nodes[node.b].type_id);
+                rll := ll_type(rty);
                 emit("  " + res + " = call " + ll_type(lty) + " @" + op_sym.ir_name + "(ptr null, " + ll_type(lty) + " " + old_v + ", " + rll + " " + rv + ")");
             } else if lty == TY_STRING and node.op == OP_ADD {
                 emit("  " + res + " = call ptr @she_str_concat(ptr " + old_v + ", ptr " + rv + ")");
-            } else if lty == TY_DOUBLE {
-                if node.op == OP_ADD { emit("  " + res + " = fadd double " + old_v + ", " + rv); }
-                if node.op == OP_SUB { emit("  " + res + " = fsub double " + old_v + ", " + rv); }
-                if node.op == OP_MUL { emit("  " + res + " = fmul double " + old_v + ", " + rv); }
-                if node.op == OP_DIV { emit("  " + res + " = fdiv double " + old_v + ", " + rv); }
+            } else if lty == TY_DOUBLE or lty == TY_F32 {
+                rv2 := coerce_val(rv, rty, lty);
+                flt_ll := ll_type(lty);
+                if node.op == OP_ADD { emit("  " + res + " = fadd " + flt_ll + " " + old_v + ", " + rv2); }
+                if node.op == OP_SUB { emit("  " + res + " = fsub " + flt_ll + " " + old_v + ", " + rv2); }
+                if node.op == OP_MUL { emit("  " + res + " = fmul " + flt_ll + " " + old_v + ", " + rv2); }
+                if node.op == OP_DIV { emit("  " + res + " = fdiv " + flt_ll + " " + old_v + ", " + rv2); }
             } else {
-                if node.op == OP_ADD { emit("  " + res + " = add i64 " + old_v + ", " + rv); }
-                if node.op == OP_SUB { emit("  " + res + " = sub i64 " + old_v + ", " + rv); }
-                if node.op == OP_MUL { emit("  " + res + " = mul i64 " + old_v + ", " + rv); }
-                if node.op == OP_DIV { emit("  " + res + " = sdiv i64 " + old_v + ", " + rv); }
+                rv2 := coerce_val(rv, rty, lty);
+                int_ll := ll_type(lty);
+                is_u := (lty == TY_U8 or lty == TY_U16 or lty == TY_U32);
+                if node.op == OP_ADD { emit("  " + res + " = add " + int_ll + " " + old_v + ", " + rv2); }
+                if node.op == OP_SUB { emit("  " + res + " = sub " + int_ll + " " + old_v + ", " + rv2); }
+                if node.op == OP_MUL { emit("  " + res + " = mul " + int_ll + " " + old_v + ", " + rv2); }
+                if node.op == OP_DIV {
+                    if is_u { emit("  " + res + " = udiv " + int_ll + " " + old_v + ", " + rv2); }
+                    else { emit("  " + res + " = sdiv " + int_ll + " " + old_v + ", " + rv2); }
+                }
+                if node.op == OP_MOD {
+                    if is_u { emit("  " + res + " = urem " + int_ll + " " + old_v + ", " + rv2); }
+                    else { emit("  " + res + " = srem " + int_ll + " " + old_v + ", " + rv2); }
+                }
             }
             emit("  store " + ll_type(lty) + " " + res + ", ptr " + lptr);
             return res;
@@ -2990,27 +3158,30 @@ fn emit_bin_write_val(bytes_ptr: String, val: String, tid: Int) {
     if tid < 0 { return; }
     tk := types[tid].kind;
     if tid == TY_INT or tk == TKIND_ENUM {
-        emit("  call void @she_bin_write_i64(ptr " + bytes_ptr + ", i64 " + val + ")");
+        sid := lookup_sym("Reflect::bin_write_i64");
+        emit("  call void @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", i64 " + val + ")");
         return;
     }
     if tid == TY_DOUBLE {
-        emit("  call void @she_bin_write_double(ptr " + bytes_ptr + ", double " + val + ")");
+        sid := lookup_sym("Reflect::bin_write_double");
+        emit("  call void @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", double " + val + ")");
         return;
     }
     if tid == TY_BOOL {
-        b8 := next_tmp();
-        emit("  " + b8 + " = zext i1 " + val + " to i8");
-        emit("  call void @she_bin_write_bool(ptr " + bytes_ptr + ", i8 " + b8 + ")");
+        sid := lookup_sym("Reflect::bin_write_bool");
+        emit("  call void @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", i1 " + val + ")");
         return;
     }
     if tid == TY_STRING {
-        emit("  call void @she_bin_write_str(ptr " + bytes_ptr + ", ptr " + val + ")");
+        sid := lookup_sym("Reflect::bin_write_str");
+        emit("  call void @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", ptr " + val + ")");
         return;
     }
     if tk == TKIND_LIST {
         elem_ty := types[tid].elem_ty;
         len_v := emit_list_len(val );
-        emit("  call void @she_bin_write_i64(ptr " + bytes_ptr + ", i64 " + len_v + ")");
+        sid := lookup_sym("Reflect::bin_write_i64");
+        emit("  call void @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", i64 " + len_v + ")");
         idx_slot := next_tmp();
         emit_alloca("  " + idx_slot + " = alloca i64");
         emit("  store i64 0, ptr " + idx_slot);
@@ -3059,35 +3230,38 @@ fn emit_bin_read_val(bytes_ptr: String, pos_ptr: String, tid: Int, dst_ptr: Stri
     if tid < 0 { return; }
     tk := types[tid].kind;
     if tid == TY_INT or tk == TKIND_ENUM {
+        sid := lookup_sym("Reflect::bin_read_i64");
         v := next_tmp();
-        emit("  " + v + " = call i64 @she_bin_read_i64(ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
+        emit("  " + v + " = call i64 @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
         emit("  store i64 " + v + ", ptr " + dst_ptr);
         return;
     }
     if tid == TY_DOUBLE {
+        sid := lookup_sym("Reflect::bin_read_double");
         v := next_tmp();
-        emit("  " + v + " = call double @she_bin_read_double(ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
+        emit("  " + v + " = call double @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
         emit("  store double " + v + ", ptr " + dst_ptr);
         return;
     }
     if tid == TY_BOOL {
-        b8 := next_tmp();
+        sid := lookup_sym("Reflect::bin_read_bool");
         v := next_tmp();
-        emit("  " + b8 + " = call i8 @she_bin_read_bool(ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
-        emit("  " + v + " = trunc i8 " + b8 + " to i1");
+        emit("  " + v + " = call i1 @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
         emit("  store i1 " + v + ", ptr " + dst_ptr);
         return;
     }
     if tid == TY_STRING {
+        sid := lookup_sym("Reflect::bin_read_str");
         v := next_tmp();
-        emit("  " + v + " = call ptr @she_bin_read_str(ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
+        emit("  " + v + " = call ptr @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
         emit("  store ptr " + v + ", ptr " + dst_ptr);
         return;
     }
     if tk == TKIND_LIST {
         elem_ty := types[tid].elem_ty;
+        sid := lookup_sym("Reflect::bin_read_count");
         cnt_v := next_tmp();
-        emit("  " + cnt_v + " = call i64 @she_bin_read_count(ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
+        emit("  " + cnt_v + " = call i64 @" + syms[sid].ir_name + "(ptr null, ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
         if types[elem_ty].kind == TKIND_STRUCT and !structs[types[elem_ty].ref_id].is_cstruct {
             // If dst_ptr already holds a struct list of matching length, read in-place to preserve @[serde_skip] fields!
             old_lp := next_tmp();
@@ -3295,8 +3469,9 @@ fn emit_json_write_val(parts_ptr: String, val: String, tid: Int, opt_in_only: Bo
         return;
     }
     if tid == TY_STRING {
+        jq_sid := lookup_sym("Reflect::json_quote_str");
         s := next_tmp();
-        emit("  " + s + " = call ptr @she_json_quote_str(ptr " + val + ")");
+        emit("  " + s + " = call ptr @" + syms[jq_sid].ir_name + "(ptr null, ptr " + val + ")");
         emit_json_append_str(parts_ptr, s);
         return;
     }
@@ -3755,6 +3930,12 @@ fn cstruct_collect_fields(tid: Int, out_sz: [Int], out_align: [Int], out_kinds: 
         return;
     }
     k := types[tid].kind;
+    if k == TKIND_ARRAY {
+        for _ in 0..types[tid].ref_id {
+            cstruct_collect_fields(types[tid].elem_ty, out_sz, out_align, out_kinds);
+        }
+        return;
+    }
     out_kinds.append(k);
     sz := 8;
     al := 8;
@@ -3791,164 +3972,235 @@ fn cstruct_abi_type(tid: Int) String {
     return "ptr";
 }
 
+fn emit_builtin_member_call(nid: Int, callee_nid: Int, obj_val: String, obj_ty: Int, out_res: [String]) Bool {
+    node := ast_nodes[nid];
+    callee := ast_nodes[callee_nid];
+    if types[obj_ty].kind == TKIND_ARRAY and callee.text_val == "length" {
+        out_res.append(String::from_int(types[obj_ty].ref_id));
+        return true;
+    }
+    if types[obj_ty].kind == TKIND_LIST and callee.text_val == "length" {
+        out_res.append(emit_list_len(obj_val));
+        return true;
+    }
+    if types[obj_ty].kind == TKIND_LIST and (callee.text_val == "as_slice" or callee.text_val == "view") {
+        sv := "0";
+        ev := "";
+        if callee.text_val == "as_slice" {
+            ev = emit_list_len(obj_val);
+        } else {
+            sv = emit_expr(node.children[0]);
+            ev = emit_expr(node.children[1]);
+        }
+        r := next_tmp();
+        emit("  " + r + " = call ptr @she_slice_from_list(ptr " + obj_val + ", i64 " + sv + ", i64 " + ev + ")");
+        out_res.append(r);
+        return true;
+    }
+    if types[obj_ty].kind == TKIND_SLICE {
+        if callee.text_val == "length" {
+            out_res.append(emit_slice_len(obj_val));
+            return true;
+        }
+        if callee.text_val == "view" {
+            sv := emit_expr(node.children[0]);
+            ev := emit_expr(node.children[1]);
+            r := next_tmp();
+            emit("  " + r + " = call ptr @she_slice_sub(ptr " + obj_val + ", i64 " + sv + ", i64 " + ev + ")");
+            out_res.append(r);
+            return true;
+        }
+        if callee.text_val == "to_list" {
+            elem_ty := types[obj_ty].elem_ty;
+            sz := emit_sizeof(elem_ty);
+            lp := next_tmp();
+            emit("  " + lp + " = call ptr @she_list_new(i64 " + sz + ", i64 0)");
+            len := emit_slice_len(obj_val);
+            ip := next_tmp();
+            emit_alloca("  " + ip + " = alloca i64");
+            emit("  store i64 0, ptr " + ip);
+            cond_l := next_lbl("sl2l_cond");
+            body_l := next_lbl("sl2l_body");
+            end_l := next_lbl("sl2l_end");
+            emit("  br label %" + cond_l);
+            emit_label(cond_l);
+            iv := next_tmp();
+            emit("  " + iv + " = load i64, ptr " + ip);
+            cmp := next_tmp();
+            emit("  " + cmp + " = icmp slt i64 " + iv + ", " + len);
+            emit("  br i1 " + cmp + ", label %" + body_l + ", label %" + end_l);
+            emit_label(body_l);
+            ep := next_tmp();
+            emit("  " + ep + " = call ptr @she_slice_elem_ptr(ptr " + obj_val + ", i64 " + iv + ", i64 " + String::from_int(node.line) + ")");
+            emit("  call void @she_list_append(ptr " + lp + ", ptr " + ep + ")");
+            nx := next_tmp();
+            emit("  " + nx + " = add i64 " + iv + ", 1");
+            emit("  store i64 " + nx + ", ptr " + ip);
+            emit("  br label %" + cond_l);
+            emit_label(end_l);
+            out_res.append(lp);
+            return true;
+        }
+    }
+    if types[obj_ty].kind == TKIND_PTR {
+        pe := types[obj_ty].elem_ty;
+        if callee.text_val == "is_null" {
+            r := next_tmp();
+            emit("  " + r + " = icmp eq ptr " + obj_val + ", null");
+            out_res.append(r);
+            return true;
+        }
+        if callee.text_val == "to_int" {
+            r := next_tmp();
+            emit("  " + r + " = ptrtoint ptr " + obj_val + " to i64");
+            out_res.append(r);
+            return true;
+        }
+        if callee.text_val == "offset" {
+            idx_v := emit_expr(node.children[0]);
+            stride_ty := "i8";
+            if pe != TY_VOID { stride_ty = ll_type(pe); }
+            r := next_tmp();
+            emit("  " + r + " = getelementptr " + stride_ty + ", ptr " + obj_val + ", i64 " + idx_v);
+            out_res.append(r);
+            return true;
+        }
+        if callee.text_val == "read" {
+            r := next_tmp();
+            emit("  " + r + " = load " + ll_type(pe) + ", ptr " + obj_val);
+            out_res.append(r);
+            return true;
+        }
+        if callee.text_val == "write" {
+            vv := emit_expr(node.children[0]);
+            vv = wrap_opt_if_needed(vv, ast_nodes[node.children[0]].type_id, pe);
+            emit("  store " + ll_type(pe) + " " + vv + ", ptr " + obj_val);
+            out_res.append("0");
+            return true;
+        }
+        if callee.text_val == "copy_from" {
+            src_v := emit_expr(node.children[0]);
+            cnt_v := emit_expr(node.children[1]);
+            bytes_v := cnt_v;
+            if pe != TY_VOID and pe != TY_U8 and pe != TY_BOOL {
+                sz := emit_sizeof(pe);
+                bytes_v = next_tmp();
+                emit("  " + bytes_v + " = mul i64 " + cnt_v + ", " + sz);
+            }
+            emit("  call void @llvm.memcpy.p0.p0.i64(ptr " + obj_val + ", ptr " + src_v + ", i64 " + bytes_v + ", i1 false)");
+            out_res.append("0");
+            return true;
+        }
+    }
+    if types[obj_ty].kind == TKIND_REF {
+        inner_ref := types[obj_ty].elem_ty;
+        if types[inner_ref].kind == TKIND_ARRAY {
+            nlen := types[inner_ref].ref_id;
+            if callee.text_val == "length" {
+                out_res.append(String::from_int(nlen));
+                return true;
+            }
+            if callee.text_val == "as_slice" or callee.text_val == "view" {
+                sv := "0";
+                ev := String::from_int(nlen);
+                if callee.text_val == "view" {
+                    sv = emit_expr(node.children[0]);
+                    ev = emit_expr(node.children[1]);
+                }
+                sz := emit_sizeof(types[inner_ref].elem_ty);
+                r := next_tmp();
+                emit("  " + r + " = call ptr @she_slice_from_buf(ptr " + obj_val + ", i64 " + String::from_int(nlen) + ", i64 " + sz + ", i64 " + sv + ", i64 " + ev + ")");
+                out_res.append(r);
+                return true;
+            }
+        }
+        if types[inner_ref].kind == TKIND_LIST {
+            lp_r := next_tmp();
+            emit("  " + lp_r + " = load ptr, ptr " + obj_val);
+            if callee.text_val == "length" {
+                out_res.append(emit_list_len(lp_r));
+                return true;
+            }
+            if callee.text_val == "as_slice" or callee.text_val == "view" {
+                sv := "0";
+                ev := "";
+                if callee.text_val == "as_slice" {
+                    ev = emit_list_len(lp_r);
+                } else {
+                    sv = emit_expr(node.children[0]);
+                    ev = emit_expr(node.children[1]);
+                }
+                r := next_tmp();
+                emit("  " + r + " = call ptr @she_slice_from_list(ptr " + lp_r + ", i64 " + sv + ", i64 " + ev + ")");
+                out_res.append(r);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 fn emit_call(nid: Int) String {
     node := ast_nodes[nid];
     callee := ast_nodes[node.a];
     ty := node.type_id;
 
-    // UFCS method call: obj.method(args...) or obj.method?(args...)
+    // UFCS method call: obj.method(args...) or obj?.method(args...)
     if callee.kind == NK_MEMBER {
         obj_val := emit_expr(callee.a);
         obj_ty := ast_nodes[callee.a].type_id;
-        if types[obj_ty].kind == TKIND_ARRAY and callee.text_val == "length" {
-            return String::from_int(types[obj_ty].ref_id);
+        bout: [String] = [];
+        if emit_builtin_member_call(nid, node.a, obj_val, obj_ty, bout) {
+            return bout[0];
         }
-        if types[obj_ty].kind == TKIND_LIST and callee.text_val == "length" {
-            return emit_list_len(obj_val);
-        }
-        if types[obj_ty].kind == TKIND_LIST and (callee.text_val == "as_slice" or callee.text_val == "view") {
-            sv := "0";
-            ev := "";
-            if callee.text_val == "as_slice" {
-                ev = emit_list_len(obj_val);
+        if callee.flag and types[obj_ty].kind == TKIND_OPT and callee.sym_id < 0 and types[types[obj_ty].elem_ty].kind != TKIND_INTERFACE {
+            elem_ty := types[obj_ty].elem_ty;
+            has_val := "";
+            unwrapped := "";
+            if is_ptr_opt(obj_ty) {
+                has_val = next_tmp();
+                emit("  " + has_val + " = icmp ne ptr " + obj_val + ", null");
+                unwrapped = obj_val;
             } else {
-                sv = emit_expr(node.children[0]);
-                ev = emit_expr(node.children[1]);
+                has_val = next_tmp();
+                emit("  " + has_val + " = extractvalue " + ll_type(obj_ty) + " " + obj_val + ", 0");
+                unwrapped = next_tmp();
+                emit("  " + unwrapped + " = extractvalue " + ll_type(obj_ty) + " " + obj_val + ", 1");
             }
-            r := next_tmp();
-            emit("  " + r + " = call ptr @she_slice_from_list(ptr " + obj_val + ", i64 " + sv + ", i64 " + ev + ")");
-            return r;
+            some_lbl := next_lbl("optb_some");
+            none_lbl := next_lbl("optb_none");
+            end_lbl := next_lbl("optb_end");
+            res_slot := "";
+            if ty != TY_VOID {
+                res_slot = next_tmp();
+                emit_alloca("  " + res_slot + " = alloca " + ll_type(ty));
+            }
+            emit("  br i1 " + has_val + ", label %" + some_lbl + ", label %" + none_lbl);
+            emit_label(some_lbl);
+            bout2: [String] = [];
+            if emit_builtin_member_call(nid, node.a, unwrapped, elem_ty, bout2) {
+                if ty != TY_VOID {
+                    inner_ty := ty;
+                    if types[ty].kind == TKIND_OPT { inner_ty = types[ty].elem_ty; }
+                    wrapped := wrap_opt_if_needed(bout2[0], inner_ty, ty);
+                    emit("  store " + ll_type(ty) + " " + wrapped + ", ptr " + res_slot);
+                }
+            }
+            if !cg_terminated { emit("  br label %" + end_lbl); }
+            emit_label(none_lbl);
+            if ty != TY_VOID {
+                emit("  store " + ll_type(ty) + " " + ll_zero(ty) + ", ptr " + res_slot);
+            }
+            if !cg_terminated { emit("  br label %" + end_lbl); }
+            emit_label(end_lbl);
+            if ty != TY_VOID {
+                r := next_tmp();
+                emit("  " + r + " = load " + ll_type(ty) + ", ptr " + res_slot);
+                return r;
+            }
+            return "0";
         }
-        if types[obj_ty].kind == TKIND_SLICE {
-            if callee.text_val == "length" {
-                r := emit_slice_len(obj_val );
-                return r;
-            }
-            if callee.text_val == "view" {
-                sv := emit_expr(node.children[0]);
-                ev := emit_expr(node.children[1]);
-                r := next_tmp();
-                emit("  " + r + " = call ptr @she_slice_sub(ptr " + obj_val + ", i64 " + sv + ", i64 " + ev + ")");
-                return r;
-            }
-            if callee.text_val == "to_list" {
-                elem_ty := types[obj_ty].elem_ty;
-                sz := emit_sizeof(elem_ty);
-                lp := next_tmp();
-                emit("  " + lp + " = call ptr @she_list_new(i64 " + sz + ", i64 0)");
-                len := emit_slice_len(obj_val );
-                ip := next_tmp();
-                emit_alloca("  " + ip + " = alloca i64");
-                emit("  store i64 0, ptr " + ip);
-                cond_l := next_lbl("sl2l_cond");
-                body_l := next_lbl("sl2l_body");
-                end_l := next_lbl("sl2l_end");
-                emit("  br label %" + cond_l);
-                emit_label(cond_l);
-                iv := next_tmp();
-                emit("  " + iv + " = load i64, ptr " + ip);
-                cmp := next_tmp();
-                emit("  " + cmp + " = icmp slt i64 " + iv + ", " + len);
-                emit("  br i1 " + cmp + ", label %" + body_l + ", label %" + end_l);
-                emit_label(body_l);
-                ep := next_tmp();
-                emit("  " + ep + " = call ptr @she_slice_elem_ptr(ptr " + obj_val + ", i64 " + iv + ", i64 " + String::from_int(node.line) + ")");
-                emit("  call void @she_list_append(ptr " + lp + ", ptr " + ep + ")");
-                nx := next_tmp();
-                emit("  " + nx + " = add i64 " + iv + ", 1");
-                emit("  store i64 " + nx + ", ptr " + ip);
-                emit("  br label %" + cond_l);
-                emit_label(end_l);
-                return lp;
-            }
-        }
-        if types[obj_ty].kind == TKIND_PTR {
-            pe := types[obj_ty].elem_ty;
-            if callee.text_val == "is_null" {
-                r := next_tmp();
-                emit("  " + r + " = icmp eq ptr " + obj_val + ", null");
-                return r;
-            }
-            if callee.text_val == "to_int" {
-                r := next_tmp();
-                emit("  " + r + " = ptrtoint ptr " + obj_val + " to i64");
-                return r;
-            }
-            if callee.text_val == "offset" {
-                idx_v := emit_expr(node.children[0]);
-                stride_ty := "i8";
-                if pe != TY_VOID { stride_ty = ll_type(pe); }
-                r := next_tmp();
-                emit("  " + r + " = getelementptr " + stride_ty + ", ptr " + obj_val + ", i64 " + idx_v);
-                return r;
-            }
-            if callee.text_val == "read" {
-                r := next_tmp();
-                emit("  " + r + " = load " + ll_type(pe) + ", ptr " + obj_val);
-                return r;
-            }
-            if callee.text_val == "write" {
-                vv := emit_expr(node.children[0]);
-                vv = wrap_opt_if_needed(vv, ast_nodes[node.children[0]].type_id, pe);
-                emit("  store " + ll_type(pe) + " " + vv + ", ptr " + obj_val);
-                return "0";
-            }
-            if callee.text_val == "copy_from" {
-                src_v := emit_expr(node.children[0]);
-                cnt_v := emit_expr(node.children[1]);
-                bytes_v := cnt_v;
-                if pe != TY_VOID and pe != TY_U8 and pe != TY_BOOL {
-                    sz := emit_sizeof(pe);
-                    bytes_v = next_tmp();
-                    emit("  " + bytes_v + " = mul i64 " + cnt_v + ", " + sz);
-                }
-                emit("  call void @llvm.memcpy.p0.p0.i64(ptr " + obj_val + ", ptr " + src_v + ", i64 " + bytes_v + ", i1 false)");
-                return "0";
-            }
-        }
-        if types[obj_ty].kind == TKIND_REF {
-            inner_ref := types[obj_ty].elem_ty;
-            if types[inner_ref].kind == TKIND_ARRAY {
-                nlen := types[inner_ref].ref_id;
-                if callee.text_val == "length" {
-                    return String::from_int(nlen);
-                }
-                if callee.text_val == "as_slice" or callee.text_val == "view" {
-                    sv := "0";
-                    ev := String::from_int(nlen);
-                    if callee.text_val == "view" {
-                        sv = emit_expr(node.children[0]);
-                        ev = emit_expr(node.children[1]);
-                    }
-                    sz := emit_sizeof(types[inner_ref].elem_ty);
-                    r := next_tmp();
-                    emit("  " + r + " = call ptr @she_slice_from_buf(ptr " + obj_val + ", i64 " + String::from_int(nlen) + ", i64 " + sz + ", i64 " + sv + ", i64 " + ev + ")");
-                    return r;
-                }
-            }
-            if types[inner_ref].kind == TKIND_LIST {
-                lp_r := next_tmp();
-                emit("  " + lp_r + " = load ptr, ptr " + obj_val);
-                if callee.text_val == "length" {
-                    r := emit_list_len(lp_r );
-                    return r;
-                }
-                if callee.text_val == "as_slice" or callee.text_val == "view" {
-                    sv := "0";
-                    ev := "";
-                    if callee.text_val == "as_slice" {
-                        ev = emit_list_len(lp_r);
-                    } else {
-                        sv = emit_expr(node.children[0]);
-                        ev = emit_expr(node.children[1]);
-                    }
-                    r := next_tmp();
-                    emit("  " + r + " = call ptr @she_slice_from_list(ptr " + lp_r + ", i64 " + sv + ", i64 " + ev + ")");
-                    return r;
-                }
-            }
-        }
-        if node.flag and types[obj_ty].kind == TKIND_OPT and types[types[obj_ty].elem_ty].kind == TKIND_INTERFACE {
+        if callee.flag and types[obj_ty].kind == TKIND_OPT and types[types[obj_ty].elem_ty].kind == TKIND_INTERFACE {
             elem_ty := types[obj_ty].elem_ty;
             slot_idx := callee.int_val;
             iid := types[elem_ty].ref_id;
@@ -4046,7 +4298,7 @@ fn emit_call(nid: Int) String {
             return r;
         }
         sym := syms[callee.sym_id];
-        if node.flag and types[obj_ty].kind == TKIND_OPT {
+        if callee.flag and types[obj_ty].kind == TKIND_OPT {
             has_val := "";
             unwrapped := "";
             elem_ty := types[obj_ty].elem_ty;
@@ -4266,19 +4518,24 @@ fn emit_call(nid: Int) String {
             emit_alloca("  " + res_slot + " = alloca ptr");
             emit("  br i1 " + has_val + ", label %" + some_lbl + ", label %" + none_lbl);
             emit_label(some_lbl);
-            pptr := "null";
-            if vty >= 0 {
-                sz := emit_sizeof(vty);
-                pptr = next_tmp();
-                emit("  " + pptr + " = call ptr @she_alloc(i64 " + sz + ")");
-                emit("  store " + ll_type(vty) + " " + unwrapped + ", ptr " + pptr);
-            }
             up := next_tmp();
             emit("  " + up + " = call ptr @she_alloc(i64 16)");
             emit("  store i64 " + String::from_int(vidx) + ", ptr " + up);
             pp := next_tmp();
             emit("  " + pp + " = getelementptr inbounds { i64, ptr }, ptr " + up + ", i32 0, i32 1");
-            emit("  store ptr " + pptr + ", ptr " + pp);
+            if vty >= 0 {
+                if union_payload_inline(vty) {
+                    emit("  store " + ll_type(vty) + " " + unwrapped + ", ptr " + pp);
+                } else {
+                    sz := emit_sizeof(vty);
+                    pptr := next_tmp();
+                    emit("  " + pptr + " = call ptr @she_alloc(i64 " + sz + ")");
+                    emit("  store " + ll_type(vty) + " " + unwrapped + ", ptr " + pptr);
+                    emit("  store ptr " + pptr + ", ptr " + pp);
+                }
+            } else {
+                emit("  store ptr null, ptr " + pp);
+            }
             emit("  store ptr " + up + ", ptr " + res_slot);
             emit("  br label %" + end_lbl);
             emit_label(none_lbl);
@@ -4289,33 +4546,39 @@ fn emit_call(nid: Int) String {
             emit("  " + r + " = load ptr, ptr " + res_slot);
             return r;
         }
-        pptr := "null";
-        if vty >= 0 and node.children.length() > 0 {
-            pv := emit_expr(node.children[0]);
+        if vty < 0 {
+            return intern_unit_union(vidx);
+        }
+        pv := "";
+        has_pv := node.children.length() > 0;
+        if has_pv {
+            pv = emit_expr(node.children[0]);
             pv = wrap_opt_if_needed(pv, ast_nodes[node.children[0]].type_id, vty);
-            sz := emit_sizeof(vty);
-            pptr = next_tmp();
-            emit("  " + pptr + " = call ptr @she_alloc(i64 " + sz + ")");
-            emit("  store " + ll_type(vty) + " " + pv + ", ptr " + pptr);
         }
         up := next_tmp();
         emit("  " + up + " = call ptr @she_alloc(i64 16)");
         emit("  store i64 " + String::from_int(vidx) + ", ptr " + up);
         pp := next_tmp();
         emit("  " + pp + " = getelementptr inbounds { i64, ptr }, ptr " + up + ", i32 0, i32 1");
-        emit("  store ptr " + pptr + ", ptr " + pp);
+        if has_pv {
+            if union_payload_inline(vty) {
+                emit("  store " + ll_type(vty) + " " + pv + ", ptr " + pp);
+            } else {
+                sz := emit_sizeof(vty);
+                pptr := next_tmp();
+                emit("  " + pptr + " = call ptr @she_alloc(i64 " + sz + ")");
+                emit("  store " + ll_type(vty) + " " + pv + ", ptr " + pptr);
+                emit("  store ptr " + pptr + ", ptr " + pp);
+            }
+        } else {
+            emit("  store ptr null, ptr " + pp);
+        }
         return up;
     }
 
     if callee.sym_id < 0 {
         cptr := emit_expr(node.a);
         fty := callee.type_id;
-        args_vals: [String] = [];
-        args_tys: [Int] = [];
-        for arg in node.children {
-            args_vals.append(emit_expr(arg));
-            args_tys.append(ast_nodes[arg].type_id);
-        }
         p0 := next_tmp();
         p1 := next_tmp();
         emit("  " + p0 + " = getelementptr inbounds { ptr, ptr }, ptr " + cptr + ", i32 0, i32 0");
@@ -4324,6 +4587,83 @@ fn emit_call(nid: Int) String {
         emit("  " + p1 + " = getelementptr inbounds { ptr, ptr }, ptr " + cptr + ", i32 0, i32 1");
         ep := next_tmp();
         emit("  " + ep + " = load ptr, ptr " + p1);
+        if node.flag and node.children.length() > 0 {
+            opt_arg := node.children[0];
+            opt_ty := ast_nodes[opt_arg].type_id;
+            if types[opt_ty].kind == TKIND_OPT {
+                opt_val := emit_expr(opt_arg);
+                has_val := "";
+                unwrapped := "";
+                elem_ty := types[opt_ty].elem_ty;
+                if is_ptr_opt(opt_ty) {
+                    has_val = next_tmp();
+                    emit("  " + has_val + " = icmp ne ptr " + opt_val + ", null");
+                    unwrapped = opt_val;
+                } else {
+                    has_val = next_tmp();
+                    emit("  " + has_val + " = extractvalue " + ll_type(opt_ty) + " " + opt_val + ", 0");
+                    unwrapped = next_tmp();
+                    emit("  " + unwrapped + " = extractvalue " + ll_type(opt_ty) + " " + opt_val + ", 1");
+                }
+                some_lbl := next_lbl("ccopt_some");
+                none_lbl := next_lbl("ccopt_none");
+                end_lbl := next_lbl("ccopt_end");
+                res_slot := "";
+                if ty != TY_VOID {
+                    res_slot = next_tmp();
+                    emit_alloca("  " + res_slot + " = alloca " + ll_type(ty));
+                }
+                emit("  br i1 " + has_val + ", label %" + some_lbl + ", label %" + none_lbl);
+                emit_label(some_lbl);
+                final_args := "ptr " + ep;
+                p0_ty := elem_ty;
+                if fty >= 0 and types[fty].parts.length() > 0 {
+                    p0_ty = types[fty].parts[0];
+                }
+                v0 := wrap_opt_if_needed(unwrapped, elem_ty, p0_ty);
+                final_args = final_args + ", " + ll_type(p0_ty) + " " + v0;
+                for ci in 1..node.children.length() {
+                    arg := node.children[ci];
+                    av := emit_expr(arg);
+                    aty := ast_nodes[arg].type_id;
+                    pty := aty;
+                    if fty >= 0 and ci < types[fty].parts.length() {
+                        pty = types[fty].parts[ci];
+                    }
+                    val := wrap_opt_if_needed(av, aty, pty);
+                    final_args = final_args + ", " + ll_type(pty) + " " + val;
+                }
+                ret_inner := ty;
+                if fty >= 0 { ret_inner = types[fty].elem_ty; }
+                if ret_inner == TY_VOID {
+                    emit("  call void " + fn_ptr + "(" + final_args + ")");
+                } else {
+                    call_res := next_tmp();
+                    emit("  " + call_res + " = call " + ll_type(ret_inner) + " " + fn_ptr + "(" + final_args + ")");
+                    wrapped := wrap_opt_if_needed(call_res, ret_inner, ty);
+                    emit("  store " + ll_type(ty) + " " + wrapped + ", ptr " + res_slot);
+                }
+                if !cg_terminated { emit("  br label %" + end_lbl); }
+                emit_label(none_lbl);
+                if ty != TY_VOID {
+                    emit("  store " + ll_type(ty) + " " + ll_zero(ty) + ", ptr " + res_slot);
+                }
+                if !cg_terminated { emit("  br label %" + end_lbl); }
+                emit_label(end_lbl);
+                if ty != TY_VOID {
+                    r := next_tmp();
+                    emit("  " + r + " = load " + ll_type(ty) + ", ptr " + res_slot);
+                    return r;
+                }
+                return "0";
+            }
+        }
+        args_vals: [String] = [];
+        args_tys: [Int] = [];
+        for arg in node.children {
+            args_vals.append(emit_expr(arg));
+            args_tys.append(ast_nodes[arg].type_id);
+        }
         final_args := "ptr " + ep;
         for i, av in args_vals {
             pty := args_tys[i];
@@ -4493,11 +4833,13 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
                 }
             }
             if nm == "__builtin_printf" or nm == "Fmt::printf" {
-                emit("  call void @she_printf(ptr " + args_vals[0] + ", i64 " + String::from_int(nfmt) + ", ptr " + arr_ptr + ")");
+                pf_sid := lookup_sym("Fmt::printf_impl");
+                emit("  call void @" + syms[pf_sid].ir_name + "(ptr null, ptr " + args_vals[0] + ", i64 " + String::from_int(nfmt) + ", ptr " + arr_ptr + ")");
                 return "0";
             }
+            sf_sid := lookup_sym("Fmt::sprintf_impl");
             r := next_tmp();
-            emit("  " + r + " = call ptr @she_sprintf(ptr " + args_vals[0] + ", i64 " + String::from_int(nfmt) + ", ptr " + arr_ptr + ")");
+            emit("  " + r + " = call ptr @" + syms[sf_sid].ir_name + "(ptr null, ptr " + args_vals[0] + ", i64 " + String::from_int(nfmt) + ", ptr " + arr_ptr + ")");
             return r;
         }
         if nm == "__builtin_input" {
@@ -4657,30 +4999,6 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             emit_label(done_l);
             return "0";
         }
-        if nm == "__builtin_fs_read_file" {
-            r := next_tmp();
-            emit("  " + r + " = call ptr @she_fs_read_file(ptr " + args_vals[0] + ")");
-            return r;
-        }
-        if nm == "__builtin_fs_write_file" {
-            r8 := next_tmp();
-            r := next_tmp();
-            emit("  " + r8 + " = call i8 @she_fs_write_file(ptr " + args_vals[0] + ", ptr " + args_vals[1] + ")");
-            emit("  " + r + " = trunc i8 " + r8 + " to i1");
-            return r;
-        }
-        if nm == "__builtin_fs_read_bytes" {
-            r := next_tmp();
-            emit("  " + r + " = call ptr @she_fs_read_bytes(ptr " + args_vals[0] + ")");
-            return r;
-        }
-        if nm == "__builtin_fs_write_bytes" {
-            r8 := next_tmp();
-            r := next_tmp();
-            emit("  " + r8 + " = call i8 @she_fs_write_bytes(ptr " + args_vals[0] + ", ptr " + args_vals[1] + ")");
-            emit("  " + r + " = trunc i8 " + r8 + " to i1");
-            return r;
-        }
         if nm == "__builtin_fs_exists" {
             r8 := next_tmp();
             r := next_tmp();
@@ -4711,18 +5029,6 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
         }
         if nm == "__builtin_eprint" {
             emit("  call void @she_eprint(ptr " + args_vals[0] + ")");
-            return "0";
-        }
-        if nm == "__builtin_progress_start" {
-            emit("  call void @she_progress_start(ptr " + args_vals[0] + ")");
-            return "0";
-        }
-        if nm == "__builtin_progress_update" {
-            emit("  call void @she_progress_update(ptr " + args_vals[0] + ")");
-            return "0";
-        }
-        if nm == "__builtin_progress_stop" {
-            emit("  call void @she_progress_stop()");
             return "0";
         }
         if nm == "__builtin_fiber_spawn" {
@@ -4883,25 +5189,6 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             emit("  " + r + " = call i64 @she_net_connect(ptr " + args_vals[0] + ", i64 " + args_vals[1] + ")");
             return r;
         }
-        if nm == "__builtin_tls_connect" {
-            r := next_tmp();
-            emit("  " + r + " = call i64 @she_tls_connect(ptr " + args_vals[0] + ", i64 " + args_vals[1] + ")");
-            return r;
-        }
-        if nm == "__builtin_tls_read" {
-            r := next_tmp();
-            emit("  " + r + " = call ptr @she_tls_read(i64 " + args_vals[0] + ", i64 " + args_vals[1] + ")");
-            return r;
-        }
-        if nm == "__builtin_tls_write" {
-            r := next_tmp();
-            emit("  " + r + " = call i64 @she_tls_write(i64 " + args_vals[0] + ", ptr " + args_vals[1] + ")");
-            return r;
-        }
-        if nm == "__builtin_tls_close" {
-            emit("  call void @she_tls_close(i64 " + args_vals[0] + ")");
-            return "0";
-        }
         if nm == "__builtin_net_read" {
             r := next_tmp();
             emit("  " + r + " = call ptr @she_net_read(i64 " + args_vals[0] + ", i64 " + args_vals[1] + ")");
@@ -4936,11 +5223,6 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             emit("  " + r + " = call ptr @she_udp_recv(i64 " + args_vals[0] + ", i64 " + args_vals[1] + ")");
             return r;
         }
-        if nm == "__builtin_os_getenv" {
-            r := next_tmp();
-            emit("  " + r + " = call ptr @she_os_getenv(ptr " + args_vals[0] + ")");
-            return r;
-        }
         if nm == "__builtin_os_setenv" {
             r8 := next_tmp();
             r := next_tmp();
@@ -4964,20 +5246,6 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             r8 := next_tmp();
             r := next_tmp();
             emit("  " + r8 + " = call i8 @she_os_mkdir(ptr " + args_vals[0] + ")");
-            emit("  " + r + " = trunc i8 " + r8 + " to i1");
-            return r;
-        }
-        if nm == "__builtin_os_remove" {
-            r8 := next_tmp();
-            r := next_tmp();
-            emit("  " + r8 + " = call i8 @she_os_remove(ptr " + args_vals[0] + ")");
-            emit("  " + r + " = trunc i8 " + r8 + " to i1");
-            return r;
-        }
-        if nm == "__builtin_os_rename" {
-            r8 := next_tmp();
-            r := next_tmp();
-            emit("  " + r8 + " = call i8 @she_os_rename(ptr " + args_vals[0] + ", ptr " + args_vals[1] + ")");
             emit("  " + r + " = trunc i8 " + r8 + " to i1");
             return r;
         }
@@ -5185,10 +5453,14 @@ fn emit_match_bind_arm(arm_id: Int, subj: String, subj_ty: Int) {
         if vty >= 0 {
             pp := next_tmp();
             emit("  " + pp + " = getelementptr inbounds { i64, ptr }, ptr " + subj + ", i32 0, i32 1");
-            pptr := next_tmp();
-            emit("  " + pptr + " = load ptr, ptr " + pp);
             bval := next_tmp();
-            emit("  " + bval + " = load " + ll_type(vty) + ", ptr " + pptr);
+            if union_payload_inline(vty) {
+                emit("  " + bval + " = load " + ll_type(vty) + ", ptr " + pp);
+            } else {
+                pptr := next_tmp();
+                emit("  " + pptr + " = load ptr, ptr " + pp);
+                emit("  " + bval + " = load " + ll_type(vty) + ", ptr " + pptr);
+            }
             emit("  store " + ll_type(vty) + " " + bval + ", ptr " + baddr);
         }
     } else {
@@ -5719,7 +5991,7 @@ fn emit_register_global_roots(ptr_expr: String, tid: Int) {
     if tid < 0 { return; }
     t := types[tid];
     k := t.kind;
-    if k == TKIND_STRING or k == TKIND_LIST or k == TKIND_STRUCT or k == TKIND_UNION or k == TKIND_FN or k == TKIND_REF or k == TKIND_SLICE or is_ptr_opt(tid) {
+    if k == TKIND_STRING or k == TKIND_LIST or (k == TKIND_STRUCT and !structs[t.ref_id].is_cstruct) or k == TKIND_UNION or k == TKIND_FN or k == TKIND_REF or k == TKIND_SLICE or is_ptr_opt(tid) {
         emit("  call void @she_gc_register_global(ptr " + ptr_expr + ")");
         return;
     }
@@ -5772,6 +6044,8 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
     cg_str_decls = [];
     cg_str_map = Map::new[String, String]();
     cg_fn_defs = [];
+    cg_iface_vtables = [];
+    cg_iface_vtable_seen = Map::new[String, Bool]();
     cg_iface_vtable_exts = [];
     cg_extern_wraps = [];
     cg_ll_type_cache = [];
@@ -5816,7 +6090,6 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare ptr @she_int_to_str(i64)",
         "declare ptr @she_double_to_str(double)",
         "declare ptr @she_bool_to_str(i8)",
-        "declare ptr @she_json_quote_str(ptr)",
         "declare ptr @she_list_new(i64, i64)",
         "declare void @she_list_append(ptr, ptr)",
         "declare void @she_list_get(ptr, i64, ptr, i64)",
@@ -5837,21 +6110,8 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare i64 @she_parse_int_str(ptr)",
         "declare double @she_parse_double_str(ptr)",
         "declare void @she_exit(i64)",
-        "declare ptr @she_fs_read_file(ptr)",
-        "declare i8 @she_fs_write_file(ptr, ptr)",
-        "declare ptr @she_fs_read_bytes(ptr)",
-        "declare i8 @she_fs_write_bytes(ptr, ptr)",
         "declare i8 @she_fs_exists(ptr)",
         "declare i64 @she_fs_mtime(ptr)",
-        "declare void @she_bin_write_i64(ptr, i64)",
-        "declare i64 @she_bin_read_i64(ptr, ptr)",
-        "declare i64 @she_bin_read_count(ptr, ptr)",
-        "declare void @she_bin_write_double(ptr, double)",
-        "declare double @she_bin_read_double(ptr, ptr)",
-        "declare void @she_bin_write_bool(ptr, i8)",
-        "declare i8 @she_bin_read_bool(ptr, ptr)",
-        "declare void @she_bin_write_str(ptr, ptr)",
-        "declare ptr @she_bin_read_str(ptr, ptr)",
         "declare i64 @she_time_now_ms()",
         "declare void @she_time_sleep_ms(i64)",
         "declare i64 @she_fiber_spawn(ptr)",
@@ -5870,10 +6130,6 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare i64 @she_net_listen_port(i64)",
         "declare i64 @she_net_accept(i64)",
         "declare i64 @she_net_connect(ptr, i64)",
-        "declare i64 @she_tls_connect(ptr, i64)",
-        "declare ptr @she_tls_read(i64, i64)",
-        "declare i64 @she_tls_write(i64, ptr)",
-        "declare void @she_tls_close(i64)",
         "declare ptr @she_net_read(i64, i64)",
         "declare i64 @she_net_write(i64, ptr)",
         "declare void @she_net_close(i64)",
@@ -5881,15 +6137,10 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare i64 @she_udp_open()",
         "declare i64 @she_udp_send(i64, ptr, i64, ptr)",
         "declare ptr @she_udp_recv(i64, i64)",
-        "declare ptr @she_sprintf(ptr, i64, ptr)",
-        "declare void @she_printf(ptr, i64, ptr)",
-        "declare ptr @she_os_getenv(ptr)",
         "declare i8 @she_os_setenv(ptr, ptr)",
         "declare ptr @she_os_cwd()",
         "declare i8 @she_os_chdir(ptr)",
         "declare i8 @she_os_mkdir(ptr)",
-        "declare i8 @she_os_remove(ptr)",
-        "declare i8 @she_os_rename(ptr, ptr)",
         "declare ptr @she_os_listdir(ptr)",
         "declare i8 @she_os_is_dir(ptr)",
         "declare i8 @she_os_is_file(ptr)",
@@ -5901,9 +6152,6 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare i64 @she_os_last_exit_code()",
         "declare i8 @she_stderr_isatty()",
         "declare void @she_eprint(ptr)",
-        "declare void @she_progress_start(ptr)",
-        "declare void @she_progress_update(ptr)",
-        "declare void @she_progress_stop()",
         "declare i64 @she_dl_call1(i64, ptr)",
         "declare ptr @she_sys_args()",
         "declare i64 @she_hash_str(ptr)",
@@ -6031,14 +6279,15 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
             mret := types[msym.type_id].elem_ty;
             if mret == TY_INT {
                 mr := next_tmp();
-                emit("  " + mr + " = call i64 @" + msym.ir_name + "()");
+                emit("  " + mr + " = call i64 @" + msym.ir_name + "(ptr null)");
                 mexit := next_tmp();
                 emit("  " + mexit + " = trunc i64 " + mr + " to i32");
+                emit_defers_down_to(0);
                 emit("  call void @she_gc_shutdown()");
                 emit("  ret i32 " + mexit);
                 cg_terminated = true;
             } else {
-                emit("  call void @" + msym.ir_name + "()");
+                emit("  call void @" + msym.ir_name + "(ptr null)");
             }
         }
     }

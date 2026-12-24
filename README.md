@@ -612,10 +612,10 @@ Measured on **Apple M5 (`Darwin arm64`)** — median of 3 runs after 1 warmup ru
 
 | Workload | `she` (`-O2`) | C++ (`-O2`) | Go 1.27 | Java 27 | Python 3.15 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **`fib(44)`** *(recursive scalar compute)* | 1.04 s | 1.11 s | 1.58 s | **0.96 s** | 37.66 s |
-| **`sieve(10,000,000 × 100)`** *(Sieve of Eratosthenes)* | 2.77 s (`[Bool]`)<br>**0.92 s** (`Ptr[u8]`) | **0.92 s** | 1.43 s | 1.56 s | 2.90 s |
-| **`tree(depth 14 × 500)`** *(~16.4M heap nodes)* | 1.88 s | 0.25 s | 0.13 s | **0.09 s** | 2.27 s |
-| **`log_agg(10,000,000)`** *(split, parse, `Map[String, Int]`)* | 1.91 s | 0.47 s | 0.49 s | **0.29 s** | 3.09 s |
+| **`fib(44)`** *(recursive scalar compute)* | 1.05 s | 1.11 s | 1.58 s | **0.96 s** | 37.66 s |
+| **`sieve(10,000,000 × 100)`** *(Sieve of Eratosthenes)* | 2.75 s (`[Bool]`)<br>**0.87 s** (`Ptr[u8]`) | 0.92 s | 1.43 s | 1.56 s | 2.90 s |
+| **`tree(depth 14 × 500)`** *(~16.4M heap nodes)* | 0.15 s | 0.25 s | 0.13 s | **0.09 s** | 2.27 s |
+| **`log_agg(10,000,000)`** *(split, parse, `Map[String, Int]`)* | 0.62 s | 0.47 s | 0.49 s | **0.29 s** | 3.09 s |
 
 ---
 
