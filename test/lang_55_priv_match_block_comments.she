@@ -5,7 +5,7 @@ import "std/json.she";
 
 Color :: enum { Red, Green, Blue }
 
-priv fn local_double(x: Int) Int {
+private fn local_double(x: Int) Int {
     return x * 2;
 }
 

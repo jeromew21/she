@@ -316,11 +316,11 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
 
         work := tr;
         is_priv := false;
-        if work.starts_with("priv ") {
+        if work.starts_with("private ") {
             is_priv = true;
-            work = work.slice(5, work.length()).trim();
-        } else if work.starts_with("pub ") {
-            work = work.slice(4, work.length()).trim();
+            work = work.slice(8, work.length()).trim();
+        } else if work.starts_with("public ") {
+            work = work.slice(7, work.length()).trim();
         }
         if work.starts_with("extern fn ") {
             work = work.slice(7, work.length()).trim();
@@ -333,7 +333,7 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
                 sig := work;
                 ob := sig.index_of("{");
                 if ob >= 0 { sig = sig.slice(0, ob).trim(); }
-                if is_priv { sig = "priv " + sig; }
+                if is_priv { sig = "private " + sig; }
                 s: LspSym = { .name = nm, .kind = 12, .comp_kind = 3, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = sig, .doc = doc_str, .uri = uri };
                 syms.append(s);
             }
@@ -344,7 +344,7 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
                 sig := work;
                 ob := sig.index_of("{");
                 if ob >= 0 { sig = sig.slice(0, ob).trim(); }
-                if is_priv { sig = "priv " + sig; }
+                if is_priv { sig = "private " + sig; }
                 s: LspSym = { .name = nm, .kind = 12, .comp_kind = 3, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = sig, .doc = doc_str, .uri = uri };
                 syms.append(s);
             }
@@ -461,7 +461,7 @@ fn ensure_stdlib_indexed() {
         f_uri := path_to_uri(full);
         syms := parse_symbols_from_text(f_uri, src);
         for s in syms {
-            if s.detail.starts_with("priv ") { continue; }
+            if s.detail.starts_with("private ") { continue; }
             std_syms.append(s);
             if !std_sym_map.has(s.name) {
                 std_sym_map.set(s.name, s);
@@ -556,7 +556,7 @@ fn index_document(uri: String, text: String) {
                     if imp_src != "" {
                         imp_uri := path_to_uri(resolved);
                         for s in parse_symbols_from_text(imp_uri, imp_src) {
-                            if !s.detail.starts_with("priv ") {
+                            if !s.detail.starts_with("private ") {
                                 imp_syms.append(s);
                             }
                         }
@@ -742,7 +742,10 @@ fn publish_diagnostics(uri: String, text: String) {
         if entry.file != "" and entry.file != real_path {
             continue;
         }
-        if entry.kind != "error" {
+        sev := 1;
+        if entry.kind == "warning" {
+            sev = 2;
+        } else if entry.kind != "error" {
             continue;
         }
         ln_num := entry.line;
@@ -756,7 +759,7 @@ fn publish_diagnostics(uri: String, text: String) {
         if entry.help != "" { full_msg = full_msg + " [help: " + entry.help + "]"; }
         dm := Map::new[String, Json]();
         dm.set("range", make_range(ln_num - 1, col_num - 1, ln_num - 1, (col_num - 1) + slen));
-        dm.set("severity", Json::Int(1));
+        dm.set("severity", Json::Int(sev));
         dm.set("source", Json::Str("she-lsp"));
         dm.set("message", Json::Str(full_msg));
         diags.append(Json::Obj(dm));
@@ -821,6 +824,7 @@ fn builtin_hover(word: String) String {
     if word == "Ref" { return "`Ref[T]` — GC-managed heap reference box (`Ref::new(val)`). Access boxed value with `.val`, or index/slice directly when wrapping `[T; N]` or `[T]`."; }
     if word == "Slice" { return "`Slice[T]` — GC-safe zero-copy mutable view over `[T]` or `Ref[[T; N]]`. Created via `.as_slice()` or `.view(start, end)`."; }
     if word == "Ordered" { return "`Ordered :: interface { fn op_cmp(self, other: Self) Int; }` — Built-in ordering interface enabling `<`, `<=`, `>`, `>=`."; }
+    if word == "Ptr" { return "`Ptr[T]` — Raw unmanaged typed pointer (`Ptr::nil[T]()`, `Ptr::alloc[T](n)`, `Ptr::free(p)`, `Ptr::cast[U](p)`, `p.offset(i)`, `p.read()`, `p.write(v)`)."; }
     if word == "Self" { return "`Self` — Refers to the implementing type inside an `interface` method signature."; }
     if word == "null" { return "`null` — Empty value for optional `?T` types."; }
     return "";
@@ -937,8 +941,8 @@ fn find_local_type(uri: String, text: String, line: Int, var_name: String) Strin
     if i >= lines.length() { i = lines.length() - 1; }
     while i >= 0 {
         tr := lines[i].trim();
-        if tr.starts_with("priv ") { tr = tr.slice(5, tr.length()).trim(); }
-        else if tr.starts_with("pub ") { tr = tr.slice(4, tr.length()).trim(); }
+        if tr.starts_with("private ") { tr = tr.slice(8, tr.length()).trim(); }
+        else if tr.starts_with("public ") { tr = tr.slice(7, tr.length()).trim(); }
         if tr.starts_with(var_name + ":") and !tr.starts_with(var_name + ":=") and !tr.starts_with(var_name + " :=") {
             colon := tr.index_of(":");
             if colon >= 0 {
@@ -983,7 +987,7 @@ fn find_local_type(uri: String, text: String, line: Int, var_name: String) Strin
                 }
             }
         }
-        if tr.starts_with("fn ") or tr.starts_with("priv fn ") or tr.starts_with("pub fn ") or tr.starts_with("macro fn ") {
+        if tr.starts_with("fn ") or tr.starts_with("private fn ") or tr.starts_with("public fn ") or tr.starts_with("macro fn ") {
             p1 := tr.index_of("(" + var_name + ":");
             if p1 >= 0 {
                 return clean_return_type(extract_type_after_colon(tr.slice(p1 + var_name.length() + 2, tr.length())));
@@ -1021,9 +1025,9 @@ fn collect_local_vars(text: String, line: Int) [LspSym] {
     seen := Map::new[String, Bool]();
     while i >= 0 {
         tr := lines[i].trim();
-        if tr.starts_with("priv ") { tr = tr.slice(5, tr.length()).trim(); }
-        else if tr.starts_with("pub ") { tr = tr.slice(4, tr.length()).trim(); }
-        if tr.starts_with("fn ") or tr.starts_with("priv fn ") or tr.starts_with("pub fn ") or tr.starts_with("macro fn ") {
+        if tr.starts_with("private ") { tr = tr.slice(8, tr.length()).trim(); }
+        else if tr.starts_with("public ") { tr = tr.slice(7, tr.length()).trim(); }
+        if tr.starts_with("fn ") or tr.starts_with("private fn ") or tr.starts_with("public fn ") or tr.starts_with("macro fn ") {
             op := tr.index_of("(");
             cp := tr.index_of(")");
             if op >= 0 and cp > op {
@@ -1146,14 +1150,8 @@ fn is_word_byte(c: Int) Bool {
 fn collect_all_visible_syms(uri: String) [LspSym] {
     out: [LspSym] = [];
     for s in get_doc_syms(uri) { out.append(s); }
-    for s in get_import_syms(uri) {
-        if s.comp_kind == 3 and s.name.ends_with("_") { continue; }
-        out.append(s);
-    }
-    for s in std_syms {
-        if s.comp_kind == 3 and s.name.ends_with("_") { continue; }
-        out.append(s);
-    }
+    for s in get_import_syms(uri) { out.append(s); }
+    for s in std_syms { out.append(s); }
     return out;
 }
 
@@ -1277,13 +1275,13 @@ fn handle_completion(id: Json, params: Json) {
         }
     }
 
-    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "priv", "pub", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
+    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "private", "public", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
     for kw in kws {
         items.append(make_comp_item(kw, 14, "keyword"));
         seen.set(kw, true);
     }
 
-    prim_tys := ["Int", "Double", "Bool", "String", "Char", "Void", "u8", "u16", "u32", "i32", "f32", "Ref", "Slice"];
+    prim_tys := ["Int", "Double", "Bool", "String", "Char", "Void", "u8", "u16", "u32", "i32", "f32", "Ref", "Slice", "Ptr"];
     for pt in prim_tys {
         items.append(make_comp_item(pt, 25, "primitive type"));
         seen.set(pt, true);
@@ -1618,7 +1616,7 @@ fn find_local_def(uri: String, text: String, line: Int, w: String) ?Json {
             return Json::Obj(lm);
         }
         // Check enclosing function parameters: `fn name(..., w: Type, ...)`
-        if tr.starts_with("fn ") or tr.starts_with("priv fn ") or tr.starts_with("pub fn ") or tr.starts_with("macro fn ") {
+        if tr.starts_with("fn ") or tr.starts_with("private fn ") or tr.starts_with("public fn ") or tr.starts_with("macro fn ") {
             if tr.contains("(" + w + ":") or tr.contains(", " + w + ":") or tr.contains("," + w + ":") {
                 col := find_col(raw, w);
                 lm := Map::new[String, Json]();
@@ -1966,7 +1964,7 @@ fn bare_word_at(text: String, line: Int, col: Int) (String, Int, Int) {
 }
 
 fn is_keyword_word(w: String) Bool {
-    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "priv", "pub", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
+    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "private", "public", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
     for kw in kws {
         if kw == w { return true; }
     }
@@ -1977,7 +1975,7 @@ fn enclosing_fn_bounds(lines: [String], line: Int) (Int, Int) {
     start_ln := line;
     while start_ln >= 0 {
         tr := lines[start_ln].trim();
-        if tr.starts_with("fn ") or tr.starts_with("priv fn ") or tr.starts_with("pub fn ") or tr.starts_with("macro fn ") {
+        if tr.starts_with("fn ") or tr.starts_with("private fn ") or tr.starts_with("public fn ") or tr.starts_with("macro fn ") {
             break;
         }
         start_ln -= 1;
@@ -2235,7 +2233,7 @@ fn handle_workspace_symbol(id: Json, params: Json) {
         g_tmp_sym_list = [];
         set_tmp_sym_list?(g_ws_syms.get(f_uri));
         for s in g_tmp_sym_list {
-            if s.detail.starts_with("priv ") { continue; }
+            if s.detail.starts_with("private ") { continue; }
             if query == "" or s.name.to_lower().contains(query) {
                 lm := Map::new[String, Json]();
                 lm.set("uri", Json::Str(s.uri));
@@ -2253,7 +2251,6 @@ fn handle_workspace_symbol(id: Json, params: Json) {
         }
     }
     for s in std_syms {
-        if s.comp_kind == 3 and s.name.ends_with("_") { continue; }
         if query == "" or s.name.to_lower().contains(query) {
             lm := Map::new[String, Json]();
             lm.set("uri", Json::Str(s.uri));
@@ -2418,7 +2415,7 @@ fn handle_code_action(id: Json, params: Json) {
                     g_tmp_sym_list = [];
                     set_tmp_sym_list?(g_ws_syms.get(f_uri));
                     for ws_s in g_tmp_sym_list {
-                        if ws_s.detail.starts_with("priv ") { continue; }
+                        if ws_s.detail.starts_with("private ") { continue; }
                         if ws_s.name == cand {
                             rel_imp := rel_import_for_uris(uri, f_uri);
                             add_import_action(uri, text, rel_imp, ins_line, seen_mods, out);

@@ -23,9 +23,9 @@ CtEnv :: struct {
     continued: Bool,
 }
 
-pub ct_macro_fns := Map::new[String, Int]();
-pub ct_cur_file := "";
-pub ct_had_error := false;
+public ct_macro_fns := Map::new[String, Int]();
+public ct_cur_file := "";
+public ct_had_error := false;
 
 g_ct_tmp_str := "";
 fn ct_set_tmp_str(s: String) Int { g_ct_tmp_str = s; return 1; }

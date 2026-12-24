@@ -36,7 +36,7 @@ fn Map::len[K, V](m: Map[K, V]) Int {
     return m.len_val;
 }
 
-fn map_rehash_[K, V](m: Map[K, V]) {
+private fn map_rehash[K, V](m: Map[K, V]) {
     old_cap := m.cap_val;
     new_cap := old_cap;
     if m.len_val * 2 >= old_cap {
@@ -98,7 +98,7 @@ fn map_rehash_[K, V](m: Map[K, V]) {
 
 fn Map::set[K, V](m: Map[K, V], key: K, val: V) {
     if (m.used_val + 1) * 10 >= m.cap_val * 7 {
-        map_rehash_(m);
+        map_rehash(m);
     }
     cap := m.cap_val;
     mask := cap - 1;
@@ -134,7 +134,7 @@ fn Map::set[K, V](m: Map[K, V], key: K, val: V) {
     }
 }
 
-fn map_find_bucket_[K, V](m: Map[K, V], key: K) Int {
+private fn map_find_bucket[K, V](m: Map[K, V], key: K) Int {
     cap := m.cap_val;
     mask := cap - 1;
     idx := Hash::of(key) & mask;
@@ -150,7 +150,7 @@ fn map_find_bucket_[K, V](m: Map[K, V], key: K) Int {
 }
 
 fn Map::has[K, V](m: Map[K, V], key: K) Bool {
-    return map_find_bucket_(m, key) >= 0;
+    return map_find_bucket(m, key) >= 0;
 }
 
 fn Map::get[K, V](m: Map[K, V], key: K) ?V {
@@ -169,7 +169,7 @@ fn Map::get[K, V](m: Map[K, V], key: K) ?V {
 }
 
 fn Map::delete[K, V](m: Map[K, V], key: K) Bool {
-    pos := map_find_bucket_(m, key);
+    pos := map_find_bucket(m, key);
     if pos < 0 { return false; }
     entry_idx := m.buckets[pos];
     m.alive[entry_idx] = false;

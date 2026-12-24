@@ -8,9 +8,9 @@ This roadmap tracks the milestones from the current self-hosted compiler to a st
 
 - **Self-Hosted Compiler (`selfhost/*.she`)**: Lexer, parser, type checker, comptime/macros, and LLVM IR codegen with fixed-point bootstrap verification (`stage-2 == stage-3`).
 - **Core Type System**:
-  - Value-semantic fixed-size arrays (`[T; N]`), dynamic lists (`[T]`), `Ref[T]` heap boxes, and `Slice[T]` zero-copy mutable views.
+  - Value-semantic fixed-size arrays (`[T; N]`), dynamic lists (`[T]`), `Ref[T]` heap boxes, `Slice[T]` zero-copy mutable views, and `Ptr[T]` raw pointers (with `@[unsafe]` warnings, `@[inline]`, and `@[link_name]`).
   - Generics with interface bounds (`[T: A + B]`), structural interfaces, `Self` type, `union` sum types, `enum`, `struct`, `cstruct`, tuples, closures, and `defer`.
-  - Optionals (`?T`, `??`, `?.`), typed error propagation (`T ! Error`, `try`, `catch`), and module-private functions (`priv fn helper()` with per-module mangling and doc/LSP hiding).
+  - Optionals (`?T`, `??`, `?.`), typed error propagation (`T ! Error`, `try`, `catch`), and module-private functions (`private fn helper()` with per-module mangling and doc/LSP hiding).
   - Native hot-reloading (`--shared`, `@[export]`, `std/dl.she`).
 - **Fast Builds & Tooling**:
   - Parallel 8-way `.ll` → `.o` compilation (`posix_spawn` / `CreateProcess`) and live Braille progress + phase timing bar.

@@ -5,71 +5,71 @@ import "std/list.she";
 import "std/str.she";
 import "std/map.she";
 import "std/fs.she";
-pub NK_INT: const = 1;
-pub NK_FLOAT: const = 2;
-pub NK_BOOL: const = 3;
-pub NK_STRING: const = 4;
-pub NK_NULL: const = 5;
-pub NK_IDENT: const = 6;
-pub NK_LIST: const = 7;
-pub NK_TUPLE: const = 8;
-pub NK_STRUCT_LIT: const = 9;
-pub NK_UNARY: const = 10;
-pub NK_BINARY: const = 11;
-pub NK_CALL: const = 12;
-pub NK_SUBSCRIPT: const = 13;
-pub NK_MEMBER: const = 14;
-pub NK_ASSIGN: const = 15;
-pub NK_DECL: const = 16;
-pub NK_IF: const = 17;
-pub NK_WHILE: const = 18;
-pub NK_FOR_EACH: const = 19;
-pub NK_RETURN: const = 21;
-pub NK_BLOCK: const = 22;
-pub NK_FN: const = 23;
-pub NK_STRUCT_DEF: const = 24;
-pub NK_UNION_DEF: const = 25;
-pub NK_MATCH: const = 26;
-pub NK_IMPORT: const = 27;
-pub NK_PROGRAM: const = 28;
-pub NK_TYPE: const = 29;
-pub NK_BREAK: const = 30;
-pub NK_CONTINUE: const = 31;
-pub NK_DIRECTIVE: const = 32;
-pub NK_ENUM_DEF: const = 33;
-pub NK_CAST: const = 34;
-pub NK_INTERFACE_DEF: const = 35;
-pub NK_TRY: const = 36;
-pub NK_CATCH: const = 37;
-pub NK_DEFER: const = 38;
-pub NK_COALESCE: const = 39;
-pub NK_SLICE: const = 40;
-pub NK_MATCH_ARM: const = 41;
-pub NK_CHAR: const = 42;
-pub NK_BYTE: const = 43;
+public NK_INT: const = 1;
+public NK_FLOAT: const = 2;
+public NK_BOOL: const = 3;
+public NK_STRING: const = 4;
+public NK_NULL: const = 5;
+public NK_IDENT: const = 6;
+public NK_LIST: const = 7;
+public NK_TUPLE: const = 8;
+public NK_STRUCT_LIT: const = 9;
+public NK_UNARY: const = 10;
+public NK_BINARY: const = 11;
+public NK_CALL: const = 12;
+public NK_SUBSCRIPT: const = 13;
+public NK_MEMBER: const = 14;
+public NK_ASSIGN: const = 15;
+public NK_DECL: const = 16;
+public NK_IF: const = 17;
+public NK_WHILE: const = 18;
+public NK_FOR_EACH: const = 19;
+public NK_RETURN: const = 21;
+public NK_BLOCK: const = 22;
+public NK_FN: const = 23;
+public NK_STRUCT_DEF: const = 24;
+public NK_UNION_DEF: const = 25;
+public NK_MATCH: const = 26;
+public NK_IMPORT: const = 27;
+public NK_PROGRAM: const = 28;
+public NK_TYPE: const = 29;
+public NK_BREAK: const = 30;
+public NK_CONTINUE: const = 31;
+public NK_DIRECTIVE: const = 32;
+public NK_ENUM_DEF: const = 33;
+public NK_CAST: const = 34;
+public NK_INTERFACE_DEF: const = 35;
+public NK_TRY: const = 36;
+public NK_CATCH: const = 37;
+public NK_DEFER: const = 38;
+public NK_COALESCE: const = 39;
+public NK_SLICE: const = 40;
+public NK_MATCH_ARM: const = 41;
+public NK_CHAR: const = 42;
+public NK_BYTE: const = 43;
 
 // Binary & Unary ops
-pub OP_ADD: const = 1;
-pub OP_SUB: const = 2;
-pub OP_MUL: const = 3;
-pub OP_DIV: const = 4;
-pub OP_EQ: const = 5;
-pub OP_NEQ: const = 6;
-pub OP_GT: const = 7;
-pub OP_LT: const = 8;
-pub OP_GEQ: const = 9;
-pub OP_LEQ: const = 10;
-pub OP_AND: const = 11;
-pub OP_OR: const = 12;
-pub OP_NOT: const = 13;
-pub OP_NEG: const = 14;
-pub OP_MOD: const = 15;
-pub OP_BIT_AND: const = 16;
-pub OP_BIT_OR: const = 17;
-pub OP_BIT_XOR: const = 18;
-pub OP_SHL: const = 19;
-pub OP_SHR: const = 20;
-pub OP_BIT_NOT: const = 21;
+public OP_ADD: const = 1;
+public OP_SUB: const = 2;
+public OP_MUL: const = 3;
+public OP_DIV: const = 4;
+public OP_EQ: const = 5;
+public OP_NEQ: const = 6;
+public OP_GT: const = 7;
+public OP_LT: const = 8;
+public OP_GEQ: const = 9;
+public OP_LEQ: const = 10;
+public OP_AND: const = 11;
+public OP_OR: const = 12;
+public OP_NOT: const = 13;
+public OP_NEG: const = 14;
+public OP_MOD: const = 15;
+public OP_BIT_AND: const = 16;
+public OP_BIT_OR: const = 17;
+public OP_BIT_XOR: const = 18;
+public OP_SHL: const = 19;
+public OP_SHR: const = 20;
+public OP_BIT_NOT: const = 21;
 
 ASTNode :: struct {
     kind: Int,
@@ -103,8 +103,8 @@ ASTNode :: struct {
     sym_id: Int,
 }
 
-pub ast_nodes: [ASTNode] = [];
-pub ast_cur_file := "";
+public ast_nodes: [ASTNode] = [];
+public ast_cur_file := "";
 
 fn new_node(kind: Int, line: Int) Int {
     id := ast_nodes.length();
@@ -146,7 +146,7 @@ fn new_node(kind: Int, line: Int) Int {
 // Shared Diagnostic Renderer (2-span compact Rust/Zig-style diagnostics)
 // =========================================================================
 
-pub diag_sources := Map::new[String, String]();
+public diag_sources := Map::new[String, String]();
 g_diag_tmp_src := "";
 fn diag_set_tmp_src(s: String) Int { g_diag_tmp_src = s; return 1; }
 
@@ -225,8 +225,8 @@ fn diag_sanitize_line(s: String) String {
 
 extern fn she_stdout_isatty() Int;
 
-pub diag_json_mode := false;
-pub diag_color_mode := 0; // 0 = auto, 1 = always, -1 = never
+public diag_json_mode := false;
+public diag_color_mode := 0; // 0 = auto, 1 = always, -1 = never
 
 fn diag_use_color() Bool {
     if diag_json_mode { return false; }
@@ -343,7 +343,7 @@ DiagEntry :: struct {
     help: String,
 }
 
-pub diag_queue: [DiagEntry] = [];
+public diag_queue: [DiagEntry] = [];
 
 fn diag_render_entry(d: DiagEntry, idx: Int, total: Int) {
     use_c := diag_use_color();

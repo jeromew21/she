@@ -4,89 +4,89 @@ import "std/str.she";
 import "std/list.she";
 
 // Token kinds
-pub TK_LPAREN: const = 1;
-pub TK_RPAREN: const = 2;
-pub TK_LBRACE: const = 3;
-pub TK_RBRACE: const = 4;
-pub TK_LBRACKET: const = 5;
-pub TK_RBRACKET: const = 6;
-pub TK_COMMA: const = 7;
-pub TK_DOT: const = 8;
-pub TK_MINUS: const = 9;
-pub TK_PLUS: const = 10;
-pub TK_SEMICOLON: const = 11;
-pub TK_SLASH: const = 12;
-pub TK_STAR: const = 13;
-pub TK_PERCENT: const = 52;
-pub TK_AT_LBRACK: const = 55;
-pub TK_PUB: const = 56;
-pub TK_COLON: const = 14;
-pub TK_QUESTION: const = 15;
+public TK_LPAREN: const = 1;
+public TK_RPAREN: const = 2;
+public TK_LBRACE: const = 3;
+public TK_RBRACE: const = 4;
+public TK_LBRACKET: const = 5;
+public TK_RBRACKET: const = 6;
+public TK_COMMA: const = 7;
+public TK_DOT: const = 8;
+public TK_MINUS: const = 9;
+public TK_PLUS: const = 10;
+public TK_SEMICOLON: const = 11;
+public TK_SLASH: const = 12;
+public TK_STAR: const = 13;
+public TK_PERCENT: const = 52;
+public TK_AT_LBRACK: const = 55;
+public TK_PUB: const = 56;
+public TK_COLON: const = 14;
+public TK_QUESTION: const = 15;
 
-pub TK_BANG: const = 16;
-pub TK_BANG_EQUAL: const = 17;
-pub TK_EQUAL: const = 18;
-pub TK_EQUAL_EQUAL: const = 19;
-pub TK_FAT_ARROW: const = 20;
-pub TK_GREATER: const = 21;
-pub TK_GREATER_EQUAL: const = 22;
-pub TK_LESS: const = 23;
-pub TK_LESS_EQUAL: const = 24;
-pub TK_DOUBLE_COLON: const = 25;
-pub TK_DOT_DOT: const = 26;
+public TK_BANG: const = 16;
+public TK_BANG_EQUAL: const = 17;
+public TK_EQUAL: const = 18;
+public TK_EQUAL_EQUAL: const = 19;
+public TK_FAT_ARROW: const = 20;
+public TK_GREATER: const = 21;
+public TK_GREATER_EQUAL: const = 22;
+public TK_LESS: const = 23;
+public TK_LESS_EQUAL: const = 24;
+public TK_DOUBLE_COLON: const = 25;
+public TK_DOT_DOT: const = 26;
 
-pub TK_IDENT: const = 27;
-pub TK_STRING: const = 28;
-pub TK_INT: const = 29;
-pub TK_FLOAT: const = 30;
+public TK_IDENT: const = 27;
+public TK_STRING: const = 28;
+public TK_INT: const = 29;
+public TK_FLOAT: const = 30;
 
-pub TK_AND: const = 31;
-pub TK_ELSE: const = 32;
-pub TK_FALSE: const = 33;
-pub TK_FOR: const = 34;
-pub TK_FN: const = 35;
-pub TK_IF: const = 36;
-pub TK_IN: const = 37;
-pub TK_OR: const = 38;
-pub TK_RETURN: const = 39;
-pub TK_TRUE: const = 40;
-pub TK_CONST: const = 42;
-pub TK_WHILE: const = 43;
-pub TK_STRUCT: const = 44;
-pub TK_UNION: const = 45;
-pub TK_MATCH: const = 46;
-pub TK_NULL: const = 47;
-pub TK_IMPORT: const = 48;
-pub TK_EXTERN: const = 49;
+public TK_AND: const = 31;
+public TK_ELSE: const = 32;
+public TK_FALSE: const = 33;
+public TK_FOR: const = 34;
+public TK_FN: const = 35;
+public TK_IF: const = 36;
+public TK_IN: const = 37;
+public TK_OR: const = 38;
+public TK_RETURN: const = 39;
+public TK_TRUE: const = 40;
+public TK_CONST: const = 42;
+public TK_WHILE: const = 43;
+public TK_STRUCT: const = 44;
+public TK_UNION: const = 45;
+public TK_MATCH: const = 46;
+public TK_NULL: const = 47;
+public TK_IMPORT: const = 48;
+public TK_EXTERN: const = 49;
 
-pub TK_ERROR: const = 50;
-pub TK_EOF: const = 51;
-pub TK_BREAK: const = 53;
-pub TK_CONTINUE: const = 54;
-pub TK_AMP: const = 60;
-pub TK_PIPE: const = 61;
-pub TK_CARET: const = 62;
-pub TK_TILDE: const = 63;
-pub TK_SHL: const = 64;
-pub TK_SHR: const = 65;
-pub TK_CSTRUCT: const = 66;
-pub TK_MACRO: const = 67;
-pub TK_HASH: const = 68;
-pub TK_ENUM: const = 69;
-pub TK_AS: const = 70;
-pub TK_USING: const = 71;
-pub TK_INTERFACE: const = 72;
-pub TK_TRY: const = 73;
-pub TK_CATCH: const = 74;
-pub TK_PLUS_EQUAL: const = 75;
-pub TK_MINUS_EQUAL: const = 76;
-pub TK_STAR_EQUAL: const = 77;
-pub TK_SLASH_EQUAL: const = 78;
-pub TK_DEFER: const = 79;
-pub TK_QUESTION_QUESTION: const = 80;
-pub TK_CHAR: const = 81;
-pub TK_BYTE: const = 82;
-pub TK_PRIV: const = 83;
+public TK_ERROR: const = 50;
+public TK_EOF: const = 51;
+public TK_BREAK: const = 53;
+public TK_CONTINUE: const = 54;
+public TK_AMP: const = 60;
+public TK_PIPE: const = 61;
+public TK_CARET: const = 62;
+public TK_TILDE: const = 63;
+public TK_SHL: const = 64;
+public TK_SHR: const = 65;
+public TK_CSTRUCT: const = 66;
+public TK_MACRO: const = 67;
+public TK_HASH: const = 68;
+public TK_ENUM: const = 69;
+public TK_AS: const = 70;
+public TK_USING: const = 71;
+public TK_INTERFACE: const = 72;
+public TK_TRY: const = 73;
+public TK_CATCH: const = 74;
+public TK_PLUS_EQUAL: const = 75;
+public TK_MINUS_EQUAL: const = 76;
+public TK_STAR_EQUAL: const = 77;
+public TK_SLASH_EQUAL: const = 78;
+public TK_DEFER: const = 79;
+public TK_QUESTION_QUESTION: const = 80;
+public TK_CHAR: const = 81;
+public TK_BYTE: const = 82;
+public TK_PRIV: const = 83;
 
 Tok :: struct {
     kind: Int,
@@ -164,7 +164,6 @@ fn keyword_kind(s: String) Int {
         if s == "true" { return TK_TRUE; }
         if s == "null" { return TK_NULL; }
         if s == "enum" { return TK_ENUM; }
-        if s == "priv" { return TK_PRIV; }
         return TK_IDENT;
     }
     if slen == 5 {
@@ -185,10 +184,12 @@ fn keyword_kind(s: String) Int {
         if s == "struct" { return TK_STRUCT; }
         if s == "import" { return TK_IMPORT; }
         if s == "extern" { return TK_EXTERN; }
+        if s == "public" { return TK_PUB; }
         return TK_IDENT;
     }
     if slen == 7 {
         if s == "cstruct" { return TK_CSTRUCT; }
+        if s == "private" { return TK_PRIV; }
         return TK_IDENT;
     }
     if slen == 8 {

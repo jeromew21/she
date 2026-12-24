@@ -456,6 +456,10 @@ fn main_driver() Int {
         diag_flush();
         return 1;
     }
+    if diag_queue.length() > 0 {
+        if show_progress { __builtin_progress_stop(); }
+        diag_flush();
+    }
     t_after_check := __builtin_time_now_ms();
 
     if show_progress {

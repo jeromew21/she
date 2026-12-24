@@ -1,7 +1,7 @@
 import "helpers/mod_priv_a.she";
 import "helpers/mod_priv_b.she";
 
-priv fn helper(x: Int) Int {
+private fn helper(x: Int) Int {
     return x + 1;
 }
 

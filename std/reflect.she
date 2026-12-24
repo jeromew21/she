@@ -204,7 +204,7 @@ fn Reflect::of[T]() TypeMeta {
     return tm;
 }
 
-fn attr_lookup_(raw: String, key: String) String {
+private fn attr_lookup(raw: String, key: String) String {
     if raw.length() == 0 { return ""; }
     nl := String::from_char_code(10);
     sep := String::from_char_code(9);
@@ -220,7 +220,7 @@ fn attr_lookup_(raw: String, key: String) String {
     return "";
 }
 
-fn attr_has_(raw: String, key: String) Bool {
+private fn attr_has(raw: String, key: String) Bool {
     if raw.length() == 0 { return false; }
     nl := String::from_char_code(10);
     sep := String::from_char_code(9);
@@ -237,20 +237,20 @@ fn attr_has_(raw: String, key: String) Bool {
 
 /// Returns the value of attribute `key` from `@[key = val, ...]`, or `""` if absent.
 fn FieldMeta::attr(f: FieldMeta, key: String) String {
-    return attr_lookup_(f.attrs, key);
+    return attr_lookup(f.attrs, key);
 }
 
 /// Returns `true` if attribute `key` is present on the field.
 fn FieldMeta::has_attr(f: FieldMeta, key: String) Bool {
-    return attr_has_(f.attrs, key);
+    return attr_has(f.attrs, key);
 }
 
 /// Returns the value of attribute `key` on the struct, or `""` if absent.
 fn TypeMeta::attr(t: TypeMeta, key: String) String {
-    return attr_lookup_(t.attrs, key);
+    return attr_lookup(t.attrs, key);
 }
 
 /// Returns `true` if attribute `key` is present on the struct.
 fn TypeMeta::has_attr(t: TypeMeta, key: String) Bool {
-    return attr_has_(t.attrs, key);
+    return attr_has(t.attrs, key);
 }

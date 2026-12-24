@@ -3,11 +3,11 @@
 import "std/error.she";
 import "std/json.she";
 
-priv fn secret_scale(x: Int) Int {
+private fn secret_scale(x: Int) Int {
     return x * 10;
 }
 
-priv fn secret_id[T](v: T) T {
+private fn secret_id[T](v: T) T {
     return v;
 }
 

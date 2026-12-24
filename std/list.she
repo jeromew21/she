@@ -149,7 +149,7 @@ fn List::all[T](xs: [T], pred: fn(T) Bool) Bool {
     return true;
 }
 
-fn list_qsort_by_[T](xs: [T], lo: Int, hi: Int, cmp: fn(T, T) Int) {
+private fn list_qsort_by[T](xs: [T], lo: Int, hi: Int, cmp: fn(T, T) Int) {
     if lo >= hi { return; }
     pivot := xs[(lo + hi) / 2];
     i := lo;
@@ -165,8 +165,8 @@ fn list_qsort_by_[T](xs: [T], lo: Int, hi: Int, cmp: fn(T, T) Int) {
             j -= 1;
         }
     }
-    if lo < j { list_qsort_by_(xs, lo, j, cmp); }
-    if i < hi { list_qsort_by_(xs, i, hi, cmp); }
+    if lo < j { list_qsort_by(xs, lo, j, cmp); }
+    if i < hi { list_qsort_by(xs, i, hi, cmp); }
 }
 
 /// Returns a sorted copy of `xs` using comparator `cmp(a, b)` (<0 if a<b, 0 if a==b, >0 if a>b).
@@ -178,7 +178,7 @@ fn List::sort_by[T](xs: [T], cmp: fn(T, T) Int) [T] {
     out := xs.clone();
     n := out.length();
     if n > 1 {
-        list_qsort_by_(out, 0, n - 1, cmp);
+        list_qsort_by(out, 0, n - 1, cmp);
     }
     return out;
 }
@@ -290,7 +290,7 @@ fn List::range(start: Int, end: Int) [Int] {
     return out;
 }
 
-fn list_qsort_ordered_[T: Ordered](xs: [T], lo: Int, hi: Int) {
+private fn list_qsort_ordered[T: Ordered](xs: [T], lo: Int, hi: Int) {
     if lo >= hi { return; }
     pivot := xs[(lo + hi) / 2];
     i := lo;
@@ -306,8 +306,8 @@ fn list_qsort_ordered_[T: Ordered](xs: [T], lo: Int, hi: Int) {
             j -= 1;
         }
     }
-    if lo < j { list_qsort_ordered_(xs, lo, j); }
-    if i < hi { list_qsort_ordered_(xs, i, hi); }
+    if lo < j { list_qsort_ordered(xs, lo, j); }
+    if i < hi { list_qsort_ordered(xs, i, hi); }
 }
 
 /// Returns a sorted copy of `xs` in ascending order (works on `Int`, `Double`, `String`, `Char`, and custom `Ordered` types).
@@ -320,7 +320,7 @@ fn List::sort[T: Ordered](xs: [T]) [T] {
     out := xs.clone();
     n := out.length();
     if n > 1 {
-        list_qsort_ordered_(out, 0, n - 1);
+        list_qsort_ordered(out, 0, n - 1);
     }
     return out;
 }

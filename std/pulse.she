@@ -78,7 +78,7 @@ fn RequestContext::set_header(req_context: RequestContext, key: String, val: Str
     return req_context;
 }
 
-fn pulse_apply_headers_(req_context: RequestContext, res: HttpResponse) HttpResponse {
+private fn pulse_apply_headers(req_context: RequestContext, res: HttpResponse) HttpResponse {
     for k in req_context.resp_headers.keys() {
         res.headers.set(k, req_context.resp_headers.get(k) ?? "");
     }
@@ -87,17 +87,17 @@ fn pulse_apply_headers_(req_context: RequestContext, res: HttpResponse) HttpResp
 
 /// Builds a plain-text `HttpResponse`.
 fn RequestContext::text(req_context: RequestContext, status: Int, body: String) HttpResponse {
-    return pulse_apply_headers_(req_context, HttpResponse::text(status, body));
+    return pulse_apply_headers(req_context, HttpResponse::text(status, body));
 }
 
 /// Builds an HTML `HttpResponse`.
 fn RequestContext::html(req_context: RequestContext, status: Int, body: String) HttpResponse {
-    return pulse_apply_headers_(req_context, HttpResponse::html(status, body));
+    return pulse_apply_headers(req_context, HttpResponse::html(status, body));
 }
 
 /// Builds a raw JSON `HttpResponse`.
 fn RequestContext::json(req_context: RequestContext, status: Int, body: String) HttpResponse {
-    return pulse_apply_headers_(req_context, HttpResponse::json(status, body));
+    return pulse_apply_headers(req_context, HttpResponse::json(status, body));
 }
 
 /// Serializes `val` to JSON via `Json::encode` and returns a JSON `HttpResponse`.
@@ -119,7 +119,7 @@ fn RequestContext::view_struct[T](req_context: RequestContext, tmpl_src: String,
 fn RequestContext::redirect(req_context: RequestContext, location: String) HttpResponse {
     res := HttpResponse::text(302, "");
     res.headers.set("Location", location);
-    return pulse_apply_headers_(req_context, res);
+    return pulse_apply_headers(req_context, res);
 }
 
 /// Parses `req_context.body` into `out` via `Json::decode` and checks `@[required]` fields.
@@ -239,7 +239,7 @@ fn PulseApp::use(app: PulseApp, mw: fn(RequestContext, fn(RequestContext) HttpRe
     app.middlewares.append(mw);
 }
 
-fn pulse_split_path_(p: String) [String] {
+private fn pulse_split_path(p: String) [String] {
     out: [String] = [];
     for seg in p.split("/") {
         if seg != "" {
@@ -254,7 +254,7 @@ fn PulseApp::route(app: PulseApp, method: String, pattern: String, handler: fn(R
     route_entry: PulseRoute = {
         .method = method.to_upper(),
         .pattern = pattern,
-        .segments = pulse_split_path_(pattern),
+        .segments = pulse_split_path(pattern),
         .handler = handler,
     };
     app.routes.append(route_entry);
@@ -299,7 +299,7 @@ fn PulseApp::handle_json[Req, Resp](app: PulseApp, method: String, pattern: Stri
     });
 }
 
-fn pulse_mime_type_(path: String) String {
+private fn pulse_mime_type(path: String) String {
     if path.ends_with(".html") or path.ends_with(".htm") { return "text/html; charset=utf-8"; }
     if path.ends_with(".css") { return "text/css; charset=utf-8"; }
     if path.ends_with(".js") { return "application/javascript; charset=utf-8"; }
@@ -326,11 +326,11 @@ fn PulseApp::static_dir(app: PulseApp, prefix: String, dir: String) {
         data := Fs::read_file(full) catch {
             return PulseError::not_found("file not found: " + rel);
         };
-        return HttpResponse::make(200, pulse_mime_type_(full), data);
+        return HttpResponse::make(200, pulse_mime_type(full), data);
     });
 }
 
-fn pulse_match_route_(route_entry: PulseRoute, method: String, req_segs: [String], params: Map[String, String]) Bool {
+private fn pulse_match_route(route_entry: PulseRoute, method: String, req_segs: [String], params: Map[String, String]) Bool {
     if route_entry.method != method and route_entry.method != "*" {
         return false;
     }
@@ -364,13 +364,13 @@ fn pulse_match_route_(route_entry: PulseRoute, method: String, req_segs: [String
     return pn == rn;
 }
 
-fn pulse_run_chain_(req_context: RequestContext, mws: [fn(RequestContext, fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error], mw_pos: Int, final_handler: fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error {
+private fn pulse_run_chain(req_context: RequestContext, mws: [fn(RequestContext, fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error], mw_pos: Int, final_handler: fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error {
     if mw_pos >= mws.length() {
         return try final_handler(req_context);
     }
     mw := mws[mw_pos];
     return try mw(req_context, fn(next_context: RequestContext) HttpResponse ! Error {
-        return try pulse_run_chain_(next_context, mws, mw_pos + 1, final_handler);
+        return try pulse_run_chain(next_context, mws, mw_pos + 1, final_handler);
     });
 }
 
@@ -380,7 +380,7 @@ PulseErrBody_ :: struct {
     status: Int,
 }
 
-fn pulse_error_response_(err: Error) HttpResponse {
+private fn pulse_error_response(err: Error) HttpResponse {
     status := 500;
     msg := err.message();
     if msg.contains("not found") or msg.contains("No such file") {
@@ -398,22 +398,22 @@ fn pulse_error_response_(err: Error) HttpResponse {
 
 /// Dispatches a single `HttpRequest` through middleware and routes, returning an `HttpResponse`.
 fn PulseApp::dispatch(app: PulseApp, req: HttpRequest) HttpResponse {
-    req_segs := pulse_split_path_(req.path);
+    req_segs := pulse_split_path(req.path);
     method := req.method.to_upper();
 
     for route_entry in app.routes {
         params := Map::new[String, String]();
-        if pulse_match_route_(route_entry, method, req_segs, params) {
+        if pulse_match_route(route_entry, method, req_segs, params) {
             req_context: RequestContext = {
                 .req = req,
                 .params = params,
                 .resp_headers = Map::new[String, String](),
             };
             handler := route_entry.handler;
-            res := pulse_run_chain_(req_context, app.middlewares, 0, handler) catch err {
-                return pulse_apply_headers_(req_context, pulse_error_response_(err));
+            res := pulse_run_chain(req_context, app.middlewares, 0, handler) catch err {
+                return pulse_apply_headers(req_context, pulse_error_response(err));
             };
-            return pulse_apply_headers_(req_context, res);
+            return pulse_apply_headers(req_context, res);
         }
     }
 
@@ -422,10 +422,10 @@ fn PulseApp::dispatch(app: PulseApp, req: HttpRequest) HttpResponse {
         .params = Map::new[String, String](),
         .resp_headers = Map::new[String, String](),
     };
-    nf_res := pulse_run_chain_(not_found_context, app.middlewares, 0, fn(nf_req: RequestContext) HttpResponse ! Error {
+    nf_res := pulse_run_chain(not_found_context, app.middlewares, 0, fn(nf_req: RequestContext) HttpResponse ! Error {
         return PulseError::not_found("route not found: " + nf_req.method + " " + nf_req.path);
     }) catch err {
-        return pulse_error_response_(err);
+        return pulse_error_response(err);
     };
     return nf_res;
 }

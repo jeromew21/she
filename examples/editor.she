@@ -697,7 +697,7 @@ fn is_keyword(w: String) Bool {
            w == "while" or w == "for" or w == "in" or w == "struct" or
            w == "cstruct" or w == "union" or w == "enum" or w == "interface" or
            w == "using" or w == "import" or w == "try" or w == "catch" or
-           w == "extern" or w == "const" or w == "pub" or w == "macro" or
+           w == "extern" or w == "const" or w == "private" or w == "public" or w == "macro" or
            w == "true" or w == "false" or w == "null" or w == "and" or
            w == "or" or w == "as" or w == "break" or w == "continue" or w == "match";
 }

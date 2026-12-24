@@ -152,7 +152,7 @@ function toggleTheme() {
   document.getElementById("themeBtn").textContent = cur === "dark" ? "Light" : "Dark";
 })();
 
-const KW = new Set(["fn","macro","struct","cstruct","enum","union","interface","const","pub","import","extern","return","if","else","for","in","while","match","try","catch","defer","break","continue","and","or","true","false","null","self","using"]);
+const KW = new Set(["fn","macro","struct","cstruct","enum","union","interface","const","private","public","import","extern","return","if","else","for","in","while","match","try","catch","defer","break","continue","and","or","true","false","null","self","using"]);
 
 function highlightShe(code) {
   const re = /\/\/.*$|"(?:\\.|[^"\\])*"|\b[A-Za-z_][A-Za-z0-9_]*\b|\b\d+(?:\.\d+)?\b/gm;
@@ -330,9 +330,9 @@ function renderRoadmap() {
     <div class="roadmap-sec" id="rm-done">
       <h3><span class="badge st-done">Shipped</span> Completed Foundations</h3>
       <div class="roadmap-item"><strong>Self-Hosted Compiler &amp; Fixed-Point Bootstrap</strong><p>Lexer, parser, typechecker, comptime/macros, and LLVM IR codegen in <code>selfhost/*.she</code> with verified stage-2 == stage-3 IR.</p></div>
-      <div class="roadmap-item"><strong>Core Type System</strong><p>Fixed-size value arrays <code>[T; N]</code>, <code>Ref[T]</code>, <code>Slice[T]</code>, generics with interface bounds, <code>union</code>/<code>enum</code>/<code>struct</code>/<code>cstruct</code>, tuples, closures, <code>defer</code>, <code>?T</code> optionals, <code>T ! Error</code> error propagation, and module-private functions (<code>priv fn</code>).</p></div>
+      <div class="roadmap-item"><strong>Core Type System</strong><p>Fixed-size value arrays <code>[T; N]</code>, <code>Ref[T]</code>, <code>Slice[T]</code>, <code>Ptr[T]</code> (with <code>@[unsafe]</code> raw-pointer warnings), generics with interface bounds, <code>union</code>/<code>enum</code>/<code>struct</code>/<code>cstruct</code>, tuples, closures, <code>defer</code>, <code>?T</code> optionals, <code>T ! Error</code> error propagation, <code>@[inline]</code>/<code>@[link_name]</code>, and module-private functions (<code>private fn</code>).</p></div>
       <div class="roadmap-item"><strong>Fast Parallel Builds &amp; Tooling</strong><p>8-way parallel LLVM compilation (<code>posix_spawn</code> / <code>CreateProcess</code>), pure-<code>she</code> build system (<code>std/build.she</code>), <code>she-lsp</code> + VS Code extension, and searchable API docs.</p></div>
-      <div class="roadmap-item"><strong>Standard Library &amp; Test Suite</strong><p>29 stdlib modules (fibers, channels, OS threads, HTTP/WebSockets, Pulse, async logging, opt-in JSON/Serde, regex, reflection, Raylib) backed by 252 tests + security/malformed-input fuzzers.</p></div>
+      <div class="roadmap-item"><strong>Standard Library &amp; Test Suite</strong><p>29 stdlib modules (fibers, channels, OS threads, HTTP/WebSockets, Pulse, async logging, opt-in JSON/Serde, regex, reflection, Raylib) backed by 253 tests + security/malformed-input fuzzers.</p></div>
     </div>
     <div class="roadmap-sec" id="rm-09">
       <h3><span class="badge st-next">0.9</span> Polish, Tooling &amp; Portability</h3>

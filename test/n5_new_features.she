@@ -1,5 +1,5 @@
 /* N^2 feature interaction test:
-   priv fn (regular + generic + module-isolated)
+   private fn (regular + generic + module-isolated)
    x nestable /* block /* comments */ */
    x qualified/unqualified match expressions & statements with guards
    x Json::try_parse / Time::parse_iso / Regex::compile (`T ! Error`)
@@ -20,16 +20,16 @@ EventCfg :: struct {
     scale: Int = 2,
 }
 
-/* Same `priv fn` name as helpers/n5_mod_helper.she to verify module isolation */
-priv fn secret_scale(x: Int) Int {
+/* Same `private fn` name as helpers/n5_mod_helper.she to verify module isolation */
+private fn secret_scale(x: Int) Int {
     return x + 100;
 }
 
-priv fn secret_id[T](v: T) T {
+private fn secret_id[T](v: T) T {
     return v;
 }
 
-priv fn Tag::label(t: Tag) String {
+private fn Tag::label(t: Tag) String {
     return match t {
         Tag::Alpha => "A",
         Beta => "B",
@@ -80,7 +80,7 @@ fn main() Int {
     cfg: EventCfg = {};
     log: [String] = [];
 
-    // 1. Happy path: all features composed via `try` + `match` + `defer` + `priv fn` + defaults
+    // 1. Happy path: all features composed via `try` + `match` + `defer` + `private fn` + defaults
     ok_res := process_record(
         "{\"ts\":\"2026-06-15T12:00:00Z\",\"val\":5}",
         "[0-9]{4}-[0-9]{2}-[0-9]{2}",

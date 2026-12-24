@@ -91,12 +91,12 @@ note: required by `I` here:
 
 ### Variables, Primitives & Control Flow
 
-Types are inferred with `:=` or annotated with `: Type`. `const` defines compile-time constants. Globals are file-private by default; `pub` exports them.
+Types are inferred with `:=` or annotated with `: Type`. `const` defines compile-time constants. Globals are file-private by default; `public` exports them.
 
 ```she
 name := "she";
 version: const = 1;
-pub max_conns := 128;
+public max_conns := 128;
 
 flags := (1 << 2) | (1 << 0); // &, |, ^, <<, >>, ~
 if (flags & 4) != 0 {
@@ -252,8 +252,8 @@ Any function can be namespaced with `Namespace::name(...)`. Namespaces are used 
 - **Enum variants and helpers** (`Key::Space`, `Key::from_int(32)`)
 - **Union constructors** (`Shape::Circle(10)`)
 
-#### Module-Private Functions (`priv fn`)
-Any non-`extern` function marked `priv fn` (such as `priv fn helper()` or `priv fn Point::helper()`) is **module-private**: the compiler rejects calls to it from other files, mangles it per module so different files can define the same helper name without collisions, and excludes it from generated API docs and cross-module LSP completions.
+#### Module-Private Functions (`private fn`)
+Any non-`extern` function marked `private fn` (such as `private fn helper()` or `private fn Point::helper()`) is **module-private**: the compiler rejects calls to it from other files, mangles it per module so different files can define the same helper name without collisions, and excludes it from generated API docs and cross-module LSP completions.
 
 #### Operator Overloading (`op_*`)
 `struct` and `cstruct` types (including generic structs) overload operators via `Type::op_*` methods:
@@ -473,10 +473,33 @@ Thread::parallel_for(1000, 4, fn(start: Int, end: Int) {
 });
 ```
 
-### C FFI
+### C FFI & Raw Pointers (`Ptr[T]`)
+
+- `extern fn` binds C functions directly (with optional `@[link_name = "c_symbol"]` to alias the C symbol name, and `@[inline]` on `she` functions to emit `alwaysinline`).
+- `Ptr[T]` provides unmanaged typed pointers (`Ptr::nil[T]()`, `Ptr::alloc[T](n)`, `Ptr::free(p)`, `Ptr::cast[U](p)`, `Ptr::from_cstr(s)`, `Ptr::from_int[T](addr)`, `.is_null()`, `.offset(i)`, `.read()`, `.write(v)`, `.copy_from(src, n)`, `.to_int()`, `String::from_ptr`, `String::from_cstr`).
+- Using raw pointers in user code emits a compiler warning unless the enclosing function is annotated with `@[unsafe]`.
 
 ```she
 extern fn puts(s: String) Int;
+
+@[link_name = "abs"]
+extern fn c_abs(x: i32) i32;
+
+@[inline]
+fn fast_add(a: Int, b: Int) Int {
+    return a + b;
+}
+
+@[unsafe]
+fn raw_demo() {
+    p := Ptr::alloc[Int](2);
+    p.write(10);
+    p.offset(1).write(20);
+    println(p.read() + p.offset(1).read());
+    Ptr::free(p);
+}
+
+puts("Hello from libc");
 
 puts("Hello from libc");
 ```

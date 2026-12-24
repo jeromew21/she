@@ -1,8 +1,8 @@
-priv fn helper(x: Int) Int {
+private fn helper(x: Int) Int {
     return x * 100;
 }
 
-priv fn gen_helper[T](x: T) T {
+private fn gen_helper[T](x: T) T {
     return x;
 }
 

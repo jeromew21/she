@@ -41,7 +41,6 @@ void *she_alloc(int64_t size);
 SheString *she_str_from_cstr(const char *s, int64_t len);
 SheString *she_str_concat(const SheString *a, const SheString *b);
 int8_t she_str_eq(const SheString *a, const SheString *b);
-int64_t she_str_len(const SheString *s);
 SheString *she_str_at(const SheString *s, int64_t idx);
 SheString *she_str_slice(const SheString *s, int64_t start, int64_t end);
 int64_t she_str_index_of(const SheString *s, const SheString *sub);
@@ -64,13 +63,11 @@ void she_list_get(const SheList *list, int64_t idx, void *out_ptr, int64_t line)
 void she_list_set(SheList *list, int64_t idx, const void *in_ptr, int64_t line);
 SheList *she_list_slice(const SheList *list, int64_t start, int64_t end);
 void she_list_delete(SheList *list, int64_t idx);
-int64_t she_list_len(const SheList *list);
 
 /* Zero-copy GC-safe Slices */
 SheSlice *she_slice_from_list(SheList *list, int64_t start, int64_t end);
 SheSlice *she_slice_from_buf(void *owner, int64_t total_len, int64_t elem_size, int64_t start, int64_t end);
 SheSlice *she_slice_sub(const SheSlice *src, int64_t start, int64_t end);
-int64_t she_slice_len(const SheSlice *s);
 void *she_slice_elem_ptr(const SheSlice *s, int64_t idx, int64_t line);
 
 /* I/O & builtins */
@@ -95,8 +92,6 @@ int64_t she_fs_append_file(const char *path, const char *content);
 int64_t she_fs_file_size(const char *path);
 
 /* Binary serialization helpers */
-int64_t she_double_to_bits(double v);
-double she_bits_to_double(int64_t bits);
 void she_bin_write_i64(SheList *bytes, int64_t v);
 int64_t she_bin_read_i64(const SheList *bytes, int64_t *pos);
 int64_t she_bin_read_count(const SheList *bytes, int64_t *pos);
@@ -125,11 +120,6 @@ void she_thread_join(int64_t handle);
 int64_t she_sync_mutex_new(void);
 void she_sync_mutex_lock(int64_t handle);
 void she_sync_mutex_unlock(int64_t handle);
-int64_t she_atomic_new(int64_t val);
-int64_t she_atomic_load(int64_t handle);
-void she_atomic_store(int64_t handle, int64_t val);
-int64_t she_atomic_add(int64_t handle, int64_t delta);
-int8_t she_atomic_cas(int64_t handle, int64_t expected, int64_t desired);
 
 /* Non-blocking TCP networking (fiber-aware) */
 int64_t she_net_listen(const SheString *host, int64_t port);

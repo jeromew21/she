@@ -1,0 +1,49 @@
+@[link_name = "abs"]
+extern fn my_c_abs(x: i32) i32;
+
+@[inline]
+fn fast_add(a: Int, b: Int) Int {
+    return a + b;
+}
+
+@[inline]
+fn fast_id[T](x: T) T {
+    return x;
+}
+
+@[unsafe]
+fn main() {
+    println(fast_add(10, 32));
+    println(fast_id(99));
+    println(my_c_abs(-42 as i32) as Int);
+
+    p := Ptr::alloc[Int](3);
+    println(p.is_null());
+    p.write(11);
+    p.offset(1).write(22);
+    p.offset(2).write(33);
+    println(p.read(), p.offset(1).read(), p.offset(2).read());
+
+    q := Ptr::alloc[Int](3);
+    q.copy_from(p, 3);
+    println(q.read(), q.offset(1).read(), q.offset(2).read());
+
+    raw := Ptr::cast[u8](q);
+    back := Ptr::cast[Int](raw);
+    println(back == q, back.offset(2).read());
+
+    addr := p.to_int();
+    p2 := Ptr::from_int[Int](addr);
+    println(p2 == p, p2.offset(1).read());
+
+    np := Ptr::nil[Int]();
+    println(np.is_null());
+
+    Ptr::free(p);
+    Ptr::free(q);
+
+    cs := Ptr::from_cstr("hello ptr");
+    s1 := String::from_ptr(cs, 5);
+    s2 := String::from_cstr(cs);
+    println(s1, s2);
+}

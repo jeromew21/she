@@ -7,33 +7,34 @@ import "std/map.she";
 import "std/list.she";
 
 // Type kinds
-pub TKIND_VOID: const = 0;
-pub TKIND_INT: const = 1;
-pub TKIND_DOUBLE: const = 2;
-pub TKIND_BOOL: const = 3;
-pub TKIND_STRING: const = 4;
-pub TKIND_ANY: const = 5;
-pub TKIND_NULL: const = 6;
-pub TKIND_LIST: const = 7;
-pub TKIND_OPT: const = 8;
-pub TKIND_TUPLE: const = 9;
-pub TKIND_STRUCT: const = 10;
-pub TKIND_UNION: const = 11;
-pub TKIND_FN: const = 12;
-pub TKIND_F32: const = 13;
-pub TKIND_U8: const = 14;
-pub TKIND_U16: const = 15;
-pub TKIND_U32: const = 16;
-pub TKIND_I32: const = 17;
-pub TKIND_ENUM: const = 18;
-pub TKIND_INTERFACE: const = 19;
-pub TKIND_RESULT: const = 20;
-pub TKIND_ERROR: const = 21;
-pub TKIND_ARRAY: const = 22;
-pub TKIND_CHAR: const = 23;
-pub TKIND_REF: const = 24;
-pub TKIND_SLICE: const = 25;
-pub TKIND_SELF: const = 26;
+public TKIND_VOID: const = 0;
+public TKIND_INT: const = 1;
+public TKIND_DOUBLE: const = 2;
+public TKIND_BOOL: const = 3;
+public TKIND_STRING: const = 4;
+public TKIND_ANY: const = 5;
+public TKIND_NULL: const = 6;
+public TKIND_LIST: const = 7;
+public TKIND_OPT: const = 8;
+public TKIND_TUPLE: const = 9;
+public TKIND_STRUCT: const = 10;
+public TKIND_UNION: const = 11;
+public TKIND_FN: const = 12;
+public TKIND_F32: const = 13;
+public TKIND_U8: const = 14;
+public TKIND_U16: const = 15;
+public TKIND_U32: const = 16;
+public TKIND_I32: const = 17;
+public TKIND_ENUM: const = 18;
+public TKIND_INTERFACE: const = 19;
+public TKIND_RESULT: const = 20;
+public TKIND_ERROR: const = 21;
+public TKIND_ARRAY: const = 22;
+public TKIND_CHAR: const = 23;
+public TKIND_REF: const = 24;
+public TKIND_SLICE: const = 25;
+public TKIND_SELF: const = 26;
+public TKIND_PTR: const = 27;
 
 TypeInfo :: struct {
     kind: Int,
@@ -98,12 +99,12 @@ SymInfo :: struct {
     is_captured: Bool,
 }
 
-pub types: [TypeInfo] = [];
-pub structs: [StructInfo] = [];
-pub unions: [UnionInfo] = [];
-pub enums: [EnumInfo] = [];
-pub interfaces: [InterfaceInfo] = [];
-pub syms: [SymInfo] = [];
+public types: [TypeInfo] = [];
+public structs: [StructInfo] = [];
+public unions: [UnionInfo] = [];
+public enums: [EnumInfo] = [];
+public interfaces: [InterfaceInfo] = [];
+public syms: [SymInfo] = [];
 scopes: [[Int]] = [];
 struct_map := Map::new[String, Int]();
 union_map := Map::new[String, Int]();
@@ -119,7 +120,7 @@ mod_priv_maps: [Map[String, Int]] = [];
 mod_priv_gen_fns: [Map[String, Int]] = [];
 cur_mod_idx := -1;
 next_decl_pub := false;
-pub instantiated_fn_nodes: [Int] = [];
+public instantiated_fn_nodes: [Int] = [];
 type_param_names: [[String]] = [];
 type_param_vals: [[Int]] = [];
 cur_fn_stack: [Int] = [];
@@ -130,28 +131,28 @@ fn set_lookup_tmp(v: Int) {
     g_lookup_tmp = v;
 }
 
-pub an_had_error := false;
+public an_had_error := false;
 an_err_count := 0;
 an_cur_file := "";
 an_cur_ret_ty := 0;
 an_loop_depth := 0;
 an_defer_depth := 0;
 
-pub TY_VOID: const = 0;
-pub TY_INT: const = 1;
-pub TY_DOUBLE: const = 2;
-pub TY_BOOL: const = 3;
-pub TY_STRING: const = 4;
-pub TY_ANY: const = 5;
-pub TY_NULL: const = 6;
-pub TY_F32: const = 7;
-pub TY_U8: const = 8;
-pub TY_U16: const = 9;
-pub TY_U32: const = 10;
-pub TY_I32: const = 11;
-pub TY_CHAR: const = 12;
-pub TY_ERROR: const = 13;
-pub TY_SELF: const = 14;
+public TY_VOID: const = 0;
+public TY_INT: const = 1;
+public TY_DOUBLE: const = 2;
+public TY_BOOL: const = 3;
+public TY_STRING: const = 4;
+public TY_ANY: const = 5;
+public TY_NULL: const = 6;
+public TY_F32: const = 7;
+public TY_U8: const = 8;
+public TY_U16: const = 9;
+public TY_U32: const = 10;
+public TY_I32: const = 11;
+public TY_CHAR: const = 12;
+public TY_ERROR: const = 13;
+public TY_SELF: const = 14;
 in_interface_sig := false;
 
 fn an_error_node(nid: Int, msg: String, label: String, help: String) {
@@ -167,6 +168,33 @@ fn an_error_node(nid: Int, msg: String, label: String, help: String) {
             diag_emit("error", msg, an_cur_file, 1, 1, 1, label, help);
         }
     }
+}
+
+fn an_warn_node(nid: Int, msg: String, label: String, help: String) {
+    if nid >= 0 and nid < ast_nodes.length() {
+        nd := ast_nodes[nid];
+        f := nd.file;
+        if f == "" { f = an_cur_file; }
+        diag_emit("warning", msg, f, nd.line, nd.col, nd.span_len, label, help);
+    } else {
+        diag_emit("warning", msg, an_cur_file, 1, 1, 1, label, help);
+    }
+}
+
+fn warn_raw_ptr(nid: Int, op_name: String) {
+    f := an_cur_file;
+    if nid >= 0 and nid < ast_nodes.length() and ast_nodes[nid].file != "" {
+        f = ast_nodes[nid].file;
+    }
+    if f.starts_with("std/") or f.contains("/std/") or f.contains("\\std\\") {
+        return;
+    }
+    for fn_nid in cur_fn_stack {
+        if fn_nid >= 0 and fn_nid < ast_nodes.length() and has_attr_key(ast_nodes[fn_nid].attrs, "unsafe") {
+            return;
+        }
+    }
+    an_warn_node(nid, "use of raw pointer `" + op_name + "` outside `@[unsafe]` function", "raw pointer operation", "annotate the enclosing function with `@[unsafe]` to silence this warning");
 }
 
 fn an_error_2(nid: Int, msg: String, label: String, note_msg: String, note_nid: Int, help: String) {
@@ -422,6 +450,33 @@ fn make_slice_type(elem_ty: Int) Int {
     return make_slice_type_c(elem_ty, false);
 }
 
+fn make_ptr_type(elem_ty: Int) Int {
+    for i, t in types {
+        if t.kind == TKIND_PTR and t.elem_ty == elem_ty {
+            return i;
+        }
+    }
+    id := types.length();
+    t: TypeInfo = { .kind = TKIND_PTR, .elem_ty = elem_ty, .ref_id = -1, .name = "Ptr[" + types[elem_ty].name + "]", .parts = [], .elem_const = false, .part_consts = [] };
+    types.append(t);
+    return id;
+}
+
+fn get_attr_val(attrs: String, key: String) String {
+    if attrs == "" { return ""; }
+    for ln in attrs.split("\n") {
+        tab := ln.index_of("\t");
+        if tab > 0 and ln.slice(0, tab) == key {
+            return ln.slice(tab + 1, ln.length());
+        }
+    }
+    return "";
+}
+
+fn has_attr_key(attrs: String, key: String) Bool {
+    return get_attr_val(attrs, key) != "";
+}
+
 fn make_opt_type(elem_ty: Int) Int {
     for i, t in types {
         if t.kind == TKIND_OPT and t.elem_ty == elem_ty {
@@ -649,6 +704,7 @@ fn mangle_type_id(tid: Int) String {
     if t.kind == TKIND_ARRAY { return "Arr_" + String::from_int(t.ref_id) + "_" + mangle_type_id(t.elem_ty); }
     if t.kind == TKIND_REF { return "Ref_" + mangle_type_id(t.elem_ty); }
     if t.kind == TKIND_SLICE { return "Slice_" + mangle_type_id(t.elem_ty); }
+    if t.kind == TKIND_PTR { return "Ptr_" + mangle_type_id(t.elem_ty); }
     if t.kind == TKIND_OPT { return "Opt_" + mangle_type_id(t.elem_ty); }
     if t.kind == TKIND_TUPLE {
         s := "Tup";
@@ -1140,6 +1196,11 @@ fn types_compatible(expected: Int, actual: Int) Bool {
         ae := types[actual].elem_ty;
         return types_compatible(ee, ae) and types_compatible(ae, ee);
     }
+    if types[expected].kind == TKIND_PTR and types[actual].kind == TKIND_PTR {
+        ee := types[expected].elem_ty;
+        ae := types[actual].elem_ty;
+        return types_compatible(ee, ae) and types_compatible(ae, ee);
+    }
     if types[expected].kind == TKIND_TUPLE and types[actual].kind == TKIND_TUPLE {
         if types[expected].parts.length() != types[actual].parts.length() { return false; }
         for i, ep in types[expected].parts {
@@ -1220,6 +1281,10 @@ fn add_sym(name: String, type_id: Int, is_const: Bool, is_fn: Bool, is_extern: B
     ir := "";
     if is_extern or is_builtin {
         ir = name;
+        if is_extern and fn_node >= 0 and ast_nodes[fn_node].attrs != "" {
+            ln_val := get_attr_val(ast_nodes[fn_node].attrs, "link_name");
+            if ln_val != "" { ir = ln_val; }
+        }
     } else if is_fn {
         if fn_node >= 0 and ast_nodes[fn_node].attrs.contains("export") {
             ir = name;
@@ -1682,15 +1747,17 @@ fn resolve_type_node(nid: Int) Int {
                     targs.append(tat);
                 }
                 if has_err_targ { return TY_ERROR; }
-                if nm == "Ref" or nm == "Slice" {
+                if nm == "Ref" or nm == "Slice" or nm == "Ptr" {
                     if targs.length() != 1 {
                         an_error_node(nid, "`" + nm + "` takes exactly 1 type argument", "expected 1 type argument, found " + String::from_int(targs.length()), "");
                         return TY_ERROR;
                     }
                     if nm == "Ref" {
                         base = make_ref_type(targs[0]);
-                    } else {
+                    } else if nm == "Slice" {
                         base = make_slice_type(targs[0]);
+                    } else {
+                        base = make_ptr_type(targs[0]);
                     }
                 } else {
                 gsid := find_gen_struct(nm);
@@ -3118,6 +3185,86 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     return ty;
                 }
             }
+            if types[obj_ty].kind == TKIND_PTR {
+                pe := types[obj_ty].elem_ty;
+                warn_raw_ptr(nid, "Ptr::" + mname);
+                if mname == "is_null" or mname == "to_int" {
+                    if node.children.length() != 0 {
+                        an_error_node(nid, "wrong number of arguments in call to `" + mname + "`", "expected 0 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    }
+                    ty = TY_BOOL;
+                    if mname == "to_int" { ty = TY_INT; }
+                    if node.flag { ty = make_opt_type(ty); }
+                    ast_nodes[nid].type_id = ty;
+                    return ty;
+                }
+                if mname == "offset" {
+                    if node.children.length() != 1 {
+                        an_error_node(nid, "wrong number of arguments in call to `offset`", "expected 1 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    } else {
+                        aty := analyze_expr(node.children[0], TY_INT);
+                        if aty != TY_INT and aty != TY_ERROR {
+                            an_type_mismatch_err(node.children[0], "pointer offset must be `Int`", TY_INT, aty, "");
+                        }
+                    }
+                    ty = obj_ty;
+                    if node.flag { ty = make_opt_type(ty); }
+                    ast_nodes[nid].type_id = ty;
+                    return ty;
+                }
+                if mname == "read" {
+                    if node.children.length() != 0 {
+                        an_error_node(nid, "wrong number of arguments in call to `read`", "expected 0 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    }
+                    if pe == TY_VOID {
+                        an_error_node(nid, "cannot dereference `Ptr[Void]`", "cast to a typed pointer with `Ptr::cast[T](p)` first", "");
+                        ty = TY_ERROR;
+                    } else {
+                        ty = pe;
+                        if node.flag { ty = make_opt_type(ty); }
+                    }
+                    ast_nodes[nid].type_id = ty;
+                    return ty;
+                }
+                if mname == "write" {
+                    if node.children.length() != 1 {
+                        an_error_node(nid, "wrong number of arguments in call to `write`", "expected 1 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    } else if pe == TY_VOID {
+                        an_error_node(nid, "cannot write through `Ptr[Void]`", "cast to a typed pointer with `Ptr::cast[T](p)` first", "");
+                        analyze_expr(node.children[0], -1);
+                    } else {
+                        vty := analyze_expr(node.children[0], pe);
+                        if vty != TY_ERROR and !types_compatible(pe, vty) {
+                            an_type_mismatch_err(node.children[0], "argument 1 type mismatch in `Ptr::write`", pe, vty, "");
+                        }
+                    }
+                    ty = TY_VOID;
+                    ast_nodes[nid].type_id = ty;
+                    return ty;
+                }
+                if mname == "copy_from" {
+                    if node.children.length() != 2 {
+                        an_error_node(nid, "wrong number of arguments in call to `copy_from`", "expected 2 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    } else {
+                        sty := analyze_expr(node.children[0], obj_ty);
+                        if sty != TY_ERROR and !types_compatible(obj_ty, sty) {
+                            an_type_mismatch_err(node.children[0], "source pointer type mismatch in `copy_from`", obj_ty, sty, "");
+                        }
+                        cty := analyze_expr(node.children[1], TY_INT);
+                        if cty != TY_INT and cty != TY_ERROR {
+                            an_type_mismatch_err(node.children[1], "count must be `Int` in `copy_from`", TY_INT, cty, "");
+                        }
+                    }
+                    ty = TY_VOID;
+                    ast_nodes[nid].type_id = ty;
+                    return ty;
+                }
+            }
             if types[obj_ty].kind == TKIND_REF {
                 inner_ref := types[obj_ty].elem_ty;
                 if types[inner_ref].kind == TKIND_ARRAY or types[inner_ref].kind == TKIND_LIST {
@@ -3292,6 +3439,165 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
             }
             done_ufcs := true;
         } else {
+            // Check Ptr::* and String::from_ptr / String::from_cstr
+            ptr_ns := "";
+            ptr_mem := "";
+            ptr_targ := -1;
+            if cnode.kind == NK_IDENT and cnode.parts.length() == 2 and (cnode.parts[0] == "Ptr" or cnode.parts[0] == "String") {
+                ptr_ns = cnode.parts[0];
+                ptr_mem = cnode.parts[1];
+            } else if cnode.kind == NK_SUBSCRIPT and ast_nodes[cnode.a].kind == NK_IDENT and ast_nodes[cnode.a].parts.length() == 2 and ast_nodes[cnode.a].parts[0] == "Ptr" {
+                ptr_ns = "Ptr";
+                ptr_mem = ast_nodes[cnode.a].parts[1];
+                if cnode.children.length() != 1 {
+                    an_error_node(cnode.a, "`Ptr::" + ptr_mem + "` takes 1 type argument", "expected 1 type argument", "");
+                    ptr_targ = TY_ERROR;
+                } else {
+                    ptr_targ = resolve_type_node(expr_to_type_node(cnode.children[0]));
+                }
+            }
+            if ptr_ns == "Ptr" and (ptr_mem == "nil" or ptr_mem == "alloc" or ptr_mem == "free" or ptr_mem == "cast" or ptr_mem == "from_cstr" or ptr_mem == "from_int") {
+                warn_raw_ptr(nid, "Ptr::" + ptr_mem);
+                if ptr_mem == "nil" {
+                    if node.children.length() != 0 {
+                        an_error_node(nid, "wrong number of arguments in call to `Ptr::nil`", "expected 0 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    }
+                    if ptr_targ < 0 and expected_ty >= 0 and types[expected_ty].kind == TKIND_PTR {
+                        ptr_targ = types[expected_ty].elem_ty;
+                    }
+                    if ptr_targ < 0 {
+                        an_error_node(nid, "cannot infer type for `Ptr::nil`", "specify a type argument like `Ptr::nil[u8]()`", "");
+                        ty = TY_ERROR;
+                    } else if ptr_targ == TY_ERROR {
+                        ty = TY_ERROR;
+                    } else {
+                        ty = make_ptr_type(ptr_targ);
+                    }
+                } else if ptr_mem == "alloc" {
+                    if node.children.length() != 1 {
+                        an_error_node(nid, "wrong number of arguments in call to `Ptr::alloc`", "expected 1 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    } else {
+                        cty := analyze_expr(node.children[0], TY_INT);
+                        if cty != TY_INT and cty != TY_ERROR {
+                            an_type_mismatch_err(node.children[0], "count must be `Int` in `Ptr::alloc`", TY_INT, cty, "");
+                        }
+                    }
+                    if ptr_targ < 0 and expected_ty >= 0 and types[expected_ty].kind == TKIND_PTR {
+                        ptr_targ = types[expected_ty].elem_ty;
+                    }
+                    if ptr_targ < 0 {
+                        an_error_node(nid, "cannot infer type for `Ptr::alloc`", "specify a type argument like `Ptr::alloc[u8](n)`", "");
+                        ty = TY_ERROR;
+                    } else if ptr_targ == TY_ERROR {
+                        ty = TY_ERROR;
+                    } else {
+                        ty = make_ptr_type(ptr_targ);
+                    }
+                } else if ptr_mem == "free" {
+                    if node.children.length() != 1 {
+                        an_error_node(nid, "wrong number of arguments in call to `Ptr::free`", "expected 1 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    } else {
+                        pty := analyze_expr(node.children[0], -1);
+                        if pty != TY_ERROR and types[pty].kind != TKIND_PTR {
+                            an_error_node(node.children[0], "`Ptr::free` expects a `Ptr[T]` argument", "found `" + types[pty].name + "`", "");
+                        }
+                    }
+                    ty = TY_VOID;
+                } else if ptr_mem == "cast" {
+                    if node.children.length() != 1 {
+                        an_error_node(nid, "wrong number of arguments in call to `Ptr::cast`", "expected 1 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    } else {
+                        pty := analyze_expr(node.children[0], -1);
+                        if pty != TY_ERROR and types[pty].kind != TKIND_PTR {
+                            an_error_node(node.children[0], "`Ptr::cast` expects a `Ptr[T]` argument", "found `" + types[pty].name + "`", "");
+                        }
+                    }
+                    if ptr_targ < 0 and expected_ty >= 0 and types[expected_ty].kind == TKIND_PTR {
+                        ptr_targ = types[expected_ty].elem_ty;
+                    }
+                    if ptr_targ < 0 {
+                        an_error_node(nid, "cannot infer target type for `Ptr::cast`", "specify a type argument like `Ptr::cast[u8](p)`", "");
+                        ty = TY_ERROR;
+                    } else if ptr_targ == TY_ERROR {
+                        ty = TY_ERROR;
+                    } else {
+                        ty = make_ptr_type(ptr_targ);
+                    }
+                } else if ptr_mem == "from_cstr" {
+                    if node.children.length() != 1 {
+                        an_error_node(nid, "wrong number of arguments in call to `Ptr::from_cstr`", "expected 1 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    } else {
+                        sty := analyze_expr(node.children[0], TY_STRING);
+                        if sty != TY_STRING and sty != TY_ERROR {
+                            an_type_mismatch_err(node.children[0], "argument 1 type mismatch in `Ptr::from_cstr`", TY_STRING, sty, "");
+                        }
+                    }
+                    ty = make_ptr_type(TY_U8);
+                } else {
+                    if node.children.length() != 1 {
+                        an_error_node(nid, "wrong number of arguments in call to `Ptr::from_int`", "expected 1 argument(s), found " + String::from_int(node.children.length()), "");
+                        for arg in node.children { analyze_expr(arg, -1); }
+                    } else {
+                        aty := analyze_expr(node.children[0], TY_INT);
+                        if aty != TY_INT and aty != TY_ERROR {
+                            an_type_mismatch_err(node.children[0], "argument 1 type mismatch in `Ptr::from_int`", TY_INT, aty, "");
+                        }
+                    }
+                    if ptr_targ < 0 and expected_ty >= 0 and types[expected_ty].kind == TKIND_PTR {
+                        ptr_targ = types[expected_ty].elem_ty;
+                    }
+                    if ptr_targ < 0 {
+                        an_error_node(nid, "cannot infer type for `Ptr::from_int`", "specify a type argument like `Ptr::from_int[u8](addr)`", "");
+                        ty = TY_ERROR;
+                    } else if ptr_targ == TY_ERROR {
+                        ty = TY_ERROR;
+                    } else {
+                        ty = make_ptr_type(ptr_targ);
+                    }
+                }
+                ast_nodes[nid].type_id = ty;
+                return ty;
+            }
+            if ptr_ns == "String" and ptr_mem == "from_ptr" {
+                warn_raw_ptr(nid, "String::from_ptr");
+                if node.children.length() != 2 {
+                    an_error_node(nid, "wrong number of arguments in call to `String::from_ptr`", "expected 2 argument(s), found " + String::from_int(node.children.length()), "");
+                    for arg in node.children { analyze_expr(arg, -1); }
+                } else {
+                    p_u8 := make_ptr_type(TY_U8);
+                    pty := analyze_expr(node.children[0], p_u8);
+                    if pty != TY_ERROR and !types_compatible(p_u8, pty) {
+                        an_type_mismatch_err(node.children[0], "argument 1 type mismatch in `String::from_ptr`", p_u8, pty, "");
+                    }
+                    lty := analyze_expr(node.children[1], TY_INT);
+                    if lty != TY_INT and lty != TY_ERROR {
+                        an_type_mismatch_err(node.children[1], "argument 2 type mismatch in `String::from_ptr`", TY_INT, lty, "");
+                    }
+                }
+                ast_nodes[nid].type_id = TY_STRING;
+                return TY_STRING;
+            }
+            if ptr_ns == "String" and ptr_mem == "from_cstr" {
+                warn_raw_ptr(nid, "String::from_cstr");
+                if node.children.length() != 1 {
+                    an_error_node(nid, "wrong number of arguments in call to `String::from_cstr`", "expected 1 argument(s), found " + String::from_int(node.children.length()), "");
+                    for arg in node.children { analyze_expr(arg, -1); }
+                } else {
+                    p_u8 := make_ptr_type(TY_U8);
+                    pty := analyze_expr(node.children[0], p_u8);
+                    if pty != TY_ERROR and !types_compatible(p_u8, pty) {
+                        an_type_mismatch_err(node.children[0], "argument 1 type mismatch in `String::from_cstr`", p_u8, pty, "");
+                    }
+                }
+                ast_nodes[nid].type_id = TY_STRING;
+                return TY_STRING;
+            }
+
             // Check Ref::new(val) or Ref::new[T](val)
             is_ref_new := false;
             ref_explicit_targ := -1;

@@ -1444,10 +1444,6 @@ int8_t she_str_eq(const SheString *a, const SheString *b) {
     return memcmp(a->data, b->data, (size_t)a->length) == 0 ? 1 : 0;
 }
 
-int64_t she_str_len(const SheString *s) {
-    return s ? s->length : 0;
-}
-
 SheString *she_str_at(const SheString *s, int64_t idx) {
     if (!s || idx < 0 || idx >= s->length) {
         return &g_empty_str;
@@ -1842,10 +1838,6 @@ void she_list_delete(SheList *list, int64_t idx) {
     list->count--;
 }
 
-int64_t she_list_len(const SheList *list) {
-    return list ? list->count : 0;
-}
-
 SheList *she_list_slice(const SheList *list, int64_t start, int64_t end) {
     if (!list || list->count <= 0) {
         return she_list_new(list ? list->elem_size : 8, 0);
@@ -1906,10 +1898,6 @@ SheSlice *she_slice_sub(const SheSlice *src, int64_t start, int64_t end) {
     s->elem_size = src ? src->elem_size : 8;
     s->owner_is_list = src ? src->owner_is_list : 0;
     return s;
-}
-
-int64_t she_slice_len(const SheSlice *s) {
-    return s ? s->len : 0;
 }
 
 void *she_slice_elem_ptr(const SheSlice *s, int64_t idx, int64_t line) {
@@ -2120,18 +2108,6 @@ int8_t she_fs_write_bytes(const SheString *path, const SheList *bytes) {
     return ok;
 }
 
-int64_t she_double_to_bits(double v) {
-    int64_t bits = 0;
-    memcpy(&bits, &v, sizeof(int64_t));
-    return bits;
-}
-
-double she_bits_to_double(int64_t bits) {
-    double v = 0.0;
-    memcpy(&v, &bits, sizeof(double));
-    return v;
-}
-
 static void she_bin_push_u8(SheList *bytes, uint8_t b) {
     int64_t v = (int64_t)b;
     she_list_append(bytes, &v);
@@ -2175,13 +2151,16 @@ int64_t she_bin_read_count(const SheList *bytes, int64_t *pos) {
 }
 
 void she_bin_write_double(SheList *bytes, double v) {
-    int64_t bits = she_double_to_bits(v);
+    int64_t bits = 0;
+    memcpy(&bits, &v, sizeof(int64_t));
     she_bin_write_i64(bytes, bits);
 }
 
 double she_bin_read_double(const SheList *bytes, int64_t *pos) {
     int64_t bits = she_bin_read_i64(bytes, pos);
-    return she_bits_to_double(bits);
+    double v = 0.0;
+    memcpy(&v, &bits, sizeof(double));
+    return v;
 }
 
 void she_bin_write_bool(SheList *bytes, int8_t v) {
@@ -3732,41 +3711,6 @@ void she_sync_mutex_unlock(int64_t handle) {
     pthread_mutex_t *m = (pthread_mutex_t *)(intptr_t)handle;
     pthread_mutex_unlock(m);
 #endif
-}
-
-int64_t she_atomic_new(int64_t val) {
-    int64_t *p = (int64_t *)she_alloc(sizeof(int64_t));
-    *p = val;
-    return (int64_t)(intptr_t)p;
-}
-
-int64_t she_atomic_load(int64_t handle) {
-    if (handle == 0) {
-        return 0;
-    }
-    return __atomic_load_n((int64_t *)(intptr_t)handle, __ATOMIC_SEQ_CST);
-}
-
-void she_atomic_store(int64_t handle, int64_t val) {
-    if (handle == 0) {
-        return;
-    }
-    __atomic_store_n((int64_t *)(intptr_t)handle, val, __ATOMIC_SEQ_CST);
-}
-
-int64_t she_atomic_add(int64_t handle, int64_t delta) {
-    if (handle == 0) {
-        return 0;
-    }
-    return __atomic_add_fetch((int64_t *)(intptr_t)handle, delta, __ATOMIC_SEQ_CST);
-}
-
-int8_t she_atomic_cas(int64_t handle, int64_t expected, int64_t desired) {
-    if (handle == 0) {
-        return 0;
-    }
-    int64_t exp = expected;
-    return __atomic_compare_exchange_n((int64_t *)(intptr_t)handle, &exp, desired, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) ? 1 : 0;
 }
 
 int64_t she_stdout_isatty(void) {

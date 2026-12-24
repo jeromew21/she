@@ -29,6 +29,10 @@
     "strings": {
       "patterns": [
         {
+          "name": "string.quoted.single.she",
+          "match": "b?'(?:[^'\\\\]|\\\\.)+'"
+        },
+        {
           "name": "string.quoted.triple.she",
           "begin": "\"\"\"",
           "end": "\"\"\"",
@@ -69,11 +73,11 @@
       "patterns": [
         {
           "name": "keyword.control.she",
-          "match": "\\b(if|else|while|for|in|return|break|continue|match|import|try|catch)\\b"
+          "match": "\\b(if|else|while|for|in|return|break|continue|match|import|try|catch|defer)\\b"
         },
         {
           "name": "keyword.declaration.she",
-          "match": "\\b(fn|macro|struct|cstruct|union|enum|interface|using|extern|pub|const)\\b"
+          "match": "\\b(fn|macro|struct|cstruct|union|enum|interface|using|extern|private|public|const)\\b"
         },
         {
           "name": "keyword.operator.word.she",
@@ -89,7 +93,7 @@
       "patterns": [
         {
           "name": "storage.type.primitive.she",
-          "match": "\\b(Int|Double|Bool|String|Void|Any|Error|f32|u8|u16|u32|i32|Ast|Expr|Stmt)\\b"
+          "match": "\\b(Int|Double|Bool|String|Char|Void|Any|Error|Ref|Slice|Ptr|Self|f32|u8|u16|u32|i32|Ast|Expr|Stmt)\\b"
         },
         {
           "name": "entity.name.type.she",

@@ -37,7 +37,7 @@ Regex :: struct {
     root: Int,
 }
 
-fn re_new_node_(nodes: [ReNode], kind: Int) Int {
+private fn re_new_node(nodes: [ReNode], kind: Int) Int {
     id := nodes.length();
     nodes.append({
         .kind = kind,
@@ -52,43 +52,43 @@ fn re_new_node_(nodes: [ReNode], kind: Int) Int {
     return id;
 }
 
-fn re_is_digit_(c: Int) Bool {
+private fn re_is_digit(c: Int) Bool {
     return c >= 48 and c <= 57;
 }
 
-fn re_is_word_(c: Int) Bool {
+private fn re_is_word(c: Int) Bool {
     return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95;
 }
 
-fn re_is_space_(c: Int) Bool {
+private fn re_is_space(c: Int) Bool {
     return c == 32 or c == 9 or c == 10 or c == 13;
 }
 
-fn re_match_short_(code: Int, c: Int) Bool {
-    if code == 100 { return re_is_digit_(c); }       // 'd'
-    if code == 68  { return !re_is_digit_(c); }      // 'D'
-    if code == 119 { return re_is_word_(c); }        // 'w'
-    if code == 87  { return !re_is_word_(c); }       // 'W'
-    if code == 115 { return re_is_space_(c); }       // 's'
-    if code == 83  { return !re_is_space_(c); }      // 'S'
+private fn re_match_short(code: Int, c: Int) Bool {
+    if code == 100 { return re_is_digit(c); }       // 'd'
+    if code == 68  { return !re_is_digit(c); }      // 'D'
+    if code == 119 { return re_is_word(c); }        // 'w'
+    if code == 87  { return !re_is_word(c); }       // 'W'
+    if code == 115 { return re_is_space(c); }       // 's'
+    if code == 83  { return !re_is_space(c); }      // 'S'
     return false;
 }
 
-fn re_parse_alt_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
+private fn re_parse_alt(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
     alts: [Int] = [];
-    alts.append(try re_parse_seq_(pat, pos, nodes));
+    alts.append(try re_parse_seq(pat, pos, nodes));
     n := pat.length();
     while pos[0] < n and pat.byte_at(pos[0]) == 124 { // '|'
         pos[0] += 1;
-        alts.append(try re_parse_seq_(pat, pos, nodes));
+        alts.append(try re_parse_seq(pat, pos, nodes));
     }
     if alts.length() == 1 { return alts[0]; }
-    id := re_new_node_(nodes, RE_ALT);
+    id := re_new_node(nodes, RE_ALT);
     nodes[id].children = alts;
     return id;
 }
 
-fn re_parse_seq_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
+private fn re_parse_seq(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
     items: [Int] = [];
     n := pat.length();
     while pos[0] < n {
@@ -96,19 +96,19 @@ fn re_parse_seq_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
         if c == 124 or c == 41 { // '|' or ')'
             break;
         }
-        items.append(try re_parse_rep_(pat, pos, nodes));
+        items.append(try re_parse_rep(pat, pos, nodes));
     }
     if items.length() == 1 { return items[0]; }
-    id := re_new_node_(nodes, RE_SEQ);
+    id := re_new_node(nodes, RE_SEQ);
     nodes[id].children = items;
     return id;
 }
 
-fn re_parse_uint_(pat: String, pos: [Int]) Int ! Error {
+private fn re_parse_uint(pat: String, pos: [Int]) Int ! Error {
     n := pat.length();
     start := pos[0];
     val := 0;
-    while pos[0] < n and re_is_digit_(pat.byte_at(pos[0])) {
+    while pos[0] < n and re_is_digit(pat.byte_at(pos[0])) {
         val = val * 10 + (pat.byte_at(pos[0]) - 48);
         pos[0] += 1;
     }
@@ -118,42 +118,42 @@ fn re_parse_uint_(pat: String, pos: [Int]) Int ! Error {
     return val;
 }
 
-fn re_parse_rep_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
-    atom := try re_parse_atom_(pat, pos, nodes);
+private fn re_parse_rep(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
+    atom := try re_parse_atom(pat, pos, nodes);
     n := pat.length();
     while pos[0] < n {
         c := pat.byte_at(pos[0]);
         if c == 42 { // '*'
             pos[0] += 1;
-            r := re_new_node_(nodes, RE_REP);
+            r := re_new_node(nodes, RE_REP);
             nodes[r].min_rep = 0;
             nodes[r].max_rep = -1;
             nodes[r].children.append(atom);
             atom = r;
         } else if c == 43 { // '+'
             pos[0] += 1;
-            r := re_new_node_(nodes, RE_REP);
+            r := re_new_node(nodes, RE_REP);
             nodes[r].min_rep = 1;
             nodes[r].max_rep = -1;
             nodes[r].children.append(atom);
             atom = r;
         } else if c == 63 { // '?'
             pos[0] += 1;
-            r := re_new_node_(nodes, RE_REP);
+            r := re_new_node(nodes, RE_REP);
             nodes[r].min_rep = 0;
             nodes[r].max_rep = 1;
             nodes[r].children.append(atom);
             atom = r;
         } else if c == 123 { // '{'
             pos[0] += 1;
-            lo := try re_parse_uint_(pat, pos);
+            lo := try re_parse_uint(pat, pos);
             hi := lo;
             if pos[0] < n and pat.byte_at(pos[0]) == 44 { // ','
                 pos[0] += 1;
                 if pos[0] < n and pat.byte_at(pos[0]) == 125 { // '}'
                     hi = -1;
                 } else {
-                    hi = try re_parse_uint_(pat, pos);
+                    hi = try re_parse_uint(pat, pos);
                 }
             }
             if pos[0] >= n or pat.byte_at(pos[0]) != 125 {
@@ -163,7 +163,7 @@ fn re_parse_rep_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
             if hi >= 0 and hi < lo {
                 return Error::new("invalid `{min,max}` quantifier range");
             }
-            r := re_new_node_(nodes, RE_REP);
+            r := re_new_node(nodes, RE_REP);
             nodes[r].min_rep = lo;
             nodes[r].max_rep = hi;
             nodes[r].children.append(atom);
@@ -175,9 +175,9 @@ fn re_parse_rep_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
     return atom;
 }
 
-fn re_parse_class_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
+private fn re_parse_class(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
     n := pat.length();
-    id := re_new_node_(nodes, RE_CLASS);
+    id := re_new_node(nodes, RE_CLASS);
     if pos[0] < n and pat.byte_at(pos[0]) == 94 { // '^'
         nodes[id].neg = true;
         pos[0] += 1;
@@ -195,7 +195,7 @@ fn re_parse_class_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
             esc := pat.byte_at(pos[0]);
             pos[0] += 1;
             if esc == 100 or esc == 68 or esc == 119 or esc == 87 or esc == 115 or esc == 83 {
-                sn := re_new_node_(nodes, RE_SHORT);
+                sn := re_new_node(nodes, RE_SHORT);
                 nodes[sn].ch = esc;
                 nodes[id].children.append(sn);
                 continue;
@@ -223,7 +223,7 @@ fn re_parse_class_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
     return Error::new("unclosed `[...]` character class");
 }
 
-fn re_parse_atom_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
+private fn re_parse_atom(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
     n := pat.length();
     if pos[0] >= n {
         return Error::new("unexpected end of regex");
@@ -231,30 +231,30 @@ fn re_parse_atom_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
     c := pat.byte_at(pos[0]);
     if c == 40 { // '('
         pos[0] += 1;
-        inner := try re_parse_alt_(pat, pos, nodes);
+        inner := try re_parse_alt(pat, pos, nodes);
         if pos[0] >= n or pat.byte_at(pos[0]) != 41 {
             return Error::new("unclosed `(` in regex");
         }
         pos[0] += 1;
-        g := re_new_node_(nodes, RE_GROUP);
+        g := re_new_node(nodes, RE_GROUP);
         nodes[g].children.append(inner);
         return g;
     }
     if c == 91 { // '['
         pos[0] += 1;
-        return try re_parse_class_(pat, pos, nodes);
+        return try re_parse_class(pat, pos, nodes);
     }
     if c == 46 { // '.'
         pos[0] += 1;
-        return re_new_node_(nodes, RE_DOT);
+        return re_new_node(nodes, RE_DOT);
     }
     if c == 94 { // '^'
         pos[0] += 1;
-        return re_new_node_(nodes, RE_BOL);
+        return re_new_node(nodes, RE_BOL);
     }
     if c == 36 { // '$'
         pos[0] += 1;
-        return re_new_node_(nodes, RE_EOL);
+        return re_new_node(nodes, RE_EOL);
     }
     if c == 42 or c == 43 or c == 63 or c == 123 {
         return Error::new("quantifier has nothing to repeat");
@@ -267,11 +267,11 @@ fn re_parse_atom_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
         esc := pat.byte_at(pos[0]);
         pos[0] += 1;
         if esc == 100 or esc == 68 or esc == 119 or esc == 87 or esc == 115 or esc == 83 {
-            sn := re_new_node_(nodes, RE_SHORT);
+            sn := re_new_node(nodes, RE_SHORT);
             nodes[sn].ch = esc;
             return sn;
         }
-        lit := re_new_node_(nodes, RE_LIT);
+        lit := re_new_node(nodes, RE_LIT);
         if esc == 110 { nodes[lit].ch = 10; }
         else if esc == 116 { nodes[lit].ch = 9; }
         else if esc == 114 { nodes[lit].ch = 13; }
@@ -279,7 +279,7 @@ fn re_parse_atom_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
         return lit;
     }
     pos[0] += 1;
-    lit := re_new_node_(nodes, RE_LIT);
+    lit := re_new_node(nodes, RE_LIT);
     nodes[lit].ch = c;
     return lit;
 }
@@ -294,14 +294,14 @@ fn re_parse_atom_(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
 fn Regex::compile(pattern: String) Regex ! Error {
     nodes: [ReNode] = [];
     pos := [0];
-    root := try re_parse_alt_(pattern, pos, nodes);
+    root := try re_parse_alt(pattern, pos, nodes);
     if pos[0] < pattern.length() {
         return Error::new("unexpected `)` in regex");
     }
     return { .pattern = pattern, .nodes = nodes, .root = root };
 }
 
-fn re_match_class_(node: ReNode, nodes: [ReNode], c: Int) Bool {
+private fn re_match_class(node: ReNode, nodes: [ReNode], c: Int) Bool {
     matched := false;
     for i in 0..node.ranges_lo.length() {
         if c >= node.ranges_lo[i] and c <= node.ranges_hi[i] {
@@ -311,7 +311,7 @@ fn re_match_class_(node: ReNode, nodes: [ReNode], c: Int) Bool {
     }
     if !matched {
         for sn_id in node.children {
-            if re_match_short_(nodes[sn_id].ch, c) {
+            if re_match_short(nodes[sn_id].ch, c) {
                 matched = true;
                 break;
             }
@@ -321,7 +321,7 @@ fn re_match_class_(node: ReNode, nodes: [ReNode], c: Int) Bool {
     return matched;
 }
 
-fn re_match_here_(nodes: [ReNode], nid: Int, s: String, pos: Int, slen: Int, cont: [Int], steps: [Int], depth: Int) Int {
+private fn re_match_here(nodes: [ReNode], nid: Int, s: String, pos: Int, slen: Int, cont: [Int], steps: [Int], depth: Int) Int {
     if depth > 256 or steps[0] > 200000 {
         return -1;
     }
@@ -330,46 +330,46 @@ fn re_match_here_(nodes: [ReNode], nid: Int, s: String, pos: Int, slen: Int, con
     k := nd.kind;
     if k == RE_LIT {
         if pos < slen and s.byte_at(pos) == nd.ch {
-            return re_run_cont_(nodes, cont, s, pos + 1, slen, steps, depth + 1);
+            return re_run_cont(nodes, cont, s, pos + 1, slen, steps, depth + 1);
         }
         return -1;
     }
     if k == RE_DOT {
         if pos < slen and s.byte_at(pos) != 10 {
-            return re_run_cont_(nodes, cont, s, pos + 1, slen, steps, depth + 1);
+            return re_run_cont(nodes, cont, s, pos + 1, slen, steps, depth + 1);
         }
         return -1;
     }
     if k == RE_BOL {
         if pos == 0 {
-            return re_run_cont_(nodes, cont, s, pos, slen, steps, depth + 1);
+            return re_run_cont(nodes, cont, s, pos, slen, steps, depth + 1);
         }
         return -1;
     }
     if k == RE_EOL {
         if pos == slen {
-            return re_run_cont_(nodes, cont, s, pos, slen, steps, depth + 1);
+            return re_run_cont(nodes, cont, s, pos, slen, steps, depth + 1);
         }
         return -1;
     }
     if k == RE_SHORT {
-        if pos < slen and re_match_short_(nd.ch, s.byte_at(pos)) {
-            return re_run_cont_(nodes, cont, s, pos + 1, slen, steps, depth + 1);
+        if pos < slen and re_match_short(nd.ch, s.byte_at(pos)) {
+            return re_run_cont(nodes, cont, s, pos + 1, slen, steps, depth + 1);
         }
         return -1;
     }
     if k == RE_CLASS {
-        if pos < slen and re_match_class_(nd, nodes, s.byte_at(pos)) {
-            return re_run_cont_(nodes, cont, s, pos + 1, slen, steps, depth + 1);
+        if pos < slen and re_match_class(nd, nodes, s.byte_at(pos)) {
+            return re_run_cont(nodes, cont, s, pos + 1, slen, steps, depth + 1);
         }
         return -1;
     }
     if k == RE_GROUP {
-        return re_match_here_(nodes, nd.children[0], s, pos, slen, cont, steps, depth + 1);
+        return re_match_here(nodes, nd.children[0], s, pos, slen, cont, steps, depth + 1);
     }
     if k == RE_ALT {
         for alt_id in nd.children {
-            res := re_match_here_(nodes, alt_id, s, pos, slen, cont, steps, depth + 1);
+            res := re_match_here(nodes, alt_id, s, pos, slen, cont, steps, depth + 1);
             if res >= 0 { return res; }
             if steps[0] > 200000 { return -1; }
         }
@@ -377,7 +377,7 @@ fn re_match_here_(nodes: [ReNode], nid: Int, s: String, pos: Int, slen: Int, con
     }
     if k == RE_SEQ {
         if nd.children.length() == 0 {
-            return re_run_cont_(nodes, cont, s, pos, slen, steps, depth + 1);
+            return re_run_cont(nodes, cont, s, pos, slen, steps, depth + 1);
         }
         next_cont: [Int] = [];
         for c in cont {
@@ -388,15 +388,15 @@ fn re_match_here_(nodes: [ReNode], nid: Int, s: String, pos: Int, slen: Int, con
             next_cont.append(nd.children[i]);
             i -= 1;
         }
-        return re_match_here_(nodes, nd.children[0], s, pos, slen, next_cont, steps, depth + 1);
+        return re_match_here(nodes, nd.children[0], s, pos, slen, next_cont, steps, depth + 1);
     }
     if k == RE_REP {
-        return re_match_rep_(nodes, nd.children[0], nd.min_rep, nd.max_rep, s, pos, slen, cont, steps, depth + 1);
+        return re_match_rep(nodes, nd.children[0], nd.min_rep, nd.max_rep, s, pos, slen, cont, steps, depth + 1);
     }
     return -1;
 }
 
-fn re_run_cont_(nodes: [ReNode], cont: [Int], s: String, pos: Int, slen: Int, steps: [Int], depth: Int) Int {
+private fn re_run_cont(nodes: [ReNode], cont: [Int], s: String, pos: Int, slen: Int, steps: [Int], depth: Int) Int {
     if cont.length() == 0 { return pos; }
     last := cont.length() - 1;
     next_id := cont[last];
@@ -404,10 +404,10 @@ fn re_run_cont_(nodes: [ReNode], cont: [Int], s: String, pos: Int, slen: Int, st
     for i in 0..last {
         rest.append(cont[i]);
     }
-    return re_match_here_(nodes, next_id, s, pos, slen, rest, steps, depth + 1);
+    return re_match_here(nodes, next_id, s, pos, slen, rest, steps, depth + 1);
 }
 
-fn re_match_rep_(nodes: [ReNode], atom_id: Int, min_r: Int, max_r: Int, s: String, pos: Int, slen: Int, cont: [Int], steps: [Int], depth: Int) Int {
+private fn re_match_rep(nodes: [ReNode], atom_id: Int, min_r: Int, max_r: Int, s: String, pos: Int, slen: Int, cont: [Int], steps: [Int], depth: Int) Int {
     if depth > 256 or steps[0] > 200000 {
         return -1;
     }
@@ -416,7 +416,7 @@ fn re_match_rep_(nodes: [ReNode], atom_id: Int, min_r: Int, max_r: Int, s: Strin
     count := 0;
     empty_cont: [Int] = [];
     while max_r < 0 or count < max_r {
-        nxt := re_match_here_(nodes, atom_id, s, cur, slen, empty_cont, steps, depth + 1);
+        nxt := re_match_here(nodes, atom_id, s, cur, slen, empty_cont, steps, depth + 1);
         if nxt < 0 or nxt == cur {
             break;
         }
@@ -430,7 +430,7 @@ fn re_match_rep_(nodes: [ReNode], atom_id: Int, min_r: Int, max_r: Int, s: Strin
     i := count;
     while i >= min_r {
         if steps[0] > 200000 { return -1; }
-        res := re_run_cont_(nodes, cont, s, positions[i], slen, steps, depth + 1);
+        res := re_run_cont(nodes, cont, s, positions[i], slen, steps, depth + 1);
         if res >= 0 { return res; }
         i -= 1;
     }
@@ -444,7 +444,7 @@ fn Regex::find(re: Regex, s: String) ?RegexMatch {
     steps := [0];
     for i in 0..(n + 1) {
         if steps[0] > 200000 { return null; }
-        end_pos := re_match_here_(re.nodes, re.root, s, i, n, empty_cont, steps, 0);
+        end_pos := re_match_here(re.nodes, re.root, s, i, n, empty_cont, steps, 0);
         if end_pos >= 0 {
             return { .start = i, .end = end_pos, .text = s[i..end_pos] };
         }
@@ -466,7 +466,7 @@ fn Regex::find_all(re: Regex, s: String) [RegexMatch] {
     i := 0;
     while i <= n {
         if steps[0] > 200000 { break; }
-        end_pos := re_match_here_(re.nodes, re.root, s, i, n, empty_cont, steps, 0);
+        end_pos := re_match_here(re.nodes, re.root, s, i, n, empty_cont, steps, 0);
         if end_pos >= 0 {
             out.append({ .start = i, .end = end_pos, .text = s[i..end_pos] });
             if end_pos > i {

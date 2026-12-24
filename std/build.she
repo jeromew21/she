@@ -164,7 +164,7 @@ fn Build::test_dir(b: Build, dir: String) {
     b.test_dirs.append(dir);
 }
 
-fn build_sh_quote_(s: String) String {
+private fn build_sh_quote(s: String) String {
     if Os::platform() == "windows" {
         return "\"" + s.replace("\"", "\\\"") + "\"";
     }
@@ -178,7 +178,7 @@ fn Build::remove_dir(b: Build, path: String) {
         return;
     }
     if !Fs::exists(clean) { return; }
-    q := build_sh_quote_(clean);
+    q := build_sh_quote(clean);
     if Os::platform() == "windows" {
         Os::exec("if exist " + q + " rmdir /s /q " + q);
     } else {
@@ -186,7 +186,7 @@ fn Build::remove_dir(b: Build, path: String) {
     }
 }
 
-fn build_resolve_import_(shec: String, cur_file: String, imp: String) String {
+private fn build_resolve_import(shec: String, cur_file: String, imp: String) String {
     dir := Path::dir(cur_file);
     cand := imp;
     if dir != "." and dir != "" {
@@ -226,7 +226,7 @@ fn build_collect_she_deps(shec: String, root: String) [String] {
             q2 := rest.index_of("\"");
             if q2 <= 0 { continue; }
             imp := rest[..q2];
-            resolved := build_resolve_import_(shec, cur, imp);
+            resolved := build_resolve_import(shec, cur, imp);
             if !visited.has(resolved) {
                 visited.set(resolved, true);
                 queue.append(resolved);
@@ -259,8 +259,8 @@ fn Build::build_target(b: Build, t: BuildTarget) Bool {
     if out_dir != "." and out_dir != "" {
         Os::mkdir_all(out_dir) catch {};
     }
-    parts: [String] = [build_sh_quote_(b.shec), "build", build_sh_quote_(t.root), "-o", build_sh_quote_(t.out_path), build_sh_quote_(t.opt_flag)];
-    for cf in t.c_files { parts.append(build_sh_quote_(cf)); }
+    parts: [String] = [build_sh_quote(b.shec), "build", build_sh_quote(t.root), "-o", build_sh_quote(t.out_path), build_sh_quote(t.opt_flag)];
+    for cf in t.c_files { parts.append(build_sh_quote(cf)); }
     for fl in t.extra_flags { parts.append(fl); }
     cmd := parts.join(" ");
     if (Os::getenv("NO_COLOR") ?? "") == "" and (Os::getenv("TERM") ?? "") != "dumb" and __builtin_stderr_isatty() {
@@ -275,16 +275,16 @@ fn Build::build_target(b: Build, t: BuildTarget) Bool {
 
 fn Build::run_target(b: Build, t: BuildTarget) Int {
     if !b.build_target(t) { return 1; }
-    cmd := build_sh_quote_(t.out_path);
+    cmd := build_sh_quote(t.out_path);
     if b.pass_args.length() > 0 {
         qargs: [String] = [];
-        for pa in b.pass_args { qargs.append(build_sh_quote_(pa)); }
+        for pa in b.pass_args { qargs.append(build_sh_quote(pa)); }
         cmd = cmd + " " + qargs.join(" ");
     }
     return Os::exec(cmd);
 }
 
-fn run_test_dir_parallel_(shec: String, dir: String) Bool {
+private fn run_test_dir_parallel(shec: String, dir: String) Bool {
     entries := Os::listdir(dir);
     pos_files: [String] = [];
     neg_files: [String] = [];
@@ -311,7 +311,7 @@ fn run_test_dir_parallel_(shec: String, dir: String) Bool {
             out_bin := ".she-cache/test/pos_" + stem;
             out_txt := ".she-cache/test/pos_" + stem + ".out";
             blog := ".she-cache/test/pos_" + stem + ".log";
-            rc := Os::exec(build_sh_quote_(shec) + " build " + build_sh_quote_(src) + " -o " + build_sh_quote_(out_bin) + " -O0 > " + build_sh_quote_(blog) + " 2>&1");
+            rc := Os::exec(build_sh_quote(shec) + " build " + build_sh_quote(src) + " -o " + build_sh_quote(out_bin) + " -O0 > " + build_sh_quote(blog) + " 2>&1");
             if rc != 0 {
                 failed.add(1);
                 err_lock.update(fn(x: Int) Int {
@@ -319,7 +319,7 @@ fn run_test_dir_parallel_(shec: String, dir: String) Bool {
                     return x + 1;
                 });
             } else {
-                rrc := Os::exec(build_sh_quote_(out_bin) + " > " + build_sh_quote_(out_txt));
+                rrc := Os::exec(build_sh_quote(out_bin) + " > " + build_sh_quote(out_txt));
                 exp := (Fs::read_file(corr) catch "").trim_right();
                 act := (Fs::read_file(out_txt) catch "").trim_right();
                 if rrc == 0 and act == exp {
@@ -343,12 +343,12 @@ fn run_test_dir_parallel_(shec: String, dir: String) Bool {
             stem := Path::base(src);
             out_bin := ".she-cache/test/neg_" + stem;
             elog := ".she-cache/test/neg_" + stem + ".log";
-            rc := Os::exec(build_sh_quote_(shec) + " build " + build_sh_quote_(src) + " -o " + build_sh_quote_(out_bin) + " -O0 > " + build_sh_quote_(elog) + " 2>&1");
+            rc := Os::exec(build_sh_quote(shec) + " build " + build_sh_quote(src) + " -o " + build_sh_quote(out_bin) + " -O0 > " + build_sh_quote(elog) + " 2>&1");
             if rc != 0 {
                 passed.add(1);
                 print(".");
             } else {
-                rrc := Os::exec(build_sh_quote_(out_bin) + " >> " + build_sh_quote_(elog) + " 2>&1");
+                rrc := Os::exec(build_sh_quote(out_bin) + " >> " + build_sh_quote(elog) + " 2>&1");
                 if rrc != 0 {
                     passed.add(1);
                     print(".");
@@ -391,7 +391,7 @@ fn Build::finish(b: Build) {
     if b.step_name == "test" and b.test_dirs.length() > 0 {
         ok := true;
         for d in b.test_dirs {
-            if !run_test_dir_parallel_(b.shec, d) {
+            if !run_test_dir_parallel(b.shec, d) {
                 ok = false;
             }
         }

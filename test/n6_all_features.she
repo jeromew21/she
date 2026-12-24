@@ -1,6 +1,6 @@
 /* All-features N^2 interaction test:
    macros/comptime x generics+multi-bounds+Self x using+defaults x enums+unions+match(qualified/guards)
-   x [T;N]+Ref[T]+Slice[T]+tuples x closures+defer+try/catch(`T ! Error`) x priv fn+block comments
+   x [T;N]+Ref[T]+Slice[T]+tuples x closures+defer+try/catch(`T ! Error`) x private fn+block comments
    x Reflect+Json::try_parse/encode/decode+Serde+Regex+Time+Map+Set+Fs+Os+Scope/Channel/Mutex/AtomicInt
 */
 import "std/error.she";
@@ -70,12 +70,12 @@ Boxed[T: Describable + Combinable] :: struct {
     arr: [Int; 3],
 }
 
-priv fn merge_bounded[T: Describable + Combinable](a: Boxed[T], b: Boxed[T]) (String, T) {
+private fn merge_bounded[T: Describable + Combinable](a: Boxed[T], b: Boxed[T]) (String, T) {
     combined := a.item.combine(b.item);
     return (combined.describe(), combined);
 }
 
-priv fn eval_event(ev: Event, kind: Kind) Int {
+private fn eval_event(ev: Event, kind: Kind) Int {
     k_mul := match kind {
         Kind::Fast => 2,
         Safe => 1,
@@ -111,7 +111,7 @@ fn run_pipeline(raw: String, log: [String]) Int ! Error {
     }
     parts := spec.split(":");
     dt := try Time::parse_iso(parts[1]);
-    scaled := try n5_parse_scaled(raw); // uses helper module's `priv fn`
+    scaled := try n5_parse_scaled(raw); // uses helper module's `private fn`
 
     // Fixed array + Slice[T] mutation + Ref[T]
     fixed: [Int; 3] = [10, 20, 30];

@@ -151,45 +151,45 @@ extern fn she_rl_draw_model_ex(model_h: Int, px: Double, py: Double, pz: Double,
 extern fn she_rl_unload_model(model_h: Int);
 
 // --- Constants ---
-pub RL_FLAG_WINDOW_RESIZABLE: const = 4;
-pub RL_FLAG_MSAA_4X_HINT: const = 32;
-pub RL_FLAG_VSYNC_HINT: const = 64;
-pub RL_FLAG_WINDOW_HIGHDPI: const = 8192;
+public RL_FLAG_WINDOW_RESIZABLE: const = 4;
+public RL_FLAG_MSAA_4X_HINT: const = 32;
+public RL_FLAG_VSYNC_HINT: const = 64;
+public RL_FLAG_WINDOW_HIGHDPI: const = 8192;
 
-pub RL_CAMERA_PERSPECTIVE: const = 0;
-pub RL_CAMERA_ORTHOGRAPHIC: const = 1;
+public RL_CAMERA_PERSPECTIVE: const = 0;
+public RL_CAMERA_ORTHOGRAPHIC: const = 1;
 
-pub RL_MOUSE_LEFT: const = 0;
-pub RL_MOUSE_RIGHT: const = 1;
-pub RL_MOUSE_MIDDLE: const = 2;
+public RL_MOUSE_LEFT: const = 0;
+public RL_MOUSE_RIGHT: const = 1;
+public RL_MOUSE_MIDDLE: const = 2;
 
-pub RL_KEY_SPACE: const = 32;
-pub RL_KEY_ESCAPE: const = 256;
-pub RL_KEY_ENTER: const = 257;
-pub RL_KEY_TAB: const = 258;
-pub RL_KEY_BACKSPACE: const = 259;
-pub RL_KEY_RIGHT: const = 262;
-pub RL_KEY_LEFT: const = 263;
-pub RL_KEY_DOWN: const = 264;
-pub RL_KEY_UP: const = 265;
-pub RL_KEY_LEFT_SHIFT: const = 340;
-pub RL_KEY_LEFT_CONTROL: const = 341;
-pub RL_KEY_LEFT_ALT: const = 342;
-pub RL_KEY_LEFT_SUPER: const = 343;
+public RL_KEY_SPACE: const = 32;
+public RL_KEY_ESCAPE: const = 256;
+public RL_KEY_ENTER: const = 257;
+public RL_KEY_TAB: const = 258;
+public RL_KEY_BACKSPACE: const = 259;
+public RL_KEY_RIGHT: const = 262;
+public RL_KEY_LEFT: const = 263;
+public RL_KEY_DOWN: const = 264;
+public RL_KEY_UP: const = 265;
+public RL_KEY_LEFT_SHIFT: const = 340;
+public RL_KEY_LEFT_CONTROL: const = 341;
+public RL_KEY_LEFT_ALT: const = 342;
+public RL_KEY_LEFT_SUPER: const = 343;
 
 // --- Colors ---
 fn Rl::rgba(r: Int, g: Int, b: Int, a: Int) Int {
     return r + g * 256 + b * 65536 + a * 16777216;
 }
-pub RL_WHITE: const = 4294967295;
-pub RL_BLACK: const = 4278190080;
-pub RL_RED: const = 4278190310;
-pub RL_GREEN: const = 4281460736;
-pub RL_BLUE: const = 4294009088;
-pub RL_YELLOW: const = 4278254077;
-pub RL_GRAY: const = 4286743170;
-pub RL_DARKGRAY: const = 4283453520;
-pub RL_LIGHTGRAY: const = 4291348680;
+public RL_WHITE: const = 4294967295;
+public RL_BLACK: const = 4278190080;
+public RL_RED: const = 4278190310;
+public RL_GREEN: const = 4281460736;
+public RL_BLUE: const = 4294009088;
+public RL_YELLOW: const = 4278254077;
+public RL_GRAY: const = 4286743170;
+public RL_DARKGRAY: const = 4283453520;
+public RL_LIGHTGRAY: const = 4291348680;
 
 // --- Window, Timing & Cursor ---
 fn Rl::set_config_flags(flags: Int) { she_rl_set_config_flags(flags); }

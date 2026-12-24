@@ -58,7 +58,7 @@ fn TemplateContext::set_json(c: TemplateContext, key: String, val: Json) Templat
     return c;
 }
 
-fn tmpl_struct_to_json_[T](obj: T) Json {
+private fn tmpl_struct_to_json[T](obj: T) Json {
     parts: [String] = [];
     __builtin_reflect_to_json_all(obj, parts);
     return Json::parse(String::join(parts, ""));
@@ -66,7 +66,7 @@ fn tmpl_struct_to_json_[T](obj: T) Json {
 
 /// Reflects all fields of struct `obj` (recursively) into `c` under `key` without requiring `@[json]`.
 fn TemplateContext::set_struct[T](c: TemplateContext, key: String, obj: T) TemplateContext {
-    c.data.set(key, tmpl_struct_to_json_[T](obj));
+    c.data.set(key, tmpl_struct_to_json[T](obj));
     return c;
 }
 
@@ -94,7 +94,7 @@ fn Template::escape_html(s: String) String {
     return String::join(parts, "");
 }
 
-fn tmpl_find_matching_end_(src: String, start: Int, open_prefix: String, close_tag: String) Int {
+private fn tmpl_find_matching_end(src: String, start: Int, open_prefix: String, close_tag: String) Int {
     depth := 1;
     pos := start;
     n := src.length();
@@ -118,7 +118,7 @@ fn tmpl_find_matching_end_(src: String, start: Int, open_prefix: String, close_t
     return -1;
 }
 
-fn tmpl_find_top_else_(src: String, start: Int, end_pos: Int) Int {
+private fn tmpl_find_top_else(src: String, start: Int, end_pos: Int) Int {
     depth := 0;
     pos := start;
     while pos < end_pos {
@@ -146,7 +146,7 @@ fn tmpl_find_top_else_(src: String, start: Int, end_pos: Int) Int {
     return -1;
 }
 
-fn tmpl_json_lookup_in_(scope: Json, parts: [String]) ?Json {
+private fn tmpl_json_lookup_in(scope: Json, parts: [String]) ?Json {
     cur := scope;
     for p in parts {
         match cur {
@@ -161,7 +161,7 @@ fn tmpl_json_lookup_in_(scope: Json, parts: [String]) ?Json {
     return cur;
 }
 
-fn tmpl_json_resolve_(scopes: [Json], path: String) Json {
+private fn tmpl_json_resolve(scopes: [Json], path: String) Json {
     if path == "." {
         if scopes.length() > 0 {
             return scopes[scopes.length() - 1];
@@ -171,7 +171,7 @@ fn tmpl_json_resolve_(scopes: [Json], path: String) Json {
     parts := path.split(".");
     i := scopes.length() - 1;
     while i >= 0 {
-        found := tmpl_json_lookup_in_(scopes[i], parts);
+        found := tmpl_json_lookup_in(scopes[i], parts);
         if found != null {
             return found ?? Json::Null;
         }
@@ -180,7 +180,7 @@ fn tmpl_json_resolve_(scopes: [Json], path: String) Json {
     return Json::Null;
 }
 
-fn tmpl_json_to_str_(v: Json) String {
+private fn tmpl_json_to_str(v: Json) String {
     match v {
         Str(s) => return s,
         Int(n) => return String::from_int(n),
@@ -194,7 +194,7 @@ fn tmpl_json_to_str_(v: Json) String {
     }
 }
 
-fn tmpl_json_truthy_(v: Json) Bool {
+private fn tmpl_json_truthy(v: Json) Bool {
     match v {
         Null => return false,
         Bool(b) => return b,
@@ -206,7 +206,7 @@ fn tmpl_json_truthy_(v: Json) Bool {
     }
 }
 
-fn tmpl_render_json_scopes_(src: String, scopes: [Json]) String {
+private fn tmpl_render_json_scopes(src: String, scopes: [Json]) String {
     out: [String] = [];
     pos := 0;
     n := src.length();
@@ -228,7 +228,7 @@ fn tmpl_render_json_scopes_(src: String, scopes: [Json]) String {
                 break;
             }
             key := src.slice(open + 3, close3).trim();
-            out.append(tmpl_json_to_str_(tmpl_json_resolve_(scopes, key)));
+            out.append(tmpl_json_to_str(tmpl_json_resolve(scopes, key)));
             pos = close3 + 3;
             continue;
         }
@@ -243,24 +243,24 @@ fn tmpl_render_json_scopes_(src: String, scopes: [Json]) String {
 
         if tag.starts_with("#if ") {
             key := tag.slice(4, tag.length()).trim();
-            end_if := tmpl_find_matching_end_(src, after_tag, "{{#if ", "{{/if}}");
+            end_if := tmpl_find_matching_end(src, after_tag, "{{#if ", "{{/if}}");
             if end_if < 0 {
                 pos = after_tag;
                 continue;
             }
-            else_pos := tmpl_find_top_else_(src, after_tag, end_if);
-            val := tmpl_json_resolve_(scopes, key);
-            if tmpl_json_truthy_(val) {
+            else_pos := tmpl_find_top_else(src, after_tag, end_if);
+            val := tmpl_json_resolve(scopes, key);
+            if tmpl_json_truthy(val) {
                 branch := "";
                 if else_pos >= 0 {
                     branch = src.slice(after_tag, else_pos);
                 } else {
                     branch = src.slice(after_tag, end_if);
                 }
-                out.append(tmpl_render_json_scopes_(branch, scopes));
+                out.append(tmpl_render_json_scopes(branch, scopes));
             } else if else_pos >= 0 {
                 branch := src.slice(else_pos + 8, end_if);
-                out.append(tmpl_render_json_scopes_(branch, scopes));
+                out.append(tmpl_render_json_scopes(branch, scopes));
             }
             pos = end_if + 7;
             continue;
@@ -268,18 +268,18 @@ fn tmpl_render_json_scopes_(src: String, scopes: [Json]) String {
 
         if tag.starts_with("#each ") {
             key := tag.slice(6, tag.length()).trim();
-            end_each := tmpl_find_matching_end_(src, after_tag, "{{#each ", "{{/each}}");
+            end_each := tmpl_find_matching_end(src, after_tag, "{{#each ", "{{/each}}");
             if end_each < 0 {
                 pos = after_tag;
                 continue;
             }
             body := src.slice(after_tag, end_each);
-            val := tmpl_json_resolve_(scopes, key);
+            val := tmpl_json_resolve(scopes, key);
             match val {
                 Arr(items) => {
                     for item in items {
                         scopes.append(item);
-                        out.append(tmpl_render_json_scopes_(body, scopes));
+                        out.append(tmpl_render_json_scopes(body, scopes));
                         scopes.pop();
                     }
                 },
@@ -289,8 +289,8 @@ fn tmpl_render_json_scopes_(src: String, scopes: [Json]) String {
             continue;
         }
 
-        val := tmpl_json_resolve_(scopes, tag);
-        out.append(Template::escape_html(tmpl_json_to_str_(val)));
+        val := tmpl_json_resolve(scopes, tag);
+        out.append(Template::escape_html(tmpl_json_to_str(val)));
         pos = after_tag;
     }
     return String::join(out, "");
@@ -300,7 +300,7 @@ fn tmpl_render_json_scopes_(src: String, scopes: [Json]) String {
 /// conditionals (`{{#if flag}}`), and loops over scalar or object arrays (`{{#each items}}`).
 fn Template::render_json(src: String, data: Json) String {
     scopes := [data];
-    return tmpl_render_json_scopes_(src, scopes);
+    return tmpl_render_json_scopes(src, scopes);
 }
 
 /// Renders an HTML/text template with a `TemplateContext`.
@@ -339,5 +339,5 @@ fn Template::render_map(src: String, vars: Map[String, String]) String {
 /// html := Template::render_struct("<h1>{{title}}</h1>{{#each users}}<li>{{name}} ({{role}})</li>{{/each}}", page);
 /// ```
 fn Template::render_struct[T](src: String, obj: T) String {
-    return Template::render_json(src, tmpl_struct_to_json_[T](obj));
+    return Template::render_json(src, tmpl_struct_to_json[T](obj));
 }

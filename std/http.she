@@ -65,7 +65,7 @@ fn HttpRequest::header(req: HttpRequest, name: String) ?String {
     return req.headers.get(name.to_lower());
 }
 
-fn http_status_text_(code: Int) String {
+private fn http_status_text(code: Int) String {
     if code == 200 { return "OK"; }
     if code == 201 { return "Created"; }
     if code == 204 { return "No Content"; }
@@ -77,7 +77,7 @@ fn http_status_text_(code: Int) String {
     return "OK";
 }
 
-fn http_parse_query_(qs: String) Map[String, String] {
+private fn http_parse_query(qs: String) Map[String, String] {
     q := Map::new[String, String]();
     if qs == "" { return q; }
     pairs := qs.split("&");
@@ -206,7 +206,7 @@ fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
     return http_read_message_io(fd, false, read_until_eof_if_no_len);
 }
 
-fn http_hex_to_int_(s: String) Int {
+private fn http_hex_to_int(s: String) Int {
     clean := s.trim().to_lower();
     semi := clean.index_of(";");
     if semi >= 0 {
@@ -230,7 +230,7 @@ fn http_hex_to_int_(s: String) Int {
     return val;
 }
 
-fn http_decode_chunked_(raw: String) String {
+private fn http_decode_chunked(raw: String) String {
     parts: [String] = [];
     pos := 0;
     n := raw.length();
@@ -238,7 +238,7 @@ fn http_decode_chunked_(raw: String) String {
     while pos < n {
         crlf_idx := raw.index_of_from(crlf, pos);
         if crlf_idx < 0 { break; }
-        sz := http_hex_to_int_(raw.slice(pos, crlf_idx));
+        sz := http_hex_to_int(raw.slice(pos, crlf_idx));
         pos = crlf_idx + 2;
         if sz <= 0 { break; }
         end := pos + sz;
@@ -275,7 +275,7 @@ fn http_parse_request(raw: String) HttpRequest {
     qidx := raw_path.index_of("?");
     if qidx >= 0 {
         path = raw_path.slice(0, qidx);
-        q = http_parse_query_(raw_path.slice(qidx + 1, raw_path.length()));
+        q = http_parse_query(raw_path.slice(qidx + 1, raw_path.length()));
     }
 
     for i in 1..lines.length() {
@@ -299,19 +299,19 @@ fn http_parse_request(raw: String) HttpRequest {
     return req;
 }
 
-fn http_strip_crlf_(s: String) String {
+private fn http_strip_crlf(s: String) String {
     return s.replace("\r", "").replace("\n", "");
 }
 
-fn http_format_response_(res: HttpResponse) String {
+private fn http_format_response(res: HttpResponse) String {
     crlf := http_crlf();
     parts: [String] = [];
-    parts.append("HTTP/1.1 " + String::from_int(res.status) + " " + http_status_text_(res.status) + crlf);
+    parts.append("HTTP/1.1 " + String::from_int(res.status) + " " + http_status_text(res.status) + crlf);
     has_len := false;
     has_conn := false;
     for k in res.headers.keys() {
-        sk := http_strip_crlf_(k);
-        sv := http_strip_crlf_(res.headers.get(k) ?? "");
+        sk := http_strip_crlf(k);
+        sv := http_strip_crlf(res.headers.get(k) ?? "");
         lk := sk.to_lower();
         if lk == "content-length" { has_len = true; }
         if lk == "connection" { has_conn = true; }
@@ -370,7 +370,7 @@ fn http_parse_response(raw: String) HttpResponse {
         }
     }
     if is_chunked {
-        body = http_decode_chunked_(body);
+        body = http_decode_chunked(body);
     }
     res: HttpResponse = {
         .status = status,
@@ -440,13 +440,13 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
 
     crlf := http_crlf();
     parts: [String] = [];
-    parts.append(http_strip_crlf_(method.to_upper()) + " " + http_strip_crlf_(parsed.path) + " HTTP/1.1" + crlf);
+    parts.append(http_strip_crlf(method.to_upper()) + " " + http_strip_crlf(parsed.path) + " HTTP/1.1" + crlf);
     has_host := false;
     has_conn := false;
     has_len := false;
     for k in headers.keys() {
-        sk := http_strip_crlf_(k);
-        sv := http_strip_crlf_(headers.get(k) ?? "");
+        sk := http_strip_crlf(k);
+        sv := http_strip_crlf(headers.get(k) ?? "");
         lk := sk.to_lower();
         if lk == "host" { has_host = true; }
         if lk == "connection" { has_conn = true; }
@@ -544,7 +544,7 @@ fn HttpServer::accept_and_handle(srv: HttpServer, handler: fn(HttpRequest) HttpR
     if raw != "" {
         req := http_parse_request(raw);
         res := handler(req);
-        out := http_format_response_(res);
+        out := http_format_response(res);
         __builtin_net_write(cfd, out);
     }
     __builtin_net_close(cfd);
@@ -566,7 +566,7 @@ fn HttpServer::serve_n(srv: HttpServer, count: Int, handler: fn(HttpRequest) Htt
             if raw != "" {
                 req := http_parse_request(raw);
                 res := handler(req);
-                out := http_format_response_(res);
+                out := http_format_response(res);
                 __builtin_net_write(cfd, out);
             }
             __builtin_net_close(cfd);
@@ -597,7 +597,7 @@ fn HttpServer::serve(srv: HttpServer, handler: fn(HttpRequest) HttpResponse) {
                 if keep and !res.headers.has("connection") and !res.headers.has("Connection") {
                     res.headers.set("Connection", "keep-alive");
                 }
-                out := http_format_response_(res);
+                out := http_format_response(res);
                 if __builtin_net_write(cfd, out) < 0 {
                     break;
                 }
@@ -637,12 +637,12 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
     }
     crlf := http_crlf();
     parts: [String] = [];
-    parts.append(http_strip_crlf_(method.to_upper()) + " " + http_strip_crlf_(path) + " HTTP/1.1" + crlf);
+    parts.append(http_strip_crlf(method.to_upper()) + " " + http_strip_crlf(path) + " HTTP/1.1" + crlf);
     has_host := false;
     has_len := false;
     for k in headers.keys() {
-        sk := http_strip_crlf_(k);
-        sv := http_strip_crlf_(headers.get(k) ?? "");
+        sk := http_strip_crlf(k);
+        sv := http_strip_crlf(headers.get(k) ?? "");
         lk := sk.to_lower();
         if lk == "host" { has_host = true; }
         if lk == "content-length" { has_len = true; }
