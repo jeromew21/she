@@ -317,8 +317,9 @@ fn PulseApp::static_dir(app: PulseApp, prefix: String, dir: String) {
     }
     app.get(clean_prefix + "*file", fn(req_context: RequestContext) HttpResponse ! Error {
         rel := req_context.param("file");
-        if rel == "" or rel.contains("..") {
-            return PulseError::forbidden("invalid static path");
+        lrel := rel.to_lower();
+        if rel == "" or rel.contains("..") or rel.contains("\\") or rel.starts_with("/") or rel.contains(String::from_char_code(0)) or lrel.contains("%2e") or lrel.contains("%5c") or lrel.contains("%00") {
+            return PulseError::forbidden("forbidden: invalid static path");
         }
         full := Path::join(dir, rel);
         data := Fs::read_file(full) catch {
@@ -383,12 +384,12 @@ fn pulse_error_response_(err: Error) HttpResponse {
     msg := err.message();
     if msg.contains("not found") or msg.contains("No such file") {
         status = 404;
-    } else if msg.contains("invalid") or msg.contains("missing required") or msg.contains("empty JSON") {
-        status = 400;
     } else if msg.contains("unauthorized") {
         status = 401;
     } else if msg.contains("forbidden") {
         status = 403;
+    } else if msg.contains("invalid") or msg.contains("missing required") or msg.contains("empty JSON") {
+        status = 400;
     }
     body: PulseErrBody_ = { .error = msg, .status = status };
     return HttpResponse::json(status, Json::encode(body));

@@ -39,17 +39,18 @@ const char *she_lsp_read_msg(void) {
         }
     }
 
-    if (content_len <= 0) {
+    if (content_len <= 0 || content_len > 67108864L) {
         return "";
     }
 
     if ((size_t)content_len + 1 > g_lsp_cap) {
-        g_lsp_cap = (size_t)content_len + 1;
-        g_lsp_buf = (char *)realloc(g_lsp_buf, g_lsp_cap);
-        if (!g_lsp_buf) {
-            g_lsp_cap = 0;
+        size_t new_cap = (size_t)content_len + 1;
+        char *nb = (char *)realloc(g_lsp_buf, new_cap);
+        if (!nb) {
             return "";
         }
+        g_lsp_buf = nb;
+        g_lsp_cap = new_cap;
     }
 
     size_t got = 0;

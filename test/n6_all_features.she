@@ -1,0 +1,223 @@
+/* All-features N^2 interaction test:
+   macros/comptime x generics+multi-bounds+Self x using+defaults x enums+unions+match(qualified/guards)
+   x [T;N]+Ref[T]+Slice[T]+tuples x closures+defer+try/catch(`T ! Error`) x priv fn+block comments
+   x Reflect+Json::try_parse/encode/decode+Serde+Regex+Time+Map+Set+Fs+Os+Scope/Channel/Mutex/AtomicInt
+*/
+import "std/error.she";
+import "std/json.she";
+import "std/serde.she";
+import "std/reflect.she";
+import "std/time.she";
+import "std/regex.she";
+import "std/map.she";
+import "std/set.she";
+import "std/task.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/str.she";
+import "helpers/n5_mod_helper.she";
+
+macro fn ct_mul2(x: Int) Int {
+    return x * 2;
+}
+
+extern fn abs(x: Int) Int;
+
+Describable :: interface {
+    fn describe(self: Self) String;
+}
+
+Combinable :: interface {
+    fn combine(self: Self, other: Self) Self;
+}
+
+AuditError :: struct {
+    using base: ErrorBase,
+    stage: String,
+}
+
+fn AuditError::message(e: AuditError) String {
+    return sprintf("[%s] %s (%d)", e.stage, e.msg, e.code);
+}
+
+Kind :: enum { Fast, Safe }
+
+@[json]
+Metric :: struct {
+    @[json = "metric_name"]
+    name: String = "default",
+    val: Int = 0,
+    active: Bool = true,
+}
+
+fn Metric::describe(m: Metric) String {
+    return m.name + "=" + String::from_int(m.val);
+}
+
+fn Metric::combine(a: Metric, b: Metric) Metric {
+    return { .name = a.name, .val = a.val + b.val, .active = a.active and b.active };
+}
+
+Event :: union {
+    Tick: Int,
+    Note: String,
+    Stop,
+}
+
+Boxed[T: Describable + Combinable] :: struct {
+    item: T,
+    arr: [Int; 3],
+}
+
+priv fn merge_bounded[T: Describable + Combinable](a: Boxed[T], b: Boxed[T]) (String, T) {
+    combined := a.item.combine(b.item);
+    return (combined.describe(), combined);
+}
+
+priv fn eval_event(ev: Event, kind: Kind) Int {
+    k_mul := match kind {
+        Kind::Fast => 2,
+        Safe => 1,
+    };
+    return match ev {
+        Event::Tick(n) if n > 0 => abs(n) * k_mul,
+        Tick(_) => 0,
+        Note(s) => s.length(),
+        Event::Stop => -1,
+    };
+}
+
+fn run_pipeline(raw: String, log: [String]) Int ! Error {
+    defer log.append("pipeline_done");
+
+    re := try Regex::compile("^([a-z]+):([0-9]{4}-[0-9]{2}-[0-9]{2})$");
+    doc := try Json::try_parse(raw);
+
+    spec := match doc {
+        Json::Obj(m) => match (m.get("spec") ?? Json::Null) {
+            Json::Str(s) => s,
+            _ => {
+                eb: ErrorBase = { .msg = "missing spec", .code = 400 };
+                err: AuditError = { .base = eb, .stage = "json" };
+                return err;
+            },
+        },
+        _ => return Error::new("expected object"),
+    };
+
+    if !re.is_match(spec) {
+        return Error::new("spec mismatch");
+    }
+    parts := spec.split(":");
+    dt := try Time::parse_iso(parts[1]);
+    scaled := try n5_parse_scaled(raw); // uses helper module's `priv fn`
+
+    // Fixed array + Slice[T] mutation + Ref[T]
+    fixed: [Int; 3] = [10, 20, 30];
+    sl := fixed[0..2];
+    sl[1] = 25;
+    rbox := Ref::new(scaled + dt.year - 2000 + fixed[1]);
+
+    // Struct reflection + Json::encode/decode + Serde binary roundtrip
+    m1: Metric = { .name = parts[0], .val = rbox.val };
+    m2: Metric = { .val = #ct_mul2(3) /* nested /* block comment */ */ };
+    b1: Boxed[Metric] = { .item = m1, .arr = fixed };
+    b2: Boxed[Metric] = { .item = m2, .arr = [1, 2, 3] };
+    desc, merged := merge_bounded[Metric](b1, b2);
+    log.append(desc);
+
+    j_txt := Json::encode(merged);
+    decoded_m: Metric = {};
+    decoded_m = Json::decode(j_txt, decoded_m);
+    if decoded_m != merged {
+        return Error::new("json roundtrip mismatch");
+    }
+
+    bin := Serde::to_bytes(merged);
+    from_bin: Metric = {};
+    Serde::from_bytes(bin, from_bin);
+    if from_bin != merged {
+        return Error::new("serde roundtrip mismatch");
+    }
+
+    // Optional chaining `?.` + closure + defer
+    ev_opt: ?Event = Event::Tick(5);
+    ev_score := eval_event?(ev_opt, Kind::Fast) ?? 0;
+    acc := 0;
+    add_fn := fn(delta: Int) {
+        defer log.append("clos");
+        acc += delta;
+    };
+    add_fn(from_bin.val + ev_score);
+    return acc;
+}
+
+fn capture_err(raw: String, log: [String]) String {
+    _ := run_pipeline(raw, log) catch err {
+        return err.message();
+    };
+    return "no_err";
+}
+
+fn main() Int {
+    log: [String] = [];
+
+    // 1. Happy path across entire pipeline
+    res := run_pipeline(
+        "{\"spec\":\"alpha:2026-06-15\",\"val\":4}",
+        log
+    ) catch err {
+        println("UNEXPECTED:" + err.message());
+        return 1;
+    };
+    println("res=" + String::from_int(res), "|log=" + String::join(log, ","));
+
+    // 2. Error path (AuditError formatting)
+    err_msg := capture_err("{\"val\":1}", log);
+    println("err=" + err_msg);
+
+    // 3. Concurrency (Scope + Channel + Mutex + Thread::parallel_for + AtomicInt) x Map x Set x Fs x Os
+    ch := Channel::new[Int]();
+    mu := Mutex::new(0);
+    atom := AtomicInt::new(0);
+    seen := Set::new[Int]();
+    mp := Map::new[String, Int]();
+    total_ref := Ref::new(0);
+
+    Scope::run(fn(sc: Scope) {
+        sc.spawn(fn() {
+            for i in 1..4 {
+                ch.send(i * 10);
+            }
+            ch.close();
+        });
+        sc.spawn(fn() {
+            while true {
+                v := ch.recv() ?? -1;
+                if v < 0 { break; }
+                seen.add(v);
+                total_ref.val += v;
+                mp.set("k" + String::from_int(v), v);
+                mu.update(fn(cur: Int) Int { return cur + v; });
+            }
+        });
+    });
+
+    Thread::parallel_for(6, 2, fn(start: Int, end: Int) {
+        local := 0;
+        for i in start..end { local += 1; }
+        atom.add(local);
+    });
+
+    total := total_ref.val;
+
+    tmp_path := "/tmp/she_n6_all_features.txt";
+    Fs::write_file(tmp_path, sprintf("sum=%d,uniq=%d,atom=%d", total, seen.len(), atom.get())) catch {
+        return 2;
+    };
+    file_txt := Fs::read_file(tmp_path) catch "";
+    Os::remove(tmp_path) catch {};
+
+    println(file_txt, "|mu=" + String::from_int(mu.get()), "|m20=" + String::from_int(mp.get("k20") ?? -1));
+    return 0;
+}

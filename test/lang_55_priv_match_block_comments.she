@@ -1,0 +1,45 @@
+/* Top-level block comment
+   /* nested block comment */
+   still inside outer comment */
+import "std/json.she";
+
+Color :: enum { Red, Green, Blue }
+
+priv fn local_double(x: Int) Int {
+    return x * 2;
+}
+
+fn describe_color(c: Color) String {
+    return match c {
+        Color::Red => "red",
+        Color::Green => "green",
+        Blue => "blue",
+    };
+}
+
+fn test_json() Int ! Error {
+    doc := try Json::try_parse("{\"msg\": \"ok\", \"n\": 42}");
+    n := match doc.get("n") {
+        Json::Int(v) => v,
+        _ => -1,
+    };
+    return n;
+}
+
+fn main() Int {
+    println(local_double(21));
+    println(describe_color(Color::Red));
+    println(describe_color(Color::Blue));
+    println(test_json() catch -99);
+    bad := Json::try_parse("{broken") catch Json::Str("caught_err");
+    match bad {
+        Json::Str(s) => { println(s); },
+        _ => { println("unexpected"); },
+    }
+    trailing := Json::try_parse("123 extra") catch Json::Str("caught_trailing");
+    match trailing {
+        Json::Str(s) => { println(s); },
+        _ => { println("unexpected"); },
+    }
+    return 0;
+}

@@ -146,7 +146,7 @@ fn new_node(kind: Int, line: Int) Int {
 // Shared Diagnostic Renderer (2-span compact Rust/Zig-style diagnostics)
 // =========================================================================
 
-diag_sources := Map::new[String, String]();
+pub diag_sources := Map::new[String, String]();
 g_diag_tmp_src := "";
 fn diag_set_tmp_src(s: String) Int { g_diag_tmp_src = s; return 1; }
 

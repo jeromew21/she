@@ -93,6 +93,7 @@ typedef struct GCState {
     size_t global_cap;
     void *stack_bottom;
     size_t count;
+    size_t marked_count;
     size_t next_gc;
     bool collecting;
     GCObject *free_nodes;
@@ -114,6 +115,7 @@ static GCState g_gc = {
     .global_cap = 0,
     .stack_bottom = NULL,
     .count = 0,
+    .marked_count = 0,
     .next_gc = GC_MIN_THRESHOLD,
     .collecting = false,
     .free_nodes = NULL,
@@ -851,6 +853,7 @@ static void gc_mark_object(GCObject *obj) {
         return;
     }
     obj->marked = true;
+    g_gc.marked_count++;
     if (obj->kind == GC_STRING) {
         return;
     }
@@ -1076,6 +1079,7 @@ static void she_gc_collect_locked(void) {
         return;
     }
     g_gc.collecting = true;
+    g_gc.marked_count = 0;
 
     jmp_buf regs;
     setjmp(regs);
@@ -1123,6 +1127,8 @@ static void she_gc_collect_locked(void) {
         }
     }
 
+    size_t dead_count = g_gc.count > g_gc.marked_count ? g_gc.count - g_gc.marked_count : 0;
+    bool rebuild_table = (dead_count > g_gc.marked_count) && (g_gc.bucket_cap > 0);
     GCObject **prev = &g_gc.head;
     GCObject *cur = g_gc.head;
     while (cur != NULL) {
@@ -1134,11 +1140,27 @@ static void she_gc_collect_locked(void) {
             GCObject *unreached = cur;
             cur = cur->next;
             *prev = cur;
-            gc_table_erase(unreached->ptr);
+            if (!rebuild_table) {
+                gc_table_erase(unreached->ptr);
+            }
             if (g_gc.count > 0) {
                 g_gc.count--;
             }
             gc_free_object(unreached);
+        }
+    }
+    if (rebuild_table) {
+        memset(g_gc.buckets, 0, g_gc.bucket_cap * sizeof(GCTableEntry));
+        g_gc.bucket_used = 0;
+        size_t mask = g_gc.bucket_cap - 1;
+        for (GCObject *o = g_gc.head; o != NULL; o = o->next) {
+            size_t idx = gc_hash_ptr(o->ptr) & mask;
+            while (g_gc.buckets[idx].key != NULL) {
+                idx = (idx + 1) & mask;
+            }
+            g_gc.buckets[idx].key = o->ptr;
+            g_gc.buckets[idx].val = o;
+            g_gc.bucket_used++;
         }
     }
 
@@ -1185,7 +1207,54 @@ static void gc_maybe_collect(void) {
     }
 }
 
+static char g_empty_buf[1] = { '\0' };
+static SheString g_empty_str = { 0, g_empty_buf };
+static char g_ascii_buf[256][2];
+static SheString g_ascii_chars[256];
+static SheString g_small_int_strs[1024];
+static char g_small_int_bufs[1024][8];
+static uint64_t g_hash_seed = 0;
+static int g_ascii_inited = 0;
+
+static void she_init_static_strings(void) {
+    if (g_ascii_inited) {
+        return;
+    }
+    gc_lock();
+    if (!g_ascii_inited) {
+        for (int i = 0; i < 256; i++) {
+            g_ascii_buf[i][0] = (char)i;
+            g_ascii_buf[i][1] = '\0';
+            g_ascii_chars[i].data = g_ascii_buf[i];
+            g_ascii_chars[i].length = 1;
+        }
+        for (int i = 0; i < 1024; i++) {
+            int len = snprintf(g_small_int_bufs[i], sizeof(g_small_int_bufs[i]), "%d", i);
+            g_small_int_strs[i].length = len;
+            g_small_int_strs[i].data = g_small_int_bufs[i];
+        }
+        uint64_t seed = 0;
+#ifdef _WIN32
+        seed = (uint64_t)GetTickCount64() ^ ((uint64_t)GetCurrentProcessId() << 32) ^ (uintptr_t)&g_hash_seed;
+#else
+        FILE *uf = fopen("/dev/urandom", "rb");
+        if (uf) {
+            if (fread(&seed, 1, sizeof(seed), uf) != sizeof(seed)) {
+                seed = (uint64_t)time(NULL) ^ ((uint64_t)getpid() << 32) ^ (uintptr_t)&g_hash_seed;
+            }
+            fclose(uf);
+        } else {
+            seed = (uint64_t)time(NULL) ^ ((uint64_t)getpid() << 32) ^ (uintptr_t)&g_hash_seed;
+        }
+#endif
+        g_hash_seed = seed;
+        g_ascii_inited = 1;
+    }
+    gc_unlock();
+}
+
 void she_gc_init(void *stack_bottom) {
+    she_init_static_strings();
     g_gc.stack_bottom = stack_bottom;
     if (t_thread_rec == NULL) {
         SheThreadRecord *rec = (SheThreadRecord *)calloc(1, sizeof(SheThreadRecord));
@@ -1292,18 +1361,36 @@ void *she_alloc(int64_t size) {
         size = 1;
     }
     void *mem = calloc(1, (size_t)size);
+    if (!mem) {
+        fprintf(stderr, "Runtime error: out of memory in she_alloc\n");
+        exit(1);
+    }
     gc_maybe_collect();
     return gc_register(mem, (size_t)size, GC_RAW);
 }
 
 SheString *she_str_from_cstr(const char *s, int64_t len) {
-    if (len < 0) {
-        len = 0;
+    if (len <= 0) {
+        return &g_empty_str;
+    }
+    if (len == 1 && s != NULL) {
+        if (!g_ascii_inited) {
+            she_init_static_strings();
+        }
+        return &g_ascii_chars[(uint8_t)s[0]];
+    }
+    if ((uint64_t)len > SIZE_MAX - sizeof(SheString) - 1) {
+        fprintf(stderr, "Runtime error: string length overflow\n");
+        exit(1);
     }
     SheString *str = (SheString *)malloc(sizeof(SheString) + (size_t)len + 1);
+    if (!str) {
+        fprintf(stderr, "Runtime error: out of memory in she_str_from_cstr\n");
+        exit(1);
+    }
     str->length = len;
     str->data = (char *)(str + 1);
-    if (len > 0 && s != NULL) {
+    if (s != NULL) {
         memcpy(str->data, s, (size_t)len);
     }
     str->data[len] = '\0';
@@ -1320,8 +1407,17 @@ SheString *she_str_concat(const SheString *a, const SheString *b) {
     if (lb == 0 && a != NULL) {
         return (SheString *)a;
     }
+    if (la < 0 || lb < 0 || la > INT64_MAX - lb ||
+        (uint64_t)(la + lb) > SIZE_MAX - sizeof(SheString) - 1) {
+        fprintf(stderr, "Runtime error: string concat length overflow\n");
+        exit(1);
+    }
     int64_t total = la + lb;
     SheString *str = (SheString *)malloc(sizeof(SheString) + (size_t)total + 1);
+    if (!str) {
+        fprintf(stderr, "Runtime error: out of memory in she_str_concat\n");
+        exit(1);
+    }
     str->length = total;
     str->data = (char *)(str + 1);
     if (la > 0) {
@@ -1354,20 +1450,25 @@ int64_t she_str_len(const SheString *s) {
 
 SheString *she_str_at(const SheString *s, int64_t idx) {
     if (!s || idx < 0 || idx >= s->length) {
-        return she_str_from_cstr("", 0);
+        return &g_empty_str;
     }
-    char ch = s->data[idx];
-    return she_str_from_cstr(&ch, 1);
+    if (!g_ascii_inited) {
+        she_init_static_strings();
+    }
+    return &g_ascii_chars[(uint8_t)s->data[idx]];
 }
 
 SheString *she_str_slice(const SheString *s, int64_t start, int64_t end) {
     if (!s || s->length <= 0) {
-        return she_str_from_cstr("", 0);
+        return &g_empty_str;
     }
     int64_t lo = start < 0 ? 0 : start;
     int64_t hi = end > s->length ? s->length : end;
     if (lo >= hi) {
-        return she_str_from_cstr("", 0);
+        return &g_empty_str;
+    }
+    if (lo == 0 && hi == s->length) {
+        return (SheString *)s;
     }
     return she_str_from_cstr(s->data + lo, hi - lo);
 }
@@ -1434,13 +1535,32 @@ SheString *she_str_join(const SheList *parts, const SheString *sep) {
     int64_t sep_len = sep ? sep->length : 0;
     const char *sep_data = (sep && sep->data) ? sep->data : "";
 
+    if (sep_len < 0) {
+        sep_len = 0;
+    }
+    if (sep_len > 0 && (uint64_t)(n - 1) > (uint64_t)INT64_MAX / (uint64_t)sep_len) {
+        fprintf(stderr, "Runtime error: string join length overflow\n");
+        exit(1);
+    }
     int64_t total = (n - 1) * sep_len;
     for (int64_t i = 0; i < n; ++i) {
-        if (items[i]) {
+        if (items[i] && items[i]->length > 0) {
+            if (items[i]->length > INT64_MAX - total) {
+                fprintf(stderr, "Runtime error: string join length overflow\n");
+                exit(1);
+            }
             total += items[i]->length;
         }
     }
-    SheString *res = (SheString *)she_alloc((int64_t)sizeof(SheString) + total + 1);
+    if ((uint64_t)total > SIZE_MAX - sizeof(SheString) - 1) {
+        fprintf(stderr, "Runtime error: string join length overflow\n");
+        exit(1);
+    }
+    SheString *res = (SheString *)malloc(sizeof(SheString) + (size_t)total + 1);
+    if (!res) {
+        fprintf(stderr, "Runtime error: out of memory in she_str_join\n");
+        exit(1);
+    }
     res->length = total;
     res->data = (char *)(res + 1);
     char *dst = res->data;
@@ -1455,6 +1575,7 @@ SheString *she_str_join(const SheList *parts, const SheString *sep) {
         }
     }
     res->data[total] = '\0';
+    gc_register(res, sizeof(SheString) + (size_t)total + 1, GC_STRING);
     (void)keep_parts;
     (void)keep_sep;
     return res;
@@ -1520,30 +1641,11 @@ int32_t she_str_char_at(const SheString *s, int64_t idx) {
 }
 
 SheString *she_int_to_str(int64_t n) {
-    static SheString small_strs[256];
-    static char small_bufs[256][4];
-    static bool small_inited = false;
-    if (!small_inited) {
-        for (int i = 0; i < 256; i++) {
-            int len = 0;
-            if (i >= 100) {
-                small_bufs[i][len++] = (char)('0' + i / 100);
-                small_bufs[i][len++] = (char)('0' + (i / 10) % 10);
-                small_bufs[i][len++] = (char)('0' + i % 10);
-            } else if (i >= 10) {
-                small_bufs[i][len++] = (char)('0' + i / 10);
-                small_bufs[i][len++] = (char)('0' + i % 10);
-            } else {
-                small_bufs[i][len++] = (char)('0' + i);
-            }
-            small_bufs[i][len] = '\0';
-            small_strs[i].length = len;
-            small_strs[i].data = small_bufs[i];
-        }
-        small_inited = true;
+    if (!g_ascii_inited) {
+        she_init_static_strings();
     }
-    if (n >= 0 && n < 256) {
-        return &small_strs[n];
+    if ((uint64_t)n < 1024ULL) {
+        return &g_small_int_strs[n];
     }
     char buf[32];
     int pos = 31;
@@ -1574,16 +1676,35 @@ SheString *she_bool_to_str(int8_t v) {
 }
 
 SheString *she_json_quote_str(SheString *s) {
-    if (!s) return she_str_from_cstr("\"\"", 2);
+    if (!s || s->length <= 0) return she_str_from_cstr("\"\"", 2);
+    if ((uint64_t)s->length > (SIZE_MAX - 8) / 2) {
+        fprintf(stderr, "Runtime error: string length overflow in she_json_quote_str\n");
+        exit(1);
+    }
     size_t cap = (size_t)s->length * 2 + 4;
     char *buf = (char *)malloc(cap);
+    if (!buf) {
+        fprintf(stderr, "Runtime error: out of memory in she_json_quote_str\n");
+        exit(1);
+    }
     size_t out = 0;
     buf[out++] = '"';
     for (int64_t i = 0; i < s->length; i++) {
         unsigned char c = (unsigned char)s->data[i];
         if (out + 8 >= cap) {
+            if (cap > SIZE_MAX / 2) {
+                free(buf);
+                fprintf(stderr, "Runtime error: buffer overflow in she_json_quote_str\n");
+                exit(1);
+            }
             cap *= 2;
-            buf = (char *)realloc(buf, cap);
+            char *nb = (char *)realloc(buf, cap);
+            if (!nb) {
+                free(buf);
+                fprintf(stderr, "Runtime error: out of memory in she_json_quote_str\n");
+                exit(1);
+            }
+            buf = nb;
         }
         if (c == '"') { buf[out++] = '\\'; buf[out++] = '"'; }
         else if (c == '\\') { buf[out++] = '\\'; buf[out++] = '\\'; }
@@ -1610,13 +1731,27 @@ SheList *she_list_new(int64_t elem_size, int64_t initial_count) {
         initial_count = 0;
     }
     SheList *list = (SheList *)malloc(sizeof(SheList));
+    if (!list) {
+        fprintf(stderr, "Runtime error: out of memory in she_list_new\n");
+        exit(1);
+    }
     list->count = initial_count;
     list->capacity = initial_count;
     list->elem_size = elem_size;
     if (initial_count == 0) {
         list->data = NULL;
     } else {
+        if ((uint64_t)initial_count > SIZE_MAX / (size_t)elem_size) {
+            free(list);
+            fprintf(stderr, "Runtime error: list size overflow in she_list_new\n");
+            exit(1);
+        }
         list->data = (uint8_t *)calloc((size_t)initial_count, (size_t)elem_size);
+        if (!list->data) {
+            free(list);
+            fprintf(stderr, "Runtime error: out of memory in she_list_new\n");
+            exit(1);
+        }
     }
     gc_maybe_collect();
     return (SheList *)gc_register(list, sizeof(SheList), GC_LIST);
@@ -1627,10 +1762,27 @@ void she_list_append(SheList *list, const void *elem_ptr) {
         return;
     }
     if (list->count >= list->capacity) {
-        list->capacity = list->capacity == 0 ? 4 : list->capacity * 2;
-        list->data = (uint8_t *)realloc(list->data, (size_t)list->capacity * (size_t)list->elem_size);
+        int64_t new_cap = list->capacity == 0 ? 8 : list->capacity * 2;
+        if (list->capacity > INT64_MAX / 2 ||
+            (list->elem_size > 0 && (uint64_t)new_cap > SIZE_MAX / (size_t)list->elem_size)) {
+            fprintf(stderr, "Runtime error: list capacity overflow\n");
+            exit(1);
+        }
+        uint8_t *new_data = (uint8_t *)realloc(list->data, (size_t)new_cap * (size_t)list->elem_size);
+        if (!new_data) {
+            fprintf(stderr, "Runtime error: out of memory in she_list_append\n");
+            exit(1);
+        }
+        list->capacity = new_cap;
+        list->data = new_data;
     }
-    memcpy(list->data + list->count * list->elem_size, elem_ptr, (size_t)list->elem_size);
+    if (list->elem_size == 8) {
+        uint64_t v;
+        memcpy(&v, elem_ptr, 8);
+        ((uint64_t *)list->data)[list->count] = v;
+    } else {
+        memcpy(list->data + list->count * list->elem_size, elem_ptr, (size_t)list->elem_size);
+    }
     list->count++;
 }
 
@@ -1646,7 +1798,12 @@ void she_list_get(const SheList *list, int64_t idx, void *out_ptr, int64_t line)
                  (long long)idx, (long long)(list ? list->count : 0));
         runtime_abort(line, buf);
     }
-    memcpy(out_ptr, list->data + idx * list->elem_size, (size_t)list->elem_size);
+    if (list->elem_size == 8) {
+        uint64_t v = ((const uint64_t *)list->data)[idx];
+        memcpy(out_ptr, &v, 8);
+    } else {
+        memcpy(out_ptr, list->data + idx * list->elem_size, (size_t)list->elem_size);
+    }
 }
 
 void she_list_set(SheList *list, int64_t idx, const void *in_ptr, int64_t line) {
@@ -1656,7 +1813,13 @@ void she_list_set(SheList *list, int64_t idx, const void *in_ptr, int64_t line) 
                  (long long)idx, (long long)(list ? list->count : 0));
         runtime_abort(line, buf);
     }
-    memcpy(list->data + idx * list->elem_size, in_ptr, (size_t)list->elem_size);
+    if (list->elem_size == 8) {
+        uint64_t v;
+        memcpy(&v, in_ptr, 8);
+        ((uint64_t *)list->data)[idx] = v;
+    } else {
+        memcpy(list->data + idx * list->elem_size, in_ptr, (size_t)list->elem_size);
+    }
 }
 
 void she_array_oob(int64_t idx, int64_t len, int64_t line) {
@@ -1864,6 +2027,10 @@ SheString *she_fs_read_file(const SheString *path) {
     }
     rewind(f);
     char *buf = (char *)malloc((size_t)sz + 1);
+    if (!buf) {
+        fclose(f);
+        return NULL;
+    }
     size_t got = sz > 0 ? fread(buf, 1, (size_t)sz, f) : 0;
     fclose(f);
     SheString *res = she_str_from_cstr(buf, (int64_t)got);
@@ -1911,6 +2078,10 @@ SheList *she_fs_read_bytes(const SheString *path) {
     }
     rewind(f);
     uint8_t *buf = (uint8_t *)malloc((size_t)sz + 1);
+    if (!buf) {
+        fclose(f);
+        return NULL;
+    }
     size_t got = sz > 0 ? fread(buf, 1, (size_t)sz, f) : 0;
     fclose(f);
     SheList *list = she_list_new((int64_t)sizeof(int64_t), (int64_t)got);
@@ -1991,6 +2162,18 @@ int64_t she_bin_read_i64(const SheList *bytes, int64_t *pos) {
     return (int64_t)((zz >> 1) ^ -(int64_t)(zz & 1));
 }
 
+int64_t she_bin_read_count(const SheList *bytes, int64_t *pos) {
+    int64_t n = she_bin_read_i64(bytes, pos);
+    if (n <= 0 || !bytes || !pos || *pos < 0 || *pos >= bytes->count) {
+        return 0;
+    }
+    int64_t rem = bytes->count - *pos;
+    if (n > rem) {
+        return rem;
+    }
+    return n;
+}
+
 void she_bin_write_double(SheList *bytes, double v) {
     int64_t bits = she_double_to_bits(v);
     she_bin_write_i64(bytes, bits);
@@ -2019,14 +2202,17 @@ void she_bin_write_str(SheList *bytes, const SheString *s) {
 
 SheString *she_bin_read_str(const SheList *bytes, int64_t *pos) {
     int64_t n = she_bin_read_i64(bytes, pos);
-    if (n <= 0 || !bytes || !pos || *pos < 0 || *pos + n > bytes->count) {
-        if (n > 0 && bytes && pos && *pos >= 0 && *pos < bytes->count) {
-            n = bytes->count - *pos;
-        } else {
-            return she_str_from_cstr("", 0);
-        }
+    if (n <= 0 || !bytes || !pos || *pos < 0 || *pos >= bytes->count) {
+        return she_str_from_cstr("", 0);
+    }
+    int64_t rem = bytes->count - *pos;
+    if (n > rem) {
+        n = rem;
     }
     char *buf = (char *)malloc((size_t)n + 1);
+    if (!buf) {
+        return she_str_from_cstr("", 0);
+    }
     for (int64_t i = 0; i < n; ++i) {
         buf[i] = (char)she_bin_pop_u8(bytes, pos);
     }
@@ -2055,6 +2241,36 @@ int64_t she_fs_mtime(const SheString *path) {
     return (int64_t)st.st_mtime;
 }
 
+int64_t she_fs_append_file(const char *path, const char *content) {
+    if (!path || !content) {
+        return 0;
+    }
+    FILE *f = fopen(path, "ab");
+    if (!f) {
+        return 0;
+    }
+    size_t len = strlen(content);
+    int64_t ok = 1;
+    if (len > 0 && fwrite(content, 1, len, f) != len) {
+        ok = 0;
+    }
+    if (fclose(f) != 0) {
+        ok = 0;
+    }
+    return ok;
+}
+
+int64_t she_fs_file_size(const char *path) {
+    if (!path) {
+        return -1;
+    }
+    she_stat_t st;
+    if (she_stat_fn(path, &st) != 0) {
+        return -1;
+    }
+    return (int64_t)st.st_size;
+}
+
 int64_t she_time_now_ms(void) {
 #ifdef _WIN32
     FILETIME ft;
@@ -2081,6 +2297,7 @@ void she_time_sleep_ms(int64_t ms) {
         sched_run_next();
         return;
     }
+    she_gc_enter_blocking();
 #ifdef _WIN32
     Sleep((DWORD)ms);
 #else
@@ -2089,6 +2306,7 @@ void she_time_sleep_ms(int64_t ms) {
     ts.tv_nsec = (ms % 1000LL) * 1000000LL;
     nanosleep(&ts, NULL);
 #endif
+    she_gc_leave_blocking();
 }
 
 void she_set_args(int32_t argc, char **argv) {
@@ -2107,13 +2325,26 @@ SheList *she_sys_args(void) {
 }
 
 int64_t she_hash_str(const SheString *s) {
-    uint64_t h = 14695981039346656037ULL;
+    uint64_t h = 14695981039346656037ULL ^ g_hash_seed;
     if (s && s->data) {
-        for (int64_t i = 0; i < s->length; i++) {
-            h ^= (uint8_t)s->data[i];
+        const uint8_t *p = (const uint8_t *)s->data;
+        int64_t len = s->length;
+        int64_t i = 0;
+        while (i + 8 <= len) {
+            uint64_t w;
+            memcpy(&w, p + i, 8);
+            h ^= w;
+            h *= 1099511628211ULL;
+            i += 8;
+        }
+        while (i < len) {
+            h ^= p[i++];
             h *= 1099511628211ULL;
         }
     }
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
     return (int64_t)(h & 0x7FFFFFFFFFFFFFFFULL);
 }
 
@@ -2170,7 +2401,9 @@ static void net_wait_fd(she_sock_t fd, short events) {
     pfd.fd = fd;
     pfd.events = events;
     pfd.revents = 0;
+    she_gc_enter_blocking();
     she_poll(&pfd, 1, -1);
+    she_gc_leave_blocking();
 }
 
 int64_t she_net_listen(const SheString *host, int64_t port) {
@@ -2186,9 +2419,11 @@ int64_t she_net_listen(const SheString *host, int64_t port) {
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_port = htons((uint16_t)port);
-    if (host && host->data && host->length > 0) {
-        if (inet_pton(AF_INET, host->data, &addr.sin_addr) != 1) {
-            addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (host && host->data && host->length > 0 && strcmp(host->data, "0.0.0.0") != 0) {
+        const char *bind_ip = (strcmp(host->data, "localhost") == 0) ? "127.0.0.1" : host->data;
+        if (inet_pton(AF_INET, bind_ip, &addr.sin_addr) != 1) {
+            she_closesocket(fd);
+            return -1;
         }
     } else {
         addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -2281,9 +2516,19 @@ SheString *she_net_read(int64_t fd, int64_t max_bytes) {
     if (max_bytes <= 0) {
         return she_str_from_cstr("", 0);
     }
+    if (max_bytes > 67108864) {
+        max_bytes = 67108864;
+    }
     char *buf = (char *)malloc((size_t)max_bytes);
+    if (!buf) {
+        return she_str_from_cstr("", 0);
+    }
     for (;;) {
+#ifdef _WIN32
         int n = recv((she_sock_t)fd, buf, (int)max_bytes, 0);
+#else
+        ssize_t n = recv((she_sock_t)fd, buf, (size_t)max_bytes, 0);
+#endif
         if (n > 0) {
             SheString *s = she_str_from_cstr(buf, (int64_t)n);
             free(buf);
@@ -2316,7 +2561,13 @@ int64_t she_net_write(int64_t fd, const SheString *data) {
 #endif
     int64_t total = 0;
     while (total < data->length) {
-        int n = send((she_sock_t)fd, data->data + total, (int)(data->length - total), flags);
+        int64_t rem = data->length - total;
+        if (rem > 1073741824) rem = 1073741824;
+#ifdef _WIN32
+        int n = send((she_sock_t)fd, data->data + total, (int)rem, flags);
+#else
+        ssize_t n = send((she_sock_t)fd, data->data + total, (size_t)rem, flags);
+#endif
         if (n > 0) {
             total += (int64_t)n;
             continue;
@@ -2339,6 +2590,273 @@ void she_net_close(int64_t fd) {
     }
 }
 
+/* --- Dynamic TLS (OpenSSL / LibreSSL via dlopen / LoadLibrary) --- */
+typedef struct {
+    void *lib;
+    int tried;
+    int ok;
+    const void *(*TLS_client_method)(void);
+    void *(*SSL_CTX_new)(const void *);
+    void (*SSL_CTX_free)(void *);
+    int (*SSL_CTX_set_default_verify_paths)(void *);
+    void (*SSL_CTX_set_verify)(void *, int, void *);
+    void *(*SSL_new)(void *);
+    int (*SSL_set_fd)(void *, int);
+    long (*SSL_ctrl)(void *, int, long, void *);
+    int (*SSL_set1_host)(void *, const char *);
+    int (*SSL_connect)(void *);
+    int (*SSL_read)(void *, void *, int);
+    int (*SSL_write)(void *, const void *, int);
+    int (*SSL_shutdown)(void *);
+    void (*SSL_free)(void *);
+    int (*SSL_get_error)(const void *, int);
+} SheSslApi;
+
+static SheSslApi g_ssl_api;
+
+#define SHE_MAX_TLS_CONNS 256
+typedef struct {
+    int in_use;
+    void *ssl;
+    void *ctx;
+    int64_t fd;
+} SheTlsSlot;
+
+static SheTlsSlot g_tls_slots[SHE_MAX_TLS_CONNS];
+
+static int she_ssl_ensure_loaded(void) {
+    if (g_ssl_api.tried) {
+        return g_ssl_api.ok;
+    }
+    g_ssl_api.tried = 1;
+#ifdef _WIN32
+    const char *cands[] = { "libssl-3-x64.dll", "libssl-1_1-x64.dll", "libssl.dll", NULL };
+    HMODULE lib = NULL;
+    for (int i = 0; cands[i]; i++) {
+        lib = LoadLibraryA(cands[i]);
+        if (lib) break;
+    }
+    if (!lib) return 0;
+    #define SHE_SSL_SYM(nm) *(void **)(&g_ssl_api.nm) = (void *)GetProcAddress(lib, #nm)
+#else
+    const char *cands[] = {
+        "/opt/homebrew/opt/openssl@4/lib/libssl.dylib",
+        "/opt/homebrew/opt/openssl@3/lib/libssl.dylib",
+        "/opt/homebrew/opt/openssl@1.1/lib/libssl.dylib",
+        "/usr/local/opt/openssl@3/lib/libssl.dylib",
+        "/usr/local/opt/openssl@1.1/lib/libssl.dylib",
+        "libssl.4.dylib", "libssl.3.dylib",
+        "libssl.so.3", "libssl.so.1.1", "libssl.so",
+        "libssl.dylib", NULL
+    };
+    void *lib = NULL;
+    for (int i = 0; cands[i]; i++) {
+        lib = dlopen(cands[i], RTLD_LAZY | RTLD_LOCAL);
+        if (lib) break;
+    }
+    if (!lib) return 0;
+    #define SHE_SSL_SYM(nm) *(void **)(&g_ssl_api.nm) = dlsym(lib, #nm)
+#endif
+    g_ssl_api.lib = (void *)lib;
+    SHE_SSL_SYM(TLS_client_method);
+    if (!g_ssl_api.TLS_client_method) {
+        *(void **)(&g_ssl_api.TLS_client_method) =
+#ifdef _WIN32
+            (void *)GetProcAddress(lib, "SSLv23_client_method");
+#else
+            dlsym(lib, "SSLv23_client_method");
+#endif
+    }
+    SHE_SSL_SYM(SSL_CTX_new);
+    SHE_SSL_SYM(SSL_CTX_free);
+    SHE_SSL_SYM(SSL_CTX_set_default_verify_paths);
+    SHE_SSL_SYM(SSL_CTX_set_verify);
+    SHE_SSL_SYM(SSL_new);
+    SHE_SSL_SYM(SSL_set_fd);
+    SHE_SSL_SYM(SSL_ctrl);
+    SHE_SSL_SYM(SSL_set1_host);
+    SHE_SSL_SYM(SSL_connect);
+    SHE_SSL_SYM(SSL_read);
+    SHE_SSL_SYM(SSL_write);
+    SHE_SSL_SYM(SSL_shutdown);
+    SHE_SSL_SYM(SSL_free);
+    SHE_SSL_SYM(SSL_get_error);
+    #undef SHE_SSL_SYM
+    if (!g_ssl_api.TLS_client_method || !g_ssl_api.SSL_CTX_new || !g_ssl_api.SSL_new ||
+        !g_ssl_api.SSL_set_fd || !g_ssl_api.SSL_connect || !g_ssl_api.SSL_read ||
+        !g_ssl_api.SSL_write || !g_ssl_api.SSL_free || !g_ssl_api.SSL_CTX_free ||
+        !g_ssl_api.SSL_get_error) {
+        return 0;
+    }
+    g_ssl_api.ok = 1;
+    return 1;
+}
+
+int64_t she_tls_connect(const SheString *host, int64_t port) {
+    gc_lock();
+    int ssl_ok = she_ssl_ensure_loaded();
+    gc_unlock();
+    if (!ssl_ok || !host || !host->data) {
+        return -1;
+    }
+    int64_t fd = she_net_connect(host, port);
+    if (fd < 0) {
+        return -1;
+    }
+    const void *meth = g_ssl_api.TLS_client_method();
+    void *ctx = meth ? g_ssl_api.SSL_CTX_new(meth) : NULL;
+    if (!ctx) {
+        she_net_close(fd);
+        return -1;
+    }
+    if (!g_ssl_api.SSL_CTX_set_default_verify_paths ||
+        g_ssl_api.SSL_CTX_set_default_verify_paths(ctx) != 1 ||
+        !g_ssl_api.SSL_CTX_set_verify ||
+        !g_ssl_api.SSL_set1_host) {
+        g_ssl_api.SSL_CTX_free(ctx);
+        she_net_close(fd);
+        return -1;
+    }
+    g_ssl_api.SSL_CTX_set_verify(ctx, 1 /* SSL_VERIFY_PEER */, NULL);
+    void *ssl = g_ssl_api.SSL_new(ctx);
+    if (!ssl) {
+        g_ssl_api.SSL_CTX_free(ctx);
+        she_net_close(fd);
+        return -1;
+    }
+    g_ssl_api.SSL_set_fd(ssl, (int)fd);
+    if (g_ssl_api.SSL_ctrl) {
+        g_ssl_api.SSL_ctrl(ssl, 55 /* SSL_CTRL_SET_TLSEXT_HOSTNAME */, 0, (void *)host->data);
+    }
+    if (g_ssl_api.SSL_set1_host(ssl, host->data) != 1) {
+        g_ssl_api.SSL_free(ssl);
+        g_ssl_api.SSL_CTX_free(ctx);
+        she_net_close(fd);
+        return -1;
+    }
+    for (;;) {
+        int rc = g_ssl_api.SSL_connect(ssl);
+        if (rc == 1) {
+            break;
+        }
+        int err = g_ssl_api.SSL_get_error(ssl, rc);
+        if (err == 2 /* SSL_ERROR_WANT_READ */) {
+            net_wait_fd((she_sock_t)fd, POLLIN);
+            continue;
+        }
+        if (err == 3 /* SSL_ERROR_WANT_WRITE */) {
+            net_wait_fd((she_sock_t)fd, POLLOUT);
+            continue;
+        }
+        g_ssl_api.SSL_free(ssl);
+        g_ssl_api.SSL_CTX_free(ctx);
+        she_net_close(fd);
+        return -1;
+    }
+    gc_lock();
+    for (int i = 1; i < SHE_MAX_TLS_CONNS; i++) {
+        if (!g_tls_slots[i].in_use) {
+            g_tls_slots[i].in_use = 1;
+            g_tls_slots[i].ssl = ssl;
+            g_tls_slots[i].ctx = ctx;
+            g_tls_slots[i].fd = fd;
+            gc_unlock();
+            return (int64_t)i;
+        }
+    }
+    gc_unlock();
+    g_ssl_api.SSL_free(ssl);
+    g_ssl_api.SSL_CTX_free(ctx);
+    she_net_close(fd);
+    return -1;
+}
+
+SheString *she_tls_read(int64_t handle, int64_t max_bytes) {
+    if (handle <= 0 || handle >= SHE_MAX_TLS_CONNS || !g_tls_slots[handle].in_use || max_bytes <= 0) {
+        return she_str_from_cstr("", 0);
+    }
+    if (max_bytes > 67108864) {
+        max_bytes = 67108864;
+    }
+    char *buf = (char *)malloc((size_t)max_bytes);
+    if (!buf) {
+        return she_str_from_cstr("", 0);
+    }
+    void *ssl = g_tls_slots[handle].ssl;
+    int64_t fd = g_tls_slots[handle].fd;
+    for (;;) {
+        int n = g_ssl_api.SSL_read(ssl, buf, (int)max_bytes);
+        if (n > 0) {
+            SheString *s = she_str_from_cstr(buf, (int64_t)n);
+            free(buf);
+            return s;
+        }
+        int err = g_ssl_api.SSL_get_error(ssl, n);
+        if (err == 2 /* SSL_ERROR_WANT_READ */) {
+            net_wait_fd((she_sock_t)fd, POLLIN);
+            continue;
+        }
+        if (err == 3 /* SSL_ERROR_WANT_WRITE */) {
+            net_wait_fd((she_sock_t)fd, POLLOUT);
+            continue;
+        }
+        free(buf);
+        return she_str_from_cstr("", 0);
+    }
+}
+
+int64_t she_tls_write(int64_t handle, const SheString *data) {
+    if (handle <= 0 || handle >= SHE_MAX_TLS_CONNS || !g_tls_slots[handle].in_use) {
+        return -1;
+    }
+    if (!data || !data->data || data->length <= 0) {
+        return 0;
+    }
+    void *ssl = g_tls_slots[handle].ssl;
+    int64_t fd = g_tls_slots[handle].fd;
+    int64_t total = 0;
+    while (total < data->length) {
+        int n = g_ssl_api.SSL_write(ssl, data->data + total, (int)(data->length - total));
+        if (n > 0) {
+            total += (int64_t)n;
+            continue;
+        }
+        int err = g_ssl_api.SSL_get_error(ssl, n);
+        if (err == 2 /* SSL_ERROR_WANT_READ */) {
+            net_wait_fd((she_sock_t)fd, POLLIN);
+            continue;
+        }
+        if (err == 3 /* SSL_ERROR_WANT_WRITE */) {
+            net_wait_fd((she_sock_t)fd, POLLOUT);
+            continue;
+        }
+        return -1;
+    }
+    return total;
+}
+
+void she_tls_close(int64_t handle) {
+    gc_lock();
+    if (handle <= 0 || handle >= SHE_MAX_TLS_CONNS || !g_tls_slots[handle].in_use) {
+        gc_unlock();
+        return;
+    }
+    void *ssl = g_tls_slots[handle].ssl;
+    void *ctx = g_tls_slots[handle].ctx;
+    int64_t fd = g_tls_slots[handle].fd;
+    g_tls_slots[handle].in_use = 0;
+    g_tls_slots[handle].ssl = NULL;
+    g_tls_slots[handle].ctx = NULL;
+    g_tls_slots[handle].fd = -1;
+    gc_unlock();
+    if (g_ssl_api.SSL_shutdown) {
+        g_ssl_api.SSL_shutdown(ssl);
+    }
+    g_ssl_api.SSL_free(ssl);
+    g_ssl_api.SSL_CTX_free(ctx);
+    she_net_close(fd);
+}
+
 int64_t she_udp_bind(const SheString *host, int64_t port) {
     net_init_once();
     she_sock_t fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -2354,8 +2872,10 @@ int64_t she_udp_bind(const SheString *host, int64_t port) {
     addr.sin_family = AF_INET;
     addr.sin_port = htons((uint16_t)port);
     if (host && host->data && host->length > 0 && strcmp(host->data, "0.0.0.0") != 0) {
-        if (inet_pton(AF_INET, host->data, &addr.sin_addr) != 1) {
-            addr.sin_addr.s_addr = htonl(INADDR_ANY);
+        const char *bind_ip = (strcmp(host->data, "localhost") == 0) ? "127.0.0.1" : host->data;
+        if (inet_pton(AF_INET, bind_ip, &addr.sin_addr) != 1) {
+            she_closesocket(fd);
+            return -1;
         }
     } else {
         addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -2392,7 +2912,11 @@ int64_t she_udp_send(int64_t fd, const SheString *host, int64_t port, const SheS
         return -1;
     }
     for (;;) {
+#ifdef _WIN32
         int n = sendto((she_sock_t)fd, data->data, (int)data->length, 0, res->ai_addr, (int)res->ai_addrlen);
+#else
+        ssize_t n = sendto((she_sock_t)fd, data->data, (size_t)data->length, 0, res->ai_addr, res->ai_addrlen);
+#endif
         if (n >= 0) {
             freeaddrinfo(res);
             return (int64_t)n;
@@ -2414,11 +2938,21 @@ SheList *she_udp_recv(int64_t fd, int64_t max_bytes) {
     if (fd < 0 || max_bytes <= 0) {
         return list;
     }
+    if (max_bytes > 67108864) {
+        max_bytes = 67108864;
+    }
     char *buf = (char *)malloc((size_t)max_bytes);
+    if (!buf) {
+        return list;
+    }
     struct sockaddr_in peer;
     socklen_t plen = sizeof(peer);
     for (;;) {
+#ifdef _WIN32
         int n = recvfrom((she_sock_t)fd, buf, (int)max_bytes, 0, (struct sockaddr *)&peer, &plen);
+#else
+        ssize_t n = recvfrom((she_sock_t)fd, buf, (size_t)max_bytes, 0, (struct sockaddr *)&peer, &plen);
+#endif
         if (n >= 0) {
             char ip[INET_ADDRSTRLEN];
             ip[0] = '\0';
@@ -2620,7 +3154,16 @@ SheString *she_sprintf(const SheString *fmt, int64_t argc, const SheFmtArg *argv
                 char tmp[128];
                 int wrote = snprintf(tmp, sizeof(tmp), cfmt, (long long)a->i_val);
                 if (wrote > 0) {
-                    fmt_buf_append(&b, tmp, (size_t)wrote);
+                    if ((size_t)wrote < sizeof(tmp)) {
+                        fmt_buf_append(&b, tmp, (size_t)wrote);
+                    } else {
+                        char *dyn = (char *)malloc((size_t)wrote + 1);
+                        if (dyn) {
+                            snprintf(dyn, (size_t)wrote + 1, cfmt, (long long)a->i_val);
+                            fmt_buf_append(&b, dyn, (size_t)wrote);
+                            free(dyn);
+                        }
+                    }
                 }
             }
         } else if (conv == 'f' || conv == 'g' || conv == 'e' || conv == 'F' || conv == 'G' || conv == 'E') {
@@ -2636,7 +3179,16 @@ SheString *she_sprintf(const SheString *fmt, int64_t argc, const SheFmtArg *argv
                 char tmp[128];
                 int wrote = snprintf(tmp, sizeof(tmp), cfmt, a->d_val);
                 if (wrote > 0) {
-                    fmt_buf_append(&b, tmp, (size_t)wrote);
+                    if ((size_t)wrote < sizeof(tmp)) {
+                        fmt_buf_append(&b, tmp, (size_t)wrote);
+                    } else {
+                        char *dyn = (char *)malloc((size_t)wrote + 1);
+                        if (dyn) {
+                            snprintf(dyn, (size_t)wrote + 1, cfmt, a->d_val);
+                            fmt_buf_append(&b, dyn, (size_t)wrote);
+                            free(dyn);
+                        }
+                    }
                 }
             }
         } else {
@@ -2977,14 +3529,19 @@ SheString *she_os_exec_capture(const SheString *cmd) {
     FmtBuf b = {0};
     char chunk[4096];
     size_t got = 0;
+    she_gc_enter_blocking();
     while ((got = fread(chunk, 1, sizeof(chunk), fp)) > 0) {
-        fmt_buf_append(&b, chunk, got);
+        if (b.len < 67108864) {
+            fmt_buf_append(&b, chunk, got);
+        }
     }
 #ifdef _WIN32
     int st = _pclose(fp);
+    she_gc_leave_blocking();
     g_os_last_code = (int64_t)st;
 #else
     int st = pclose(fp);
+    she_gc_leave_blocking();
     if (st >= 0 && WIFEXITED(st)) {
         g_os_last_code = (int64_t)WEXITSTATUS(st);
     } else {
@@ -3317,13 +3874,13 @@ void she_progress_start(const SheString *msg) {
     prog_copy_msg(msg);
     g_prog_start_ms = she_time_now_ms();
     g_prog_active = 1;
-    prog_unlock();
 #ifdef _WIN32
     g_prog_thread = CreateThread(NULL, 0, she_progress_worker, NULL, 0, NULL);
     g_prog_thread_started = (g_prog_thread != NULL);
 #else
     g_prog_thread_started = (pthread_create(&g_prog_thread, NULL, she_progress_worker, NULL) == 0);
 #endif
+    prog_unlock();
 }
 
 void she_progress_update(const SheString *msg) {

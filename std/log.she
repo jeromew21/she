@@ -1,0 +1,517 @@
+/// std/log.she - High-throughput async logger inspired by `spdlog`
+/// Supports background worker thread batching, bounded queues with overflow policies,
+/// colored console sinks, rotating file sinks, custom sinks, and flush-on-level triggers.
+import "std/str.she";
+import "std/list.she";
+import "std/time.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/path.she";
+import "std/task.she";
+
+extern fn she_fs_append_file(path: String, content: String) Int;
+extern fn she_fs_file_size(path: String) Int;
+
+/// Severity level for log filtering and auto-flush triggers.
+LogLevel :: enum {
+    Trace = 0,
+    Debug = 1,
+    Info = 2,
+    Warn = 3,
+    Error = 4,
+    Critical = 5,
+    Off = 6,
+}
+
+/// Queue overflow behavior when the async queue reaches `max_queue`.
+AsyncOverflowPolicy :: enum {
+    Block = 0,
+    DropOldest = 1,
+    DropNewest = 2,
+}
+
+/// A single structured log event passed through the async queue.
+LogRecord :: struct {
+    level: LogLevel,
+    logger_name: String,
+    msg: String,
+    timestamp_ms: Int,
+}
+
+/// Output destination for formatted log records.
+LogSink :: struct {
+    kind: Int, // 0 = stdout, 1 = stderr, 2 = file, 3 = rotating_file, 4 = custom
+    color: Bool,
+    path: String,
+    max_bytes: Int,
+    max_files: Int,
+    custom_cb: ?fn(LogRecord),
+}
+
+/// Asynchronous logger backed by a dedicated OS worker thread and batched sink I/O.
+///
+/// ```she
+/// import "std/log.she";
+///
+/// log := Logger::async("app", 4096);
+/// log.add_sink(LogSink::stdout(true));
+/// log.add_sink(LogSink::rotating_file("logs/app.log", 1048576, 3));
+/// log.info("server started");
+/// log.shutdown();
+/// ```
+Logger :: struct {
+    name: String,
+    min_level: AtomicInt,
+    flush_level: AtomicInt,
+    max_queue: Int,
+    overflow: AsyncOverflowPolicy,
+    queue_mtx: SyncMutex[[LogRecord]],
+    sinks_mtx: SyncMutex[[LogSink]],
+    dropped: AtomicInt,
+    enqueued_seq: AtomicInt,
+    flushed_seq: AtomicInt,
+    closed: AtomicInt,
+    worker: ?Thread,
+}
+
+// --- LogLevel helpers ---
+
+/// Converts a `LogLevel` to its uppercase label (`"INFO"`, `"WARN"`, etc.).
+fn LogLevel::to_string(lvl: LogLevel) String {
+    return match lvl {
+        Trace => "TRACE",
+        Debug => "DEBUG",
+        Info => "INFO",
+        Warn => "WARN",
+        Error => "ERROR",
+        Critical => "CRITICAL",
+        Off => "OFF",
+    };
+}
+
+/// Converts a `LogLevel` to its numeric rank (`0..6`).
+fn LogLevel::to_int(lvl: LogLevel) Int {
+    return match lvl {
+        Trace => 0,
+        Debug => 1,
+        Info => 2,
+        Warn => 3,
+        Error => 4,
+        Critical => 5,
+        Off => 6,
+    };
+}
+
+/// Parses a case-insensitive level string (`"trace"`, `"debug"`, `"info"`, `"warn"`, `"error"`, `"critical"`, `"off"`).
+fn LogLevel::parse(s: String) LogLevel {
+    clean := s.trim().to_lower();
+    return match clean {
+        "trace" => LogLevel::Trace,
+        "debug" => LogLevel::Debug,
+        "info" => LogLevel::Info,
+        "warn" | "warning" => LogLevel::Warn,
+        "error" | "err" => LogLevel::Error,
+        "critical" | "crit" | "fatal" => LogLevel::Critical,
+        "off" => LogLevel::Off,
+        _ => LogLevel::Info,
+    };
+}
+
+fn log_level_color_(lvl: LogLevel) String {
+    esc := String::from_char_code(27);
+    return match lvl {
+        Trace => esc + "[90m",
+        Debug => esc + "[36m",
+        Info => esc + "[32m",
+        Warn => esc + "[33m",
+        Error => esc + "[31m",
+        Critical => esc + "[1;31m",
+        Off => "",
+    };
+}
+
+// --- LogSink constructors ---
+
+/// Creates a stdout console sink (`color = true` enables ANSI level colors).
+fn LogSink::stdout(color: Bool) LogSink {
+    s: LogSink = {
+        .kind = 0,
+        .color = color,
+        .path = "",
+        .max_bytes = 0,
+        .max_files = 0,
+        .custom_cb = null,
+    };
+    return s;
+}
+
+/// Creates a stderr console sink (`color = true` enables ANSI level colors).
+fn LogSink::stderr(color: Bool) LogSink {
+    s: LogSink = {
+        .kind = 1,
+        .color = color,
+        .path = "",
+        .max_bytes = 0,
+        .max_files = 0,
+        .custom_cb = null,
+    };
+    return s;
+}
+
+/// Creates an append-only file sink at `path` (creating parent directories if needed).
+fn LogSink::file(path: String) LogSink {
+    dir := Path::dir(path);
+    if dir != "" and dir != "." {
+        Os::mkdir_all(dir) catch {};
+    }
+    s: LogSink = {
+        .kind = 2,
+        .color = false,
+        .path = path,
+        .max_bytes = 0,
+        .max_files = 0,
+        .custom_cb = null,
+    };
+    return s;
+}
+
+/// Creates a size-based rotating file sink (`path` -> `path.1` .. `path.<max_files>`).
+fn LogSink::rotating_file(path: String, max_bytes: Int, max_files: Int) LogSink {
+    dir := Path::dir(path);
+    if dir != "" and dir != "." {
+        Os::mkdir_all(dir) catch {};
+    }
+    mb := max_bytes;
+    if mb < 1024 { mb = 1024; }
+    mf := max_files;
+    if mf < 1 { mf = 1; }
+    s: LogSink = {
+        .kind = 3,
+        .color = false,
+        .path = path,
+        .max_bytes = mb,
+        .max_files = mf,
+        .custom_cb = null,
+    };
+    return s;
+}
+
+/// Creates a custom sink that invokes `cb(record)` on the background logger thread.
+fn LogSink::custom(cb: fn(LogRecord)) LogSink {
+    s: LogSink = {
+        .kind = 4,
+        .color = false,
+        .path = "",
+        .max_bytes = 0,
+        .max_files = 0,
+        .custom_cb = cb,
+    };
+    return s;
+}
+
+// --- Formatting & Sink Delivery ---
+
+/// Formats a `LogRecord` as `[YYYY-MM-DDTHH:MM:SS.mmmZ] [LEVEL] [logger] message`.
+fn LogRecord::format(rec: LogRecord, colored: Bool) String {
+    ts := Time::format_iso_ms(Time::from_unix_ms(rec.timestamp_ms));
+    lvl_str := LogLevel::to_string(rec.level);
+    if colored {
+        esc := String::from_char_code(27);
+        c := log_level_color_(rec.level);
+        lvl_str = c + lvl_str + esc + "[0m";
+    }
+    if rec.logger_name != "" {
+        return "[" + ts + "] [" + lvl_str + "] [" + rec.logger_name + "] " + rec.msg;
+    }
+    return "[" + ts + "] [" + lvl_str + "] " + rec.msg;
+}
+
+fn log_rotate_files_(path: String, max_files: Int) {
+    i := max_files;
+    while i >= 1 {
+        dst := path + "." + String::from_int(i);
+        src := path;
+        if i > 1 {
+            src = path + "." + String::from_int(i - 1);
+        }
+        if Fs::exists(src) {
+            if Fs::exists(dst) {
+                Os::remove(dst) catch {};
+            }
+            Os::rename(src, dst) catch {};
+        }
+        i -= 1;
+    }
+}
+
+fn log_write_batch_to_sink_(sink: LogSink, batch: [LogRecord]) {
+    if batch.length() == 0 { return; }
+    if sink.kind == 0 {
+        buf: [String] = [];
+        for rec in batch {
+            buf.append(LogRecord::format(rec, sink.color));
+        }
+        print(buf.join("\n") + "\n");
+        return;
+    }
+    if sink.kind == 1 {
+        buf: [String] = [];
+        for rec in batch {
+            buf.append(LogRecord::format(rec, sink.color));
+        }
+        __builtin_eprint(buf.join("\n") + "\n");
+        return;
+    }
+    if sink.kind == 2 {
+        buf: [String] = [];
+        for rec in batch {
+            buf.append(LogRecord::format(rec, false));
+        }
+        _ok := she_fs_append_file(sink.path, buf.join("\n") + "\n");
+        return;
+    }
+    if sink.kind == 3 {
+        for rec in batch {
+            line := LogRecord::format(rec, false) + "\n";
+            sz := she_fs_file_size(sink.path);
+            if sz >= 0 and sz + line.length() > sink.max_bytes {
+                log_rotate_files_(sink.path, sink.max_files);
+            }
+            _ok := she_fs_append_file(sink.path, line);
+        }
+        return;
+    }
+    if sink.kind == 4 {
+        cb := sink.custom_cb;
+        if cb != null {
+            f := cb ?? fn(_r: LogRecord) {};
+            for rec in batch {
+                f(rec);
+            }
+        }
+    }
+}
+
+fn log_worker_loop_(l: Logger) {
+    while true {
+        batch := l.queue_mtx.with(fn(q: [LogRecord]) [LogRecord] {
+            if q.length() == 0 {
+                return [];
+            }
+            out: [LogRecord] = [];
+            for item in q {
+                out.append(item);
+            }
+            while q.length() > 0 {
+                List::delete(q, q.length() - 1);
+            }
+            return out;
+        });
+
+        if batch.length() > 0 {
+            sinks_snap := l.sinks_mtx.with(fn(ss: [LogSink]) [LogSink] {
+                cp: [LogSink] = [];
+                for s in ss { cp.append(s); }
+                return cp;
+            });
+            for s in sinks_snap {
+                log_write_batch_to_sink_(s, batch);
+            }
+            l.flushed_seq.add(batch.length());
+            continue;
+        }
+
+        if l.closed.get() != 0 {
+            break;
+        }
+        Time::sleep_ms(2);
+    }
+}
+
+// --- Logger Construction & Configuration ---
+
+/// Creates an async `Logger` with `name`, bounded `max_queue` capacity, and overflow `policy`.
+/// Starts a dedicated background worker thread immediately.
+fn Logger::with_policy(name: String, max_queue: Int, policy: AsyncOverflowPolicy) Logger {
+    cap := max_queue;
+    if cap < 16 { cap = 16; }
+    empty_q: [LogRecord] = [];
+    empty_s: [LogSink] = [];
+    l: Logger = {
+        .name = name,
+        .min_level = AtomicInt::new(LogLevel::to_int(LogLevel::Info)),
+        .flush_level = AtomicInt::new(LogLevel::to_int(LogLevel::Error)),
+        .max_queue = cap,
+        .overflow = policy,
+        .queue_mtx = SyncMutex::new(empty_q),
+        .sinks_mtx = SyncMutex::new(empty_s),
+        .dropped = AtomicInt::new(0),
+        .enqueued_seq = AtomicInt::new(0),
+        .flushed_seq = AtomicInt::new(0),
+        .closed = AtomicInt::new(0),
+        .worker = null,
+    };
+    t := Thread::spawn(fn() {
+        log_worker_loop_(l);
+    });
+    l.worker = t;
+    return l;
+}
+
+/// Creates an async `Logger` with `DropOldest` overflow policy (non-blocking).
+fn Logger::async(name: String, max_queue: Int) Logger {
+    return Logger::with_policy(name, max_queue, AsyncOverflowPolicy::DropOldest);
+}
+
+/// Creates a standard async `Logger` with a colored stdout sink and 8,192-record queue.
+fn Logger::stdout_color(name: String) Logger {
+    l := Logger::async(name, 8192);
+    l.add_sink(LogSink::stdout(true));
+    return l;
+}
+
+/// Adds an output `LogSink` to `l`.
+fn Logger::add_sink(l: Logger, sink: LogSink) {
+    l.sinks_mtx.with(fn(ss: [LogSink]) Int {
+        ss.append(sink);
+        return ss.length();
+    });
+}
+
+/// Sets the minimum `LogLevel` emitted by `l`.
+fn Logger::set_level(l: Logger, lvl: LogLevel) {
+    l.min_level.set(LogLevel::to_int(lvl));
+}
+
+/// Sets the auto-flush threshold level (default: `LogLevel::Error`).
+fn Logger::flush_on(l: Logger, lvl: LogLevel) {
+    l.flush_level.set(LogLevel::to_int(lvl));
+}
+
+/// Returns the number of records dropped due to queue overflow.
+fn Logger::dropped_count(l: Logger) Int {
+    return l.dropped.get();
+}
+
+/// Blocks until all records enqueued so far have been written to all sinks.
+fn Logger::flush(l: Logger) {
+    target := l.enqueued_seq.get();
+    while l.flushed_seq.get() < target {
+        if l.closed.get() != 0 and l.flushed_seq.get() >= l.enqueued_seq.get() {
+            break;
+        }
+        Time::sleep_ms(1);
+    }
+}
+
+/// Flushes all pending log records, stops the background worker thread, and joins it.
+fn Logger::shutdown(l: Logger) {
+    l.flush();
+    l.closed.set(1);
+    w := l.worker;
+    if w != null {
+        fallback_t: Thread = { .handle = -1 };
+        t := w ?? fallback_t;
+        if t.handle >= 0 {
+            t.join();
+        }
+        l.worker = null;
+    }
+}
+
+// --- Logging Methods ---
+
+/// Enqueues a log message at `lvl` asynchronously (returns immediately unless `Block` policy is full).
+fn Logger::log(l: Logger, lvl: LogLevel, msg: String) {
+    rank := LogLevel::to_int(lvl);
+    if rank < l.min_level.get() or rank >= 6 {
+        return;
+    }
+    if l.closed.get() != 0 {
+        return;
+    }
+
+    rec: LogRecord = {
+        .level = lvl,
+        .logger_name = l.name,
+        .msg = msg,
+        .timestamp_ms = Time::now_ms(),
+    };
+
+    enqueued := false;
+    while !enqueued {
+        if l.closed.get() != 0 { return; }
+        state := l.queue_mtx.with(fn(q: [LogRecord]) Int {
+            if q.length() < l.max_queue {
+                q.append(rec);
+                return 1;
+            }
+            return match l.overflow {
+                DropOldest => {
+                    List::delete(q, 0);
+                    q.append(rec);
+                    return 2;
+                },
+                DropNewest => 3,
+                Block => 0,
+            };
+        });
+        if state == 1 {
+            l.enqueued_seq.add(1);
+            enqueued = true;
+        } else if state == 2 {
+            l.dropped.add(1);
+            enqueued = true;
+        } else if state == 3 {
+            l.dropped.add(1);
+            return;
+        } else {
+            Time::sleep_ms(1);
+        }
+    }
+
+    if rank >= l.flush_level.get() {
+        l.flush();
+    }
+}
+
+fn Logger::trace(l: Logger, msg: String) { l.log(LogLevel::Trace, msg); }
+fn Logger::debug(l: Logger, msg: String) { l.log(LogLevel::Debug, msg); }
+fn Logger::info(l: Logger, msg: String) { l.log(LogLevel::Info, msg); }
+fn Logger::warn(l: Logger, msg: String) { l.log(LogLevel::Warn, msg); }
+fn Logger::error(l: Logger, msg: String) { l.log(LogLevel::Error, msg); }
+fn Logger::critical(l: Logger, msg: String) { l.log(LogLevel::Critical, msg); }
+
+// --- Global Default Logger ---
+
+/// Namespace for the global default async logger (`Log::info`, `Log::flush`, `Log::shutdown`).
+Log :: struct {}
+
+g_default_logger_: ?Logger = null;
+g_default_logger_mtx_ := SyncMutex::new(0);
+
+fn log_default_init_() Logger {
+    g_default_logger_mtx_.with(fn(_v: Int) Int {
+        if g_default_logger_ == null {
+            g_default_logger_ = Logger::stdout_color("default");
+        }
+        return 0;
+    });
+    return g_default_logger_ ?? Logger::stdout_color("default");
+}
+
+/// Returns the global default async `Logger` (lazy-initialized with colored stdout).
+fn Log::default() Logger {
+    return log_default_init_();
+}
+
+/// Sets the minimum level on the global default logger.
+fn Log::set_level(lvl: LogLevel) { Log::default().set_level(lvl); }
+fn Log::trace(msg: String) { Log::default().trace(msg); }
+fn Log::debug(msg: String) { Log::default().debug(msg); }
+fn Log::info(msg: String) { Log::default().info(msg); }
+fn Log::warn(msg: String) { Log::default().warn(msg); }
+fn Log::error(msg: String) { Log::default().error(msg); }
+fn Log::critical(msg: String) { Log::default().critical(msg); }
+fn Log::flush() { Log::default().flush(); }
+fn Log::shutdown() { Log::default().shutdown(); }

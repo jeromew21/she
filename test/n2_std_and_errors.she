@@ -6,7 +6,7 @@ import "std/time.she";
 import "std/json.she";
 import "std/str.she";
 
-fn parse_and_match_dates(inputs: [String], log: [String]) Int ! String {
+fn parse_and_match_dates(inputs: [String], log: [String]) Int ! Error {
     defer log.append("done_dates");
     re := try Regex::compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}");
     seen := Set::new[String]();

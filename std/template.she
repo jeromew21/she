@@ -127,10 +127,12 @@ fn tmpl_find_top_else_(src: String, start: Int, end_pos: Int) Int {
         if next_else < 0 or next_else >= end_pos {
             return -1;
         }
-        if next_if >= 0 and next_if < next_else and next_if < end_pos {
+        has_if := next_if >= 0 and next_if < next_else and next_if < end_pos;
+        has_end := next_end >= 0 and next_end < next_else and next_end < end_pos;
+        if has_if and (!has_end or next_if < next_end) {
             depth += 1;
             pos = next_if + 6;
-        } else if next_end >= 0 and next_end < next_else and next_end < end_pos {
+        } else if has_end {
             if depth > 0 { depth = depth - 1; }
             pos = next_end + 7;
         } else {

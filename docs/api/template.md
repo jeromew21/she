@@ -121,7 +121,7 @@ conditionals (`{{#if flag}}`), and loops over scalar or object arrays (`{{#each 
 fn Template::render_json(src: String, data: Json) String
 ```
 
-_Defined at [`std/template.she:298`](https://github.com/jeromew21/she/blob/main/std/template.she#L298)_
+_Defined at [`std/template.she:300`](https://github.com/jeromew21/she/blob/main/std/template.she#L300)_
 
 ### `Template::render`
 
@@ -140,7 +140,7 @@ html := Template::render("<h1>{{title}}</h1>{{#each items}}<li>{{.}}</li>{{/each
 fn Template::render(src: String, ctx: TemplateContext) String
 ```
 
-_Defined at [`std/template.she:313`](https://github.com/jeromew21/she/blob/main/std/template.she#L313)_
+_Defined at [`std/template.she:315`](https://github.com/jeromew21/she/blob/main/std/template.she#L315)_
 
 ### `Template::render_map`
 
@@ -150,7 +150,7 @@ Renders `src` from a `Map[String, String]`.
 fn Template::render_map(src: String, vars: Map[String, String]) String
 ```
 
-_Defined at [`std/template.she:318`](https://github.com/jeromew21/she/blob/main/std/template.she#L318)_
+_Defined at [`std/template.she:320`](https://github.com/jeromew21/she/blob/main/std/template.she#L320)_
 
 ### `Template::render_struct[T]`
 
@@ -171,4 +171,4 @@ html := Template::render_struct("<h1>{{title}}</h1>{{#each users}}<li>{{name}} (
 fn Template::render_struct[T](src: String, obj: T) String
 ```
 
-_Defined at [`std/template.she:338`](https://github.com/jeromew21/she/blob/main/std/template.she#L338)_
+_Defined at [`std/template.she:340`](https://github.com/jeromew21/she/blob/main/std/template.she#L340)_

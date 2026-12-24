@@ -16,7 +16,9 @@ Map[K, V] :: struct {
     vals: [V],
     alive: [Bool],
     buckets: [Int],
-    meta: [Int],
+    len_val: Int,
+    cap_val: Int,
+    used_val: Int,
 }
 ```
 
@@ -38,7 +40,7 @@ count := m.get("apples") ?? 0;
 fn Map::new[K, V]() Map[K, V]
 ```
 
-_Defined at [`std/map.she:20`](https://github.com/jeromew21/she/blob/main/std/map.she#L20)_
+_Defined at [`std/map.she:22`](https://github.com/jeromew21/she/blob/main/std/map.she#L22)_
 
 ### `Map::len[K, V]`
 
@@ -46,7 +48,7 @@ _Defined at [`std/map.she:20`](https://github.com/jeromew21/she/blob/main/std/ma
 fn Map::len[K, V](m: Map[K, V]) Int
 ```
 
-_Defined at [`std/map.she:33`](https://github.com/jeromew21/she/blob/main/std/map.she#L33)_
+_Defined at [`std/map.she:35`](https://github.com/jeromew21/she/blob/main/std/map.she#L35)_
 
 ### `Map::set[K, V]`
 
@@ -54,7 +56,7 @@ _Defined at [`std/map.she:33`](https://github.com/jeromew21/she/blob/main/std/ma
 fn Map::set[K, V](m: Map[K, V], key: K, val: V)
 ```
 
-_Defined at [`std/map.she:66`](https://github.com/jeromew21/she/blob/main/std/map.she#L66)_
+_Defined at [`std/map.she:99`](https://github.com/jeromew21/she/blob/main/std/map.she#L99)_
 
 ### `Map::has[K, V]`
 
@@ -62,7 +64,7 @@ _Defined at [`std/map.she:66`](https://github.com/jeromew21/she/blob/main/std/ma
 fn Map::has[K, V](m: Map[K, V], key: K) Bool
 ```
 
-_Defined at [`std/map.she:113`](https://github.com/jeromew21/she/blob/main/std/map.she#L113)_
+_Defined at [`std/map.she:152`](https://github.com/jeromew21/she/blob/main/std/map.she#L152)_
 
 ### `Map::get[K, V]`
 
@@ -70,7 +72,7 @@ _Defined at [`std/map.she:113`](https://github.com/jeromew21/she/blob/main/std/m
 fn Map::get[K, V](m: Map[K, V], key: K) ?V
 ```
 
-_Defined at [`std/map.she:117`](https://github.com/jeromew21/she/blob/main/std/map.she#L117)_
+_Defined at [`std/map.she:156`](https://github.com/jeromew21/she/blob/main/std/map.she#L156)_
 
 ### `Map::delete[K, V]`
 
@@ -78,7 +80,7 @@ _Defined at [`std/map.she:117`](https://github.com/jeromew21/she/blob/main/std/m
 fn Map::delete[K, V](m: Map[K, V], key: K) Bool
 ```
 
-_Defined at [`std/map.she:123`](https://github.com/jeromew21/she/blob/main/std/map.she#L123)_
+_Defined at [`std/map.she:171`](https://github.com/jeromew21/she/blob/main/std/map.she#L171)_
 
 ### `Map::keys[K, V]`
 
@@ -86,4 +88,4 @@ _Defined at [`std/map.she:123`](https://github.com/jeromew21/she/blob/main/std/m
 fn Map::keys[K, V](m: Map[K, V]) [K]
 ```
 
-_Defined at [`std/map.she:133`](https://github.com/jeromew21/she/blob/main/std/map.she#L133)_
+_Defined at [`std/map.she:181`](https://github.com/jeromew21/she/blob/main/std/map.she#L181)_

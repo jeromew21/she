@@ -9,6 +9,7 @@ WsConn :: struct {
     fd: Int,
     is_client: Bool,
     closed: Bool,
+    is_tls: Bool,
 }
 
 WsServer :: struct {
@@ -151,16 +152,39 @@ fn ws_accept_key_(client_key: String) String {
     return ws_base64_(ws_sha1_bytes_(client_key.trim() + guid));
 }
 
-fn ws_read_exact_(fd: Int, count: Int) String {
+fn ws_read_exact_(fd: Int, is_tls: Bool, count: Int) String {
     buf := "";
     while buf.length() < count {
-        chunk := __builtin_net_read(fd, count - buf.length());
+        chunk := http_io_read(fd, is_tls, count - buf.length());
         if chunk == "" {
             return "";
         }
         buf += chunk;
     }
     return buf;
+}
+
+g_ws_rng_state_ := 0;
+
+fn ws_rand_byte_() Int {
+    if g_ws_rng_state_ == 0 {
+        g_ws_rng_state_ = (__builtin_time_now_ms() * 6364136223846793005) ^ (__builtin_os_pid() * 1442695040888963407) ^ 2654435761;
+        if g_ws_rng_state_ == 0 { g_ws_rng_state_ = 88172645463325252; }
+    }
+    x := g_ws_rng_state_;
+    x = x ^ (x << 13);
+    x = x ^ (x >> 7);
+    x = x ^ (x << 17);
+    g_ws_rng_state_ = x;
+    return (x >> 8) & 255;
+}
+
+fn ws_gen_key_() String {
+    raw: [Int] = [];
+    for _ in 0..16 {
+        raw.append(ws_rand_byte_());
+    }
+    return ws_base64_(raw);
 }
 
 fn ws_send_frame_(ws: WsConn, opcode: Int, payload: String) Bool {
@@ -186,16 +210,19 @@ fn ws_send_frame_(ws: WsConn, opcode: Int, payload: String) Bool {
 
     body := payload;
     if ws.is_client {
-        m0 := 19; m1 := 55; m2 := 131; m3 := 217;
+        m0 := ws_rand_byte_();
+        m1 := ws_rand_byte_();
+        m2 := ws_rand_byte_();
+        m3 := ws_rand_byte_();
         hdr = hdr + String::from_char_code(m0) + String::from_char_code(m1) + String::from_char_code(m2) + String::from_char_code(m3);
         mkey := [m0, m1, m2, m3];
-        masked := "";
+        mparts: [String] = [];
         for i in 0..plen {
-            masked = masked + String::from_char_code(payload.byte_at(i) ^ mkey[i % 4]);
+            mparts.append(String::from_char_code(payload.byte_at(i) ^ mkey[i % 4]));
         }
-        body = masked;
+        body = String::join(mparts, "");
     }
-    return __builtin_net_write(ws.fd, hdr + body) >= 0;
+    return http_io_write(ws.fd, ws.is_tls, hdr + body) >= 0;
 }
 
 fn WsConn::send(ws: WsConn, msg: String) Bool {
@@ -206,17 +233,17 @@ fn WsConn::close(ws: WsConn) {
     if !ws.closed and ws.fd >= 0 {
         ws_send_frame_(ws, 8, "");
         ws.closed = true;
-        __builtin_net_close(ws.fd);
+        http_io_close(ws.fd, ws.is_tls);
         ws.fd = -1;
     }
 }
 
 fn WsConn::recv(ws: WsConn) ?String {
     while !ws.closed and ws.fd >= 0 {
-        h2 := ws_read_exact_(ws.fd, 2);
+        h2 := ws_read_exact_(ws.fd, ws.is_tls, 2);
         if h2 == "" {
             ws.closed = true;
-            __builtin_net_close(ws.fd);
+            http_io_close(ws.fd, ws.is_tls);
             ws.fd = -1;
             return null;
         }
@@ -227,21 +254,25 @@ fn WsConn::recv(ws: WsConn) ?String {
         plen := b1 & 127;
 
         if plen == 126 {
-            ext := ws_read_exact_(ws.fd, 2);
+            ext := ws_read_exact_(ws.fd, ws.is_tls, 2);
             if ext == "" { ws.close(); return null; }
             plen = ((ext.byte_at(0) & 255) << 8) | (ext.byte_at(1) & 255);
         } else if plen == 127 {
-            ext := ws_read_exact_(ws.fd, 8);
+            ext := ws_read_exact_(ws.fd, ws.is_tls, 8);
             if ext == "" { ws.close(); return null; }
             plen = 0;
             for i in 0..8 {
                 plen = (plen << 8) | (ext.byte_at(i) & 255);
             }
         }
+        if plen < 0 or plen > 16777216 {
+            ws.close();
+            return null;
+        }
 
         mkey := [0, 0, 0, 0];
         if masked {
-            mk := ws_read_exact_(ws.fd, 4);
+            mk := ws_read_exact_(ws.fd, ws.is_tls, 4);
             if mk == "" { ws.close(); return null; }
             for i in 0..4 {
                 mkey[i] = mk.byte_at(i) & 255;
@@ -250,14 +281,14 @@ fn WsConn::recv(ws: WsConn) ?String {
 
         payload := "";
         if plen > 0 {
-            payload = ws_read_exact_(ws.fd, plen);
+            payload = ws_read_exact_(ws.fd, ws.is_tls, plen);
             if payload == "" { ws.close(); return null; }
             if masked {
-                unmasked := "";
+                uparts: [String] = [];
                 for i in 0..plen {
-                    unmasked = unmasked + String::from_char_code(payload.byte_at(i) ^ mkey[i % 4]);
+                    uparts.append(String::from_char_code(payload.byte_at(i) ^ mkey[i % 4]));
                 }
-                payload = unmasked;
+                payload = String::join(uparts, "");
             }
         }
 
@@ -289,34 +320,44 @@ fn Ws::connect(url: String) WsConn ! Error {
     u := url;
     if u.starts_with("ws://") {
         u = "http://" + u.slice(5, u.length());
+    } else if u.starts_with("wss://") {
+        u = "https://" + u.slice(6, u.length());
     }
     parsed := http_parse_url(u);
     if parsed.error != "" {
         return Error::new("invalid WebSocket URL: " + parsed.error);
     }
-    fd := __builtin_net_connect(parsed.host, parsed.port);
+    fd := -1;
+    if parsed.is_tls {
+        fd = __builtin_tls_connect(parsed.host, parsed.port);
+    } else {
+        fd = __builtin_net_connect(parsed.host, parsed.port);
+    }
     if fd < 0 {
         return Error::new("failed to connect to " + parsed.host + ":" + String::from_int(parsed.port));
     }
 
     crlf := http_crlf();
-    key := "dGhlIHNhbXBsZSBub25jZQ==";
+    key := ws_gen_key_();
     req := "GET " + parsed.path + " HTTP/1.1" + crlf +
            "Host: " + parsed.host + ":" + String::from_int(parsed.port) + crlf +
            "Upgrade: websocket" + crlf +
            "Connection: Upgrade" + crlf +
            "Sec-WebSocket-Key: " + key + crlf +
            "Sec-WebSocket-Version: 13" + crlf + crlf;
-    if __builtin_net_write(fd, req) < 0 {
-        __builtin_net_close(fd);
+    if http_io_write(fd, parsed.is_tls, req) < 0 {
+        http_io_close(fd, parsed.is_tls);
         return Error::new("failed to write WebSocket handshake");
     }
-    raw := http_read_message(fd, false);
-    if !raw.contains("101") {
-        __builtin_net_close(fd);
+    raw := http_read_message_io(fd, parsed.is_tls, false);
+    resp := http_parse_response(raw);
+    expected_acc := ws_accept_key_(key);
+    got_acc := (resp.headers.get("sec-websocket-accept") ?? "").trim();
+    if resp.status != 101 or got_acc != expected_acc {
+        http_io_close(fd, parsed.is_tls);
         return Error::new("WebSocket handshake rejected");
     }
-    conn: WsConn = { .fd = fd, .is_client = true, .closed = false };
+    conn: WsConn = { .fd = fd, .is_client = true, .closed = false, .is_tls = parsed.is_tls };
     return conn;
 }
 
@@ -373,7 +414,7 @@ fn WsServer::serve_n(srv: WsServer, count: Int, handler: fn(WsConn)) {
                 __builtin_net_close(cfd);
                 return;
             }
-            conn: WsConn = { .fd = cfd, .is_client = false, .closed = false };
+            conn: WsConn = { .fd = cfd, .is_client = false, .closed = false, .is_tls = false };
             handler(conn);
             conn.close();
         });
@@ -411,7 +452,7 @@ fn WsServer::serve(srv: WsServer, handler: fn(WsConn)) {
                 __builtin_net_close(cfd);
                 return;
             }
-            conn: WsConn = { .fd = cfd, .is_client = false, .closed = false };
+            conn: WsConn = { .fd = cfd, .is_client = false, .closed = false, .is_tls = false };
             handler(conn);
             conn.close();
         });

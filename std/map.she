@@ -7,7 +7,9 @@ Map[K, V] :: struct {
     vals: [V],
     alive: [Bool],
     buckets: [Int],
-    meta: [Int],
+    len_val: Int,
+    cap_val: Int,
+    used_val: Int,
 }
 
 /// Creates a new empty hash map `Map[K, V]`.
@@ -26,69 +28,103 @@ fn Map::new[K, V]() Map[K, V] {
     keys: [K] = [];
     vals: [V] = [];
     alive: [Bool] = [];
-    m: Map[K, V] = { .keys = keys, .vals = vals, .alive = alive, .buckets = buckets, .meta = [0, cap, 0] };
+    m: Map[K, V] = { .keys = keys, .vals = vals, .alive = alive, .buckets = buckets, .len_val = 0, .cap_val = cap, .used_val = 0 };
     return m;
 }
 
 fn Map::len[K, V](m: Map[K, V]) Int {
-    return m.meta[0];
+    return m.len_val;
 }
 
 fn map_rehash_[K, V](m: Map[K, V]) {
-    old_cap := m.meta[1];
+    old_cap := m.cap_val;
     new_cap := old_cap;
-    if m.meta[0] * 2 >= old_cap {
+    if m.len_val * 2 >= old_cap {
         new_cap = old_cap * 2;
     }
+    buckets := m.buckets;
     for i in 0..old_cap {
-        m.buckets[i] = -1;
+        buckets[i] = -1;
     }
     for i in old_cap..new_cap {
-        m.buckets.append(-1);
+        buckets.append(-1);
     }
-    m.meta[1] = new_cap;
-    m.meta[2] = m.meta[0];
+    m.cap_val = new_cap;
+    m.used_val = m.len_val;
+    mask := new_cap - 1;
 
-    for i in 0..m.keys.length() {
-        if m.alive[i] {
-            idx := Hash::of(m.keys[i]) % new_cap;
+    old_keys := m.keys;
+    old_n := old_keys.length();
+    if m.len_val == old_n {
+        for i in 0..old_n {
+            idx := Hash::of(old_keys[i]) & mask;
             for step in 0..new_cap {
-                pos := (idx + step) % new_cap;
-                if m.buckets[pos] == -1 {
-                    m.buckets[pos] = i;
+                pos := (idx + step) & mask;
+                if buckets[pos] == -1 {
+                    buckets[pos] = i;
+                    break;
+                }
+            }
+        }
+        return;
+    }
+
+    old_vals := m.vals;
+    old_alive := m.alive;
+    new_keys: [K] = [];
+    new_vals: [V] = [];
+    new_alive: [Bool] = [];
+    for i in 0..old_n {
+        if old_alive[i] {
+            ni := new_keys.length();
+            k := old_keys[i];
+            new_keys.append(k);
+            new_vals.append(old_vals[i]);
+            new_alive.append(true);
+            idx := Hash::of(k) & mask;
+            for step in 0..new_cap {
+                pos := (idx + step) & mask;
+                if buckets[pos] == -1 {
+                    buckets[pos] = ni;
                     break;
                 }
             }
         }
     }
+    m.keys = new_keys;
+    m.vals = new_vals;
+    m.alive = new_alive;
 }
 
 fn Map::set[K, V](m: Map[K, V], key: K, val: V) {
-    if (m.meta[2] + 1) * 10 >= m.meta[1] * 7 {
+    if (m.used_val + 1) * 10 >= m.cap_val * 7 {
         map_rehash_(m);
     }
-    cap := m.meta[1];
-    idx := Hash::of(key) % cap;
+    cap := m.cap_val;
+    mask := cap - 1;
+    idx := Hash::of(key) & mask;
+    buckets := m.buckets;
+    keys := m.keys;
     first_tomb := -1;
     for step in 0..cap {
-        pos := (idx + step) % cap;
-        b := m.buckets[pos];
+        pos := (idx + step) & mask;
+        b := buckets[pos];
         if b == -1 {
             target := pos;
             if first_tomb >= 0 {
                 target = first_tomb;
             } else {
-                m.meta[2] += 1;
+                m.used_val += 1;
             }
-            entry_idx := m.keys.length();
-            m.keys.append(key);
+            entry_idx := keys.length();
+            keys.append(key);
             m.vals.append(val);
             m.alive.append(true);
-            m.buckets[target] = entry_idx;
-            m.meta[0] += 1;
+            buckets[target] = entry_idx;
+            m.len_val += 1;
             return;
         }
-        if b >= 0 and m.keys[b] == key {
+        if b >= 0 and keys[b] == key {
             m.vals[b] = val;
             return;
         }
@@ -99,13 +135,16 @@ fn Map::set[K, V](m: Map[K, V], key: K, val: V) {
 }
 
 fn map_find_bucket_[K, V](m: Map[K, V], key: K) Int {
-    cap := m.meta[1];
-    idx := Hash::of(key) % cap;
+    cap := m.cap_val;
+    mask := cap - 1;
+    idx := Hash::of(key) & mask;
+    buckets := m.buckets;
+    keys := m.keys;
     for step in 0..cap {
-        pos := (idx + step) % cap;
-        b := m.buckets[pos];
+        pos := (idx + step) & mask;
+        b := buckets[pos];
         if b == -1 { return -1; }
-        if b >= 0 and m.keys[b] == key { return pos; }
+        if b >= 0 and keys[b] == key { return pos; }
     }
     return -1;
 }
@@ -115,9 +154,18 @@ fn Map::has[K, V](m: Map[K, V], key: K) Bool {
 }
 
 fn Map::get[K, V](m: Map[K, V], key: K) ?V {
-    pos := map_find_bucket_(m, key);
-    if pos < 0 { return null; }
-    return m.vals[m.buckets[pos]];
+    cap := m.cap_val;
+    mask := cap - 1;
+    idx := Hash::of(key) & mask;
+    buckets := m.buckets;
+    keys := m.keys;
+    for step in 0..cap {
+        pos := (idx + step) & mask;
+        b := buckets[pos];
+        if b == -1 { return null; }
+        if b >= 0 and keys[b] == key { return m.vals[b]; }
+    }
+    return null;
 }
 
 fn Map::delete[K, V](m: Map[K, V], key: K) Bool {
@@ -126,7 +174,7 @@ fn Map::delete[K, V](m: Map[K, V], key: K) Bool {
     entry_idx := m.buckets[pos];
     m.alive[entry_idx] = false;
     m.buckets[pos] = -2;
-    m.meta[0] -= 1;
+    m.len_val -= 1;
     return true;
 }
 

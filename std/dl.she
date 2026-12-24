@@ -35,5 +35,8 @@ fn Dl::call1[T](fn_addr: Int, arg0: T) Int {
 
 /// Closes the shared library handle `lib`.
 fn Dl::close(lib: Dl) {
-    she_dl_close(lib.handle);
+    if lib.handle != 0 {
+        she_dl_close(lib.handle);
+        lib.handle = 0;
+    }
 }

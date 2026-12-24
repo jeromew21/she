@@ -22,7 +22,7 @@ DateTime :: struct {
 }
 ```
 
-_Defined at [`std/time.she:4`](https://github.com/jeromew21/she/blob/main/std/time.she#L4)_
+_Defined at [`std/time.she:5`](https://github.com/jeromew21/she/blob/main/std/time.she#L5)_
 
 ## Functions
 
@@ -34,7 +34,7 @@ Returns the current timestamp in milliseconds.
 fn Time::now_ms() Int
 ```
 
-_Defined at [`std/time.she:15`](https://github.com/jeromew21/she/blob/main/std/time.she#L15)_
+_Defined at [`std/time.she:16`](https://github.com/jeromew21/she/blob/main/std/time.she#L16)_
 
 ### `Time::sleep_ms`
 
@@ -44,7 +44,7 @@ Sleeps the current OS thread for `ms` milliseconds.
 fn Time::sleep_ms(ms: Int)
 ```
 
-_Defined at [`std/time.she:20`](https://github.com/jeromew21/she/blob/main/std/time.she#L20)_
+_Defined at [`std/time.she:21`](https://github.com/jeromew21/she/blob/main/std/time.she#L21)_
 
 ### `Time::from_unix_ms`
 
@@ -54,7 +54,7 @@ Converts a Unix timestamp in milliseconds to a UTC `DateTime`.
 fn Time::from_unix_ms(unix_ms: Int) DateTime
 ```
 
-_Defined at [`std/time.she:53`](https://github.com/jeromew21/she/blob/main/std/time.she#L53)_
+_Defined at [`std/time.she:54`](https://github.com/jeromew21/she/blob/main/std/time.she#L54)_
 
 ### `Time::to_unix_ms`
 
@@ -64,7 +64,7 @@ Converts a UTC `DateTime` to a Unix timestamp in milliseconds.
 fn Time::to_unix_ms(dt: DateTime) Int
 ```
 
-_Defined at [`std/time.she:88`](https://github.com/jeromew21/she/blob/main/std/time.she#L88)_
+_Defined at [`std/time.she:89`](https://github.com/jeromew21/she/blob/main/std/time.she#L89)_
 
 ### `Time::now_utc`
 
@@ -74,7 +74,7 @@ Returns the current UTC `DateTime`.
 fn Time::now_utc() DateTime
 ```
 
-_Defined at [`std/time.she:105`](https://github.com/jeromew21/she/blob/main/std/time.she#L105)_
+_Defined at [`std/time.she:106`](https://github.com/jeromew21/she/blob/main/std/time.she#L106)_
 
 ### `Time::format_iso`
 
@@ -84,7 +84,7 @@ Formats `dt` as ISO-8601 UTC (`YYYY-MM-DDTHH:MM:SSZ`).
 fn Time::format_iso(dt: DateTime) String
 ```
 
-_Defined at [`std/time.she:110`](https://github.com/jeromew21/she/blob/main/std/time.she#L110)_
+_Defined at [`std/time.she:111`](https://github.com/jeromew21/she/blob/main/std/time.she#L111)_
 
 ### `Time::format_iso_ms`
 
@@ -94,7 +94,7 @@ Formats `dt` as ISO-8601 UTC with milliseconds (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
 fn Time::format_iso_ms(dt: DateTime) String
 ```
 
-_Defined at [`std/time.she:115`](https://github.com/jeromew21/she/blob/main/std/time.she#L115)_
+_Defined at [`std/time.she:116`](https://github.com/jeromew21/she/blob/main/std/time.she#L116)_
 
 ### `Time::parse_iso`
 
@@ -108,7 +108,7 @@ print(Time::format_iso(dt));
 ```
 
 ```she
-fn Time::parse_iso(s: String) DateTime ! String
+fn Time::parse_iso(s: String) DateTime ! Error
 ```
 
-_Defined at [`std/time.she:142`](https://github.com/jeromew21/she/blob/main/std/time.she#L142)_
+_Defined at [`std/time.she:143`](https://github.com/jeromew21/she/blob/main/std/time.she#L143)_

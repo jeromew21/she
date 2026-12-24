@@ -41,7 +41,7 @@ Payload :: union {
     Empty,
 }
 
-fn parse_year_tag(iso: String) Int ! String {
+fn parse_year_tag(iso: String) Int ! Error {
     dt := try Time::parse_iso(iso);
     y := dt.year;
     return match y {
@@ -74,7 +74,7 @@ fn guarded_op(n: Int, log: [String]) Int ! Bool {
     };
 }
 
-fn regex_slice_set(input: String) (Int, Bool, Bool) ! String {
+fn regex_slice_set(input: String) (Int, Bool, Bool) ! Error {
     re := try Regex::compile("[a-z]+");
     ms := re.find_all(input);
     uniq := Set::new[String]();

@@ -87,34 +87,18 @@ fn codec_read_u8_(c: Codec) Int {
 }
 
 fn codec_write_i64_(c: Codec, v: Int) {
-    zz := 0;
-    if v >= 0 {
-        zz = v * 2;
-    } else {
-        zz = (0 - v) * 2 - 1;
-    }
-    tmp: [Int] = [];
-    for _ in 0..8 {
-        q := zz / 256;
-        tmp.append(zz - q * 256);
-        zz = q;
-    }
-    j := 7;
-    while j >= 0 {
-        c.bytes.append(tmp[j]);
-        j -= 1;
+    for sh in 0..8 {
+        shift := (7 - sh) * 8;
+        c.bytes.append((v >> shift) & 255);
     }
 }
 
 fn codec_read_i64_(c: Codec) Int {
-    zz := 0;
+    v := 0;
     for _ in 0..8 {
-        zz = zz * 256 + codec_read_u8_(c);
+        v = (v << 8) | (codec_read_u8_(c) & 255);
     }
-    if (zz - (zz / 2) * 2) == 0 {
-        return zz / 2;
-    }
-    return 0 - ((zz + 1) / 2);
+    return v;
 }
 
 fn codec_write_str_raw_(c: Codec, s: String) {
@@ -127,6 +111,13 @@ fn codec_write_str_raw_(c: Codec, s: String) {
 
 fn codec_read_str_raw_(c: Codec) String {
     n := codec_read_i64_(c);
+    rem := c.bytes.length() - c.pos;
+    if n <= 0 or rem <= 0 {
+        return "";
+    }
+    if n > rem {
+        n = rem;
+    }
     out := "";
     for _ in 0..n {
         out += String::from_char_code(codec_read_u8_(c));
@@ -175,6 +166,14 @@ fn Codec::int_list(c: Codec, val: [Int]) [Int] {
         return val;
     }
     n := codec_read_i64_(c);
+    rem := c.bytes.length() - c.pos;
+    max_items := rem / 8;
+    if n <= 0 or max_items <= 0 {
+        return [];
+    }
+    if n > max_items {
+        n = max_items;
+    }
     out: [Int] = [];
     for _ in 0..n {
         out.append(codec_read_i64_(c));
@@ -189,6 +188,14 @@ fn Codec::str_list(c: Codec, val: [String]) [String] {
         return val;
     }
     n := codec_read_i64_(c);
+    rem := c.bytes.length() - c.pos;
+    max_items := rem / 8;
+    if n <= 0 or max_items <= 0 {
+        return [];
+    }
+    if n > max_items {
+        n = max_items;
+    }
     out: [String] = [];
     for _ in 0..n {
         out.append(codec_read_str_raw_(c));
@@ -205,8 +212,9 @@ fn Codec::to_bytes(c: Codec) [Int] {
 fn Codec::to_hex(c: Codec) String {
     out := "";
     for b in c.bytes {
-        hi := b / 16;
-        lo := b - hi * 16;
+        ub := b & 255;
+        hi := ub / 16;
+        lo := ub - hi * 16;
         out += codec_hex_digit_(hi) + codec_hex_digit_(lo);
     }
     return out;

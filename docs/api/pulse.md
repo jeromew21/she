@@ -93,7 +93,7 @@ PulseErrBody_ :: struct {
 }
 ```
 
-_Defined at [`std/pulse.she:376`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L376)_
+_Defined at [`std/pulse.she:377`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L377)_
 
 ## Functions
 
@@ -395,7 +395,7 @@ Dispatches a single `HttpRequest` through middleware and routes, returning an `H
 fn PulseApp::dispatch(app: PulseApp, req: HttpRequest) HttpResponse
 ```
 
-_Defined at [`std/pulse.she:398`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L398)_
+_Defined at [`std/pulse.she:399`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L399)_
 
 ### `PulseApp::listen_addr`
 
@@ -405,7 +405,7 @@ Starts the HTTP server on `host:port` and serves requests using cooperative fibe
 fn PulseApp::listen_addr(app: PulseApp, host: String, port: Int)
 ```
 
-_Defined at [`std/pulse.she:432`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L432)_
+_Defined at [`std/pulse.she:433`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L433)_
 
 ### `PulseApp::listen`
 
@@ -415,4 +415,4 @@ Starts the HTTP server on `127.0.0.1:port`.
 fn PulseApp::listen(app: PulseApp, port: Int)
 ```
 
-_Defined at [`std/pulse.she:441`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L441)_
+_Defined at [`std/pulse.she:442`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L442)_

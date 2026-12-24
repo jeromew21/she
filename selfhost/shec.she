@@ -168,26 +168,127 @@ fn find_runtime_lib(exe_path: String) String {
     return "libshe_runtime.a";
 }
 
+fn shec_dir_(p: String) String {
+    s := -1;
+    i := p.length() - 1;
+    while i >= 0 {
+        b := p.byte_at(i);
+        if b == 47 or b == 92 {
+            s = i;
+            break;
+        }
+        i -= 1;
+    }
+    if s < 0 { return "."; }
+    if s == 0 { return "/"; }
+    return p.slice(0, s);
+}
+
+fn shec_join_(a: String, b: String) String {
+    if a == "" or a == "." { return b; }
+    if a.ends_with("/") or a.ends_with("\\") { return a + b; }
+    return a + "/" + b;
+}
+
+fn shec_resolve_import_(cur_file: String, imp: String) String {
+    dir := shec_dir_(cur_file);
+    cand := imp;
+    if dir != "." and dir != "" {
+        cand = shec_join_(dir, imp);
+    }
+    if Fs::exists(cand) { return cand; }
+    if Fs::exists(imp) { return imp; }
+    exe_dir := shec_dir_(g_exe_path);
+    if exe_dir != "." and exe_dir != "" {
+        c1 := shec_join_(exe_dir, imp);
+        if Fs::exists(c1) { return c1; }
+        c2 := shec_join_(exe_dir, "../lib/she/" + imp);
+        if Fs::exists(c2) { return c2; }
+        c3 := shec_join_(exe_dir, "../" + imp);
+        if Fs::exists(c3) { return c3; }
+    }
+    return cand;
+}
+
+fn shec_collect_imports_(root: String) [String] {
+    visited := Map::new[String, Bool]();
+    queue: [String] = [root];
+    visited.set(root, true);
+    qi := 0;
+    while qi < queue.length() {
+        cur := queue[qi];
+        qi += 1;
+        src := Fs::read_file(cur) catch "";
+        if src == "" { continue; }
+        for raw_line in src.split("\n") {
+            line := raw_line.trim();
+            if !line.starts_with("import") { continue; }
+            q1 := line.index_of("\"");
+            if q1 < 0 { continue; }
+            rest := line[q1 + 1..];
+            q2 := rest.index_of("\"");
+            if q2 <= 0 { continue; }
+            imp := rest[..q2];
+            resolved := shec_resolve_import_(cur, imp);
+            if !visited.has(resolved) {
+                visited.set(resolved, true);
+                queue.append(resolved);
+            }
+        }
+    }
+    return queue;
+}
+
+fn shec_fnv1a_hex_(s: String) String {
+    h := 2166136261;
+    for i in 0..s.length() {
+        h = (h ^ (s.byte_at(i) & 255)) * 16777619;
+    }
+    hex_chars := "0123456789abcdef";
+    out := "";
+    v := h;
+    for shift in 0..16 {
+        nib := (v >> ((15 - shift) * 4)) & 15;
+        out = out + hex_chars[nib];
+    }
+    return out;
+}
+
+fn shec_sh_quote_(s: String) String {
+    if Os::platform() == "windows" {
+        return "\"" + s.replace("\"", "\\\"") + "\"";
+    }
+    return "'" + s.replace("'", "'\\''") + "'";
+}
+
 fn run_project_build(args: [String]) Int {
     Os::mkdir_all(".she-cache") catch {};
     cache_bin := ".she-cache/build_bin";
     if Os::platform() == "windows" {
         cache_bin = ".she-cache/build_bin.exe";
     }
-    bm := Fs::mtime("build.she");
     cm := Fs::mtime(cache_bin);
     sm := Fs::mtime(g_exe_path);
-    if cm < 0 or bm > cm or sm > cm {
-        b_cmd := g_exe_path + " build build.she -o " + cache_bin + " -O0";
+    needs_build := cm < 0 or sm > cm;
+    if !needs_build {
+        for dep in shec_collect_imports_("build.she") {
+            if Fs::mtime(dep) > cm {
+                needs_build = true;
+                break;
+            }
+        }
+    }
+    if needs_build {
+        b_cmd := shec_sh_quote_(g_exe_path) + " build build.she -o " + shec_sh_quote_(cache_bin) + " -O0";
         brc := Os::exec(b_cmd);
         if brc != 0 {
             return brc;
         }
     }
     Os::setenv("SHE_BUILD_SHEC", g_exe_path);
-    fwd: [String] = [cache_bin];
+    fwd: [String] = [shec_sh_quote_(cache_bin)];
     for idx in 1..args.length() {
-        fwd.append(args[idx]);
+        fwd.append(shec_sh_quote_(args[idx]));
     }
     return Os::exec(fwd.join(" "));
 }
@@ -224,7 +325,7 @@ fn main_driver() Int {
 
     if args[1] == "test" {
         if Fs::exists("test/run_tests.sh") {
-            return Os::exec("bash test/run_tests.sh " + args[0]);
+            return Os::exec("bash test/run_tests.sh " + shec_sh_quote_(args[0]));
         }
         println("[Error] test/run_tests.sh not found in current directory.");
         return 1;
@@ -408,7 +509,7 @@ fn main_driver() Int {
 
     pic_flag := "";
     link_mode_flags := "";
-    link_rt := " " + rt_lib;
+    link_rt := " " + shec_sh_quote_(rt_lib);
     if shared_mode {
         link_rt = "";
         if plat == "macos" {
@@ -429,14 +530,69 @@ fn main_driver() Int {
     }
 
     rc := 0;
-    if chunks.length() == 1 {
-        cmd := cc_bin + " " + opt_flag + pic_flag + link_mode_flags + " -Wno-override-module " + ll_path + link_rt + " -o " + out_path + extra_args + sys_libs;
+    obj_cache_dir := ".she-cache/obj";
+    use_obj_cache := true;
+    Os::mkdir_all(obj_cache_dir) catch {
+        use_obj_cache = false;
+    };
+    if use_obj_cache {
+        n_chunks := chunks.length();
+        chunk_lls: [String] = [];
+        chunk_os: [String] = [];
+        tmp_os: [String] = [];
+        cache_targets: [String] = [];
+        c_cmds: [String] = [];
+        now_ms := String::from_int(__builtin_time_now_ms());
+        for k in 0..n_chunks {
+            ks := String::from_int(k);
+            key_hash := shec_fnv1a_hex_(chunks[k] + "|" + opt_flag + "|" + pic_flag + "|" + plat);
+            cached_o := obj_cache_dir + "/" + key_hash + ".o";
+            if Fs::exists(cached_o) {
+                chunk_os.append(shec_sh_quote_(cached_o));
+            } else {
+                c_ll := ll_path + "." + ks + ".ll";
+                tmp_o := obj_cache_dir + "/" + key_hash + "." + now_ms + "." + ks + ".tmp.o";
+                Fs::write_file(c_ll, chunks[k]) catch err {
+                    if show_progress { __builtin_progress_stop(); }
+                    println("[Error] Could not write LLVM IR to " + c_ll + " (" + err.message() + ")");
+                    return 1;
+                };
+                chunk_lls.append(c_ll);
+                tmp_os.append(tmp_o);
+                cache_targets.append(cached_o);
+                chunk_os.append(shec_sh_quote_(cached_o));
+                c_cmds.append(cc_bin + " " + opt_flag + pic_flag + " -c -Wno-override-module " + shec_sh_quote_(c_ll) + " -o " + shec_sh_quote_(tmp_o));
+            }
+        }
+        if c_cmds.length() > 0 {
+            rc = she_os_exec_parallel(c_cmds);
+            if rc == 0 {
+                for ci in 0..tmp_os.length() {
+                    Os::rename(tmp_os[ci], cache_targets[ci]) catch {};
+                }
+            }
+        }
+        for c_ll in chunk_lls {
+            Os::remove(c_ll) catch {};
+        }
+        if rc == 0 {
+            obj_args := String::join(chunk_os, " ");
+            l_cmd := cc_bin + " " + opt_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
+            rc = Os::exec(l_cmd);
+        } else {
+            for t_o in tmp_os {
+                Os::remove(t_o) catch {};
+            }
+        }
+    } else if chunks.length() == 1 {
+        cmd := cc_bin + " " + opt_flag + pic_flag + link_mode_flags + " -Wno-override-module " + shec_sh_quote_(ll_path) + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
         rc = Os::exec(cmd);
         Os::remove(ll_path) catch {};
     } else {
         n_chunks := chunks.length();
         chunk_lls: [String] = [];
         chunk_os: [String] = [];
+        chunk_os_q: [String] = [];
         c_cmds: [String] = [];
         for k in 0..n_chunks {
             ks := String::from_int(k);
@@ -449,12 +605,13 @@ fn main_driver() Int {
             };
             chunk_lls.append(c_ll);
             chunk_os.append(c_o);
-            c_cmds.append(cc_bin + " " + opt_flag + pic_flag + " -c -Wno-override-module " + c_ll + " -o " + c_o);
+            chunk_os_q.append(shec_sh_quote_(c_o));
+            c_cmds.append(cc_bin + " " + opt_flag + pic_flag + " -c -Wno-override-module " + shec_sh_quote_(c_ll) + " -o " + shec_sh_quote_(c_o));
         }
         rc = she_os_exec_parallel(c_cmds);
         if rc == 0 {
-            obj_args := String::join(chunk_os, " ");
-            l_cmd := cc_bin + " " + opt_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + out_path + extra_args + sys_libs;
+            obj_args := String::join(chunk_os_q, " ");
+            l_cmd := cc_bin + " " + opt_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
             rc = Os::exec(l_cmd);
         }
         for k in 0..n_chunks {
@@ -500,7 +657,7 @@ fn main_driver() Int {
         __builtin_eprint(hdr + dtl);
     }
     if run_mode {
-        run_rc := Os::exec(out_path);
+        run_rc := Os::exec(shec_sh_quote_(out_path));
         Os::remove(out_path) catch {};
         if run_rc != 0 { return 1; }
     }

@@ -155,7 +155,7 @@ Recursively removes `path` if it exists (cross-platform).
 fn Build::remove_dir(b: Build, path: String)
 ```
 
-_Defined at [`std/build.she:167`](https://github.com/jeromew21/she/blob/main/std/build.she#L167)_
+_Defined at [`std/build.she:174`](https://github.com/jeromew21/she/blob/main/std/build.she#L174)_
 
 ### `build_collect_she_deps`
 
@@ -163,7 +163,7 @@ _Defined at [`std/build.she:167`](https://github.com/jeromew21/she/blob/main/std
 fn build_collect_she_deps(shec: String, root: String) [String]
 ```
 
-_Defined at [`std/build.she:196`](https://github.com/jeromew21/she/blob/main/std/build.she#L196)_
+_Defined at [`std/build.she:208`](https://github.com/jeromew21/she/blob/main/std/build.she#L208)_
 
 ### `build_needs_rebuild`
 
@@ -171,7 +171,7 @@ _Defined at [`std/build.she:196`](https://github.com/jeromew21/she/blob/main/std
 fn build_needs_rebuild(shec: String, t: BuildTarget, force: Bool) Bool
 ```
 
-_Defined at [`std/build.she:226`](https://github.com/jeromew21/she/blob/main/std/build.she#L226)_
+_Defined at [`std/build.she:238`](https://github.com/jeromew21/she/blob/main/std/build.she#L238)_
 
 ### `Build::build_target`
 
@@ -179,7 +179,7 @@ _Defined at [`std/build.she:226`](https://github.com/jeromew21/she/blob/main/std
 fn Build::build_target(b: Build, t: BuildTarget) Bool
 ```
 
-_Defined at [`std/build.she:241`](https://github.com/jeromew21/she/blob/main/std/build.she#L241)_
+_Defined at [`std/build.she:253`](https://github.com/jeromew21/she/blob/main/std/build.she#L253)_
 
 ### `Build::run_target`
 
@@ -187,7 +187,7 @@ _Defined at [`std/build.she:241`](https://github.com/jeromew21/she/blob/main/std
 fn Build::run_target(b: Build, t: BuildTarget) Int
 ```
 
-_Defined at [`std/build.she:263`](https://github.com/jeromew21/she/blob/main/std/build.she#L263)_
+_Defined at [`std/build.she:275`](https://github.com/jeromew21/she/blob/main/std/build.she#L275)_
 
 ### `Build::finish`
 
@@ -195,4 +195,4 @@ _Defined at [`std/build.she:263`](https://github.com/jeromew21/she/blob/main/std
 fn Build::finish(b: Build)
 ```
 
-_Defined at [`std/build.she:359`](https://github.com/jeromew21/she/blob/main/std/build.she#L359)_
+_Defined at [`std/build.she:373`](https://github.com/jeromew21/she/blob/main/std/build.she#L373)_

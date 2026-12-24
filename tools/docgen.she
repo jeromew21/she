@@ -182,7 +182,11 @@ fn parse_module(rel_path: String, src: String) DocModule {
         pending = [];
 
         work := tr;
-        if work.starts_with("pub ") {
+        is_priv := false;
+        if work.starts_with("priv ") {
+            is_priv = true;
+            work = work.slice(5, work.length()).trim();
+        } else if work.starts_with("pub ") {
             work = work.slice(4, work.length()).trim();
         }
 
@@ -193,7 +197,7 @@ fn parse_module(rel_path: String, src: String) DocModule {
             base_nm := nm;
             br := nm.index_of("[");
             if br > 0 { base_nm = nm.slice(0, br).trim(); }
-            if nm != "" and !base_nm.ends_with("_") {
+            if nm != "" and !is_priv and !base_nm.ends_with("_") {
                 sig := work;
                 ob := sig.index_of("{");
                 if ob >= 0 {
@@ -752,9 +756,9 @@ function renderRoadmap() {
     <div class="roadmap-sec" id="rm-done">
       <h3><span class="badge st-done">Shipped</span> Completed Foundations</h3>
       <div class="roadmap-item"><strong>Self-Hosted Compiler &amp; Fixed-Point Bootstrap</strong><p>Lexer, parser, typechecker, comptime/macros, and LLVM IR codegen in <code>selfhost/*.she</code> with verified stage-2 == stage-3 IR.</p></div>
-      <div class="roadmap-item"><strong>Core Type System</strong><p>Fixed-size value arrays <code>[T; N]</code>, <code>Ref[T]</code>, <code>Slice[T]</code>, generics with interface bounds, <code>union</code>/<code>enum</code>/<code>struct</code>/<code>cstruct</code>, tuples, closures, <code>defer</code>, <code>?T</code> optionals, <code>! E</code> error propagation, and module-private functions (<code>fn helper_()</code>).</p></div>
+      <div class="roadmap-item"><strong>Core Type System</strong><p>Fixed-size value arrays <code>[T; N]</code>, <code>Ref[T]</code>, <code>Slice[T]</code>, generics with interface bounds, <code>union</code>/<code>enum</code>/<code>struct</code>/<code>cstruct</code>, tuples, closures, <code>defer</code>, <code>?T</code> optionals, <code>T ! Error</code> error propagation, and module-private functions (<code>priv fn</code>).</p></div>
       <div class="roadmap-item"><strong>Fast Parallel Builds &amp; Tooling</strong><p>8-way parallel LLVM compilation (<code>posix_spawn</code> / <code>CreateProcess</code>), pure-<code>she</code> build system (<code>std/build.she</code>), <code>she-lsp</code> + VS Code extension, and searchable API docs.</p></div>
-      <div class="roadmap-item"><strong>Standard Library &amp; Test Suite</strong><p>26 stdlib modules (fibers, channels, OS threads, HTTP/WebSockets, opt-in JSON/Serde, regex, reflection, Raylib) backed by 246 tests + type-system fuzzer.</p></div>
+      <div class="roadmap-item"><strong>Standard Library &amp; Test Suite</strong><p>28 stdlib modules (fibers, channels, OS threads, HTTP/WebSockets, Pulse, async logging, opt-in JSON/Serde, regex, reflection, Raylib) backed by 252 tests + security/malformed-input fuzzers.</p></div>
     </div>
     <div class="roadmap-sec" id="rm-09">
       <h3><span class="badge st-next">0.9</span> Polish, Tooling &amp; Portability</h3>

@@ -48,7 +48,7 @@ cmake --install build --prefix ~/.local # Install shec, she-lsp, runtime, and st
 shec run hello.she                    # Compile and run
 shec build app.she -o app             # Compile to a native binary (-O2 default)
 shec build app.she -o app -O0         # Optimization level (-O0..-O3)
-shec build app.she -o app -g          # Emit DWARF debug line info
+shec build app.she -o app -g          # Emit full DWARF debug info (locals, params, structs, lines)
 shec build app.she -o app --emit-ll   # Emit LLVM IR (app.ll)
 shec build mod.she -o mod.dylib --shared # Build a shared library (.dylib/.so/.dll)
 shec build app.she -q                 # Suppress build progress output (--quiet)
@@ -250,8 +250,12 @@ Any function can be namespaced with `Namespace::name(...)`. Namespaces are used 
 - **Enum variants and helpers** (`Key::Space`, `Key::from_int(32)`)
 - **Union constructors** (`Shape::Circle(10)`)
 
-#### Module-Private Functions (`*_`)
-Any non-`extern` function whose name ends with `_` (such as `fn helper_()` or `fn Point::helper_()`) is **module-private**: the compiler rejects calls to it from other files, mangles it per module so different files can define the same helper name without collisions, and excludes it from generated API docs and cross-module LSP completions.
+#### Module-Private Functions (`priv fn`)
+Any non-`extern` function marked `priv fn` (such as `priv fn helper()` or `priv fn Point::helper()`) is **module-private**: the compiler rejects calls to it from other files, mangles it per module so different files can define the same helper name without collisions, and excludes it from generated API docs and cross-module LSP completions.
+
+#### Pattern Matching & Block Comments
+- `match` supports both qualified (`Json::Str(s)`, `Color::Red`) and unqualified (`Str(s)`, `Red`) union/enum patterns, guards (`if ...`), exhaustiveness checking, and duplicate-arm rejection.
+- Nestable block comments (`/* ... /* ... */ ... */`) are supported alongside `//` line comments and `///` doc comments.
 
 #### Uniform Function Call Syntax (UFCS)
 UFCS (`x.f(a, b)` -> `Type::f(x, a, b)`) works for **namespaced functions** whose namespace matches the receiver's type (as well as `using`-promoted methods, interface methods, and built-in `length` / `view` / `as_slice` / `to_list` methods). Free (unnamespaced) functions are not resolved via dot syntax:
@@ -471,7 +475,7 @@ puts("Hello from libc");
 
 ### Project Build System (`build.she`)
 
-When `build.she` is present in the working directory, `shec` compiles and caches `.she-cache/build_bin` (rebuilding it only when `build.she` or `shec` changes) and forwards project commands to it:
+When `build.she` is present in the working directory, `shec` compiles and caches `.she-cache/build_bin` (rebuilding it when `build.she`, any of its transitive `import`s, or `shec` changes) and forwards project commands to it. During compilation, `shec` also caches LLVM IR object chunks by content hash under `.she-cache/obj/`.
 
 ```sh
 shec                 # Build all targets defined in build.she
@@ -541,14 +545,15 @@ Generated API docs are in [`docs/api/index.html`](docs/api/index.html) (searchab
 | `std/os.she` | `Os::args`, `exec`, `exec_output`, `exec_parallel`, `getenv`/`setenv`, `cwd`/`chdir`, `mkdir_all`, `listdir`, `platform`, `arch` |
 | `std/dl.she` | Dynamic shared library loading (`Dl::open`, `Dl::sym`, `Dl::call1`, `Dl::close`) for plugins and live hot reloading |
 | `std/sys.she` | `Gc::collect`, `Gc::count`, `Hash::of` |
-| `std/json.she` | `Json` union, `Json::parse`, `Json::stringify`, `Json::pretty`, opt-in `Json::encode`/`Json::decode` (`@[json]`) |
+| `std/json.she` | `Json` union, `Json::parse`, `Json::try_parse` (`Json ! Error`), `Json::stringify`, `Json::pretty`, opt-in `Json::encode`/`Json::decode` (`@[json]`) |
 | `std/reflect.she` | Struct, attribute (`@[...]`), enum, and union reflection |
 | `std/serde.she` | `Serde` (automatic binary struct serialization via reflection) and `Codec` (manual streaming byte/hex reader-writer) |
 | `std/template.she` | HTML-escaping template engine (`TemplateContext`, `Template::render`, `render_struct`, `render_json`, `{{#if}}`, `{{#each}}`, `{{{raw}}}`) |
 | `std/task.she` | `Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`, `Thread`, `SyncMutex[T]`, `AtomicInt` |
-| `std/http.she` | Fiber-aware HTTP/1.1 Keep-Alive client (`Http`, `HttpClient`) and server (`HttpServer`) |
+| `std/log.she` | `spdlog`-style async `Logger` (`LogLevel`, `LogSink`, `AsyncOverflowPolicy`, rotating file & colored console sinks, `Log::default`) |
+| `std/http.she` | Fiber-aware HTTP/1.1 & HTTPS/TLS Keep-Alive client (`Http`, `HttpClient`) and server (`HttpServer`) |
 | `std/pulse.she` | `Pulse`, `PulseApp`, `RequestContext` (`using req: HttpRequest`), middleware, `PulseError`, `HttpError`, `RequestContext::bind` (`@[path]`, `@[query]`, `@[header]`, `@[json]`, `@[required]`) |
-| `std/ws.she` | RFC 6455 WebSocket server (`WsServer`) and client (`Ws::connect`, `WsConn`) |
+| `std/ws.she` | RFC 6455 WebSocket server (`WsServer`) and `ws://` / `wss://` TLS client (`Ws::connect`, `WsConn`) |
 | `std/net.she` | Non-blocking UDP sockets (`UdpSocket::bind`, `open`, `send`, `recv`) |
 | `std/raylib.she` | Raylib graphics/audio/input bindings (`Rl::*`, `RL_*`, paired with `std/she_raylib.c`) |
 | `std/tween.she` | `Tween` & `Ease` easing functions |
@@ -558,7 +563,7 @@ Generated API docs are in [`docs/api/index.html`](docs/api/index.html) (searchab
 
 ## LSP & Editor Extension
 
-`lsp/she_lsp.she` + `lsp/lsp_io.c` implement an LSP server with live diagnostics, context-aware `.` and `::` completion, signature help, hover, go-to-definition, find references, rename, document highlight, document & workspace symbols, folding ranges, formatting, and quick-fix code actions. `vscode-she/` provides syntax highlighting, snippets, and LSP integration for VS Code and Antigravity.
+`lsp/she_lsp.she` + `lsp/lsp_io.c` implement an LSP server with fast in-process diagnostics (directly lexing, parsing, and typechecking unsaved buffers in memory without spawning `shec`), context-aware `.` and `::` completion, signature help, richer hover docs (with member summaries and defining module), go-to-definition, find references, workspace-wide symbol rename (including unsaved buffers), document highlight, document & workspace symbols, folding ranges, canonical source formatting (including import sorting/deduplication), and auto-import quick-fix code actions (for stdlib and workspace symbols). `vscode-she/` provides syntax highlighting, snippets, and LSP integration for VS Code and Antigravity.
 
 ```sh
 ./build/shec build lsp/she_lsp.she -o build/she-lsp lsp/lsp_io.c
@@ -570,14 +575,14 @@ ln -s /path/to/she/vscode-she ~/.vscode/extensions/she-lang
 
 ## Examples
 
-- `examples/neon_dodge/`: 2D Raylib arcade game (`main.she` + `game.she`) with live `.dylib`/`.so` hot reloading (`--shared` + `std/dl.she`)
+- `examples/neon_dodge/`: 2D Raylib arcade game (`main.she`, `game.she`, `state.she`) with live `.dylib`/`.so` hot reloading (`--shared`, `@[export]`, `std/dl.she`)
 - `examples/pulse_app.she`: Full-CRUD web app using `std/pulse.she`
-- `examples/http_server.she`: `#embed` HTML + `Serde` JSON server
+- `examples/http_server.she`: `#embed` HTML (`examples/web/`) + `Serde` JSON server
 - `examples/concurrency.she`: `Scope`, `Channel[T]`, `Mutex[T]`, `Thread::parallel_for`
-- `examples/error_handling.she`, `examples/oop.she`, `examples/refs_and_slices.she`, `examples/json_and_serde.she`, `examples/macros_and_comptime.she`, `examples/match.she`, `examples/lisp.she`
+- `examples/hello_world.she`, `examples/guessing_game.she`, `examples/match.she`, `examples/error_handling.she`, `examples/oop.she`, `examples/refs_and_slices.she`, `examples/json_and_serde.she`, `examples/macros_and_comptime.she`, `examples/lisp.she`, `examples/dungeon.she`
 - `examples/editor.she`: Graphical Vim-modal text editor (Raylib + `std/she_raylib.c`)
-- `examples/tanks_server.she` + `examples/tanks_client.she`: Multiplayer arena (`./build/shec tanks`)
-- `examples/fps_arena.she`, `examples/space_invaders.she`, `examples/pong.she`, `examples/dungeon_gui.she`, `examples/raylib_demo.she`
+- `examples/tanks.she`, `examples/tanks_server.she` + `examples/tanks_client.she`: Local and multiplayer tank arena (`./build/shec tanks`)
+- `examples/fps_arena.she`, `examples/space_invaders.she`, `examples/pong.she`, `examples/dungeon_gui.she`, `examples/raylib_demo.she` (with `examples/shaders/`)
 
 ---
 

@@ -592,16 +592,13 @@ fn find_gen_union(name: String) Int {
 }
 
 fn find_gen_fn(name: String) Int {
-    if name.ends_with("_") {
-        if cur_mod_idx >= 0 and cur_mod_idx < mod_priv_gen_fns.length() {
-            popt := mod_priv_gen_fns[cur_mod_idx].get(name);
-            if popt != null {
-                g_lookup_tmp = -1;
-                set_lookup_tmp?(popt);
-                return g_lookup_tmp;
-            }
+    if cur_mod_idx >= 0 and cur_mod_idx < mod_priv_gen_fns.length() {
+        popt := mod_priv_gen_fns[cur_mod_idx].get(name);
+        if popt != null {
+            g_lookup_tmp = -1;
+            set_lookup_tmp?(popt);
+            return g_lookup_tmp;
         }
-        return -1;
     }
     opt := gen_fn_map.get(name);
     if opt == null { return -1; }
@@ -1138,7 +1135,7 @@ fn pop_scope() {
 fn add_sym(name: String, type_id: Int, is_const: Bool, is_fn: Bool, is_extern: Bool, is_builtin: Bool, fn_node: Int) Int {
     top := scopes.length() - 1;
     is_glob := scopes.length() == 1;
-    is_priv_fn := is_glob and is_fn and !is_extern and !is_builtin and cur_mod_idx >= 0 and name.ends_with("_");
+    is_priv_fn := is_glob and is_fn and !is_extern and !is_builtin and cur_mod_idx >= 0 and fn_node >= 0 and ast_nodes[fn_node].d == 1;
     is_priv_glob := (is_glob and !is_fn and !is_extern and !is_builtin and !next_decl_pub and cur_mod_idx >= 0) or is_priv_fn;
     if is_priv_glob {
         if mod_priv_maps[cur_mod_idx].has(name) {
@@ -1368,6 +1365,10 @@ fn register_all_builtins() {
     register_builtin("__builtin_net_listen_port", [TY_INT], TY_INT);
     register_builtin("__builtin_net_accept", [TY_INT], TY_INT);
     register_builtin("__builtin_net_connect", [TY_STRING, TY_INT], TY_INT);
+    register_builtin("__builtin_tls_connect", [TY_STRING, TY_INT], TY_INT);
+    register_builtin("__builtin_tls_read", [TY_INT, TY_INT], TY_STRING);
+    register_builtin("__builtin_tls_write", [TY_INT, TY_STRING], TY_INT);
+    register_builtin("__builtin_tls_close", [TY_INT], TY_VOID);
     register_builtin("__builtin_net_read", [TY_INT, TY_INT], TY_STRING);
     register_builtin("__builtin_net_write", [TY_INT, TY_STRING], TY_INT);
     register_builtin("__builtin_net_close", [TY_INT], TY_VOID);
@@ -2012,7 +2013,7 @@ fn instantiate_generic_fn(def_nid: Int, targs: [Int], call_nid: Int) Int {
     if !check_type_bounds(call_nid, def_nid, targs) {
         return -1;
     }
-    is_priv_gen := def.text_val.ends_with("_");
+    is_priv_gen := def.d == 1;
     mangled := mangle_name(def.text_val, targs);
     inst_key := mangled;
     if is_priv_gen and cur_mod_idx >= 0 {
@@ -2954,6 +2955,16 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 ast_nodes[nid].type_id = TY_ERROR;
                 return TY_ERROR;
             }
+            if types[obj_ty].kind == TKIND_LIST and mname == "length" {
+                if node.children.length() != 0 {
+                    an_error_node(nid, "wrong number of arguments in call to `length`", "expected 0 argument(s), found " + String::from_int(node.children.length()), "");
+                    for arg in node.children { analyze_expr(arg, -1); }
+                }
+                ty = TY_INT;
+                if node.flag { ty = make_opt_type(TY_INT); }
+                ast_nodes[nid].type_id = ty;
+                return ty;
+            }
             if types[obj_ty].kind == TKIND_LIST and (mname == "as_slice" or mname == "view") {
                 if mname == "as_slice" {
                     if node.children.length() != 0 {
@@ -3716,6 +3727,10 @@ fn analyze_match_arm_body(body_id: Int, is_expr: Bool, expected_ty: Int, has_res
         }
         return;
     }
+    if stmt_diverges(body_id) {
+        analyze_expr(body_id, -999);
+        return;
+    }
     exp := expected_ty;
     if exp < 0 and has_res[0] { exp = res_ty_box[0]; }
     bt := analyze_expr(body_id, exp);
@@ -3775,6 +3790,12 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                 } else {
                     if has_wild {
                         an_error_node(pat_id, "unreachable match arm after wildcard `_`", "unreachable arm", "move `_ => ...` to the end of the `match`");
+                    }
+                    if pat.parts.length() > 0 {
+                        q := pat.parts[0];
+                        if q != u.name and (u.gen_base == "" or q != u.gen_base) {
+                            an_error_2(pat_id, "pattern qualifier `" + q + "` does not match union `" + u.name + "`", "mismatched qualifier", "union `" + u.name + "` defined here:", u.def_node, "");
+                        }
                     }
                     found_v := false;
                     vty := -1;
@@ -3845,6 +3866,12 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                     if has_wild {
                         an_error_node(pat_id, "unreachable match arm after wildcard `_`", "unreachable arm", "move `_ => ...` to the end of the `match`");
                     }
+                    if pat.parts.length() > 0 {
+                        q := pat.parts[0];
+                        if q != en.name {
+                            an_error_2(pat_id, "pattern qualifier `" + q + "` does not match enum `" + en.name + "`", "mismatched qualifier", "enum `" + en.name + "` defined here:", en.def_node, "");
+                        }
+                    }
                     found_v := false;
                     for j, evn in en.variant_names {
                         if evn == vname {
@@ -3885,6 +3912,7 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
         cov_true := false;
         cov_false := false;
         has_wild := false;
+        seen_lits := Map::new[String, Bool]();
         for arm_id in node.children {
             arm := ast_nodes[arm_id];
             has_guard := arm.a >= 0;
@@ -3896,6 +3924,9 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                     an_error_node(pat_id, "unreachable match arm after wildcard `_`", "unreachable arm", "move `_ => ...` to the end of the `match`");
                 }
                 if pat.kind == NK_IDENT {
+                    if pat.parts.length() > 0 {
+                        an_error_node(pat_id, "qualified variant pattern cannot be used when matching on `" + types[subj_ty].name + "`", "invalid pattern", "");
+                    }
                     if pat.text_val2 != "" {
                         an_error_node(pat_id, "unexpected payload binding in pattern", "not a union variant", "");
                     }
@@ -3912,24 +3943,58 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                 } else if pat.kind == NK_INT {
                     if !is_int_like_ty(subj_ty) {
                         an_error_node(pat_id, "integer pattern in `match` on `" + types[subj_ty].name + "`", "type mismatch", "");
+                    } else if !has_guard {
+                        lk := "I:" + String::from_int(pat.int_val);
+                        if seen_lits.has(lk) {
+                            an_error_node(pat_id, "duplicate match arm `" + String::from_int(pat.int_val) + "`", "duplicate arm", "");
+                        }
+                        seen_lits.set(lk, true);
                     }
                 } else if pat.kind == NK_CHAR {
                     if subj_ty != TY_CHAR {
                         an_error_node(pat_id, "character pattern in `match` on `" + types[subj_ty].name + "`", "type mismatch", "");
+                    } else if !has_guard {
+                        lk := "C:" + String::from_int(pat.int_val);
+                        if seen_lits.has(lk) {
+                            an_error_node(pat_id, "duplicate character arm in `match`", "duplicate arm", "");
+                        }
+                        seen_lits.set(lk, true);
                     }
                 } else if pat.kind == NK_BYTE {
                     if !is_int_like_ty(subj_ty) {
                         an_error_node(pat_id, "byte pattern in `match` on `" + types[subj_ty].name + "`", "type mismatch", "");
+                    } else if !has_guard {
+                        lk := "I:" + String::from_int(pat.int_val);
+                        if seen_lits.has(lk) {
+                            an_error_node(pat_id, "duplicate byte arm in `match`", "duplicate arm", "");
+                        }
+                        seen_lits.set(lk, true);
                     }
                 } else if pat.kind == NK_STRING {
                     if subj_ty != TY_STRING {
                         an_error_node(pat_id, "string pattern in `match` on `" + types[subj_ty].name + "`", "type mismatch", "");
+                    } else if !has_guard {
+                        lk := "S:" + pat.text_val;
+                        if seen_lits.has(lk) {
+                            an_error_node(pat_id, "duplicate string arm in `match`", "duplicate arm", "");
+                        }
+                        seen_lits.set(lk, true);
                     }
                 } else if pat.kind == NK_BOOL {
                     if !is_bool {
                         an_error_node(pat_id, "boolean pattern in `match` on `" + types[subj_ty].name + "`", "type mismatch", "");
                     } else if !has_guard {
-                        if pat.int_val != 0 { cov_true = true; } else { cov_false = true; }
+                        if pat.int_val != 0 {
+                            if cov_true {
+                                an_error_node(pat_id, "duplicate `true` arm in `match`", "duplicate arm", "");
+                            }
+                            cov_true = true;
+                        } else {
+                            if cov_false {
+                                an_error_node(pat_id, "duplicate `false` arm in `match`", "duplicate arm", "");
+                            }
+                            cov_false = true;
+                        }
                     }
                 }
             }
@@ -3981,6 +4046,9 @@ fn analyze_stmt(nid: Int) {
     k := node.kind;
 
     if k == NK_IMPORT or k == NK_STRUCT_DEF or k == NK_UNION_DEF or k == NK_ENUM_DEF or k == NK_INTERFACE_DEF {
+        if cur_fn_stack.length() > 0 {
+            an_error_node(nid, "top-level declaration is not allowed inside a function", "move this declaration to top level", "");
+        }
         return;
     }
     if k == NK_BREAK or k == NK_CONTINUE {
@@ -3992,7 +4060,12 @@ fn analyze_stmt(nid: Int) {
         return;
     }
     if k == NK_FN {
-        if node.flag or node.flag2 { return; } // extern fn or macro fn
+        if node.flag or node.flag2 {
+            if cur_fn_stack.length() > 0 {
+                an_error_node(nid, "`extern`/`macro` declaration is not allowed inside a function", "move this declaration to top level", "");
+            }
+            return;
+        } // extern fn or macro fn
         if node.type_params.length() > 0 { return; }
         sid := node.sym_id;
         if sid < 0 {
@@ -4615,7 +4688,7 @@ fn analyze_modules(progs: [Int]) {
                             }
                         }
                     }
-                    if n.text_val.ends_with("_") {
+                    if n.d == 1 {
                         mod_priv_gen_fns[mod_idx].set(n.text_val, nid);
                     } else {
                         gen_fn_map.set(n.text_val, nid);

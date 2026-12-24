@@ -1,5 +1,6 @@
 /// std/time.she - Monotonic / wall-clock time, sleep, and UTC calendar DateTime helpers
 import "std/str.she";
+import "std/error.she";
 
 DateTime :: struct {
     year: Int,
@@ -116,15 +117,15 @@ fn Time::format_iso_ms(dt: DateTime) String {
     return time_pad4_(dt.year) + "-" + time_pad2_(dt.month) + "-" + time_pad2_(dt.day) + "T" + time_pad2_(dt.hour) + ":" + time_pad2_(dt.minute) + ":" + time_pad2_(dt.second) + "." + time_pad3_(dt.ms) + "Z";
 }
 
-fn time_parse_digits_(s: String, start: Int, count: Int) Int ! String {
+fn time_parse_digits_(s: String, start: Int, count: Int) Int ! Error {
     if start + count > s.length() {
-        return "unexpected end of ISO-8601 timestamp";
+        return Error::new("unexpected end of ISO-8601 timestamp");
     }
     val := 0;
     for i in start..(start + count) {
         c := s.byte_at(i);
         if c < 48 or c > 57 {
-            return "invalid digit in ISO-8601 timestamp";
+            return Error::new("invalid digit in ISO-8601 timestamp");
         }
         val = val * 10 + (c - 48);
     }
@@ -139,19 +140,19 @@ fn time_parse_digits_(s: String, start: Int, count: Int) Int ! String {
 /// dt := try Time::parse_iso("2026-12-23T14:30:00Z");
 /// print(Time::format_iso(dt));
 /// ```
-fn Time::parse_iso(s: String) DateTime ! String {
+fn Time::parse_iso(s: String) DateTime ! Error {
     n := s.length();
     if n < 10 {
-        return "ISO-8601 timestamp too short";
+        return Error::new("ISO-8601 timestamp too short");
     }
     if s[4] != "-" or s[7] != "-" {
-        return "expected `YYYY-MM-DD` date";
+        return Error::new("expected `YYYY-MM-DD` date");
     }
     year := try time_parse_digits_(s, 0, 4);
     month := try time_parse_digits_(s, 5, 2);
     day := try time_parse_digits_(s, 8, 2);
     if month < 1 or month > 12 or day < 1 or day > 31 {
-        return "date out of range";
+        return Error::new("date out of range");
     }
     hour := 0;
     minute := 0;
@@ -160,16 +161,16 @@ fn Time::parse_iso(s: String) DateTime ! String {
     if n > 10 {
         sep := s[10];
         if sep != "T" and sep != " " {
-            return "expected `T` or space before time";
+            return Error::new("expected `T` or space before time");
         }
         if n < 19 or s[13] != ":" or s[16] != ":" {
-            return "expected `HH:MM:SS` time";
+            return Error::new("expected `HH:MM:SS` time");
         }
         hour = try time_parse_digits_(s, 11, 2);
         minute = try time_parse_digits_(s, 14, 2);
         second = try time_parse_digits_(s, 17, 2);
         if hour > 23 or minute > 59 or second > 59 {
-            return "time out of range";
+            return Error::new("time out of range");
         }
         pos := 19;
         if pos < n and s[pos] == "." {
@@ -187,18 +188,18 @@ fn Time::parse_iso(s: String) DateTime ! String {
                 pos += 1;
             }
             if digits == 0 {
-                return "expected digits after `.`";
+                return Error::new("expected digits after `.`");
             }
         }
         if pos < n {
             if s[pos] == "Z" {
                 pos += 1;
             } else {
-                return "unexpected trailing characters in ISO-8601 timestamp";
+                return Error::new("unexpected trailing characters in ISO-8601 timestamp");
             }
         }
         if pos != n {
-            return "unexpected trailing characters in ISO-8601 timestamp";
+            return Error::new("unexpected trailing characters in ISO-8601 timestamp");
         }
     }
     return {

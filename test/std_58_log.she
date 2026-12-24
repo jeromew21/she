@@ -1,0 +1,53 @@
+import "std/log.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/task.she";
+
+// 1. Level parsing & formatting
+println(LogLevel::to_string(LogLevel::parse("warn")));
+println(LogLevel::to_string(LogLevel::parse("CRITICAL")));
+
+// 2. Async logger with custom sink + level filter + multi-threaded writes
+count := AtomicInt::new(0);
+saw_warn := AtomicInt::new(0);
+log := Logger::async("svc", 64);
+log.set_level(LogLevel::Warn);
+log.add_sink(LogSink::custom(fn(rec: LogRecord) {
+    count.add(1);
+    if LogLevel::to_int(rec.level) == 3 {
+        saw_warn.add(1);
+    }
+}));
+
+log.trace("skip");
+log.debug("skip");
+log.info("skip");
+Thread::parallel_for(20, 4, fn(s: Int, e: Int) {
+    for i in s..e {
+        log.warn("w_" + String::from_int(i));
+    }
+});
+log.error("boom");
+log.shutdown();
+
+println("count=" + String::from_int(count.get()));
+println("warn=" + String::from_int(saw_warn.get()));
+
+// 3. File + rotating file sink
+tmp_dir := ".she-cache/test_log_tmp";
+Os::remove(tmp_dir + "/rot.log") catch {};
+Os::remove(tmp_dir + "/rot.log.1") catch {};
+Os::remove(tmp_dir + "/rot.log.2") catch {};
+flog := Logger::with_policy("disk", 128, AsyncOverflowPolicy::Block);
+flog.add_sink(LogSink::rotating_file(tmp_dir + "/rot.log", 1024, 2));
+for i in 0..30 {
+    flog.info("rotating_entry_payload_padding_0123456789_" + String::from_int(i));
+}
+flog.shutdown();
+
+has_main := Fs::exists(tmp_dir + "/rot.log");
+has_rot1 := Fs::exists(tmp_dir + "/rot.log.1");
+println("files=" + String::from_bool(has_main) + "," + String::from_bool(has_rot1));
+Os::remove(tmp_dir + "/rot.log") catch {};
+Os::remove(tmp_dir + "/rot.log.1") catch {};
+Os::remove(tmp_dir + "/rot.log.2") catch {};

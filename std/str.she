@@ -89,15 +89,27 @@ fn String::contains(s: String, sub: String) Bool {
 }
 
 fn String::starts_with(s: String, prefix: String) Bool {
-    if prefix.length() > s.length() { return false; }
-    return s.slice(0, prefix.length()) == prefix;
+    m := prefix.length();
+    if m > s.length() { return false; }
+    i := 0;
+    while i < m {
+        if s.byte_at(i) != prefix.byte_at(i) { return false; }
+        i += 1;
+    }
+    return true;
 }
 
 fn String::ends_with(s: String, suffix: String) Bool {
     n := s.length();
     m := suffix.length();
     if m > n { return false; }
-    return s.slice(n - m, n) == suffix;
+    off := n - m;
+    i := 0;
+    while i < m {
+        if s.byte_at(off + i) != suffix.byte_at(i) { return false; }
+        i += 1;
+    }
+    return true;
 }
 
 fn String::repeat(s: String, count: Int) String {
@@ -117,15 +129,14 @@ fn String::repeat(s: String, count: Int) String {
     return out;
 }
 
-fn is_ws_char_(ch: String) Bool {
-    c := ch.char_code();
+fn is_ws_byte_(c: Int) Bool {
     return c == 32 or c == 9 or c == 10 or c == 13;
 }
 
 fn String::trim_left(s: String) String {
     n := s.length();
     i := 0;
-    while i < n and is_ws_char_(s[i]) {
+    while i < n and is_ws_byte_(s.byte_at(i)) {
         i += 1;
     }
     return s.slice(i, n);
@@ -133,7 +144,7 @@ fn String::trim_left(s: String) String {
 
 fn String::trim_right(s: String) String {
     i := s.length();
-    while i > 0 and is_ws_char_(s[i - 1]) {
+    while i > 0 and is_ws_byte_(s.byte_at(i - 1)) {
         i -= 1;
     }
     return s.slice(0, i);
@@ -186,35 +197,55 @@ fn String::replace(s: String, old: String, new_str: String) String {
 }
 
 fn String::to_upper(s: String) String {
-    out := "";
-    i := 0;
     n := s.length();
+    needs := false;
+    i := 0;
     while i < n {
-        ch := s[i];
-        code := ch.char_code();
+        code := s.byte_at(i);
         if code >= 97 and code <= 122 {
-            out = out + String::from_char_code(code - 32);
-        } else {
-            out += ch;
+            needs = true;
+            break;
         }
         i += 1;
     }
-    return out;
+    if !needs { return s; }
+    parts: [String] = [];
+    i = 0;
+    while i < n {
+        code := s.byte_at(i);
+        if code >= 97 and code <= 122 {
+            parts.append(String::from_char_code(code - 32));
+        } else {
+            parts.append(String::from_char_code(code));
+        }
+        i += 1;
+    }
+    return String::join(parts, "");
 }
 
 fn String::to_lower(s: String) String {
-    out := "";
-    i := 0;
     n := s.length();
+    needs := false;
+    i := 0;
     while i < n {
-        ch := s[i];
-        code := ch.char_code();
+        code := s.byte_at(i);
         if code >= 65 and code <= 90 {
-            out = out + String::from_char_code(code + 32);
-        } else {
-            out += ch;
+            needs = true;
+            break;
         }
         i += 1;
     }
-    return out;
+    if !needs { return s; }
+    parts: [String] = [];
+    i = 0;
+    while i < n {
+        code := s.byte_at(i);
+        if code >= 65 and code <= 90 {
+            parts.append(String::from_char_code(code + 32));
+        } else {
+            parts.append(String::from_char_code(code));
+        }
+        i += 1;
+    }
+    return String::join(parts, "");
 }

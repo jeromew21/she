@@ -62,7 +62,7 @@ fn eval_entry(e: Entry) String {
 }
 
 // 3) Set x Regex x DateTime x Defer x For/Continue x Try/Catch
-fn extract_months(lines: [String], log: [String]) Int ! String {
+fn extract_months(lines: [String], log: [String]) Int ! Error {
     defer log.append("extract_done");
     re := try Regex::compile("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
     months := Set::new[String]();

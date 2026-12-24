@@ -1,0 +1,5 @@
+WARN
+CRITICAL
+count=21
+warn=20
+files=true,true

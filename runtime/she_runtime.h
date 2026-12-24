@@ -91,12 +91,15 @@ SheList *she_fs_read_bytes(const SheString *path);
 int8_t she_fs_write_bytes(const SheString *path, const SheList *bytes);
 int8_t she_fs_exists(const SheString *path);
 int64_t she_fs_mtime(const SheString *path);
+int64_t she_fs_append_file(const char *path, const char *content);
+int64_t she_fs_file_size(const char *path);
 
 /* Binary serialization helpers */
 int64_t she_double_to_bits(double v);
 double she_bits_to_double(int64_t bits);
 void she_bin_write_i64(SheList *bytes, int64_t v);
 int64_t she_bin_read_i64(const SheList *bytes, int64_t *pos);
+int64_t she_bin_read_count(const SheList *bytes, int64_t *pos);
 void she_bin_write_double(SheList *bytes, double v);
 double she_bin_read_double(const SheList *bytes, int64_t *pos);
 void she_bin_write_bool(SheList *bytes, int8_t v);
@@ -136,6 +139,10 @@ int64_t she_net_connect(const SheString *host, int64_t port);
 SheString *she_net_read(int64_t fd, int64_t max_bytes);
 int64_t she_net_write(int64_t fd, const SheString *data);
 void she_net_close(int64_t fd);
+int64_t she_tls_connect(const SheString *host, int64_t port);
+SheString *she_tls_read(int64_t handle, int64_t max_bytes);
+int64_t she_tls_write(int64_t handle, const SheString *data);
+void she_tls_close(int64_t handle);
 int64_t she_udp_bind(const SheString *host, int64_t port);
 int64_t she_udp_open(void);
 int64_t she_udp_send(int64_t fd, const SheString *host, int64_t port, const SheString *data);

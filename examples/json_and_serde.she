@@ -56,11 +56,11 @@ fn main() {
     printf("JSON decoded -> id=%d name=%s role=%s score=%.1f tags=%d\n",
            decoded.id, decoded.name, r_str, decoded.score, decoded.tags.length());
 
-    println("\n=== 3. Dynamic Json::parse & Pattern Match ===");
+    println("\n=== 3. Dynamic Json::try_parse & Pattern Match ===");
     raw := """{"service":"she-api","ports":[8080,8443],"rate":1.25,"tls":true}""";
-    doc := Json::parse(raw);
+    doc := Json::try_parse(raw) catch Json::Null;
     match doc {
-        Obj(m) => {
+        Json::Obj(m) => {
             svc := doc.get("service").as_str();
             p0 := doc.get("ports").at(0).as_int();
             rate := doc.get("rate").as_double();

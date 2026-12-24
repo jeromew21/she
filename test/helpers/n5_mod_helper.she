@@ -1,0 +1,25 @@
+/* Helper module for n5_new_features.she
+   /* nested block comment inside helper */ */
+import "std/error.she";
+import "std/json.she";
+
+priv fn secret_scale(x: Int) Int {
+    return x * 10;
+}
+
+priv fn secret_id[T](v: T) T {
+    return v;
+}
+
+fn n5_parse_scaled(raw: String) Int ! Error {
+    doc := try Json::try_parse(raw);
+    n := match doc {
+        Json::Int(v) => secret_scale(secret_id[Int](v)),
+        Json::Obj(m) => match (m.get("val") ?? Json::Null) {
+            Json::Int(v) => secret_scale(v),
+            _ => return Error::new("missing val"),
+        },
+        _ => return Error::new("expected int or obj"),
+    };
+    return n;
+}

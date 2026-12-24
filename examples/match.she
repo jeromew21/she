@@ -1,3 +1,5 @@
+/* Pattern matching supports both qualified (`AST::Expression`)
+   and unqualified (`Binary`) union variants. */
 AST :: union {
     Expression: Int,
     Binary: (Int, Int),
@@ -6,9 +8,9 @@ AST :: union {
 
 fn eval(node: AST) Int {
     return match node {
-        Expression(v) => v,
-        Binary(pair)  => pair.0 + pair.1,
-        _             => 0,
+        AST::Expression(v) => v,
+        Binary(pair)       => pair.0 + pair.1,
+        _                  => 0,
     };
 }
 

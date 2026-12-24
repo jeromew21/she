@@ -108,7 +108,7 @@ fn p_synchronize() {
             return;
         }
         k := p_cur().kind;
-        if k == TK_RBRACE or k == TK_FN or k == TK_IF or k == TK_WHILE or k == TK_FOR or k == TK_MATCH or k == TK_RETURN or k == TK_IMPORT or k == TK_EXTERN or k == TK_PUB or k == TK_MACRO or k == TK_STRUCT or k == TK_UNION or k == TK_ENUM or k == TK_INTERFACE {
+        if k == TK_RBRACE or k == TK_FN or k == TK_IF or k == TK_WHILE or k == TK_FOR or k == TK_MATCH or k == TK_RETURN or k == TK_IMPORT or k == TK_EXTERN or k == TK_PUB or k == TK_PRIV or k == TK_MACRO or k == TK_STRUCT or k == TK_UNION or k == TK_ENUM or k == TK_INTERFACE {
             return;
         }
         p_advance();
@@ -1163,7 +1163,13 @@ fn parse_match_pattern() Int {
     }
     vname := p_expect(TK_IDENT, "Expected pattern in match arm.");
     pn := p_node(NK_IDENT, vname);
-    ast_nodes[pn].text_val = vname.lexeme;
+    if p_match(TK_DOUBLE_COLON) {
+        v2 := p_expect(TK_IDENT, "Expected variant name after '::' in match pattern.");
+        ast_nodes[pn].parts.append(vname.lexeme);
+        ast_nodes[pn].text_val = v2.lexeme;
+    } else {
+        ast_nodes[pn].text_val = vname.lexeme;
+    }
     if p_match(TK_LPAREN) {
         btok := p_expect(TK_IDENT, "Expected binding name.");
         ast_nodes[pn].text_val2 = btok.lexeme;
@@ -1421,6 +1427,27 @@ fn parse_decl_or_stmt() Int {
             return vn;
         }
         p_error("Expected global variable declaration after 'pub'.");
+        return new_node(NK_BLOCK, p_cur().line);
+    }
+    if p_match(TK_PRIV) {
+        if p_check(TK_FN) {
+            fn_n := parse_fn_decl(false);
+            ast_nodes[fn_n].d = 1;
+            ast_nodes[fn_n].attrs = attrs;
+            return fn_n;
+        }
+        if is_bare_tuple_lhs() == 1 {
+            vn := parse_tuple_decl();
+            ast_nodes[vn].attrs = attrs;
+            return vn;
+        }
+        if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON {
+            name_tok := p_advance();
+            vn := parse_var_decl(name_tok);
+            ast_nodes[vn].attrs = attrs;
+            return vn;
+        }
+        p_error("Expected `fn` or global variable declaration after `priv`.");
         return new_node(NK_BLOCK, p_cur().line);
     }
     bare_tup := is_bare_tuple_lhs();

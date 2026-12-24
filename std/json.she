@@ -3,6 +3,7 @@ import "std/str.she";
 import "std/list.she";
 import "std/map.she";
 import "std/reflect.she";
+import "std/error.she";
 
 Json :: union {
     Null,
@@ -18,6 +19,7 @@ JsonParser :: struct {
     src: String,
     pos: Int,
     len: Int,
+    depth: Int,
 }
 
 fn jp_skip_ws_(p: JsonParser) {
@@ -33,41 +35,82 @@ fn jp_skip_ws_(p: JsonParser) {
 
 fn jp_parse_str_(p: JsonParser) String {
     if p.pos >= p.len { return ""; }
-    q := String::from_char_code(34);
-    if p.src[p.pos] != q { return ""; }
-    p.pos = p.pos + 1; // skip '"'
-    out := "";
-    bs := String::from_char_code(92);
+    if p.src.byte_at(p.pos) != 34 { return ""; }
+    p.pos += 1; // skip '"'
+    start := p.pos;
+    // Fast path: scan until '"' or '\'
     while p.pos < p.len {
-        ch := p.src[p.pos];
-        if ch == q {
+        b := p.src.byte_at(p.pos);
+        if b == 34 {
+            res := p.src.slice(start, p.pos);
             p.pos += 1;
-            return out;
+            return res;
         }
-        if ch == bs {
+        if b == 92 {
+            break;
+        }
+        p.pos += 1;
+    }
+    if p.pos >= p.len {
+        return p.src.slice(start, p.pos);
+    }
+    parts: [String] = [];
+    if p.pos > start {
+        parts.append(p.src.slice(start, p.pos));
+    }
+    while p.pos < p.len {
+        b := p.src.byte_at(p.pos);
+        if b == 34 {
             p.pos += 1;
-            if p.pos >= p.len { return out; }
+            return String::join(parts, "");
+        }
+        if b == 92 {
+            p.pos += 1;
+            if p.pos >= p.len { return String::join(parts, ""); }
             esc := p.src[p.pos];
-            if esc == "n" { out = out + String::from_char_code(10); }
-            else {
-                if esc == "t" { out = out + String::from_char_code(9); }
-                else {
-                    if esc == "r" { out = out + String::from_char_code(13); }
-                    else { out = out + esc; }
+            if esc == "n" { parts.append(String::from_char_code(10)); }
+            else if esc == "t" { parts.append(String::from_char_code(9)); }
+            else if esc == "r" { parts.append(String::from_char_code(13)); }
+            else if esc == "b" { parts.append(String::from_char_code(8)); }
+            else if esc == "f" { parts.append(String::from_char_code(12)); }
+            else if esc == "u" and p.pos + 4 < p.len {
+                cp := 0;
+                ok_hex := true;
+                for hi in 1..5 {
+                    hc := p.src.byte_at(p.pos + hi);
+                    if hc >= 48 and hc <= 57 { cp = cp * 16 + (hc - 48); }
+                    else if hc >= 97 and hc <= 102 { cp = cp * 16 + (hc - 87); }
+                    else if hc >= 65 and hc <= 70 { cp = cp * 16 + (hc - 55); }
+                    else { ok_hex = false; break; }
                 }
+                if ok_hex {
+                    if cp > 0 and cp < 128 {
+                        parts.append(String::from_char_code(cp));
+                    }
+                    p.pos += 4;
+                } else {
+                    parts.append(esc);
+                }
+            } else {
+                parts.append(esc);
             }
             p.pos += 1;
         } else {
-            out += ch;
-            p.pos += 1;
+            seg_start := p.pos;
+            while p.pos < p.len {
+                sb := p.src.byte_at(p.pos);
+                if sb == 34 or sb == 92 { break; }
+                p.pos += 1;
+            }
+            parts.append(p.src.slice(seg_start, p.pos));
         }
     }
-    return out;
+    return String::join(parts, "");
 }
 
 fn jp_parse_val_(p: JsonParser) Json {
     jp_skip_ws_(p);
-    if p.pos >= p.len { return Json::Null; }
+    if p.pos >= p.len or p.depth > 128 { return Json::Null; }
     ch := p.src[p.pos];
     q := String::from_char_code(34);
     if ch == q {
@@ -87,10 +130,12 @@ fn jp_parse_val_(p: JsonParser) Json {
     }
     if ch == "[" {
         p.pos += 1;
+        p.depth += 1;
         arr: [Json] = [];
         jp_skip_ws_(p);
         if p.pos < p.len and p.src[p.pos] == "]" {
             p.pos += 1;
+            p.depth -= 1;
             return Json::Arr(arr);
         }
         while p.pos < p.len {
@@ -105,14 +150,17 @@ fn jp_parse_val_(p: JsonParser) Json {
         if p.pos < p.len and p.src[p.pos] == "]" {
             p.pos += 1;
         }
+        p.depth -= 1;
         return Json::Arr(arr);
     }
     if ch == "{" {
         p.pos += 1;
+        p.depth += 1;
         obj := Map::new[String, Json]();
         jp_skip_ws_(p);
         if p.pos < p.len and p.src[p.pos] == "}" {
             p.pos += 1;
+            p.depth -= 1;
             return Json::Obj(obj);
         }
         while p.pos < p.len {
@@ -137,6 +185,7 @@ fn jp_parse_val_(p: JsonParser) Json {
         if p.pos < p.len and p.src[p.pos] == "}" {
             p.pos += 1;
         }
+        p.depth -= 1;
         return Json::Obj(obj);
     }
     start := p.pos;
@@ -191,138 +240,184 @@ fn jp_parse_val_(p: JsonParser) Json {
 /// port := doc.get("port").as_int() ?? 80;
 /// ```
 fn Json::parse(s: String) Json {
-    p: JsonParser = { .src = s, .pos = 0, .len = s.length() };
+    p: JsonParser = { .src = s, .pos = 0, .len = s.length(), .depth = 0 };
     return jp_parse_val_(p);
 }
 
+/// Strictly parses a JSON string into `Json ! Error`, returning an error
+/// on empty input, malformed syntax, or trailing characters.
+///
+/// ```she
+/// doc := try Json::try_parse("{\"port\": 8080}");
+/// ```
+fn Json::try_parse(s: String) Json ! Error {
+    p: JsonParser = { .src = s, .pos = 0, .len = s.length(), .depth = 0 };
+    jp_skip_ws_(p);
+    if p.pos >= p.len {
+        return Error::new("unexpected end of JSON input");
+    }
+    start_b := p.src.byte_at(p.pos);
+    val := jp_parse_val_(p);
+    if val.is_null() {
+        // Only valid if the input actually began with `null`
+        if start_b != 110 {
+            return Error::new("invalid JSON at byte " + String::from_int(p.pos));
+        }
+    }
+    jp_skip_ws_(p);
+    if p.pos < p.len {
+        return Error::new("unexpected trailing token in JSON at byte " + String::from_int(p.pos));
+    }
+    return val;
+}
+
 fn json_escape_str_(s: String) String {
-    out := "";
+    n := s.length();
+    needs_esc := false;
+    for i in 0..n {
+        b := s.byte_at(i) & 255;
+        if b < 32 or b == 34 or b == 92 {
+            needs_esc = true;
+            break;
+        }
+    }
+    if !needs_esc {
+        return s;
+    }
+    parts: [String] = [];
+    hex := "0123456789abcdef";
     q := String::from_char_code(34);
     bs := String::from_char_code(92);
-    nl := String::from_char_code(10);
-    tab := String::from_char_code(9);
-    cr := String::from_char_code(13);
     i := 0;
-    n := s.length();
     while i < n {
-        ch := s[i];
-        if ch == q {
-            out = out + bs + q;
-        } else if ch == bs {
-            out = out + bs + bs;
-        } else if ch == nl {
-            out = out + bs + "n";
-        } else if ch == tab {
-            out = out + bs + "t";
-        } else if ch == cr {
-            out = out + bs + "r";
+        b := s.byte_at(i) & 255;
+        if b == 34 {
+            parts.append(bs + q);
+        } else if b == 92 {
+            parts.append(bs + bs);
+        } else if b == 10 {
+            parts.append(bs + "n");
+        } else if b == 9 {
+            parts.append(bs + "t");
+        } else if b == 13 {
+            parts.append(bs + "r");
+        } else if b == 8 {
+            parts.append(bs + "b");
+        } else if b == 12 {
+            parts.append(bs + "f");
+        } else if b < 32 {
+            parts.append(bs + "u00" + hex[(b >> 4) & 15] + hex[b & 15]);
         } else {
-            out += ch;
+            parts.append(s[i]);
         }
         i += 1;
     }
-    return out;
+    return String::join(parts, "");
 }
 
-fn json_append_opt_(j: Json, buf: [String]) {
-    buf[0] = buf[0] + Json::stringify(j);
+fn json_stringify_into_(j: Json, parts: [String]) {
+    q := String::from_char_code(34);
+    match j {
+        Null => { parts.append("null"); },
+        Bool(b) => {
+            if b { parts.append("true"); } else { parts.append("false"); }
+        },
+        Int(n) => { parts.append(String::from_int(n)); },
+        Float(f) => { parts.append(sprintf("%g", f)); },
+        Str(s) => {
+            parts.append(q);
+            parts.append(json_escape_str_(s));
+            parts.append(q);
+        },
+        Arr(xs) => {
+            parts.append("[");
+            for i, x in xs {
+                if i > 0 { parts.append(","); }
+                json_stringify_into_(x, parts);
+            }
+            parts.append("]");
+        },
+        Obj(m) => {
+            parts.append("{");
+            ks := m.keys();
+            for i, k in ks {
+                if i > 0 { parts.append(","); }
+                parts.append(q);
+                parts.append(json_escape_str_(k));
+                parts.append(q);
+                parts.append(":");
+                v := m.get(k) ?? Json::Null;
+                json_stringify_into_(v, parts);
+            }
+            parts.append("}");
+        },
+    }
 }
 
 fn Json::stringify(j: Json) String {
-    q := String::from_char_code(34);
-    out := "null";
-    match j {
-        Null => { out = "null"; },
-        Bool(b) => {
-            if b { out = "true"; } else { out = "false"; }
-        },
-        Int(n) => { out = String::from_int(n); },
-        Float(f) => { out = sprintf("%g", f); },
-        Str(s) => { out = q + json_escape_str_(s) + q; },
-        Arr(xs) => {
-            s := "[";
-            for i, x in xs {
-                if i > 0 { s = s + ","; }
-                s = s + Json::stringify(x);
-            }
-            out = s + "]";
-        },
-        Obj(m) => {
-            s := "{";
-            ks := m.keys();
-            for i, k in ks {
-                if i > 0 { s = s + ","; }
-                v_opt := m.get(k);
-                s = s + q + json_escape_str_(k) + q + ":";
-                if v_opt == null {
-                    s += "null";
-                } else {
-                    buf: [String] = [""];
-                    json_append_opt_?(v_opt, buf);
-                    s += buf[0];
-                }
-            }
-            out = s + "}";
-        },
-    }
-    return out;
+    parts: [String] = [];
+    json_stringify_into_(j, parts);
+    return String::join(parts, "");
 }
 
-fn json_pretty_rec_(j: Json, indent: Int, buf: [String]) {
+fn json_pretty_rec_(j: Json, indent: Int, parts: [String]) {
     q := String::from_char_code(34);
     nl := String::from_char_code(10);
-    pad := "  ".repeat(indent);
-    pad_inner := "  ".repeat(indent + 1);
     match j {
-        Null => { buf[0] = buf[0] + "null"; },
+        Null => { parts.append("null"); },
         Bool(b) => {
-            if b { buf[0] = buf[0] + "true"; } else { buf[0] = buf[0] + "false"; }
+            if b { parts.append("true"); } else { parts.append("false"); }
         },
-        Int(n) => { buf[0] = buf[0] + String::from_int(n); },
-        Float(f) => { buf[0] = buf[0] + sprintf("%g", f); },
-        Str(s) => { buf[0] = buf[0] + q + json_escape_str_(s) + q; },
+        Int(n) => { parts.append(String::from_int(n)); },
+        Float(f) => { parts.append(sprintf("%g", f)); },
+        Str(s) => {
+            parts.append(q);
+            parts.append(json_escape_str_(s));
+            parts.append(q);
+        },
         Arr(xs) => {
             if xs.length() == 0 {
-                buf[0] += "[]";
+                parts.append("[]");
             } else {
-                buf[0] = buf[0] + "[" + nl;
+                pad := "  ".repeat(indent);
+                pad_inner := "  ".repeat(indent + 1);
+                parts.append("[" + nl);
                 for i, x in xs {
-                    if i > 0 { buf[0] = buf[0] + "," + nl; }
-                    buf[0] += pad_inner;
-                    json_pretty_rec_(x, indent + 1, buf);
+                    if i > 0 { parts.append("," + nl); }
+                    parts.append(pad_inner);
+                    json_pretty_rec_(x, indent + 1, parts);
                 }
-                buf[0] = buf[0] + nl + pad + "]";
+                parts.append(nl + pad + "]");
             }
         },
         Obj(m) => {
             ks := m.keys();
             if ks.length() == 0 {
-                buf[0] = buf[0] + "{}";
+                parts.append("{}");
             } else {
-                buf[0] = buf[0] + "{" + nl;
+                pad := "  ".repeat(indent);
+                pad_inner := "  ".repeat(indent + 1);
+                parts.append("{" + nl);
                 for i, k in ks {
-                    if i > 0 { buf[0] = buf[0] + "," + nl; }
-                    buf[0] = buf[0] + pad_inner + q + json_escape_str_(k) + q + ": ";
-                    v_opt := m.get(k);
-                    if v_opt == null {
-                        buf[0] += "null";
-                    } else {
-                        fn wrap_pretty(v: Json, ind: Int, b: [String]) {
-                            json_pretty_rec_(v, ind, b);
-                        }
-                        wrap_pretty?(v_opt, indent + 1, buf);
-                    }
+                    if i > 0 { parts.append("," + nl); }
+                    parts.append(pad_inner);
+                    parts.append(q);
+                    parts.append(json_escape_str_(k));
+                    parts.append(q);
+                    parts.append(": ");
+                    v := m.get(k) ?? Json::Null;
+                    json_pretty_rec_(v, indent + 1, parts);
                 }
-                buf[0] = buf[0] + nl + pad + "}";
+                parts.append(nl + pad + "}");
             }
         },
     }
 }
 
 fn Json::pretty(j: Json) String {
-    buf: [String] = [""];
-    json_pretty_rec_(j, 0, buf);
-    return buf[0];
+    parts: [String] = [];
+    json_pretty_rec_(j, 0, parts);
+    return String::join(parts, "");
 }
 
 // Ergonomic UFCS accessors

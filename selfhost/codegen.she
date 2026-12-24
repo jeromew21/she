@@ -30,6 +30,7 @@ pub cg_debug_info := false;
 pub cg_shared_mode := false;
 cg_dbg_next := 5;
 cg_dbg_defs: [String] = [];
+cg_dbg_type_cache: [String] = [];
 cg_cur_sp := "";
 cg_cur_line := 1;
 cg_dbg_last_sp := "";
@@ -52,18 +53,184 @@ fn dbg_new_id() String {
     return "!" + String::from_int(id);
 }
 
-fn dbg_make_subprogram(name: String, line: Int) String {
+fn dbg_type_bits(tid: Int) Int {
+    if tid < 0 { return 64; }
+    k := types[tid].kind;
+    if k == TKIND_BOOL or k == TKIND_U8 { return 8; }
+    if k == TKIND_U16 { return 16; }
+    if k == TKIND_F32 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_CHAR { return 32; }
+    return 64;
+}
+
+fn dbg_type_id(tid: Int) String {
+    if !cg_debug_info or tid < 0 { return "null"; }
+    while cg_dbg_type_cache.length() <= tid {
+        cg_dbg_type_cache.append("");
+    }
+    if cg_dbg_type_cache[tid] != "" {
+        return cg_dbg_type_cache[tid];
+    }
+    t := types[tid];
+    k := t.kind;
+    q := "\"";
+    if k == TKIND_VOID {
+        return "null";
+    }
+    if k == TKIND_INT {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "Int" + q + ", size: 64, encoding: DW_ATE_signed)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_DOUBLE {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "Double" + q + ", size: 64, encoding: DW_ATE_float)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_F32 {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "Float" + q + ", size: 32, encoding: DW_ATE_float)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_BOOL {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "Bool" + q + ", size: 8, encoding: DW_ATE_boolean)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_U8 {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "u8" + q + ", size: 8, encoding: DW_ATE_unsigned_char)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_U16 {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "u16" + q + ", size: 16, encoding: DW_ATE_unsigned)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_U32 {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "u32" + q + ", size: 32, encoding: DW_ATE_unsigned)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_I32 {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "i32" + q + ", size: 32, encoding: DW_ATE_signed)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_CHAR {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "Char" + q + ", size: 32, encoding: DW_ATE_UTF)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_ENUM {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + enums[t.ref_id].name + q + ", size: 64, encoding: DW_ATE_signed)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_STRUCT {
+        st := structs[t.ref_id];
+        st_id := dbg_new_id();
+        ptr_id := st_id;
+        if !st.is_cstruct {
+            ptr_id = dbg_new_id();
+        }
+        cg_dbg_type_cache[tid] = ptr_id;
+        member_ids: [String] = [];
+        off_bits := 0;
+        for i, fname in st.field_names {
+            ft := st.field_types[i];
+            fbits := dbg_type_bits(ft);
+            if off_bits % fbits != 0 {
+                off_bits = ((off_bits / fbits) + 1) * fbits;
+            }
+            ft_dbg := dbg_type_id(ft);
+            mid := dbg_new_id();
+            cg_dbg_defs.append(mid + " = !DIDerivedType(tag: DW_TAG_member, name: " + q + fname + q + ", scope: " + st_id + ", file: !1, line: 1, baseType: " + ft_dbg + ", size: " + String::from_int(fbits) + ", offset: " + String::from_int(off_bits) + ")");
+            member_ids.append(mid);
+            off_bits = off_bits + fbits;
+        }
+        total_bits := off_bits;
+        if total_bits == 0 { total_bits = 8; }
+        elems_id := dbg_new_id();
+        cg_dbg_defs.append(elems_id + " = !{" + String::join(member_ids, ", ") + "}");
+        cg_dbg_defs.append(st_id + " = distinct !DICompositeType(tag: DW_TAG_structure_type, name: " + q + st.name + q + ", file: !1, line: 1, size: " + String::from_int(total_bits) + ", elements: " + elems_id + ")");
+        if !st.is_cstruct {
+            cg_dbg_defs.append(ptr_id + " = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: " + st_id + ", size: 64)");
+        }
+        return ptr_id;
+    }
+    if k == TKIND_OPT and is_ptr_opt(tid) {
+        id := dbg_new_id();
+        cg_dbg_type_cache[tid] = id;
+        base := dbg_type_id(t.elem_ty);
+        cg_dbg_defs.append(id + " = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: " + base + ", size: 64)");
+        return id;
+    }
+    id := dbg_new_id();
+    cg_dbg_defs.append(id + " = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: null, size: 64)");
+    cg_dbg_type_cache[tid] = id;
+    return id;
+}
+
+fn dbg_make_subprogram_typed(name: String, line: Int, fty: Int) String {
     if !cg_debug_info { return ""; }
+    sub_ty := "!2";
+    if fty >= 0 {
+        ret_dbg := dbg_type_id(types[fty].elem_ty);
+        ty_list: [String] = [ret_dbg];
+        for pty in types[fty].parts {
+            ty_list.append(dbg_type_id(pty));
+        }
+        arr_id := dbg_new_id();
+        cg_dbg_defs.append(arr_id + " = !{" + String::join(ty_list, ", ") + "}");
+        sub_ty = dbg_new_id();
+        cg_dbg_defs.append(sub_ty + " = !DISubroutineType(types: " + arr_id + ")");
+    }
     sp := dbg_new_id();
     ln := line;
     if ln <= 0 { ln = 1; }
     q := "\"";
-    cg_dbg_defs.append(sp + " = distinct !DISubprogram(name: " + q + name + q + ", scope: !1, file: !1, line: " + String::from_int(ln) + ", type: !2, scopeLine: " + String::from_int(ln) + ", spFlags: DISPFlagDefinition, unit: !0)");
+    cg_dbg_defs.append(sp + " = distinct !DISubprogram(name: " + q + name + q + ", scope: !1, file: !1, line: " + String::from_int(ln) + ", type: " + sub_ty + ", scopeLine: " + String::from_int(ln) + ", spFlags: DISPFlagDefinition, unit: !0)");
     cg_cur_sp = sp;
     cg_cur_line = ln;
     cg_dbg_last_sp = "";
     cg_dbg_last_line = -1;
     return sp;
+}
+
+fn dbg_make_subprogram(name: String, line: Int) String {
+    return dbg_make_subprogram_typed(name, line, -1);
+}
+
+fn dbg_emit_var(name: String, arg_idx: Int, line: Int, tid: Int, addr: String) {
+    if !cg_debug_info or cg_cur_sp == "" or name == "" or name == "_" { return; }
+    if !addr.starts_with("%") { return; }
+    v_id := dbg_new_id();
+    ty_id := dbg_type_id(tid);
+    ln := line;
+    if ln <= 0 { ln = 1; }
+    q := "\"";
+    if arg_idx > 0 {
+        cg_dbg_defs.append(v_id + " = !DILocalVariable(name: " + q + name + q + ", arg: " + String::from_int(arg_idx) + ", scope: " + cg_cur_sp + ", file: !1, line: " + String::from_int(ln) + ", type: " + ty_id + ")");
+    } else {
+        cg_dbg_defs.append(v_id + " = !DILocalVariable(name: " + q + name + q + ", scope: " + cg_cur_sp + ", file: !1, line: " + String::from_int(ln) + ", type: " + ty_id + ")");
+    }
+    saved_line := cg_cur_line;
+    cg_cur_line = ln;
+    loc := dbg_get_loc();
+    cg_cur_line = saved_line;
+    if loc != "" {
+        cg_body.append("  call void @llvm.dbg.declare(metadata ptr " + addr + ", metadata " + v_id + ", metadata !DIExpression()), !dbg " + loc);
+    }
 }
 
 fn dbg_get_loc() String {
@@ -79,6 +246,33 @@ fn dbg_get_loc() String {
     cg_dbg_last_line = cg_cur_line;
     cg_dbg_last_loc = loc;
     return loc;
+}
+
+fn emit_inline_len(ptr_v: String) String {
+    is_null := next_tmp();
+    ok_l := next_lbl("len_ok");
+    null_l := next_lbl("len_null");
+    done_l := next_lbl("len_done");
+    emit("  " + is_null + " = icmp eq ptr " + ptr_v + ", null");
+    emit("  br i1 " + is_null + ", label %" + null_l + ", label %" + ok_l);
+    emit_label(ok_l);
+    lv := next_tmp();
+    emit("  " + lv + " = load i64, ptr " + ptr_v);
+    emit("  br label %" + done_l);
+    emit_label(null_l);
+    emit("  br label %" + done_l);
+    emit_label(done_l);
+    res := next_tmp();
+    emit("  " + res + " = phi i64 [ 0, %" + null_l + " ], [ " + lv + ", %" + ok_l + " ]");
+    return res;
+}
+
+fn emit_list_len(ptr_v: String) String {
+    return emit_inline_len(ptr_v);
+}
+
+fn emit_str_len(ptr_v: String) String {
+    return emit_inline_len(ptr_v);
 }
 
 fn emit(line: String) {
@@ -965,10 +1159,23 @@ fn emit_eq_inner(lv: String, rv: String, tid: Int) String {
     t := types[tid];
     k := t.kind;
     if k == TKIND_STRING {
+        same_p := next_tmp();
+        eq_fast := next_lbl("streq_same");
+        eq_slow := next_lbl("streq_call");
+        eq_done := next_lbl("streq_done");
+        emit("  " + same_p + " = icmp eq ptr " + lv + ", " + rv);
+        emit("  br i1 " + same_p + ", label %" + eq_fast + ", label %" + eq_slow);
+        emit_label(eq_fast);
+        emit("  br label %" + eq_done);
+        emit_label(eq_slow);
         eq8 := next_tmp();
+        r_slow := next_tmp();
         emit("  " + eq8 + " = call i8 @she_str_eq(ptr " + lv + ", ptr " + rv + ")");
+        emit("  " + r_slow + " = trunc i8 " + eq8 + " to i1");
+        emit("  br label %" + eq_done);
+        emit_label(eq_done);
         r := next_tmp();
-        emit("  " + r + " = trunc i8 " + eq8 + " to i1");
+        emit("  " + r + " = phi i1 [ true, %" + eq_fast + " ], [ " + r_slow + ", %" + eq_slow + " ]");
         return r;
     }
     if k == TKIND_DOUBLE {
@@ -2389,11 +2596,24 @@ fn emit_expr(nid: Int) String {
             emit("  " + r + " = load " + ll_type(ty) + ", ptr " + slot);
             return r;
         }
-        slot := next_tmp();
-        emit_alloca("  " + slot + " = alloca " + ll_type(ty));
-        emit("  call void @she_list_get(ptr " + ov + ", i64 " + iv + ", ptr " + slot + ", i64 " + String::from_int(node.line) + ")");
+        cnt := emit_list_len(ov);
+        oob := next_tmp();
+        emit("  " + oob + " = icmp uge i64 " + iv + ", " + cnt);
+        oob_l := next_lbl("ls_oob");
+        ok_l := next_lbl("ls_ok");
+        emit("  br i1 " + oob + ", label %" + oob_l + ", label %" + ok_l);
+        emit_label(oob_l);
+        emit("  call void @she_array_oob(i64 " + iv + ", i64 " + cnt + ", i64 " + String::from_int(node.line) + ")");
+        emit("  unreachable");
+        emit_label(ok_l);
+        dp := next_tmp();
+        emit("  " + dp + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + ov + ", i32 0, i32 3");
+        data_p := next_tmp();
+        emit("  " + data_p + " = load ptr, ptr " + dp);
+        ep := next_tmp();
+        emit("  " + ep + " = getelementptr inbounds " + ll_type(ty) + ", ptr " + data_p + ", i64 " + iv);
         r := next_tmp();
-        emit("  " + r + " = load " + ll_type(ty) + ", ptr " + slot);
+        emit("  " + r + " = load " + ll_type(ty) + ", ptr " + ep);
         return r;
     }
     if k == NK_TRY {
@@ -2589,10 +2809,23 @@ fn emit_expr(nid: Int) String {
                 return res;
             }
             rv = wrap_opt_if_needed(rv, rty, lty);
-            slot := next_tmp();
-            emit_alloca("  " + slot + " = alloca " + ll_type(lty));
-            emit("  store " + ll_type(lty) + " " + rv + ", ptr " + slot);
-            emit("  call void @she_list_set(ptr " + lp + ", i64 " + iv + ", ptr " + slot + ", i64 " + String::from_int(node.line) + ")");
+            cnt := emit_list_len(lp);
+            oob := next_tmp();
+            emit("  " + oob + " = icmp uge i64 " + iv + ", " + cnt);
+            oob_l := next_lbl("lset_oob");
+            ok_l := next_lbl("lset_ok");
+            emit("  br i1 " + oob + ", label %" + oob_l + ", label %" + ok_l);
+            emit_label(oob_l);
+            emit("  call void @she_array_oob(i64 " + iv + ", i64 " + cnt + ", i64 " + String::from_int(node.line) + ")");
+            emit("  unreachable");
+            emit_label(ok_l);
+            dp := next_tmp();
+            emit("  " + dp + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + lp + ", i32 0, i32 3");
+            data_p := next_tmp();
+            emit("  " + data_p + " = load ptr, ptr " + dp);
+            ep := next_tmp();
+            emit("  " + ep + " = getelementptr inbounds " + ll_type(lty) + ", ptr " + data_p + ", i64 " + iv);
+            emit("  store " + ll_type(lty) + " " + rv + ", ptr " + ep);
             return rv;
         }
         rv := emit_expr(node.b);
@@ -2769,7 +3002,7 @@ fn emit_bin_read_val(bytes_ptr: String, pos_ptr: String, tid: Int, dst_ptr: Stri
     if tk == TKIND_LIST {
         elem_ty := types[tid].elem_ty;
         cnt_v := next_tmp();
-        emit("  " + cnt_v + " = call i64 @she_bin_read_i64(ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
+        emit("  " + cnt_v + " = call i64 @she_bin_read_count(ptr " + bytes_ptr + ", ptr " + pos_ptr + ")");
         if types[elem_ty].kind == TKIND_STRUCT and !structs[types[elem_ty].ref_id].is_cstruct {
             // If dst_ptr already holds a struct list of matching length, read in-place to preserve @[serde_skip] fields!
             old_lp := next_tmp();
@@ -3487,6 +3720,9 @@ fn emit_call(nid: Int) String {
         if types[obj_ty].kind == TKIND_ARRAY and callee.text_val == "length" {
             return String::from_int(types[obj_ty].ref_id);
         }
+        if types[obj_ty].kind == TKIND_LIST and callee.text_val == "length" {
+            return emit_list_len(obj_val);
+        }
         if types[obj_ty].kind == TKIND_LIST and (callee.text_val == "as_slice" or callee.text_val == "view") {
             sv := "0";
             ev := "";
@@ -4080,9 +4316,7 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             return "0";
         }
         if nm == "__builtin_str_length" {
-            r := next_tmp();
-            emit("  " + r + " = call i64 @she_str_len(ptr " + args_vals[0] + ")");
-            return r;
+            return emit_str_len(args_vals[0]);
         }
         if nm == "__builtin_str_slice" {
             r := next_tmp();
@@ -4105,8 +4339,38 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             return r;
         }
         if nm == "__builtin_str_byte_at" {
+            sp := args_vals[0];
+            iv := args_vals[1];
+            is_null := next_tmp();
+            nn_l := next_lbl("ba_nn");
+            ok_l := next_lbl("ba_ok");
+            oob_l := next_lbl("ba_oob");
+            done_l := next_lbl("ba_done");
+            emit("  " + is_null + " = icmp eq ptr " + sp + ", null");
+            emit("  br i1 " + is_null + ", label %" + oob_l + ", label %" + nn_l);
+            emit_label(nn_l);
+            slen := next_tmp();
+            inb := next_tmp();
+            emit("  " + slen + " = load i64, ptr " + sp);
+            emit("  " + inb + " = icmp ult i64 " + iv + ", " + slen);
+            emit("  br i1 " + inb + ", label %" + ok_l + ", label %" + oob_l);
+            emit_label(ok_l);
+            dgep := next_tmp();
+            dptr := next_tmp();
+            bptr := next_tmp();
+            bval := next_tmp();
+            b64 := next_tmp();
+            emit("  " + dgep + " = getelementptr inbounds i8, ptr " + sp + ", i64 8");
+            emit("  " + dptr + " = load ptr, ptr " + dgep);
+            emit("  " + bptr + " = getelementptr inbounds i8, ptr " + dptr + ", i64 " + iv);
+            emit("  " + bval + " = load i8, ptr " + bptr);
+            emit("  " + b64 + " = zext i8 " + bval + " to i64");
+            emit("  br label %" + done_l);
+            emit_label(oob_l);
+            emit("  br label %" + done_l);
+            emit_label(done_l);
             r := next_tmp();
-            emit("  " + r + " = call i64 @she_str_byte_at(ptr " + args_vals[0] + ", i64 " + args_vals[1] + ")");
+            emit("  " + r + " = phi i64 [ " + b64 + ", %" + ok_l + " ], [ -1, %" + oob_l + " ]");
             return r;
         }
         if nm == "__builtin_str_join" {
@@ -4130,21 +4394,53 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             return r;
         }
         if nm == "__builtin_list_length" {
-            r := next_tmp();
-            emit("  " + r + " = call i64 @she_list_len(ptr " + args_vals[0] + ")");
-            return r;
+            return emit_list_len(args_vals[0]);
         }
         if nm == "__builtin_list_delete" {
             emit("  call void @she_list_delete(ptr " + args_vals[0] + ", i64 " + args_vals[1] + ")");
             return "0";
         }
         if nm == "__builtin_list_append" {
+            lp := args_vals[0];
             elem_ty := types[args_tys[0]].elem_ty;
+            lt := ll_type(elem_ty);
             av := wrap_opt_if_needed(args_vals[1], args_tys[1], elem_ty);
+            is_null := next_tmp();
+            nn_l := next_lbl("ap_nn");
+            fast_l := next_lbl("ap_fast");
+            slow_l := next_lbl("ap_slow");
+            done_l := next_lbl("ap_done");
+            emit("  " + is_null + " = icmp eq ptr " + lp + ", null");
+            emit("  br i1 " + is_null + ", label %" + done_l + ", label %" + nn_l);
+            emit_label(nn_l);
+            cnt := next_tmp();
+            cap_p := next_tmp();
+            cap := next_tmp();
+            has_cap := next_tmp();
+            emit("  " + cnt + " = load i64, ptr " + lp);
+            emit("  " + cap_p + " = getelementptr inbounds i8, ptr " + lp + ", i64 8");
+            emit("  " + cap + " = load i64, ptr " + cap_p);
+            emit("  " + has_cap + " = icmp slt i64 " + cnt + ", " + cap);
+            emit("  br i1 " + has_cap + ", label %" + fast_l + ", label %" + slow_l);
+            emit_label(fast_l);
+            dgep := next_tmp();
+            dptr := next_tmp();
+            ep := next_tmp();
+            ncnt := next_tmp();
+            emit("  " + dgep + " = getelementptr inbounds i8, ptr " + lp + ", i64 24");
+            emit("  " + dptr + " = load ptr, ptr " + dgep);
+            emit("  " + ep + " = getelementptr inbounds " + lt + ", ptr " + dptr + ", i64 " + cnt);
+            emit("  store " + lt + " " + av + ", ptr " + ep);
+            emit("  " + ncnt + " = add i64 " + cnt + ", 1");
+            emit("  store i64 " + ncnt + ", ptr " + lp);
+            emit("  br label %" + done_l);
+            emit_label(slow_l);
             slot := next_tmp();
-            emit_alloca("  " + slot + " = alloca " + ll_type(elem_ty));
-            emit("  store " + ll_type(elem_ty) + " " + av + ", ptr " + slot);
-            emit("  call void @she_list_append(ptr " + args_vals[0] + ", ptr " + slot + ")");
+            emit_alloca("  " + slot + " = alloca " + lt);
+            emit("  store " + lt + " " + av + ", ptr " + slot);
+            emit("  call void @she_list_append(ptr " + lp + ", ptr " + slot + ")");
+            emit("  br label %" + done_l);
+            emit_label(done_l);
             return "0";
         }
         if nm == "__builtin_fs_read_file" {
@@ -4311,6 +4607,25 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             emit("  " + r + " = call i64 @she_net_connect(ptr " + args_vals[0] + ", i64 " + args_vals[1] + ")");
             return r;
         }
+        if nm == "__builtin_tls_connect" {
+            r := next_tmp();
+            emit("  " + r + " = call i64 @she_tls_connect(ptr " + args_vals[0] + ", i64 " + args_vals[1] + ")");
+            return r;
+        }
+        if nm == "__builtin_tls_read" {
+            r := next_tmp();
+            emit("  " + r + " = call ptr @she_tls_read(i64 " + args_vals[0] + ", i64 " + args_vals[1] + ")");
+            return r;
+        }
+        if nm == "__builtin_tls_write" {
+            r := next_tmp();
+            emit("  " + r + " = call i64 @she_tls_write(i64 " + args_vals[0] + ", ptr " + args_vals[1] + ")");
+            return r;
+        }
+        if nm == "__builtin_tls_close" {
+            emit("  call void @she_tls_close(i64 " + args_vals[0] + ")");
+            return "0";
+        }
         if nm == "__builtin_net_read" {
             r := next_tmp();
             emit("  " + r + " = call ptr @she_net_read(i64 " + args_vals[0] + ", i64 " + args_vals[1] + ")");
@@ -4456,6 +4771,12 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
         if nm == "__builtin_hash_of" {
             return emit_hash_val(args_vals[0], args_tys[0]);
         }
+    }
+
+    if sym.is_extern and sym.name == "she_str_from_int" and args_vals.length() == 1 {
+        r := next_tmp();
+        emit("  " + r + " = call ptr @she_int_to_str(i64 " + args_vals[0] + ")");
+        return r;
     }
 
     fty := sym.type_id;
@@ -4701,7 +5022,7 @@ fn emit_match_node(nid: Int, is_expr: Bool) String {
             bk := ast_nodes[arm.b].kind;
             if is_expr and bk != NK_BLOCK and bk != NK_RETURN and bk != NK_BREAK and bk != NK_CONTINUE {
                 bv := emit_expr(arm.b);
-                if !cg_terminated and res_slot != "" {
+                if !cg_terminated and res_slot != "" and ast_nodes[arm.b].type_id != TY_VOID {
                     bv = wrap_opt_if_needed(bv, ast_nodes[arm.b].type_id, res_ty);
                     emit("  store " + ll_type(res_ty) + " " + bv + ", ptr " + res_slot);
                 }
@@ -4748,6 +5069,7 @@ fn emit_stmt(nid: Int) {
                     emit("  " + ev + " = extractvalue " + tup_ll + " " + iv + ", " + String::from_int(i));
                     ev = wrap_opt_if_needed(ev, types[rty].parts[i], sym.type_id);
                     emit("  store " + lty + " " + ev + ", ptr " + ptr_name);
+                    dbg_emit_var(sym.name, 0, node.line, sym.type_id, ptr_name);
                 }
             }
             return;
@@ -4755,6 +5077,7 @@ fn emit_stmt(nid: Int) {
         sym := syms[node.sym_id];
         lty := ll_type(sym.type_id);
         ptr_name := emit_local_sym_init(sym);
+        dbg_emit_var(sym.name, 0, node.line, sym.type_id, ptr_name);
         if node.b >= 0 {
             iv := emit_expr(node.b);
             iv = wrap_opt_if_needed(iv, ast_nodes[node.b].type_id, sym.type_id);
@@ -4860,8 +5183,7 @@ fn emit_stmt(nid: Int) {
         } else {
             emit("  store i64 0, ptr " + iptr);
             if it_ty == TY_STRING {
-                end_val = next_tmp();
-                emit("  " + end_val + " = call i64 @she_str_len(ptr " + it_val + ")");
+                end_val = emit_str_len(it_val);
             } else if types[it_ty].kind == TKIND_ARRAY {
                 arr_fe_slot = next_tmp();
                 emit_alloca("  " + arr_fe_slot + " = alloca " + ll_type(it_ty));
@@ -4876,11 +5198,9 @@ fn emit_stmt(nid: Int) {
             } else if types[it_ty].kind == TKIND_REF and types[types[it_ty].elem_ty].kind == TKIND_LIST {
                 arr_fe_slot = next_tmp();
                 emit("  " + arr_fe_slot + " = load ptr, ptr " + it_val);
-                end_val = next_tmp();
-                emit("  " + end_val + " = call i64 @she_list_len(ptr " + arr_fe_slot + ")");
+                end_val = emit_list_len(arr_fe_slot);
             } else {
-                end_val = next_tmp();
-                emit("  " + end_val + " = call i64 @she_list_len(ptr " + it_val + ")");
+                end_val = emit_list_len(it_val);
             }
         }
 
@@ -4947,9 +5267,25 @@ fn emit_stmt(nid: Int) {
             emit("  " + ev + " = load " + ll_type(vsym.type_id) + ", ptr " + ep);
             emit("  store " + ll_type(vsym.type_id) + " " + ev + ", ptr " + vaddr);
         } else if types[it_ty].kind == TKIND_REF and types[types[it_ty].elem_ty].kind == TKIND_LIST {
-            emit("  call void @she_list_get(ptr " + arr_fe_slot + ", i64 " + idx + ", ptr " + vaddr + ", i64 " + String::from_int(node.line) + ")");
+            dp := next_tmp();
+            emit("  " + dp + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + arr_fe_slot + ", i32 0, i32 3");
+            data_p := next_tmp();
+            emit("  " + data_p + " = load ptr, ptr " + dp);
+            ep := next_tmp();
+            emit("  " + ep + " = getelementptr inbounds " + ll_type(vsym.type_id) + ", ptr " + data_p + ", i64 " + idx);
+            ev := next_tmp();
+            emit("  " + ev + " = load " + ll_type(vsym.type_id) + ", ptr " + ep);
+            emit("  store " + ll_type(vsym.type_id) + " " + ev + ", ptr " + vaddr);
         } else {
-            emit("  call void @she_list_get(ptr " + it_val + ", i64 " + idx + ", ptr " + vaddr + ", i64 " + String::from_int(node.line) + ")");
+            dp := next_tmp();
+            emit("  " + dp + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + it_val + ", i32 0, i32 3");
+            data_p := next_tmp();
+            emit("  " + data_p + " = load ptr, ptr " + dp);
+            ep := next_tmp();
+            emit("  " + ep + " = getelementptr inbounds " + ll_type(vsym.type_id) + ", ptr " + data_p + ", i64 " + idx);
+            ev := next_tmp();
+            emit("  " + ev + " = load " + ll_type(vsym.type_id) + ", ptr " + ep);
+            emit("  store " + ll_type(vsym.type_id) + " " + ev + ", ptr " + vaddr);
         }
 
         cg_loop_cont.append(step_lbl);
@@ -5053,7 +5389,7 @@ fn emit_function_def(nid: Int) {
     cg_cur_ret_ty = ret_ty;
     saved_fn_defer := cg_fn_defer_depth;
     cg_fn_defer_depth = cg_defer_scopes.length();
-    sp_id := dbg_make_subprogram(sym.name, node.line);
+    sp_id := dbg_make_subprogram_typed(sym.name, node.line, fty);
 
     sig_params := "ptr %__env";
     for i, pname in node.field_names {
@@ -5062,6 +5398,7 @@ fn emit_function_def(nid: Int) {
         pty_ll := ll_type(psym.type_id);
         sig_params = sig_params + pty_ll + " %arg_" + String::from_int(i);
         paddr := emit_local_sym_init(psym);
+        dbg_emit_var(pname, i + 1, node.line, psym.type_id, paddr);
         emit("  store " + pty_ll + " %arg_" + String::from_int(i) + ", ptr " + paddr);
     }
     if node.cap_inner.length() > 0 {
@@ -5163,6 +5500,7 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
     cg_ll_type_cache = [];
     cg_dbg_next = 5;
     cg_dbg_defs = [];
+    cg_dbg_type_cache = [];
     cg_cur_sp = "";
     cg_cur_line = 1;
     cg_dbg_last_sp = "";
@@ -5232,6 +5570,7 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare double @she_bits_to_double(i64)",
         "declare void @she_bin_write_i64(ptr, i64)",
         "declare i64 @she_bin_read_i64(ptr, ptr)",
+        "declare i64 @she_bin_read_count(ptr, ptr)",
         "declare void @she_bin_write_double(ptr, double)",
         "declare double @she_bin_read_double(ptr, ptr)",
         "declare void @she_bin_write_bool(ptr, i8)",
@@ -5261,6 +5600,10 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare i64 @she_net_listen_port(i64)",
         "declare i64 @she_net_accept(i64)",
         "declare i64 @she_net_connect(ptr, i64)",
+        "declare i64 @she_tls_connect(ptr, i64)",
+        "declare ptr @she_tls_read(i64, i64)",
+        "declare i64 @she_tls_write(i64, ptr)",
+        "declare void @she_tls_close(i64)",
         "declare ptr @she_net_read(i64, i64)",
         "declare i64 @she_net_write(i64, ptr)",
         "declare void @she_net_close(i64)",
@@ -5298,6 +5641,9 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         ""
     ];
 
+    if cg_debug_info {
+        hdrs.append("declare void @llvm.dbg.declare(metadata, metadata, metadata)");
+    }
     // Struct type declarations
     for st in structs {
         line := "%struct." + sanitize_ir(st.name) + " = type { ";

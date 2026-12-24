@@ -163,13 +163,25 @@ fn Build::test_dir(b: Build, dir: String) {
     b.test_dirs.append(dir);
 }
 
+fn build_sh_quote_(s: String) String {
+    if Os::platform() == "windows" {
+        return "\"" + s.replace("\"", "\\\"") + "\"";
+    }
+    return "'" + s.replace("'", "'\\''") + "'";
+}
+
 /// Recursively removes `path` if it exists (cross-platform).
 fn Build::remove_dir(b: Build, path: String) {
-    if !Fs::exists(path) { return; }
+    clean := path.trim();
+    if clean == "" or clean == "/" or clean == "." or clean == ".." {
+        return;
+    }
+    if !Fs::exists(clean) { return; }
+    q := build_sh_quote_(clean);
     if Os::platform() == "windows" {
-        Os::exec("if exist \"" + path + "\" rmdir /s /q \"" + path + "\"");
+        Os::exec("if exist " + q + " rmdir /s /q " + q);
     } else {
-        Os::exec("rm -rf \"" + path + "\"");
+        Os::exec("rm -rf " + q);
     }
 }
 
@@ -246,8 +258,8 @@ fn Build::build_target(b: Build, t: BuildTarget) Bool {
     if out_dir != "." and out_dir != "" {
         Os::mkdir_all(out_dir) catch {};
     }
-    parts: [String] = [b.shec, "build", t.root, "-o", t.out_path, t.opt_flag];
-    for cf in t.c_files { parts.append(cf); }
+    parts: [String] = [build_sh_quote_(b.shec), "build", build_sh_quote_(t.root), "-o", build_sh_quote_(t.out_path), build_sh_quote_(t.opt_flag)];
+    for cf in t.c_files { parts.append(build_sh_quote_(cf)); }
     for fl in t.extra_flags { parts.append(fl); }
     cmd := parts.join(" ");
     if (Os::getenv("NO_COLOR") ?? "") == "" and (Os::getenv("TERM") ?? "") != "dumb" and __builtin_stderr_isatty() {
@@ -262,9 +274,11 @@ fn Build::build_target(b: Build, t: BuildTarget) Bool {
 
 fn Build::run_target(b: Build, t: BuildTarget) Int {
     if !b.build_target(t) { return 1; }
-    cmd := t.out_path;
+    cmd := build_sh_quote_(t.out_path);
     if b.pass_args.length() > 0 {
-        cmd = cmd + " " + b.pass_args.join(" ");
+        qargs: [String] = [];
+        for pa in b.pass_args { qargs.append(build_sh_quote_(pa)); }
+        cmd = cmd + " " + qargs.join(" ");
     }
     return Os::exec(cmd);
 }
@@ -296,7 +310,7 @@ fn run_test_dir_parallel_(shec: String, dir: String) Bool {
             out_bin := ".she-cache/test/pos_" + stem;
             out_txt := ".she-cache/test/pos_" + stem + ".out";
             blog := ".she-cache/test/pos_" + stem + ".log";
-            rc := Os::exec(shec + " build " + src + " -o " + out_bin + " -O0 > " + blog + " 2>&1");
+            rc := Os::exec(build_sh_quote_(shec) + " build " + build_sh_quote_(src) + " -o " + build_sh_quote_(out_bin) + " -O0 > " + build_sh_quote_(blog) + " 2>&1");
             if rc != 0 {
                 failed.add(1);
                 err_lock.update(fn(x: Int) Int {
@@ -304,7 +318,7 @@ fn run_test_dir_parallel_(shec: String, dir: String) Bool {
                     return x + 1;
                 });
             } else {
-                rrc := Os::exec(out_bin + " > " + out_txt);
+                rrc := Os::exec(build_sh_quote_(out_bin) + " > " + build_sh_quote_(out_txt));
                 exp := (Fs::read_file(corr) catch "").trim_right();
                 act := (Fs::read_file(out_txt) catch "").trim_right();
                 if rrc == 0 and act == exp {
@@ -328,12 +342,12 @@ fn run_test_dir_parallel_(shec: String, dir: String) Bool {
             stem := Path::base(src);
             out_bin := ".she-cache/test/neg_" + stem;
             elog := ".she-cache/test/neg_" + stem + ".log";
-            rc := Os::exec(shec + " build " + src + " -o " + out_bin + " -O0 > " + elog + " 2>&1");
+            rc := Os::exec(build_sh_quote_(shec) + " build " + build_sh_quote_(src) + " -o " + build_sh_quote_(out_bin) + " -O0 > " + build_sh_quote_(elog) + " 2>&1");
             if rc != 0 {
                 passed.add(1);
                 print(".");
             } else {
-                rrc := Os::exec(out_bin + " >> " + elog + " 2>&1");
+                rrc := Os::exec(build_sh_quote_(out_bin) + " >> " + build_sh_quote_(elog) + " 2>&1");
                 if rrc != 0 {
                     passed.add(1);
                     print(".");

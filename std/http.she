@@ -99,7 +99,25 @@ fn http_crlf() String {
     return String::from_char_code(13) + String::from_char_code(10);
 }
 
-fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
+fn http_io_read(fd: Int, is_tls: Bool, n: Int) String {
+    if is_tls { return __builtin_tls_read(fd, n); }
+    return __builtin_net_read(fd, n);
+}
+
+fn http_io_write(fd: Int, is_tls: Bool, data: String) Int {
+    if is_tls { return __builtin_tls_write(fd, data); }
+    return __builtin_net_write(fd, data);
+}
+
+fn http_io_close(fd: Int, is_tls: Bool) {
+    if is_tls {
+        __builtin_tls_close(fd);
+    } else {
+        __builtin_net_close(fd);
+    }
+}
+
+fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) String {
     buf := "";
     crlf := http_crlf();
     sep := crlf + crlf;
@@ -109,7 +127,10 @@ fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
         if hdr_end >= 0 {
             break;
         }
-        chunk := __builtin_net_read(fd, 4096);
+        if buf.length() > 65536 {
+            return "";
+        }
+        chunk := http_io_read(fd, is_tls, 4096);
         if chunk == "" {
             return buf;
         }
@@ -128,7 +149,17 @@ fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
             k := line.slice(0, col).trim().to_lower();
             v := line.slice(col + 1, line.length()).trim();
             if k == "content-length" {
-                content_len = parse_int(v);
+                is_digits := v.length() > 0;
+                for di in 0..v.length() {
+                    db := v.byte_at(di);
+                    if db < 48 or db > 57 { is_digits = false; break; }
+                }
+                if is_digits {
+                    cl := parse_int(v);
+                    if cl >= 0 and cl <= 67108864 {
+                        content_len = cl;
+                    }
+                }
             }
             if k == "transfer-encoding" and v.to_lower().contains("chunked") {
                 is_chunked = true;
@@ -139,7 +170,7 @@ fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
     if content_len >= 0 {
         need := body_start + content_len;
         while buf.length() < need {
-            chunk := __builtin_net_read(fd, 4096);
+            chunk := http_io_read(fd, is_tls, 4096);
             if chunk == "" {
                 break;
             }
@@ -153,11 +184,15 @@ fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
 
     if is_chunked or read_until_eof_if_no_len {
         term := crlf + "0" + crlf + crlf;
-        while true {
-            if is_chunked and buf.slice(body_start, buf.length()).contains(term) {
-                break;
+        empty_term := "0" + crlf + crlf;
+        while buf.length() < 67108864 {
+            if is_chunked {
+                body_part := buf.slice(body_start, buf.length());
+                if body_part == empty_term or body_part.contains(term) {
+                    break;
+                }
             }
-            chunk := __builtin_net_read(fd, 4096);
+            chunk := http_io_read(fd, is_tls, 4096);
             if chunk == "" {
                 break;
             }
@@ -165,6 +200,10 @@ fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
         }
     }
     return buf;
+}
+
+fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
+    return http_read_message_io(fd, false, read_until_eof_if_no_len);
 }
 
 fn http_hex_to_int_(s: String) Int {
@@ -260,6 +299,10 @@ fn http_parse_request(raw: String) HttpRequest {
     return req;
 }
 
+fn http_strip_crlf_(s: String) String {
+    return s.replace("\r", "").replace("\n", "");
+}
+
 fn http_format_response_(res: HttpResponse) String {
     crlf := http_crlf();
     parts: [String] = [];
@@ -267,10 +310,12 @@ fn http_format_response_(res: HttpResponse) String {
     has_len := false;
     has_conn := false;
     for k in res.headers.keys() {
-        lk := k.to_lower();
+        sk := http_strip_crlf_(k);
+        sv := http_strip_crlf_(res.headers.get(k) ?? "");
+        lk := sk.to_lower();
         if lk == "content-length" { has_len = true; }
         if lk == "connection" { has_conn = true; }
-        parts.append(k + ": " + (res.headers.get(k) ?? "") + crlf);
+        parts.append(sk + ": " + sv + crlf);
     }
     if !has_len {
         parts.append("content-length: " + String::from_int(res.body.length()) + crlf);
@@ -283,7 +328,7 @@ fn http_format_response_(res: HttpResponse) String {
     return String::join(parts, "");
 }
 
-fn http_parse_response_(raw: String) HttpResponse {
+fn http_parse_response(raw: String) HttpResponse {
     hdrs := Map::new[String, String]();
     if raw == "" {
         err_res: HttpResponse = {
@@ -340,16 +385,20 @@ HttpUrl :: struct {
     host: String,
     port: Int,
     path: String,
+    is_tls: Bool,
     error: String,
 }
 
 fn http_parse_url(url: String) HttpUrl {
     u := url;
+    port := 80;
+    is_tls := false;
     if u.starts_with("http://") {
         u = u.slice(7, u.length());
     } else if u.starts_with("https://") {
-        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .error = "https is not supported yet" };
-        return bad;
+        u = u.slice(8, u.length());
+        port = 443;
+        is_tls = true;
     }
     slash := u.index_of("/");
     hostport := u;
@@ -359,17 +408,16 @@ fn http_parse_url(url: String) HttpUrl {
         path = u.slice(slash, u.length());
     }
     host := hostport;
-    port := 80;
     col := hostport.index_of(":");
     if col >= 0 {
         host = hostport.slice(0, col);
         port = parse_int(hostport.slice(col + 1, hostport.length()));
     }
     if host == "" {
-        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .error = "invalid url host" };
+        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid url host" };
         return bad;
     }
-    ok: HttpUrl = { .host = host, .port = port, .path = path, .error = "" };
+    ok: HttpUrl = { .host = host, .port = port, .path = path, .is_tls = is_tls, .error = "" };
     return ok;
 }
 
@@ -379,7 +427,12 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
         err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = parsed.error };
         return err;
     }
-    fd := __builtin_net_connect(parsed.host, parsed.port);
+    fd := -1;
+    if parsed.is_tls {
+        fd = __builtin_tls_connect(parsed.host, parsed.port);
+    } else {
+        fd = __builtin_net_connect(parsed.host, parsed.port);
+    }
     if fd < 0 {
         err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "connect failed" };
         return err;
@@ -387,16 +440,18 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
 
     crlf := http_crlf();
     parts: [String] = [];
-    parts.append(method.to_upper() + " " + parsed.path + " HTTP/1.1" + crlf);
+    parts.append(http_strip_crlf_(method.to_upper()) + " " + http_strip_crlf_(parsed.path) + " HTTP/1.1" + crlf);
     has_host := false;
     has_conn := false;
     has_len := false;
     for k in headers.keys() {
-        lk := k.to_lower();
+        sk := http_strip_crlf_(k);
+        sv := http_strip_crlf_(headers.get(k) ?? "");
+        lk := sk.to_lower();
         if lk == "host" { has_host = true; }
         if lk == "connection" { has_conn = true; }
         if lk == "content-length" { has_len = true; }
-        parts.append(k + ": " + (headers.get(k) ?? "") + crlf);
+        parts.append(sk + ": " + sv + crlf);
     }
     if !has_host {
         parts.append("Host: " + parsed.host + ":" + String::from_int(parsed.port) + crlf);
@@ -411,16 +466,16 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
     parts.append(body);
 
     req_str := String::join(parts, "");
-    wrote := __builtin_net_write(fd, req_str);
+    wrote := http_io_write(fd, parsed.is_tls, req_str);
     if wrote < 0 {
-        __builtin_net_close(fd);
+        http_io_close(fd, parsed.is_tls);
         err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "write failed" };
         return err;
     }
 
-    raw := http_read_message(fd, true);
-    __builtin_net_close(fd);
-    return http_parse_response_(raw);
+    raw := http_read_message_io(fd, parsed.is_tls, true);
+    http_io_close(fd, parsed.is_tls);
+    return http_parse_response(raw);
 }
 
 /// Sends an HTTP GET request to `url` and returns the `HttpResponse`.
@@ -559,17 +614,18 @@ HttpClient :: struct {
     host: String,
     port: Int,
     fd: Int,
+    is_tls: Bool,
 }
 
 fn HttpClient::new(base_url: String) HttpClient {
     parsed := http_parse_url(base_url);
-    c: HttpClient = { .host = parsed.host, .port = parsed.port, .fd = -1 };
+    c: HttpClient = { .host = parsed.host, .port = parsed.port, .fd = -1, .is_tls = parsed.is_tls };
     return c;
 }
 
 fn HttpClient::close(c: HttpClient) {
     if c.fd >= 0 {
-        __builtin_net_close(c.fd);
+        http_io_close(c.fd, c.is_tls);
         c.fd = -1;
     }
 }
@@ -581,14 +637,16 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
     }
     crlf := http_crlf();
     parts: [String] = [];
-    parts.append(method.to_upper() + " " + path + " HTTP/1.1" + crlf);
+    parts.append(http_strip_crlf_(method.to_upper()) + " " + http_strip_crlf_(path) + " HTTP/1.1" + crlf);
     has_host := false;
     has_len := false;
     for k in headers.keys() {
-        lk := k.to_lower();
+        sk := http_strip_crlf_(k);
+        sv := http_strip_crlf_(headers.get(k) ?? "");
+        lk := sk.to_lower();
         if lk == "host" { has_host = true; }
         if lk == "content-length" { has_len = true; }
-        parts.append(k + ": " + (headers.get(k) ?? "") + crlf);
+        parts.append(sk + ": " + sv + crlf);
     }
     if !has_host {
         parts.append("Host: " + c.host + ":" + String::from_int(c.port) + crlf);
@@ -603,17 +661,21 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
 
     for attempt in 0..2 {
         if c.fd < 0 {
-            c.fd = __builtin_net_connect(c.host, c.port);
+            if c.is_tls {
+                c.fd = __builtin_tls_connect(c.host, c.port);
+            } else {
+                c.fd = __builtin_net_connect(c.host, c.port);
+            }
             if c.fd < 0 {
                 err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "connect failed" };
                 return err;
             }
         }
-        wrote := __builtin_net_write(c.fd, req_str);
+        wrote := http_io_write(c.fd, c.is_tls, req_str);
         if wrote >= 0 {
-            raw := http_read_message(c.fd, false);
+            raw := http_read_message_io(c.fd, c.is_tls, false);
             if raw != "" {
-                res := http_parse_response_(raw);
+                res := http_parse_response(raw);
                 if (res.headers.get("connection") ?? "").to_lower() == "close" {
                     c.close();
                 }

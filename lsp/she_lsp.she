@@ -7,6 +7,10 @@ import "std/os.she";
 import "std/json.she";
 import "std/path.she";
 import "std/math.she";
+import "selfhost/lexer.she";
+import "selfhost/ast.she";
+import "selfhost/parser.she";
+import "selfhost/analyzer.she";
 
 extern fn she_lsp_read_msg() String;
 extern fn she_lsp_write_msg(json: String);
@@ -628,59 +632,116 @@ fn find_project_root(start_dir: String) String {
     return start_dir;
 }
 
+fn lsp_resolve_import_(cur_file: String, imp: String, root: String) String {
+    dir := Path::dir(cur_file);
+    cand := imp;
+    if dir != "." and dir != "" {
+        cand = Path::join(dir, imp);
+    }
+    if Fs::exists(cand) or doc_texts.has(path_to_uri(cand)) {
+        return cand;
+    }
+    if root != "" {
+        rc := Path::join(root, imp);
+        if Fs::exists(rc) or doc_texts.has(path_to_uri(rc)) {
+            return rc;
+        }
+    }
+    if Fs::exists(imp) {
+        return imp;
+    }
+    std_dir := find_std_dir();
+    if std_dir != "" {
+        base_dir := Path::dir(std_dir);
+        sc := Path::join(base_dir, imp);
+        if Fs::exists(sc) {
+            return sc;
+        }
+    }
+    return cand;
+}
+
+fn lsp_load_module_dfs_(path: String, root: String, entry_path: String, entry_text: String, loaded: Map[String, Int], ordered: [Int]) Bool {
+    if loaded.has(path) {
+        st := loaded.get(path) ?? 0;
+        if st == 1 { return false; }
+        return true;
+    }
+    loaded.set(path, 1);
+
+    src := "";
+    if path == entry_path {
+        src = entry_text;
+    } else {
+        u := path_to_uri(path);
+        if doc_texts.has(u) {
+            src = unwrap_str(doc_texts.get(u), "");
+        } else {
+            src = Fs::read_file(path) catch {
+                return false;
+            };
+        }
+    }
+
+    diag_register_source(path, src);
+    toks := tokenize(src);
+    prog := parse_program(toks, path);
+    if prog < 0 {
+        return false;
+    }
+
+    pnode := ast_nodes[prog];
+    for c in pnode.children {
+        if ast_nodes[c].kind == NK_IMPORT {
+            imp_p := lsp_resolve_import_(path, ast_nodes[c].text_val, root);
+            _ok := lsp_load_module_dfs_(imp_p, root, entry_path, entry_text, loaded, ordered);
+        }
+    }
+
+    loaded.set(path, 2);
+    ordered.append(prog);
+    return true;
+}
+
 fn publish_diagnostics(uri: String, text: String) {
     real_path := uri_to_path(uri);
     dir := Path::dir(real_path);
     root := find_project_root(dir);
-    tmp_file := dir + "/.she_lsp_check.she";
-    tmp_dir := Os::getenv("TEMP") ?? Os::getenv("TMP") ?? "/tmp";
-    tmp_ll := tmp_dir + "/she_lsp_chk_out";
     diags: [Json] = [];
 
-    wrote := true;
-    Fs::write_file(tmp_file, text) catch { wrote = false; };
-    if wrote {
-        shec := find_shec();
-        cmd := "cd \"" + root + "\" && \"" + shec + "\" build \"" + tmp_file + "\" -o \"" + tmp_ll + "\" --emit-ll --error-format=json 2>&1";
-        res := Os::exec_output(cmd);
-        Os::remove(tmp_file) catch {};
-        Os::remove(tmp_ll + ".ll") catch {};
+    ast_nodes = [];
+    diag_queue = [];
+    diag_sources = Map::new[String, String]();
+    loaded := Map::new[String, Int]();
+    ordered: [Int] = [];
 
-        if res.code != 0 {
-            nl := String::from_char_code(10);
-            out_lines := res.output.split(nl);
-            for raw_ol in out_lines {
-                ol := raw_ol.trim();
-                if ol.starts_with("{") {
-                    dj := Json::parse(ol);
-                    msg := j_str(dj.get("message"), "");
-                    if msg != "" {
-                        ln_num := j_int(dj.get("line"), 1);
-                        col_num := j_int(dj.get("col"), 1);
-                        slen := j_int(dj.get("span_len"), 1);
-                        lbl := j_str(dj.get("label"), "");
-                        hlp := j_str(dj.get("help"), "");
-                        if ln_num < 1 { ln_num = 1; }
-                        if col_num < 1 { col_num = 1; }
-                        if slen < 1 { slen = 1; }
-                        full_msg := msg;
-                        if lbl != "" { full_msg = full_msg + " (" + lbl + ")"; }
-                        if hlp != "" { full_msg = full_msg + " [help: " + hlp + "]"; }
-                        dm := Map::new[String, Json]();
-                        dm.set("range", make_range(ln_num - 1, col_num - 1, ln_num - 1, (col_num - 1) + slen));
-                        dm.set("severity", Json::Int(1));
-                        dm.set("source", Json::Str("shec"));
-                        dm.set("message", Json::Str(full_msg));
-                        diags.append(Json::Obj(dm));
-                    }
-                } else {
-                    d := parse_diag_line(ol, real_path);
-                    if d != null {
-                        diags.append(unwrap_json(d));
-                    }
-                }
-            }
+    _ok := lsp_load_module_dfs_(real_path, root, real_path, text, loaded, ordered);
+    if ordered.length() > 0 {
+        analyze_modules(ordered);
+    }
+
+    for entry in diag_queue {
+        if entry.file != "" and entry.file != real_path {
+            continue;
         }
+        if entry.kind != "error" {
+            continue;
+        }
+        ln_num := entry.line;
+        col_num := entry.col;
+        slen := entry.span_len;
+        if ln_num < 1 { ln_num = 1; }
+        if col_num < 1 { col_num = 1; }
+        if slen < 1 { slen = 1; }
+        full_msg := entry.msg;
+        if entry.label != "" { full_msg = full_msg + " (" + entry.label + ")"; }
+        if entry.help != "" { full_msg = full_msg + " [help: " + entry.help + "]"; }
+        dm := Map::new[String, Json]();
+        dm.set("range", make_range(ln_num - 1, col_num - 1, ln_num - 1, (col_num - 1) + slen));
+        dm.set("severity", Json::Int(1));
+        dm.set("source", Json::Str("she-lsp"));
+        dm.set("message", Json::Str(full_msg));
+        diags.append(Json::Obj(dm));
     }
 
     pm := Map::new[String, Json]();
@@ -983,10 +1044,45 @@ fn collect_local_vars(text: String, line: Int) [LspSym] {
     return out;
 }
 
+fn hover_origin_label(uri: String) String {
+    if uri == "" { return ""; }
+    p := uri_to_path(uri);
+    if p == "" { return ""; }
+    std_idx := p.index_of("/std/");
+    if std_idx >= 0 {
+        return p.slice(std_idx + 1, p.length());
+    }
+    if g_root_path != "" and p.starts_with(g_root_path + "/") {
+        return p.slice(g_root_path.length() + 1, p.length());
+    }
+    return Path::base(p);
+}
+
 fn format_sym_hover(s: LspSym) String {
     doc := "```she\n" + s.detail + "\n```";
     if s.doc != "" {
         doc = doc + "\n\n" + s.doc;
+    }
+    if s.kind == 23 or s.kind == 10 or s.kind == 11 {
+        mlist: [LspSym] = [];
+        mvis := Map::new[String, Bool]();
+        collect_fields_recursive(s.name, mlist, mvis);
+        if mlist.length() > 0 {
+            lines: [String] = [];
+            limit := mlist.length();
+            if limit > 12 { limit = 12; }
+            for i in 0..limit {
+                lines.append("- `" + mlist[i].detail + "`");
+            }
+            if mlist.length() > 12 {
+                lines.append("- *...and " + String::from_int(mlist.length() - 12) + " more*");
+            }
+            doc = doc + "\n\n**Members:**\n" + lines.join("\n");
+        }
+    }
+    orig := hover_origin_label(s.uri);
+    if orig != "" {
+        doc = doc + "\n\n*Defined in `" + orig + "`*";
     }
     return doc;
 }
@@ -1631,6 +1727,19 @@ fn format_line_brace_delta(line: String, in_ml_str: [Bool]) (Int, Int) {
     return (lead_closes, delta);
 }
 
+fn str_gt_(a: String, b: String) Bool {
+    na := a.length();
+    nb := b.length();
+    n := na;
+    if nb < n { n = nb; }
+    for i in 0..n {
+        ca := a.byte_at(i);
+        cb := b.byte_at(i);
+        if ca != cb { return ca > cb; }
+    }
+    return na > nb;
+}
+
 fn format_she_source(src: String, tab_size: Int) String {
     nl := String::from_char_code(10);
     lines := src.split(nl);
@@ -1694,6 +1803,62 @@ fn format_she_source(src: String, tab_size: Int) String {
     if out_lines.length() == 0 {
         return "";
     }
+
+    // Canonicalize leading contiguous import block (stdlib first, then project, sorted & deduplicated)
+    imp_start := 0;
+    while imp_start < out_lines.length() {
+        tr0 := out_lines[imp_start].trim();
+        if tr0 == "" or tr0.starts_with("//") {
+            imp_start += 1;
+        } else {
+            break;
+        }
+    }
+    imp_end := imp_start;
+    while imp_end < out_lines.length() {
+        tr1 := out_lines[imp_end].trim();
+        if tr1.starts_with("import \"") and tr1.ends_with("\";") {
+            imp_end += 1;
+        } else {
+            break;
+        }
+    }
+    if imp_end - imp_start > 1 {
+        std_imps: [String] = [];
+        proj_imps: [String] = [];
+        seen_imp := Map::new[String, Bool]();
+        for ii in imp_start..imp_end {
+            imp_ln := out_lines[ii].trim();
+            if seen_imp.has(imp_ln) { continue; }
+            seen_imp.set(imp_ln, true);
+            if imp_ln.starts_with("import \"std/") {
+                std_imps.append(imp_ln);
+            } else {
+                proj_imps.append(imp_ln);
+            }
+        }
+        // Simple insertion sort on each group
+        for a in [std_imps, proj_imps] {
+            for i in 1..a.length() {
+                key := a[i];
+                j := i - 1;
+                while j >= 0 and str_gt_(a[j], key) {
+                    a[j + 1] = a[j];
+                    j -= 1;
+                }
+                a[j + 1] = key;
+            }
+        }
+        merged: [String] = [];
+        for s_imp in std_imps { merged.append(s_imp); }
+        for p_imp in proj_imps { merged.append(p_imp); }
+        new_lines: [String] = [];
+        for k in 0..imp_start { new_lines.append(out_lines[k]); }
+        for m_imp in merged { new_lines.append(m_imp); }
+        for k in imp_end..out_lines.length() { new_lines.append(out_lines[k]); }
+        out_lines = new_lines;
+    }
+
     return String::join(out_lines, nl) + nl;
 }
 
@@ -1961,8 +2126,23 @@ fn handle_rename(id: Json, params: Json) {
         }
     } else {
         ensure_workspace_indexed();
+        all_uris: [String] = [];
+        seen_uri := Map::new[String, Bool]();
         for f_uri in g_ws_texts.keys() {
+            seen_uri.set(f_uri, true);
+            all_uris.append(f_uri);
+        }
+        for d_uri in doc_texts.keys() {
+            if !seen_uri.has(d_uri) {
+                seen_uri.set(d_uri, true);
+                all_uris.append(d_uri);
+            }
+        }
+        for f_uri in all_uris {
             ftext := unwrap_str(g_ws_texts.get(f_uri), "");
+            if doc_texts.has(f_uri) {
+                ftext = unwrap_str(doc_texts.get(f_uri), ftext);
+            }
             if !ftext.contains(w) { continue; }
             edits: [Json] = [];
             for rng in find_word_ranges(ftext, w, 0, -1) {
@@ -2088,13 +2268,69 @@ fn extract_quoted_sym(msg: String) String {
     return "";
 }
 
+fn find_import_insert_line(text: String) Int {
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    last_imp := -1;
+    lead_cmt := 0;
+    for i, raw in lines {
+        tr := raw.trim();
+        if tr.starts_with("import ") {
+            last_imp = i;
+        } else if last_imp < 0 and (tr == "" or tr.starts_with("//")) {
+            lead_cmt = i + 1;
+        } else if last_imp >= 0 {
+            break;
+        } else {
+            break;
+        }
+    }
+    if last_imp >= 0 { return last_imp + 1; }
+    return lead_cmt;
+}
+
+fn rel_import_for_uris(cur_uri: String, target_uri: String) String {
+    cur_p := uri_to_path(cur_uri);
+    tgt_p := uri_to_path(target_uri);
+    if cur_p == "" or tgt_p == "" { return ""; }
+    cur_dir := Path::dir(cur_p);
+    if cur_dir != "" and tgt_p.starts_with(cur_dir + "/") {
+        return tgt_p.slice(cur_dir.length() + 1, tgt_p.length());
+    }
+    if g_root_path != "" and tgt_p.starts_with(g_root_path + "/") {
+        return tgt_p.slice(g_root_path.length() + 1, tgt_p.length());
+    }
+    return Path::base(tgt_p);
+}
+
+fn add_import_action(uri: String, text: String, mod_path: String, ins_line: Int, seen_mods: Map[String, Bool], out: [Json]) {
+    imp_stmt := "import \"" + mod_path + "\";";
+    if mod_path == "" or seen_mods.has(mod_path) or text.contains(imp_stmt) { return; }
+    seen_mods.set(mod_path, true);
+    em := Map::new[String, Json]();
+    em.set("range", make_range(ins_line, 0, ins_line, 0));
+    em.set("newText", Json::Str(imp_stmt + "\n"));
+    changes := Map::new[String, Json]();
+    changes.set(uri, Json::Arr([Json::Obj(em)]));
+    edit := Map::new[String, Json]();
+    edit.set("changes", Json::Obj(changes));
+
+    act := Map::new[String, Json]();
+    act.set("title", Json::Str("Add `" + imp_stmt + "`"));
+    act.set("kind", Json::Str("quickfix"));
+    act.set("edit", Json::Obj(edit));
+    out.append(Json::Obj(act));
+}
+
 fn handle_code_action(id: Json, params: Json) {
     ensure_stdlib_indexed();
+    ensure_workspace_indexed();
     uri := j_str(params.get("textDocument").get("uri"), "");
     text := unwrap_str(doc_texts.get(uri), "");
     diags := params.get("context").get("diagnostics");
     out: [Json] = [];
     seen_mods := Map::new[String, Bool]();
+    ins_line := find_import_insert_line(text);
 
     di := 0;
     while di < 20 {
@@ -2102,24 +2338,29 @@ fn handle_code_action(id: Json, params: Json) {
         if d.is_null() { break; }
         msg := j_str(d.get("message"), "");
         sym := extract_quoted_sym(msg);
-        if sym != "" and g_std_sym_mod.has(sym) {
-            mod_path := g_std_sym_mod.get(sym) ?? "";
-            imp_stmt := "import \"" + mod_path + "\";";
-            if mod_path != "" and !seen_mods.has(mod_path) and !text.contains(imp_stmt) {
-                seen_mods.set(mod_path, true);
-                em := Map::new[String, Json]();
-                em.set("range", make_range(0, 0, 0, 0));
-                em.set("newText", Json::Str(imp_stmt + "\n"));
-                changes := Map::new[String, Json]();
-                changes.set(uri, Json::Arr([Json::Obj(em)]));
-                edit := Map::new[String, Json]();
-                edit.set("changes", Json::Obj(changes));
-
-                act := Map::new[String, Json]();
-                act.set("title", Json::Str("Add `" + imp_stmt + "`"));
-                act.set("kind", Json::Str("quickfix"));
-                act.set("edit", Json::Obj(edit));
-                out.append(Json::Obj(act));
+        if sym != "" {
+            cands: [String] = [sym];
+            sc := sym.index_of("::");
+            if sc > 0 {
+                cands.append(sym.slice(0, sc));
+            }
+            for cand in cands {
+                if g_std_sym_mod.has(cand) {
+                    mod_path := g_std_sym_mod.get(cand) ?? "";
+                    add_import_action(uri, text, mod_path, ins_line, seen_mods, out);
+                }
+                for f_uri in g_ws_syms.keys() {
+                    if f_uri == uri { continue; }
+                    g_tmp_sym_list = [];
+                    set_tmp_sym_list?(g_ws_syms.get(f_uri));
+                    for ws_s in g_tmp_sym_list {
+                        if ws_s.name == cand {
+                            rel_imp := rel_import_for_uris(uri, f_uri);
+                            add_import_action(uri, text, rel_imp, ins_line, seen_mods, out);
+                            break;
+                        }
+                    }
+                }
             }
         }
         di += 1;
