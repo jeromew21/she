@@ -1,0 +1,10 @@
+import "helpers/mod_priv_a.she";
+import "helpers/mod_priv_b.she";
+
+fn helper_(x: Int) Int {
+    return x + 1;
+}
+
+println(pub_a());
+println(pub_b());
+println(helper_(5));

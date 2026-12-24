@@ -1,0 +1,11 @@
+Color :: enum {
+    Red,
+    Blue,
+}
+
+c := Color::Red;
+match c {
+    Red => println("r1"),
+    Red => println("r2"),
+    Blue => println("b"),
+}

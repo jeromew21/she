@@ -1,0 +1,45 @@
+import "std/template.she";
+import "std/json.she";
+
+Role :: enum { Admin, Guest }
+
+Author :: struct {
+    name: String,
+    role: Role,
+}
+
+Item :: struct {
+    title: String,
+    count: Int,
+}
+
+Page :: struct {
+    site: String,
+    author: Author,
+    show: Bool,
+    raw_html: String,
+    note: ?String,
+    items: [Item],
+    tags: [String],
+}
+
+p: Page = {
+    .site = "Docs",
+    .author = { .name = "Ada <Lovelace>", .role = Role::Admin },
+    .show = true,
+    .raw_html = "<b>ok</b>",
+    .note = null,
+    .items = [
+        { .title = "Alpha", .count = 2 },
+        { .title = "Beta", .count = 5 },
+    ],
+    .tags = ["a", "b"],
+};
+
+tmpl := "{{site}}|{{author.name}}({{author.role}})|{{{raw_html}}}|[{{note}}]|{{#if show}}{{#each items}}{{site}}:{{title}}={{count}};{{/each}}{{else}}hidden{{/if}}|{{#each tags}}{{.}},{{/each}}";
+println(Template::render_struct(tmpl, p));
+
+ctx := TemplateContext::new()
+    .set("env", "prod")
+    .set_struct("author", p.author);
+println(Template::render("{{env}}:{{author.name}}", ctx));

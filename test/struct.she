@@ -18,7 +18,7 @@ y := double(x);
 println(y.x);
 println(y.y);
 
-fn double_in_place(vec: State) Void {
+fn double_in_place(vec: State) {
    vec.x = vec.x*2;
    vec.y = vec.y*2;
    return;

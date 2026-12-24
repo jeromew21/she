@@ -1,4 +1,4 @@
-// Raylib demo in she (compile with: ./build/shec build examples/raylib_demo.she -o raylib_demo examples/she_raylib.c /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore)
+// Raylib demo in she (compile with: ./build/shec build examples/raylib_demo.she -o raylib_demo std/she_raylib.c /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore)
 
 
 import "std/raylib.she";

@@ -1,5 +1,0 @@
-import "std/list.she";
-
-foo: [Int] = [1, 2, 3];
-
-println(foo.min_int());

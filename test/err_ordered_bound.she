@@ -1,0 +1,6 @@
+import "std/list.she";
+
+Box :: struct { x: Int }
+
+xs: [Box] = [{ .x = 1 }, { .x = 2 }];
+println(xs.sort());

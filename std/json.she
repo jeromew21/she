@@ -20,9 +20,9 @@ JsonParser :: struct {
     len: Int,
 }
 
-fn jp_skip_ws(p: JsonParser) {
+fn jp_skip_ws_(p: JsonParser) {
     while p.pos < p.len {
-        ch := p.src.at(p.pos);
+        ch := p.src[p.pos];
         if ch == " " or ch == String::from_char_code(9) or ch == String::from_char_code(10) or ch == String::from_char_code(13) {
             p.pos += 1;
         } else {
@@ -31,15 +31,15 @@ fn jp_skip_ws(p: JsonParser) {
     }
 }
 
-fn jp_parse_str(p: JsonParser) String {
+fn jp_parse_str_(p: JsonParser) String {
     if p.pos >= p.len { return ""; }
     q := String::from_char_code(34);
-    if p.src.at(p.pos) != q { return ""; }
+    if p.src[p.pos] != q { return ""; }
     p.pos = p.pos + 1; // skip '"'
     out := "";
     bs := String::from_char_code(92);
     while p.pos < p.len {
-        ch := p.src.at(p.pos);
+        ch := p.src[p.pos];
         if ch == q {
             p.pos += 1;
             return out;
@@ -47,7 +47,7 @@ fn jp_parse_str(p: JsonParser) String {
         if ch == bs {
             p.pos += 1;
             if p.pos >= p.len { return out; }
-            esc := p.src.at(p.pos);
+            esc := p.src[p.pos];
             if esc == "n" { out = out + String::from_char_code(10); }
             else {
                 if esc == "t" { out = out + String::from_char_code(9); }
@@ -65,13 +65,13 @@ fn jp_parse_str(p: JsonParser) String {
     return out;
 }
 
-fn jp_parse_val(p: JsonParser) Json {
-    jp_skip_ws(p);
+fn jp_parse_val_(p: JsonParser) Json {
+    jp_skip_ws_(p);
     if p.pos >= p.len { return Json::Null; }
-    ch := p.src.at(p.pos);
+    ch := p.src[p.pos];
     q := String::from_char_code(34);
     if ch == q {
-        return Json::Str(jp_parse_str(p));
+        return Json::Str(jp_parse_str_(p));
     }
     if ch == "t" and p.pos + 4 <= p.len and p.src.slice(p.pos, p.pos + 4) == "true" {
         p.pos += 4;
@@ -88,21 +88,21 @@ fn jp_parse_val(p: JsonParser) Json {
     if ch == "[" {
         p.pos += 1;
         arr: [Json] = [];
-        jp_skip_ws(p);
-        if p.pos < p.len and p.src.at(p.pos) == "]" {
+        jp_skip_ws_(p);
+        if p.pos < p.len and p.src[p.pos] == "]" {
             p.pos += 1;
             return Json::Arr(arr);
         }
         while p.pos < p.len {
-            arr.append(jp_parse_val(p));
-            jp_skip_ws(p);
-            if p.pos < p.len and p.src.at(p.pos) == "," {
+            arr.append(jp_parse_val_(p));
+            jp_skip_ws_(p);
+            if p.pos < p.len and p.src[p.pos] == "," {
                 p.pos += 1;
             } else {
                 break;
             }
         }
-        if p.pos < p.len and p.src.at(p.pos) == "]" {
+        if p.pos < p.len and p.src[p.pos] == "]" {
             p.pos += 1;
         }
         return Json::Arr(arr);
@@ -110,31 +110,31 @@ fn jp_parse_val(p: JsonParser) Json {
     if ch == "{" {
         p.pos += 1;
         obj := Map::new[String, Json]();
-        jp_skip_ws(p);
-        if p.pos < p.len and p.src.at(p.pos) == "}" {
+        jp_skip_ws_(p);
+        if p.pos < p.len and p.src[p.pos] == "}" {
             p.pos += 1;
             return Json::Obj(obj);
         }
         while p.pos < p.len {
-            jp_skip_ws(p);
-            if p.pos >= p.len or p.src.at(p.pos) != q {
+            jp_skip_ws_(p);
+            if p.pos >= p.len or p.src[p.pos] != q {
                 break;
             }
-            key := jp_parse_str(p);
-            jp_skip_ws(p);
-            if p.pos < p.len and p.src.at(p.pos) == ":" {
+            key := jp_parse_str_(p);
+            jp_skip_ws_(p);
+            if p.pos < p.len and p.src[p.pos] == ":" {
                 p.pos += 1;
             }
-            val := jp_parse_val(p);
+            val := jp_parse_val_(p);
             obj.set(key, val);
-            jp_skip_ws(p);
-            if p.pos < p.len and p.src.at(p.pos) == "," {
+            jp_skip_ws_(p);
+            if p.pos < p.len and p.src[p.pos] == "," {
                 p.pos += 1;
             } else {
                 break;
             }
         }
-        if p.pos < p.len and p.src.at(p.pos) == "}" {
+        if p.pos < p.len and p.src[p.pos] == "}" {
             p.pos += 1;
         }
         return Json::Obj(obj);
@@ -143,7 +143,7 @@ fn jp_parse_val(p: JsonParser) Json {
     if ch == "-" { p.pos = p.pos + 1; }
     digit_start := p.pos;
     while p.pos < p.len {
-        c := String::char_code(p.src.at(p.pos));
+        c := String::char_code(p.src[p.pos]);
         if c >= 48 and c <= 57 {
             p.pos += 1;
         } else {
@@ -159,22 +159,22 @@ fn jp_parse_val(p: JsonParser) Json {
     int_end := p.pos;
     is_float := false;
     // Parse optional fractional or exponent suffix if present
-    if p.pos < p.len and p.src.at(p.pos) == "." {
+    if p.pos < p.len and p.src[p.pos] == "." {
         is_float = true;
         p.pos += 1;
         while p.pos < p.len {
-            c := String::char_code(p.src.at(p.pos));
+            c := String::char_code(p.src[p.pos]);
             if c >= 48 and c <= 57 { p.pos = p.pos + 1; } else { break; }
         }
     }
-    if p.pos < p.len and (p.src.at(p.pos) == "e" or p.src.at(p.pos) == "E") {
+    if p.pos < p.len and (p.src[p.pos] == "e" or p.src[p.pos] == "E") {
         is_float = true;
         p.pos += 1;
-        if p.pos < p.len and (p.src.at(p.pos) == "+" or p.src.at(p.pos) == "-") {
+        if p.pos < p.len and (p.src[p.pos] == "+" or p.src[p.pos] == "-") {
             p.pos += 1;
         }
         while p.pos < p.len {
-            c := String::char_code(p.src.at(p.pos));
+            c := String::char_code(p.src[p.pos]);
             if c >= 48 and c <= 57 { p.pos = p.pos + 1; } else { break; }
         }
     }
@@ -184,12 +184,18 @@ fn jp_parse_val(p: JsonParser) Json {
     return Json::Int(parse_int(p.src.slice(start, int_end)));
 }
 
+/// Parses a JSON string into a `Json` value (returns `Json::Null` on invalid input).
+///
+/// ```she
+/// doc := Json::parse("{\"port\": 8080}");
+/// port := doc.get("port").as_int() ?? 80;
+/// ```
 fn Json::parse(s: String) Json {
     p: JsonParser = { .src = s, .pos = 0, .len = s.length() };
-    return jp_parse_val(p);
+    return jp_parse_val_(p);
 }
 
-fn json_escape_str(s: String) String {
+fn json_escape_str_(s: String) String {
     out := "";
     q := String::from_char_code(34);
     bs := String::from_char_code(92);
@@ -199,7 +205,7 @@ fn json_escape_str(s: String) String {
     i := 0;
     n := s.length();
     while i < n {
-        ch := s.at(i);
+        ch := s[i];
         if ch == q {
             out = out + bs + q;
         } else if ch == bs {
@@ -218,7 +224,7 @@ fn json_escape_str(s: String) String {
     return out;
 }
 
-fn json_append_opt(j: Json, buf: [String]) {
+fn json_append_opt_(j: Json, buf: [String]) {
     buf[0] = buf[0] + Json::stringify(j);
 }
 
@@ -232,7 +238,7 @@ fn Json::stringify(j: Json) String {
         },
         Int(n) => { out = String::from_int(n); },
         Float(f) => { out = sprintf("%g", f); },
-        Str(s) => { out = q + json_escape_str(s) + q; },
+        Str(s) => { out = q + json_escape_str_(s) + q; },
         Arr(xs) => {
             s := "[";
             for i, x in xs {
@@ -247,12 +253,12 @@ fn Json::stringify(j: Json) String {
             for i, k in ks {
                 if i > 0 { s = s + ","; }
                 v_opt := m.get(k);
-                s = s + q + json_escape_str(k) + q + ":";
+                s = s + q + json_escape_str_(k) + q + ":";
                 if v_opt == null {
                     s += "null";
                 } else {
                     buf: [String] = [""];
-                    json_append_opt?(v_opt, buf);
+                    json_append_opt_?(v_opt, buf);
                     s += buf[0];
                 }
             }
@@ -262,7 +268,7 @@ fn Json::stringify(j: Json) String {
     return out;
 }
 
-fn json_pretty_rec(j: Json, indent: Int, buf: [String]) {
+fn json_pretty_rec_(j: Json, indent: Int, buf: [String]) {
     q := String::from_char_code(34);
     nl := String::from_char_code(10);
     pad := "  ".repeat(indent);
@@ -274,7 +280,7 @@ fn json_pretty_rec(j: Json, indent: Int, buf: [String]) {
         },
         Int(n) => { buf[0] = buf[0] + String::from_int(n); },
         Float(f) => { buf[0] = buf[0] + sprintf("%g", f); },
-        Str(s) => { buf[0] = buf[0] + q + json_escape_str(s) + q; },
+        Str(s) => { buf[0] = buf[0] + q + json_escape_str_(s) + q; },
         Arr(xs) => {
             if xs.length() == 0 {
                 buf[0] += "[]";
@@ -283,7 +289,7 @@ fn json_pretty_rec(j: Json, indent: Int, buf: [String]) {
                 for i, x in xs {
                     if i > 0 { buf[0] = buf[0] + "," + nl; }
                     buf[0] += pad_inner;
-                    json_pretty_rec(x, indent + 1, buf);
+                    json_pretty_rec_(x, indent + 1, buf);
                 }
                 buf[0] = buf[0] + nl + pad + "]";
             }
@@ -296,13 +302,13 @@ fn json_pretty_rec(j: Json, indent: Int, buf: [String]) {
                 buf[0] = buf[0] + "{" + nl;
                 for i, k in ks {
                     if i > 0 { buf[0] = buf[0] + "," + nl; }
-                    buf[0] = buf[0] + pad_inner + q + json_escape_str(k) + q + ": ";
+                    buf[0] = buf[0] + pad_inner + q + json_escape_str_(k) + q + ": ";
                     v_opt := m.get(k);
                     if v_opt == null {
                         buf[0] += "null";
                     } else {
                         fn wrap_pretty(v: Json, ind: Int, b: [String]) {
-                            json_pretty_rec(v, ind, b);
+                            json_pretty_rec_(v, ind, b);
                         }
                         wrap_pretty?(v_opt, indent + 1, buf);
                     }
@@ -315,7 +321,7 @@ fn json_pretty_rec(j: Json, indent: Int, buf: [String]) {
 
 fn Json::pretty(j: Json) String {
     buf: [String] = [""];
-    json_pretty_rec(j, 0, buf);
+    json_pretty_rec_(j, 0, buf);
     return buf[0];
 }
 
@@ -418,10 +424,10 @@ fn Json::at(j: Json, idx: Int) Json {
 
 // --- Reflection-Based Struct JSON Encoding / Decoding (lives in std/json.she, separate from binary std/serde.she) ---
 
-fn json_field_key(f: FieldMeta) String {
+fn json_field_key_(f: FieldMeta) String {
     jtag := f.attr("json");
     key := f.name;
-    if jtag.length() > 0 {
+    if jtag.length() > 0 and jtag != "true" {
         comma := jtag.index_of(",");
         if comma > 0 {
             key = jtag.slice(0, comma);
@@ -435,10 +441,10 @@ fn json_field_key(f: FieldMeta) String {
 fn Json::to_obj[T](obj: T) Json {
     m := Map::new[String, Json]();
     meta := Reflect::of[T]();
+    include_all := meta.has_attr("json");
     for i, f in meta.fields {
-        jtag := f.attr("json");
-        if jtag != "-" and !f.has_attr("json_skip") {
-            key := json_field_key(f);
+        if include_all or f.has_attr("json") {
+            key := json_field_key_(f);
             if f.type_name == "Int" {
                 m.set(key, Json::Int(Reflect::get_int(obj, i)));
             } else if f.type_name == "Double" {
@@ -461,21 +467,30 @@ fn Json::to_obj[T](obj: T) Json {
     return Json::Obj(m);
 }
 
+/// Serializes a struct `obj` into a JSON string using opt-in reflection
+/// (`@[json]` or `@[json = "alias"]` on fields, or `@[json]` on the struct).
+///
+/// ```she
+/// json_str := Json::encode(cfg);
+/// restored := Json::decode(json_str, default_cfg);
+/// ```
 fn Json::encode[T](obj: T) String {
-    return Json::to_obj[T](obj).stringify();
+    parts: [String] = [];
+    __builtin_reflect_to_json(obj, parts);
+    return String::join(parts, "");
 }
 
 fn Json::encode_pretty[T](obj: T) String {
-    return Json::to_obj[T](obj).pretty();
+    return Json::parse(Json::encode[T](obj)).pretty();
 }
 
 fn Json::decode[T](src: String, obj: T) T {
     root := Json::parse(src);
     meta := Reflect::of[T]();
+    include_all := meta.has_attr("json");
     for i, f in meta.fields {
-        jtag := f.attr("json");
-        if jtag != "-" and !f.has_attr("json_skip") {
-            key := json_field_key(f);
+        if include_all or f.has_attr("json") {
+            key := json_field_key_(f);
             jv := root.get(key);
             if f.type_name == "Int" {
                 match jv { Int(n) => { Reflect::set_int(obj, i, n); }, _ => {}, }

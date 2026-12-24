@@ -1,0 +1,7 @@
+I :: interface { fn m(self) Int; }
+S :: struct { x: Int }
+fn S::m(x: Int) Int { return x; }
+fn main() {
+    s: S = { .x = 1 };
+    i: I = s;
+}

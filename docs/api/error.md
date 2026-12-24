@@ -13,12 +13,20 @@ import "std/error.she";
 Structural error interface implemented by any type with `fn message(self) String`.
 
 ```she
+fn parse_port(s: String) Int ! SimpleError {
+if s == "" { return Error::new("empty port"); }
+return 8080;
+}
+port := parse_port("") catch 80;
+```
+
+```she
 Error :: interface {
     fn message(self) String;
 }
 ```
 
-_Defined at [`std/error.she:4`](../../std/error.she#L4)_
+_Defined at [`std/error.she:12`](https://github.com/jeromew21/she/blob/main/std/error.she#L12)_
 
 ### `ErrorBase` (Struct)
 
@@ -31,7 +39,7 @@ ErrorBase :: struct {
 }
 ```
 
-_Defined at [`std/error.she:9`](../../std/error.she#L9)_
+_Defined at [`std/error.she:17`](https://github.com/jeromew21/she/blob/main/std/error.she#L17)_
 
 ### `SimpleError` (Struct)
 
@@ -43,7 +51,7 @@ SimpleError :: struct {
 }
 ```
 
-_Defined at [`std/error.she:20`](../../std/error.she#L20)_
+_Defined at [`std/error.she:28`](https://github.com/jeromew21/she/blob/main/std/error.she#L28)_
 
 ## Functions
 
@@ -55,7 +63,7 @@ Returns the error message stored in `ErrorBase`.
 fn ErrorBase::message(e: ErrorBase) String
 ```
 
-_Defined at [`std/error.she:15`](../../std/error.she#L15)_
+_Defined at [`std/error.she:23`](https://github.com/jeromew21/she/blob/main/std/error.she#L23)_
 
 ### `Error::new`
 
@@ -65,7 +73,7 @@ Creates a `SimpleError` with the given message.
 fn Error::new(msg: String) SimpleError
 ```
 
-_Defined at [`std/error.she:25`](../../std/error.she#L25)_
+_Defined at [`std/error.she:33`](https://github.com/jeromew21/she/blob/main/std/error.she#L33)_
 
 ### `Error::with_code`
 
@@ -75,4 +83,4 @@ Creates a `SimpleError` with a message and numeric error code.
 fn Error::with_code(msg: String, code: Int) SimpleError
 ```
 
-_Defined at [`std/error.she:32`](../../std/error.she#L32)_
+_Defined at [`std/error.she:40`](https://github.com/jeromew21/she/blob/main/std/error.she#L40)_

@@ -1,0 +1,20 @@
+fn helper_(x: Int) Int {
+    return x + 10;
+}
+
+fn gen_helper_[T](x: T) T {
+    return x;
+}
+
+BoxA :: struct {
+    v: Int,
+}
+
+fn BoxA::secret_(self: BoxA) Int {
+    return self.v * 2;
+}
+
+fn pub_a() Int {
+    b: BoxA = { .v = 7 };
+    return helper_(5) + gen_helper_[Int](3) + b.secret_();
+}

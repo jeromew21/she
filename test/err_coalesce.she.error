@@ -1,0 +1,1 @@
+use `catch` instead of `??` for error unions

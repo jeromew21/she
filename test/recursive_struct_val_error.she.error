@@ -1,0 +1,5 @@
+Node :: struct {
+    next: Node,
+}
+
+println("ok");

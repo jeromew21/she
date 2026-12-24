@@ -1,0 +1,11 @@
+fn helper_(x: Int) Int {
+    return x * 100;
+}
+
+fn gen_helper_[T](x: T) T {
+    return x;
+}
+
+fn pub_b() Int {
+    return helper_(4) + gen_helper_[Int](2);
+}

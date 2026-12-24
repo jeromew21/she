@@ -1,4 +1,4 @@
-/// std/raylib.she - Raylib graphics, 3D, audio, and input bindings (link with `examples/she_raylib.c` and `-lraylib`)
+/// std/raylib.she - Raylib graphics, 3D, audio, and input bindings (link with `std/she_raylib.c` and `-lraylib`)
 
 // --- C Shim Externs ---
 extern fn she_load_font(path: String, size: Int) Int;
@@ -16,6 +16,8 @@ extern fn she_rl_close_window();
 extern fn she_rl_window_should_close() Bool;
 extern fn she_rl_set_window_title(title: String);
 extern fn she_rl_set_window_size(w: Int, h: Int);
+extern fn she_rl_set_window_min_size(w: Int, h: Int);
+extern fn she_rl_set_virtual_size(w: Int, h: Int);
 extern fn she_rl_set_window_position(x: Int, y: Int);
 extern fn she_rl_set_exit_key(key: Int);
 extern fn she_rl_set_target_fps(fps: Int);
@@ -196,6 +198,8 @@ fn Rl::close_window() { she_rl_close_window(); }
 fn Rl::window_should_close() Bool { return she_rl_window_should_close(); }
 fn Rl::set_window_title(title: String) { she_rl_set_window_title(title); }
 fn Rl::set_window_size(w: Int, h: Int) { she_rl_set_window_size(w, h); }
+fn Rl::set_window_min_size(w: Int, h: Int) { she_rl_set_window_min_size(w, h); }
+fn Rl::set_virtual_size(w: Int, h: Int) { she_rl_set_virtual_size(w, h); }
 fn Rl::set_window_position(x: Int, y: Int) { she_rl_set_window_position(x, y); }
 fn Rl::set_exit_key(key: Int) { she_rl_set_exit_key(key); }
 fn Rl::set_target_fps(fps: Int) { she_rl_set_target_fps(fps); }

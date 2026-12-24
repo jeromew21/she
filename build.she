@@ -1,28 +1,16 @@
 import "std/build.she";
-import "std/os.she";
 
 b := Build::init();
 
-shec_out := "build/shec";
-lsp_out := "build/she-lsp";
-if Os::platform() == "windows" {
-    shec_out = "build/shec.exe";
-    lsp_out = "build/she-lsp.exe";
-}
-
-shec := b.exe("shec", "selfhost/shec.she").out(shec_out);
+shec := b.exe("shec", "selfhost/shec.she").out("build/shec");
 she_lsp := b.exe("she-lsp", "lsp/she_lsp.she")
-    .out(lsp_out)
+    .out("build/she-lsp")
     .c_src("lsp/lsp_io.c");
 
 b.test_dir("test");
 
 b.step("clean", "Remove .she-cache directory", fn() {
-    if Os::platform() == "windows" {
-        Os::exec("if exist .she-cache rmdir /s /q .she-cache");
-    } else {
-        Os::exec("rm -rf .she-cache");
-    }
+    b.remove_dir(".she-cache");
     println("Cleaned .she-cache");
 });
 

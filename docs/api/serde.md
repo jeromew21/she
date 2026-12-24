@@ -1,6 +1,6 @@
 # `std/serde.she`
 
-std/serde.she - Reflection-based JSON (`Serde`) and symmetric binary/JSON `Codec` serialization
+std/serde.she - Standalone reflection-based binary serialization (`Codec` & `Serde`) Completely decoupled from JSON (`std/json.she`).
 
 ```she
 import "std/serde.she";
@@ -10,203 +10,107 @@ import "std/serde.she";
 
 ### `Codec` (Struct)
 
+Low-level binary stream reader/writer (`Codec::writer` / `Codec::reader`).
+Use `Codec` for manual packet-level encoding or streaming multiple values; use `Serde` for one-shot struct serialization.
+
+```she
+w := Codec::writer();
+w.i64(42);
+w.str("hello");
+r := Codec::reader(w.to_bytes());
+n := r.i64();
+s := r.str();
+```
+
 ```she
 Codec :: struct {
     is_read: Bool,
-    is_json: Bool,
     bytes: [Int],
     pos: Int,
-    obj_stack: [Map[String, Json]],
 }
 ```
 
-_Defined at [`std/serde.she:8`](../../std/serde.she#L8)_
+_Defined at [`std/serde.she:19`](https://github.com/jeromew21/she/blob/main/std/serde.she#L19)_
 
 ## Functions
 
-### `Codec::json_writer`
+### `Codec::writer`
+
+Creates a new binary writer `Codec`.
 
 ```she
-fn Codec::json_writer() Codec
+fn Codec::writer() Codec
 ```
 
-_Defined at [`std/serde.she:18`](../../std/serde.she#L18)_
+_Defined at [`std/serde.she:28`](https://github.com/jeromew21/she/blob/main/std/serde.she#L28)_
 
-### `Codec::json_reader`
+### `Codec::reader`
+
+Creates a new binary reader `Codec` over raw byte values (`0..255`).
 
 ```she
-fn Codec::json_reader(src: String) Codec
+fn Codec::reader(bs: [Int]) Codec
 ```
 
-_Defined at [`std/serde.she:30`](../../std/serde.she#L30)_
+_Defined at [`std/serde.she:38`](https://github.com/jeromew21/she/blob/main/std/serde.she#L38)_
 
-### `Codec::bin_writer`
+### `Codec::reader_hex`
+
+Creates a new binary reader `Codec` from a hex-encoded byte string.
 
 ```she
-fn Codec::bin_writer() Codec
+fn Codec::reader_hex(hex: String) Codec
 ```
 
-_Defined at [`std/serde.she:51`](../../std/serde.she#L51)_
-
-### `Codec::bin_reader`
-
-```she
-fn Codec::bin_reader(bs: [Int]) Codec
-```
-
-_Defined at [`std/serde.she:62`](../../std/serde.she#L62)_
-
-### `codec_hex_digit`
-
-```she
-fn codec_hex_digit(n: Int) String
-```
-
-_Defined at [`std/serde.she:73`](../../std/serde.she#L73)_
-
-### `codec_hex_val`
-
-```she
-fn codec_hex_val(ch: String) Int
-```
-
-_Defined at [`std/serde.she:77`](../../std/serde.she#L77)_
-
-### `Codec::bin_reader_hex`
-
-```she
-fn Codec::bin_reader_hex(hex: String) Codec
-```
-
-_Defined at [`std/serde.she:85`](../../std/serde.she#L85)_
-
-### `codec_write_u8`
-
-```she
-fn codec_write_u8(c: Codec, v: Int)
-```
-
-_Defined at [`std/serde.she:100`](../../std/serde.she#L100)_
-
-### `codec_read_u8`
-
-```she
-fn codec_read_u8(c: Codec) Int
-```
-
-_Defined at [`std/serde.she:107`](../../std/serde.she#L107)_
-
-### `codec_write_i64`
-
-```she
-fn codec_write_i64(c: Codec, v: Int)
-```
-
-_Defined at [`std/serde.she:114`](../../std/serde.she#L114)_
-
-### `codec_read_i64`
-
-```she
-fn codec_read_i64(c: Codec) Int
-```
-
-_Defined at [`std/serde.she:136`](../../std/serde.she#L136)_
-
-### `codec_write_str_raw`
-
-```she
-fn codec_write_str_raw(c: Codec, s: String)
-```
-
-_Defined at [`std/serde.she:149`](../../std/serde.she#L149)_
-
-### `codec_read_str_raw`
-
-```she
-fn codec_read_str_raw(c: Codec) String
-```
-
-_Defined at [`std/serde.she:159`](../../std/serde.she#L159)_
-
-### `codec_cur_obj`
-
-```she
-fn codec_cur_obj(c: Codec) Map[String, Json]
-```
-
-_Defined at [`std/serde.she:173`](../../std/serde.she#L173)_
+_Defined at [`std/serde.she:60`](https://github.com/jeromew21/she/blob/main/std/serde.she#L60)_
 
 ### `Codec::int`
 
 ```she
-fn Codec::int(c: Codec, key: String, val: Int) Int
+fn Codec::int(c: Codec, val: Int) Int
 ```
 
-_Defined at [`std/serde.she:179`](../../std/serde.she#L179)_
+_Defined at [`std/serde.she:139`](https://github.com/jeromew21/she/blob/main/std/serde.she#L139)_
+
+### `Codec::double`
+
+```she
+fn Codec::double(c: Codec, val: Double) Double
+```
+
+_Defined at [`std/serde.she:147`](https://github.com/jeromew21/she/blob/main/std/serde.she#L147)_
 
 ### `Codec::bool`
 
 ```she
-fn Codec::bool(c: Codec, key: String, val: Bool) Bool
+fn Codec::bool(c: Codec, val: Bool) Bool
 ```
 
-_Defined at [`std/serde.she:205`](../../std/serde.she#L205)_
+_Defined at [`std/serde.she:155`](https://github.com/jeromew21/she/blob/main/std/serde.she#L155)_
 
 ### `Codec::str`
 
 ```she
-fn Codec::str(c: Codec, key: String, val: String) String
+fn Codec::str(c: Codec, val: String) String
 ```
 
-_Defined at [`std/serde.she:231`](../../std/serde.she#L231)_
+_Defined at [`std/serde.she:163`](https://github.com/jeromew21/she/blob/main/std/serde.she#L163)_
 
 ### `Codec::int_list`
 
 ```she
-fn Codec::int_list(c: Codec, key: String, val: [Int]) [Int]
+fn Codec::int_list(c: Codec, val: [Int]) [Int]
 ```
 
-_Defined at [`std/serde.she:257`](../../std/serde.she#L257)_
+_Defined at [`std/serde.she:171`](https://github.com/jeromew21/she/blob/main/std/serde.she#L171)_
 
 ### `Codec::str_list`
 
 ```she
-fn Codec::str_list(c: Codec, key: String, val: [String]) [String]
+fn Codec::str_list(c: Codec, val: [String]) [String]
 ```
 
-_Defined at [`std/serde.she:307`](../../std/serde.she#L307)_
-
-### `Codec::enter`
-
-```she
-fn Codec::enter(c: Codec, key: String) Bool
-```
-
-_Defined at [`std/serde.she:358`](../../std/serde.she#L358)_
-
-### `Codec::leave`
-
-```she
-fn Codec::leave(c: Codec)
-```
-
-_Defined at [`std/serde.she:385`](../../std/serde.she#L385)_
-
-### `Codec::to_json`
-
-```she
-fn Codec::to_json(c: Codec) String
-```
-
-_Defined at [`std/serde.she:394`](../../std/serde.she#L394)_
-
-### `Codec::to_json_pretty`
-
-```she
-fn Codec::to_json_pretty(c: Codec) String
-```
-
-_Defined at [`std/serde.she:399`](../../std/serde.she#L399)_
+_Defined at [`std/serde.she:185`](https://github.com/jeromew21/she/blob/main/std/serde.she#L185)_
 
 ### `Codec::to_bytes`
 
@@ -214,7 +118,7 @@ _Defined at [`std/serde.she:399`](../../std/serde.she#L399)_
 fn Codec::to_bytes(c: Codec) [Int]
 ```
 
-_Defined at [`std/serde.she:404`](../../std/serde.she#L404)_
+_Defined at [`std/serde.she:201`](https://github.com/jeromew21/she/blob/main/std/serde.she#L201)_
 
 ### `Codec::to_hex`
 
@@ -222,15 +126,7 @@ _Defined at [`std/serde.she:404`](../../std/serde.she#L404)_
 fn Codec::to_hex(c: Codec) String
 ```
 
-_Defined at [`std/serde.she:408`](../../std/serde.she#L408)_
-
-### `Codec::struct_serde[T]`
-
-```she
-fn Codec::struct_serde[T](c: Codec, obj: T) T
-```
-
-_Defined at [`std/serde.she:420`](../../std/serde.she#L420)_
+_Defined at [`std/serde.she:205`](https://github.com/jeromew21/she/blob/main/std/serde.she#L205)_
 
 ### `Codec::write_struct[T]`
 
@@ -238,7 +134,7 @@ _Defined at [`std/serde.she:420`](../../std/serde.she#L420)_
 fn Codec::write_struct[T](c: Codec, obj: T)
 ```
 
-_Defined at [`std/serde.she:461`](../../std/serde.she#L461)_
+_Defined at [`std/serde.she:219`](https://github.com/jeromew21/she/blob/main/std/serde.she#L219)_
 
 ### `Codec::read_struct[T]`
 
@@ -246,28 +142,63 @@ _Defined at [`std/serde.she:461`](../../std/serde.she#L461)_
 fn Codec::read_struct[T](c: Codec, obj: T) T
 ```
 
-_Defined at [`std/serde.she:465`](../../std/serde.she#L465)_
+_Defined at [`std/serde.she:223`](https://github.com/jeromew21/she/blob/main/std/serde.she#L223)_
 
-### `Serde::to_json[T]`
+### `Serde::to_bytes[T]`
 
-```she
-fn Serde::to_json[T](obj: T) String
-```
-
-_Defined at [`std/serde.she:469`](../../std/serde.she#L469)_
-
-### `Serde::to_json_pretty[T]`
+Serializes a struct `obj` into a byte list using reflection (skips `@[serde_skip]` / `@[serde = "-"]` fields).
 
 ```she
-fn Serde::to_json_pretty[T](obj: T) String
+bytes := Serde::to_bytes(player);
+restored := Serde::from_bytes(bytes, empty_player);
 ```
-
-_Defined at [`std/serde.she:475`](../../std/serde.she#L475)_
-
-### `Serde::from_json[T]`
 
 ```she
-fn Serde::from_json[T](src: String, obj: T) T
+fn Serde::to_bytes[T](obj: T) [Int]
 ```
 
-_Defined at [`std/serde.she:481`](../../std/serde.she#L481)_
+_Defined at [`std/serde.she:236`](https://github.com/jeromew21/she/blob/main/std/serde.she#L236)_
+
+### `Serde::from_bytes[T]`
+
+```she
+fn Serde::from_bytes[T](bytes: [Int], obj: T) T
+```
+
+_Defined at [`std/serde.she:242`](https://github.com/jeromew21/she/blob/main/std/serde.she#L242)_
+
+### `Serde::to_hex[T]`
+
+```she
+fn Serde::to_hex[T](obj: T) String
+```
+
+_Defined at [`std/serde.she:247`](https://github.com/jeromew21/she/blob/main/std/serde.she#L247)_
+
+### `Serde::from_hex[T]`
+
+```she
+fn Serde::from_hex[T](hex: String, obj: T) T
+```
+
+_Defined at [`std/serde.she:253`](https://github.com/jeromew21/she/blob/main/std/serde.she#L253)_
+
+### `Serde::to_file[T]`
+
+Serializes `obj` as binary and writes it to `path`, returning an `Error` on failure.
+
+```she
+fn Serde::to_file[T](path: String, obj: T) ! Error
+```
+
+_Defined at [`std/serde.she:259`](https://github.com/jeromew21/she/blob/main/std/serde.she#L259)_
+
+### `Serde::from_file[T]`
+
+Reads binary bytes from `path` and deserializes them into `obj`, returning an `Error` on failure.
+
+```she
+fn Serde::from_file[T](path: String, obj: T) ! Error
+```
+
+_Defined at [`std/serde.she:265`](https://github.com/jeromew21/she/blob/main/std/serde.she#L265)_

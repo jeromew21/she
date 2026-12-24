@@ -1,0 +1,19 @@
+fn same(x: Int) String ! String {
+    return "ok";
+}
+
+fn overlap(x: Int) ?Int ! Int {
+    return 1;
+}
+
+fn void_err(x: Int) Int ! Void {
+    return 1;
+}
+
+fn nested(x: Int) Int ! String ! Bool {
+    return 1;
+}
+
+fn main() {
+    println(same(1) catch "e", overlap(1) catch 0, void_err(1) catch 0, nested(1) catch false);
+}

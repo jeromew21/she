@@ -55,6 +55,13 @@ Channel[T] :: struct {
     recv_wq: Int,
 }
 
+/// Creates an unbounded cooperative channel for fiber communication.
+///
+/// ```she
+/// ch := Channel::new[Int]();
+/// Fiber::spawn(fn() { ch.send(42); });
+/// val := ch.recv();
+/// ```
 fn Channel::new[T]() Channel[T] {
     buf: [T] = [];
     ch: Channel[T] = {
@@ -120,29 +127,6 @@ fn Channel::recv[T](ch: Channel[T]) ?T {
 fn Channel::try_recv[T](ch: Channel[T]) ?T {
     if ch.buf.length() == 0 {
         return null;
-    }
-    val := ch.buf[0];
-    ch.buf.delete(0);
-    __builtin_waitq_wake_one(ch.send_wq);
-    return val;
-}
-
-fn Channel::recv_or[T](ch: Channel[T], fallback: T) T {
-    while ch.buf.length() == 0 and !ch.closed {
-        __builtin_waitq_wait(ch.recv_wq);
-    }
-    if ch.buf.length() == 0 {
-        return fallback;
-    }
-    val := ch.buf[0];
-    ch.buf.delete(0);
-    __builtin_waitq_wake_one(ch.send_wq);
-    return val;
-}
-
-fn Channel::try_recv_or[T](ch: Channel[T], fallback: T) T {
-    if ch.buf.length() == 0 {
-        return fallback;
     }
     val := ch.buf[0];
     ch.buf.delete(0);
@@ -227,6 +211,15 @@ fn Thread::join(t: Thread) {
     __builtin_thread_join(t.handle);
 }
 
+/// Splits `0..n` across `workers` OS threads, invoking `body(start, end)` per chunk.
+/// Note: use `AtomicInt` or `SyncMutex` when mutating shared state across threads.
+///
+/// ```she
+/// sum := AtomicInt::new(0);
+/// Thread::parallel_for(100, 4, fn(s: Int, e: Int) {
+///     for i in s..e { sum.add(i); }
+/// });
+/// ```
 fn Thread::parallel_for(n: Int, workers: Int, body: fn(Int, Int)) {
     if n <= 0 { return; }
     w := workers;

@@ -1,0 +1,39 @@
+/// std/dl.she - Dynamic shared library loading (`dlopen` / `dlsym` / `dlclose`) for plugins and hot reloading
+import "std/error.she";
+
+extern fn she_dl_open(path: String) Int;
+extern fn she_dl_sym(handle: Int, name: String) Int;
+extern fn she_dl_close(handle: Int);
+extern fn she_dl_error() String;
+
+/// Handle to a dynamically loaded shared library (`.dylib` / `.so` / `.dll`).
+Dl :: struct {
+    handle: Int,
+}
+
+/// Opens the shared library at `path` and returns a `Dl` handle, or an `Error` if loading fails.
+fn Dl::open(path: String) Dl ! Error {
+    h := she_dl_open(path);
+    if h == 0 {
+        err := she_dl_error();
+        if err == "" { err = "failed to load shared library: " + path; }
+        return Error::new(err);
+    }
+    lib: Dl = { .handle = h };
+    return lib;
+}
+
+/// Looks up exported symbol `name` in `lib`, returning its address or `0` if not found.
+fn Dl::sym(lib: Dl, name: String) Int {
+    return she_dl_sym(lib.handle, name);
+}
+
+/// Invokes a 1-argument exported function at `fn_addr` with `arg0`, returning its `Int` result.
+fn Dl::call1[T](fn_addr: Int, arg0: T) Int {
+    return __builtin_dl_call1(fn_addr, arg0);
+}
+
+/// Closes the shared library handle `lib`.
+fn Dl::close(lib: Dl) {
+    she_dl_close(lib.handle);
+}

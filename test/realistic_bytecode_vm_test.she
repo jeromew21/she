@@ -101,7 +101,7 @@ fn run_vm(env: Map[String, Int]) Int {
         if op == OP_PUSH {
             stack.append(consts[arg]);
         } else if op == OP_LOAD {
-            stack.append(env.get_or(names[arg], 0));
+            stack.append(env.get(names[arg]) ?? 0);
         } else if op == OP_ADD {
             b := stack[stack.length() - 1]; stack.delete(stack.length() - 1);
             a := stack[stack.length() - 1]; stack.delete(stack.length() - 1);
@@ -151,5 +151,5 @@ env2.set("x", 9);
 env2.set("y", 4);
 r2 := run_vm(env2);
 
-ctx := TemplateCtx::new().set("r1", String::from_int(r1)).set("r2", String::from_int(r2));
+ctx := TemplateContext::new().set("r1", String::from_int(r1)).set("r2", String::from_int(r2));
 println(Template::render("vm: r1={{r1}} r2={{r2}}", ctx));

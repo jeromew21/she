@@ -26,9 +26,16 @@ LspSym :: struct {
 doc_texts := Map::new[String, String]();
 doc_syms := Map::new[String, [LspSym]]();
 doc_import_syms := Map::new[String, [LspSym]]();
+g_type_fields := Map::new[String, [LspSym]]();
+g_type_variants := Map::new[String, [LspSym]]();
+g_type_using := Map::new[String, [String]]();
 std_syms: [LspSym] = [];
 std_sym_map := Map::new[String, LspSym]();
+g_std_sym_mod := Map::new[String, String]();
+g_ws_texts := Map::new[String, String]();
+g_ws_syms := Map::new[String, [LspSym]]();
 g_std_indexed := false;
+g_ws_indexed := false;
 g_shec_path := "";
 g_root_path := "";
 
@@ -70,7 +77,7 @@ fn unwrap_syms(opt: ?[LspSym]) [LspSym] {
 fn uri_to_path(uri: String) String {
     if uri.starts_with("file://") {
         p := uri.slice(7, uri.length()).replace("%20", " ").replace("%3A", ":").replace("%3a", ":");
-        if p.length() >= 3 and String::at(p, 0) == "/" and String::at(p, 2) == ":" {
+        if p.length() >= 3 and p[0] == "/" and p[2] == ":" {
             p = p.slice(1, p.length());
         }
         return p;
@@ -81,7 +88,7 @@ fn uri_to_path(uri: String) String {
 fn path_to_uri(p: String) String {
     if p.starts_with("file://") { return p; }
     abs := p.replace("\\", "/");
-    is_abs := abs.starts_with("/") or (abs.length() >= 2 and String::at(abs, 1) == ":");
+    is_abs := abs.starts_with("/") or (abs.length() >= 2 and abs[1] == ":");
     if !is_abs {
         abs = Os::cwd().replace("\\", "/") + "/" + abs;
     }
@@ -95,7 +102,7 @@ fn path_to_uri(p: String) String {
 
 fn find_shec() String {
     if g_shec_path != "" { return g_shec_path; }
-    env_p := Os::getenv_or("SHEC_PATH", "");
+    env_p := Os::getenv("SHEC_PATH") ?? "";
     if env_p != "" and Fs::exists(env_p) {
         g_shec_path = env_p;
         return g_shec_path;
@@ -107,7 +114,7 @@ fn find_shec() String {
     // Check next to she-lsp binary
     args := Os::args();
     if args.length() > 0 {
-        dir := path_dir(args[0]);
+        dir := Path::dir(args[0]);
         cand := dir + "/" + exe_name;
         if Fs::exists(cand) {
             g_shec_path = cand;
@@ -168,23 +175,23 @@ fn word_at(text: String, line: Int, col: Int) String {
     ln := lines[line];
     if ln.length() == 0 { return ""; }
     c := Math::clamp(col, 0, ln.length() - 1);
-    if !is_ident_char(ln.at(c)) and c > 0 and is_ident_char(ln.at(c - 1)) {
+    if !is_ident_char(ln[c]) and c > 0 and is_ident_char(ln[c - 1]) {
         c = c - 1;
     }
-    if !is_ident_char(ln.at(c)) {
+    if !is_ident_char(ln[c]) {
         // Check for #directive
-        if ln.at(c) == "#" {
+        if ln[c] == "#" {
             e := c + 1;
-            while e < ln.length() and is_ident_char(ln.at(e)) { e = e + 1; }
+            while e < ln.length() and is_ident_char(ln[e]) { e = e + 1; }
             return ln.slice(c, e);
         }
         return "";
     }
     s := c;
-    while s > 0 and is_ident_char(ln.at(s - 1)) { s = s - 1; }
-    if s > 0 and ln.at(s - 1) == "#" { s = s - 1; }
+    while s > 0 and is_ident_char(ln[s - 1]) { s = s - 1; }
+    if s > 0 and ln[s - 1] == "#" { s = s - 1; }
     e := c + 1;
-    while e < ln.length() and is_ident_char(ln.at(e)) { e = e + 1; }
+    while e < ln.length() and is_ident_char(ln[e]) { e = e + 1; }
     return ln.slice(s, e);
 }
 
@@ -221,6 +228,9 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
     nl := String::from_char_code(10);
     lines := text.split(nl);
     pending_docs: [String] = [];
+    cur_block_kind := ""; // "struct", "enum", "union", "interface", ""
+    cur_block_name := "";
+    block_depth := 0;
 
     for ln_idx, raw_ln in lines {
         tr := raw_ln.trim();
@@ -236,6 +246,69 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
         }
         doc_str := pending_docs.join(nl);
         pending_docs = [];
+
+        if cur_block_kind != "" {
+            if tr.starts_with("}") {
+                cur_block_kind = "";
+                cur_block_name = "";
+                block_depth = 0;
+                continue;
+            }
+            if cur_block_kind == "struct" {
+                clean_f := tr;
+                if clean_f.starts_with("@[") {
+                    rb := clean_f.index_of("]");
+                    if rb >= 0 {
+                        clean_f = clean_f.slice(rb + 1, clean_f.length()).trim();
+                    }
+                }
+                if clean_f.starts_with("using ") {
+                    rest_u := clean_f.slice(6, clean_f.length()).trim();
+                    colon_u := rest_u.index_of(":");
+                    if colon_u > 0 {
+                        uf_name := rest_u.slice(0, colon_u).trim();
+                        uf_ty := strip_generics(extract_type_after_colon(rest_u.slice(colon_u + 1, rest_u.length())));
+                        if uf_ty != "" {
+                            u_list := g_type_using.get(cur_block_name) ?? [];
+                            if !u_list.contains(uf_ty) { u_list.append(uf_ty); }
+                            g_type_using.set(cur_block_name, u_list);
+                        }
+                        if uf_name != "" {
+                            fsym: LspSym = { .name = uf_name, .kind = 8, .comp_kind = 5, .line = ln_idx, .col = find_col(raw_ln, uf_name), .detail = clean_f, .doc = doc_str, .uri = uri };
+                            flist := g_type_fields.get(cur_block_name) ?? [];
+                            flist.append(fsym);
+                            g_type_fields.set(cur_block_name, flist);
+                        }
+                    }
+                } else {
+                    colon_f := clean_f.index_of(":");
+                    if colon_f > 0 and !clean_f.starts_with("fn ") {
+                        fnm := clean_f.slice(0, colon_f).trim();
+                        if fnm != "" and !fnm.contains(" ") {
+                            fsym: LspSym = { .name = fnm, .kind = 8, .comp_kind = 5, .line = ln_idx, .col = find_col(raw_ln, fnm), .detail = clean_f, .doc = doc_str, .uri = uri };
+                            flist := g_type_fields.get(cur_block_name) ?? [];
+                            flist.append(fsym);
+                            g_type_fields.set(cur_block_name, flist);
+                        }
+                    }
+                }
+            } else if cur_block_kind == "enum" or cur_block_kind == "union" {
+                vnm := tr;
+                comma_v := vnm.index_of(",");
+                if comma_v >= 0 { vnm = vnm.slice(0, comma_v).trim(); }
+                par_v := vnm.index_of("(");
+                if par_v >= 0 { vnm = vnm.slice(0, par_v).trim(); }
+                if vnm != "" and !vnm.contains(" ") and !vnm.starts_with("//") {
+                    qual_v := cur_block_name + "::" + vnm;
+                    vsym: LspSym = { .name = qual_v, .kind = 22, .comp_kind = 20, .line = ln_idx, .col = find_col(raw_ln, vnm), .detail = cur_block_name + "::" + tr, .doc = doc_str, .uri = uri };
+                    vlist := g_type_variants.get(cur_block_name) ?? [];
+                    vlist.append(vsym);
+                    g_type_variants.set(cur_block_name, vlist);
+                    syms.append(vsym);
+                }
+            }
+            continue;
+        }
 
         work := tr;
         if work.starts_with("pub ") {
@@ -270,6 +343,15 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 23, .comp_kind = 22, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
                 syms.append(s);
+                if work.contains("{") and !work.contains("}") {
+                    cur_block_kind = "struct";
+                    cur_block_name = nm;
+                    empty_fields: [LspSym] = [];
+                    empty_using: [String] = [];
+                    g_type_fields.set(nm, empty_fields);
+                    g_type_using.set(nm, empty_using);
+                    block_depth = 1;
+                }
             }
         } else if work.contains(":: interface") {
             nm := strip_generics(extract_name_before(work, "::"));
@@ -282,14 +364,28 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 10, .comp_kind = 13, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
                 syms.append(s);
+                if work.contains("{") and !work.contains("}") {
+                    cur_block_kind = "enum";
+                    cur_block_name = nm;
+                    empty_vars: [LspSym] = [];
+                    g_type_variants.set(nm, empty_vars);
+                    block_depth = 1;
+                }
             }
         } else if work.contains(":: union") {
             nm := strip_generics(extract_name_before(work, "::"));
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 10, .comp_kind = 13, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
                 syms.append(s);
+                if work.contains("{") and !work.contains("}") {
+                    cur_block_kind = "union";
+                    cur_block_name = nm;
+                    empty_vars: [LspSym] = [];
+                    g_type_variants.set(nm, empty_vars);
+                    block_depth = 1;
+                }
             }
-        } else if work.contains(": const =") {
+        } else if work.contains(": const =") or (work.contains(":") and work.contains(" const =")) {
             nm := extract_name_before(work, ":");
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 14, .comp_kind = 21, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
@@ -313,29 +409,29 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
 }
 
 fn find_std_dir() String {
-    env_std := Os::getenv_or("SHE_STD_DIR", "");
+    env_std := Os::getenv("SHE_STD_DIR") ?? "";
     if env_std != "" and Fs::exists(env_std) { return env_std; }
     if g_root_path != "" and Fs::exists(g_root_path + "/std") {
         return g_root_path + "/std";
     }
     args := Os::args();
     if args.length() > 0 {
-        bdir := path_dir(args[0]);
+        bdir := Path::dir(args[0]);
         if bdir == "." {
             bdir = Os::cwd();
         } else if !bdir.starts_with("/") {
             bdir = Os::cwd() + "/" + bdir;
         }
-        p1 := path_dir(bdir) + "/std";
+        p1 := Path::dir(bdir) + "/std";
         if Fs::exists(p1) { return p1; }
         p2 := bdir + "/std";
         if Fs::exists(p2) { return p2; }
-        p3 := path_dir(bdir) + "/lib/she/std";
+        p3 := Path::dir(bdir) + "/lib/she/std";
         if Fs::exists(p3) { return p3; }
     }
     cwd_std := Os::cwd() + "/std";
     if Fs::exists(cwd_std) { return cwd_std; }
-    home := Os::getenv_or("HOME", "");
+    home := Os::getenv("HOME") ?? "";
     if home != "" and Fs::exists(home + "/.local/lib/she/std") {
         return home + "/.local/lib/she/std";
     }
@@ -359,9 +455,46 @@ fn ensure_stdlib_indexed() {
             if !std_sym_map.has(s.name) {
                 std_sym_map.set(s.name, s);
             }
+            if !g_std_sym_mod.has(s.name) {
+                g_std_sym_mod.set(s.name, "std/" + f);
+            }
         }
     }
     she_lsp_log("Indexed stdlib symbols: " + String::from_int(std_syms.length()));
+}
+
+fn scan_ws_dir_(dir: String, files_seen: [Int]) {
+    if files_seen[0] >= 250 { return; }
+    entries := Os::listdir(dir);
+    for name in entries {
+        if files_seen[0] >= 250 { return; }
+        if name == "." or name == ".." or name == ".git" or name == ".she-cache" or name == "build" or name == "node_modules" {
+            continue;
+        }
+        full := Path::join(dir, name);
+        if name.ends_with(".she") {
+            f_uri := path_to_uri(full);
+            if !doc_texts.has(f_uri) and !g_ws_texts.has(f_uri) {
+                src := Fs::read_file(full) catch "";
+                if src != "" {
+                    g_ws_texts.set(f_uri, src);
+                    g_ws_syms.set(f_uri, parse_symbols_from_text(f_uri, src));
+                    files_seen[0] += 1;
+                }
+            }
+        } else if !name.contains(".") and Os::is_dir(full) {
+            scan_ws_dir_(full, files_seen);
+        }
+    }
+}
+
+fn ensure_workspace_indexed() {
+    if g_ws_indexed { return; }
+    g_ws_indexed = true;
+    if g_root_path == "" or !Fs::exists(g_root_path) { return; }
+    files_seen := [0];
+    scan_ws_dir_(g_root_path, files_seen);
+    she_lsp_log("Indexed workspace files: " + String::from_int(files_seen[0]));
 }
 
 fn resolve_doc_import(doc_dir: String, imp: String) String {
@@ -373,7 +506,7 @@ fn resolve_doc_import(doc_dir: String, imp: String) String {
     }
     std_dir := find_std_dir();
     if std_dir != "" and imp.starts_with("std/") {
-        c3 := path_dir(std_dir) + "/" + imp;
+        c3 := Path::dir(std_dir) + "/" + imp;
         if Fs::exists(c3) { return c3; }
     }
     return "";
@@ -383,10 +516,12 @@ fn index_document(uri: String, text: String) {
     ensure_stdlib_indexed();
     syms := parse_symbols_from_text(uri, text);
     doc_syms.set(uri, syms);
+    g_ws_texts.set(uri, text);
+    g_ws_syms.set(uri, syms);
 
     // Index imported files for cross-file hover & jump-to-definition
     imp_syms: [LspSym] = [];
-    doc_dir := path_dir(uri_to_path(uri));
+    doc_dir := Path::dir(uri_to_path(uri));
     nl := String::from_char_code(10);
     for raw_ln in text.split(nl) {
         tr := raw_ln.trim();
@@ -425,7 +560,7 @@ fn parse_diag_line(err_line: String, target_path: String) ?Json {
     if !err_line.starts_with("[") { return null; }
     rb := -1;
     for i in 0..err_line.length() {
-        if err_line.at(i) == "]" { rb = i; break; }
+        if err_line[i] == "]" { rb = i; break; }
     }
     if rb < 0 or rb + 2 >= err_line.length() { return null; }
     tag := err_line.slice(1, rb);
@@ -452,7 +587,7 @@ fn parse_diag_line(err_line: String, target_path: String) ?Json {
     colon_idx := -1;
     j := loc.length() - 1;
     while j >= 0 {
-        if loc.at(j) == ":" { colon_idx = j; break; }
+        if loc[j] == ":" { colon_idx = j; break; }
         j = j - 1;
     }
     if colon_idx >= 0 {
@@ -460,7 +595,7 @@ fn parse_diag_line(err_line: String, target_path: String) ?Json {
         // Stop at space if "near '...'"
         sp := -1;
         for k in 0..num_part.length() {
-            if num_part.at(k) == " " { sp = k; break; }
+            if num_part[k] == " " { sp = k; break; }
         }
         if sp >= 0 { num_part = num_part.slice(0, sp); }
         parsed := parse_int(num_part);
@@ -484,7 +619,7 @@ fn find_project_root(start_dir: String) String {
         if Fs::exists(cur + "/std/str.she") or Fs::exists(cur + "/build/shec") {
             return cur;
         }
-        parent := path_dir(cur);
+        parent := Path::dir(cur);
         if parent == cur or parent == "." or parent == "" {
             break;
         }
@@ -495,10 +630,10 @@ fn find_project_root(start_dir: String) String {
 
 fn publish_diagnostics(uri: String, text: String) {
     real_path := uri_to_path(uri);
-    dir := path_dir(real_path);
+    dir := Path::dir(real_path);
     root := find_project_root(dir);
     tmp_file := dir + "/.she_lsp_check.she";
-    tmp_dir := Os::getenv_or("TEMP", Os::getenv_or("TMP", "/tmp"));
+    tmp_dir := Os::getenv("TEMP") ?? Os::getenv("TMP") ?? "/tmp";
     tmp_ll := tmp_dir + "/she_lsp_chk_out";
     diags: [Json] = [];
 
@@ -506,7 +641,7 @@ fn publish_diagnostics(uri: String, text: String) {
     Fs::write_file(tmp_file, text) catch { wrote = false; };
     if wrote {
         shec := find_shec();
-        cmd := "cd \"" + root + "\" && \"" + shec + "\" build \"" + tmp_file + "\" -o \"" + tmp_ll + "\" --emit-ll 2>&1";
+        cmd := "cd \"" + root + "\" && \"" + shec + "\" build \"" + tmp_file + "\" -o \"" + tmp_ll + "\" --emit-ll --error-format=json 2>&1";
         res := Os::exec_output(cmd);
         Os::remove(tmp_file) catch {};
         Os::remove(tmp_ll + ".ll") catch {};
@@ -514,14 +649,35 @@ fn publish_diagnostics(uri: String, text: String) {
         if res.code != 0 {
             nl := String::from_char_code(10);
             out_lines := res.output.split(nl);
-            for ol in out_lines {
-                d := parse_diag_line(ol.trim(), real_path);
-                if d != null {
-                    // Unwrap via Json parse? No, helper:
-                    diags.append(Json::Null);
-                    // Wait, let's unwrap cleanly
-                    List::delete(diags, diags.length() - 1);
-                    diags.append(unwrap_json(d));
+            for raw_ol in out_lines {
+                ol := raw_ol.trim();
+                if ol.starts_with("{") {
+                    dj := Json::parse(ol);
+                    msg := j_str(dj.get("message"), "");
+                    if msg != "" {
+                        ln_num := j_int(dj.get("line"), 1);
+                        col_num := j_int(dj.get("col"), 1);
+                        slen := j_int(dj.get("span_len"), 1);
+                        lbl := j_str(dj.get("label"), "");
+                        hlp := j_str(dj.get("help"), "");
+                        if ln_num < 1 { ln_num = 1; }
+                        if col_num < 1 { col_num = 1; }
+                        if slen < 1 { slen = 1; }
+                        full_msg := msg;
+                        if lbl != "" { full_msg = full_msg + " (" + lbl + ")"; }
+                        if hlp != "" { full_msg = full_msg + " [help: " + hlp + "]"; }
+                        dm := Map::new[String, Json]();
+                        dm.set("range", make_range(ln_num - 1, col_num - 1, ln_num - 1, (col_num - 1) + slen));
+                        dm.set("severity", Json::Int(1));
+                        dm.set("source", Json::Str("shec"));
+                        dm.set("message", Json::Str(full_msg));
+                        diags.append(Json::Obj(dm));
+                    }
+                } else {
+                    d := parse_diag_line(ol, real_path);
+                    if d != null {
+                        diags.append(unwrap_json(d));
+                    }
                 }
             }
         }
@@ -564,11 +720,27 @@ fn builtin_hover(word: String) String {
     if word == "macro" { return "`macro fn name(args...) Ret` — Compile-time AST macro function."; }
     if word == "enum" { return "`Name :: enum { Variant, ... }` — Type-safe nominal enum."; }
     if word == "cstruct" { return "`Name :: cstruct { field: Type, ... }` — C-ABI value struct."; }
-    if word == "interface" { return "`Name :: interface { fn method(self, ...) Ret; }` — Structural interface."; }
+    if word == "interface" { return "`Name :: interface { fn method(self, ...) Ret; }` — Structural interface (usable in inline bounds `[T: A + B]`)."; }
     if word == "using" { return "`using field: BaseStruct` — Embeds `BaseStruct` and promotes its fields & methods."; }
     if word == "try" { return "`try expr` — Unwraps a `T ! E` result or propagates `E` to the caller."; }
     if word == "catch" { return "`expr catch err { ... }` — Handles an error from a `T ! E` expression."; }
-    if word == "match" { return "`match expr { Variant => ..., _ => ... }` — Pattern match on unions and enums."; }
+    if word == "match" { return "`match expr { Variant => ..., _ => ... }` — Pattern match on unions, enums, and scalars."; }
+    if word == "defer" { return "`defer stmt;` — Schedules `stmt` to run when the enclosing scope exits."; }
+    if word == "Char" { return "`Char` — 32-bit Unicode scalar character (`'a'`, `'\\n'`, `'\\u{1F600}'`). Supports `as Int`, `==`, `<`, `match`, and `%c`."; }
+    if word == "u8" { return "`u8` — Unsigned 8-bit integer (`0..255`). Byte literals use `b'a'` or `b'\\xFF'`."; }
+    if word == "u16" { return "`u16` — Unsigned 16-bit integer."; }
+    if word == "u32" { return "`u32` — Unsigned 32-bit integer."; }
+    if word == "i32" { return "`i32` — Signed 32-bit integer."; }
+    if word == "f32" { return "`f32` — 32-bit floating-point number."; }
+    if word == "Int" { return "`Int` — 64-bit signed integer."; }
+    if word == "Double" { return "`Double` — 64-bit floating-point number."; }
+    if word == "Bool" { return "`Bool` — Boolean (`true` or `false`)."; }
+    if word == "String" { return "`String` — Immutable UTF-8 string. Supports `s.length()`, `s[a..b]`, `s.byte_at(i)`, and `s.char_at(i)`."; }
+    if word == "Void" { return "`Void` — Unit/empty return type."; }
+    if word == "Ref" { return "`Ref[T]` — GC-managed heap reference box (`Ref::new(val)`). Access boxed value with `.val`, or index/slice directly when wrapping `[T; N]` or `[T]`."; }
+    if word == "Slice" { return "`Slice[T]` — GC-safe zero-copy mutable view over `[T]` or `Ref[[T; N]]`. Created via `.as_slice()` or `.view(start, end)`."; }
+    if word == "Self" { return "`Self` — Refers to the implementing type inside an `interface` method signature."; }
+    if word == "null" { return "`null` — Empty value for optional `?T` types."; }
     return "";
 }
 
@@ -633,16 +805,16 @@ fn dot_receiver_at(text: String, line: Int, col: Int) String {
     ln := lines[line];
     if ln.length() == 0 { return ""; }
     c := Math::clamp(col, 0, ln.length() - 1);
-    if !is_ident_char(ln.at(c)) and c > 0 and is_ident_char(ln.at(c - 1)) {
+    if !is_ident_char(ln[c]) and c > 0 and is_ident_char(ln[c - 1]) {
         c = c - 1;
     }
-    if !is_ident_char(ln.at(c)) { return ""; }
+    if !is_ident_char(ln[c]) { return ""; }
     s := c;
-    while s > 0 and is_ident_char(ln.at(s - 1)) { s = s - 1; }
-    if s >= 2 and ln.at(s - 1) == "." {
+    while s > 0 and is_ident_char(ln[s - 1]) { s = s - 1; }
+    if s >= 2 and ln[s - 1] == "." {
         e := s - 1;
         rs := e;
-        while rs > 0 and is_ident_char(ln.at(rs - 1)) { rs = rs - 1; }
+        while rs > 0 and is_ident_char(ln[rs - 1]) { rs = rs - 1; }
         if rs < e {
             return ln.slice(rs, e);
         }
@@ -655,13 +827,24 @@ fn extract_type_after_colon(s: String) String {
     t := s.trim();
     i := 0;
     while i < t.length() {
-        ch := t.at(i);
+        ch := t[i];
         if ch == "," or ch == ")" or ch == "=" or ch == "{" {
             break;
         }
         i = i + 1;
     }
     return t.slice(0, i).trim();
+}
+
+fn clean_return_type(raw: String) String {
+    t := raw.trim();
+    if t.starts_with("?") { t = t.slice(1, t.length()).trim(); }
+    bang := t.index_of("!");
+    if bang > 0 { t = t.slice(0, bang).trim(); }
+    ob := t.index_of("{");
+    if ob >= 0 { t = t.slice(0, ob).trim(); }
+    if t.starts_with("[") and !t.contains(";") { return "List"; }
+    return strip_generics(t);
 }
 
 fn find_local_type(uri: String, text: String, line: Int, var_name: String) String {
@@ -677,27 +860,41 @@ fn find_local_type(uri: String, text: String, line: Int, var_name: String) Strin
             colon := tr.index_of(":");
             if colon >= 0 {
                 ty := extract_type_after_colon(tr.slice(colon + 1, tr.length()));
-                if ty.starts_with("[") { return "List"; }
-                return strip_generics(ty);
+                return clean_return_type(ty);
             }
         }
         if tr.starts_with(var_name + " :=") or tr.starts_with(var_name + ":=") {
             eq := tr.index_of(":=");
             if eq >= 0 {
                 rhs := tr.slice(eq + 2, tr.length()).trim();
-                if rhs.starts_with("[") { return "List"; }
+                if rhs.starts_with("try ") { rhs = rhs.slice(4, rhs.length()).trim(); }
+                if rhs.starts_with("[") and !rhs.contains(";") { return "List"; }
                 if rhs.starts_with("\"") { return "String"; }
+                if rhs.starts_with("'") { return "Char"; }
+                if rhs.starts_with("b'") { return "u8"; }
+                if rhs == "true" or rhs == "false" or rhs.starts_with("true;") or rhs.starts_with("false;") { return "Bool"; }
+                if rhs.starts_with("Ref::new") { return "Ref"; }
+                if rhs.contains(".as_slice(") or rhs.contains(".view(") { return "Slice"; }
                 op := rhs.index_of("(");
                 if op > 0 {
                     callee := strip_generics(rhs.slice(0, op).trim());
                     csym_opt := find_symbol_exact(uri, callee);
+                    if csym_opt == null and callee.contains(".") {
+                        dot_p := callee.index_of(".");
+                        if dot_p > 0 {
+                            r_part := callee.slice(0, dot_p).trim();
+                            m_part := callee.slice(dot_p + 1, callee.length()).trim();
+                            r_ty := find_local_type(uri, text, i - 1, r_part);
+                            if r_ty != "" {
+                                csym_opt = find_symbol_method(uri, r_ty, m_part);
+                            }
+                        }
+                    }
                     if csym_opt != null {
                         cs := unwrap_sym(csym_opt);
                         rp := cs.detail.index_of(")");
                         if rp > 0 and rp + 1 < cs.detail.length() {
-                            rty := cs.detail.slice(rp + 1, cs.detail.length()).trim();
-                            if rty.starts_with("[") { return "List"; }
-                            return strip_generics(rty);
+                            return clean_return_type(cs.detail.slice(rp + 1, cs.detail.length()));
                         }
                     }
                 }
@@ -706,16 +903,84 @@ fn find_local_type(uri: String, text: String, line: Int, var_name: String) Strin
         if tr.starts_with("fn ") or tr.starts_with("pub fn ") or tr.starts_with("macro fn ") {
             p1 := tr.index_of("(" + var_name + ":");
             if p1 >= 0 {
-                return strip_generics(extract_type_after_colon(tr.slice(p1 + var_name.length() + 2, tr.length())));
+                return clean_return_type(extract_type_after_colon(tr.slice(p1 + var_name.length() + 2, tr.length())));
             }
             p2 := tr.index_of(", " + var_name + ":");
             if p2 >= 0 {
-                return strip_generics(extract_type_after_colon(tr.slice(p2 + var_name.length() + 3, tr.length())));
+                return clean_return_type(extract_type_after_colon(tr.slice(p2 + var_name.length() + 3, tr.length())));
             }
+            break;
         }
         i = i - 1;
     }
     return "";
+}
+
+fn collect_fields_recursive(ty: String, out: [LspSym], visited_tys: Map[String, Bool]) {
+    if ty == "" or visited_tys.has(ty) { return; }
+    visited_tys.set(ty, true);
+    flist := g_type_fields.get(ty) ?? [];
+    for f in flist {
+        out.append(f);
+    }
+    ulist := g_type_using.get(ty) ?? [];
+    for uty in ulist {
+        collect_fields_recursive(uty, out, visited_tys);
+    }
+}
+
+fn collect_local_vars(text: String, line: Int) [LspSym] {
+    out: [LspSym] = [];
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    if line < 0 or line >= lines.length() { return out; }
+    i := line;
+    seen := Map::new[String, Bool]();
+    while i >= 0 {
+        tr := lines[i].trim();
+        if tr.starts_with("pub ") { tr = tr.slice(4, tr.length()).trim(); }
+        if tr.starts_with("fn ") or tr.starts_with("pub fn ") or tr.starts_with("macro fn ") {
+            op := tr.index_of("(");
+            cp := tr.index_of(")");
+            if op >= 0 and cp > op {
+                pstr := tr.slice(op + 1, cp);
+                for raw_p in pstr.split(",") {
+                    p := raw_p.trim();
+                    col_i := p.index_of(":");
+                    if col_i > 0 {
+                        pnm := p.slice(0, col_i).trim();
+                        if pnm != "" and !pnm.contains(" ") and !seen.has(pnm) {
+                            seen.set(pnm, true);
+                            s: LspSym = { .name = pnm, .kind = 13, .comp_kind = 6, .line = i, .col = 0, .detail = p, .doc = "Parameter", .uri = "" };
+                            out.append(s);
+                        }
+                    }
+                }
+            }
+            break;
+        }
+        eq := tr.index_of(":=");
+        if eq > 0 {
+            vnm := tr.slice(0, eq).trim();
+            if vnm != "" and !vnm.contains(" ") and !vnm.contains("(") and !seen.has(vnm) {
+                seen.set(vnm, true);
+                s: LspSym = { .name = vnm, .kind = 13, .comp_kind = 6, .line = i, .col = 0, .detail = tr, .doc = "Local variable", .uri = "" };
+                out.append(s);
+            }
+        } else if tr.contains(":") and !tr.contains("::") {
+            col_i := tr.index_of(":");
+            if col_i > 0 {
+                vnm := tr.slice(0, col_i).trim();
+                if vnm != "" and !vnm.contains(" ") and !vnm.contains("(") and !seen.has(vnm) {
+                    seen.set(vnm, true);
+                    s: LspSym = { .name = vnm, .kind = 13, .comp_kind = 6, .line = i, .col = 0, .detail = tr, .doc = "Local variable", .uri = "" };
+                    out.append(s);
+                }
+            }
+        }
+        i = i - 1;
+    }
+    return out;
 }
 
 fn format_sym_hover(s: LspSym) String {
@@ -752,16 +1017,157 @@ fn make_comp_item(label: String, kind: Int, detail: String) Json {
     return make_comp_item_doc(label, kind, detail, "");
 }
 
+fn is_word_byte(c: Int) Bool {
+    if c >= 97 and c <= 122 { return true; }
+    if c >= 65 and c <= 90 { return true; }
+    if c >= 48 and c <= 57 { return true; }
+    return c == 95;
+}
+
+fn collect_all_visible_syms(uri: String) [LspSym] {
+    out: [LspSym] = [];
+    for s in get_doc_syms(uri) { out.append(s); }
+    for s in get_import_syms(uri) {
+        if s.comp_kind == 3 and s.name.ends_with("_") { continue; }
+        out.append(s);
+    }
+    for s in std_syms {
+        if s.comp_kind == 3 and s.name.ends_with("_") { continue; }
+        out.append(s);
+    }
+    return out;
+}
+
 fn handle_completion(id: Json, params: Json) {
     ensure_stdlib_indexed();
     uri := j_str(params.get("textDocument").get("uri"), "");
+    line := j_int(params.get("position").get("line"), 0);
+    ch := j_int(params.get("position").get("character"), 0);
+    text := unwrap_str(doc_texts.get(uri), "");
     items: [Json] = [];
     seen := Map::new[String, Bool]();
 
-    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "interface", "using", "match", "try", "catch", "if", "else", "while", "for", "in", "return", "import", "pub", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    if line >= 0 and line < lines.length() {
+        ln := lines[line];
+        pos := Math::clamp(ch, 0, ln.length());
+        // Walk back over current word prefix
+        ws := pos;
+        while ws > 0 and is_word_byte(ln.byte_at(ws - 1)) { ws -= 1; }
+
+        // 1. Namespace / Enum / Union completion: `TypeName::prefix`
+        if ws >= 2 and ln.slice(ws - 2, ws) == "::" {
+            ns_end := ws - 2;
+            ns_start := ns_end;
+            while ns_start > 0 and is_word_byte(ln.byte_at(ns_start - 1)) { ns_start -= 1; }
+            ns := ln.slice(ns_start, ns_end);
+            if ns != "" {
+                prefix := ns + "::";
+                for s in collect_all_visible_syms(uri) {
+                    if s.name.starts_with(prefix) {
+                        member := s.name.slice(prefix.length(), s.name.length());
+                        if !seen.has(member) {
+                            items.append(make_comp_item_doc(member, s.comp_kind, s.detail, s.doc));
+                            seen.set(member, true);
+                        }
+                    }
+                }
+                for v in g_type_variants.get(ns) ?? [] {
+                    member := v.name.slice(prefix.length(), v.name.length());
+                    if !seen.has(member) {
+                        items.append(make_comp_item_doc(member, v.comp_kind, v.detail, v.doc));
+                        seen.set(member, true);
+                    }
+                }
+                send_response(id, Json::Arr(items));
+                return;
+            }
+        }
+
+        // 2. Dot completion: `receiver.prefix`
+        if ws >= 1 and ln.byte_at(ws - 1) == 46 { // '.'
+            re := ws - 1;
+            rs := re;
+            while rs > 0 and is_word_byte(ln.byte_at(rs - 1)) { rs -= 1; }
+            recv_ty := "";
+            if rs < re {
+                recv_name := ln.slice(rs, re);
+                recv_ty = find_local_type(uri, text, line, recv_name);
+            } else if re > 0 and ln.byte_at(re - 1) == 34 {
+                recv_ty = "String";
+            } else if re > 0 and ln.byte_at(re - 1) == 93 {
+                recv_ty = "List";
+            }
+
+            if recv_ty != "" {
+                // Fields (including promoted `using` fields)
+                flist: [LspSym] = [];
+                fvis := Map::new[String, Bool]();
+                collect_fields_recursive(recv_ty, flist, fvis);
+                for f in flist {
+                    if !seen.has(f.name) {
+                        items.append(make_comp_item_doc(f.name, 5, f.detail, f.doc));
+                        seen.set(f.name, true);
+                    }
+                }
+                // Methods: `RecvType::method`
+                mprefix := recv_ty + "::";
+                for s in collect_all_visible_syms(uri) {
+                    if s.comp_kind == 3 and s.name.starts_with(mprefix) {
+                        mname := s.name.slice(mprefix.length(), s.name.length());
+                        if !seen.has(mname) {
+                            items.append(make_comp_item_doc(mname, 2, s.detail, s.doc));
+                            seen.set(mname, true);
+                        }
+                    }
+                }
+                // Also include promoted `using` methods
+                for uty in g_type_using.get(recv_ty) ?? [] {
+                    uprefix := uty + "::";
+                    for s in collect_all_visible_syms(uri) {
+                        if s.comp_kind == 3 and s.name.starts_with(uprefix) {
+                            mname := s.name.slice(uprefix.length(), s.name.length());
+                            if !seen.has(mname) {
+                                items.append(make_comp_item_doc(mname, 2, s.detail, s.doc));
+                                seen.set(mname, true);
+                            }
+                        }
+                    }
+                }
+                send_response(id, Json::Arr(items));
+                return;
+            }
+        }
+
+        // 3. Directive completion: `#prefix`
+        if ws >= 1 and ln.byte_at(ws - 1) == 35 { // '#'
+            for d in ["embed", "file", "line"] {
+                items.append(make_comp_item("#" + d, 14, "comptime directive"));
+            }
+            send_response(id, Json::Arr(items));
+            return;
+        }
+    }
+
+    // 4. General completion: locals in scope, keywords, primitives, doc/import/std syms
+    for lv in collect_local_vars(text, line) {
+        if !seen.has(lv.name) {
+            items.append(make_comp_item_doc(lv.name, lv.comp_kind, lv.detail, lv.doc));
+            seen.set(lv.name, true);
+        }
+    }
+
+    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "pub", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
     for kw in kws {
         items.append(make_comp_item(kw, 14, "keyword"));
         seen.set(kw, true);
+    }
+
+    prim_tys := ["Int", "Double", "Bool", "String", "Char", "Void", "u8", "u16", "u32", "i32", "f32", "Ref", "Slice"];
+    for pt in prim_tys {
+        items.append(make_comp_item(pt, 25, "primitive type"));
+        seen.set(pt, true);
     }
 
     dirs := ["#embed", "#file", "#line"];
@@ -770,19 +1176,7 @@ fn handle_completion(id: Json, params: Json) {
         seen.set(d, true);
     }
 
-    for s in get_doc_syms(uri) {
-        if !seen.has(s.name) {
-            items.append(make_comp_item_doc(s.name, s.comp_kind, s.detail, s.doc));
-            seen.set(s.name, true);
-        }
-    }
-    for s in get_import_syms(uri) {
-        if !seen.has(s.name) {
-            items.append(make_comp_item_doc(s.name, s.comp_kind, s.detail, s.doc));
-            seen.set(s.name, true);
-        }
-    }
-    for s in std_syms {
+    for s in collect_all_visible_syms(uri) {
         if !seen.has(s.name) {
             items.append(make_comp_item_doc(s.name, s.comp_kind, s.detail, s.doc));
             seen.set(s.name, true);
@@ -822,9 +1216,40 @@ fn handle_hover(id: Json, params: Json) {
 
     doc := builtin_hover(w);
     if doc == "" {
+        recv := dot_receiver_at(text, line, ch);
+        if recv != "" {
+            recv_ty := find_local_type(uri, text, line, recv);
+            if recv_ty != "" {
+                flist: [LspSym] = [];
+                fvis := Map::new[String, Bool]();
+                collect_fields_recursive(recv_ty, flist, fvis);
+                for f in flist {
+                    if f.name == w {
+                        doc = format_sym_hover(f);
+                        break;
+                    }
+                }
+            }
+            if doc == "" {
+                msym_opt := find_symbol_method(uri, recv_ty, w);
+                if msym_opt != null {
+                    doc = format_sym_hover(unwrap_sym(msym_opt));
+                }
+            }
+        }
+    }
+    if doc == "" {
         sym_opt := find_symbol_any(uri, w);
         if sym_opt != null {
             doc = format_sym_hover(unwrap_sym(sym_opt));
+        }
+    }
+    if doc == "" {
+        for lv in collect_local_vars(text, line) {
+            if lv.name == w {
+                doc = "```she\n" + lv.detail + "\n```\n\n" + lv.doc;
+                break;
+            }
         }
     }
 
@@ -839,6 +1264,180 @@ fn handle_hover(id: Json, params: Json) {
     hm := Map::new[String, Json]();
     hm.set("contents", Json::Obj(cm));
     send_response(id, Json::Obj(hm));
+}
+
+fn split_top_level_params(pstr: String) [String] {
+    out: [String] = [];
+    cur := "";
+    depth_p := 0;
+    depth_b := 0;
+    for i in 0..pstr.length() {
+        ch := pstr[i];
+        if ch == "(" { depth_p += 1; }
+        else if ch == ")" and depth_p > 0 { depth_p -= 1; }
+        else if ch == "[" { depth_b += 1; }
+        else if ch == "]" and depth_b > 0 { depth_b -= 1; }
+        if ch == "," and depth_p == 0 and depth_b == 0 {
+            t := cur.trim();
+            if t != "" { out.append(t); }
+            cur = "";
+        } else {
+            cur = cur + ch;
+        }
+    }
+    t := cur.trim();
+    if t != "" { out.append(t); }
+    return out;
+}
+
+fn handle_signature_help(id: Json, params: Json) {
+    uri := j_str(params.get("textDocument").get("uri"), "");
+    line := j_int(params.get("position").get("line"), 0);
+    ch := j_int(params.get("position").get("character"), 0);
+    text := unwrap_str(doc_texts.get(uri), "");
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    if line < 0 or line >= lines.length() {
+        send_response(id, Json::Null);
+        return;
+    }
+
+    // Walk backward to find the enclosing unclosed '(' and count active commas
+    depth_p := 0;
+    depth_b := 0;
+    active_param := 0;
+    call_line := -1;
+    call_col := -1;
+    start_ln := line - 25;
+    if start_ln < 0 { start_ln = 0; }
+
+    ln_i := line;
+    while ln_i >= start_ln {
+        ln := lines[ln_i];
+        end_c := ln.length();
+        if ln_i == line { end_c = Math::clamp(ch, 0, ln.length()); }
+        j := end_c - 1;
+        in_sq := false;
+        while j >= 0 {
+            c := ln.byte_at(j);
+            if c == 34 { in_sq = !in_sq; j -= 1; continue; }
+            if !in_sq {
+                if c == 41 { depth_p += 1; } // ')'
+                else if c == 93 { depth_b += 1; } // ']'
+                else if c == 91 and depth_b > 0 { depth_b -= 1; } // '['
+                else if c == 40 { // '('
+                    if depth_p == 0 and depth_b == 0 {
+                        call_line = ln_i;
+                        call_col = j;
+                        break;
+                    }
+                    depth_p -= 1;
+                } else if c == 44 and depth_p == 0 and depth_b == 0 { // ','
+                    active_param += 1;
+                }
+            }
+            j -= 1;
+        }
+        if call_line >= 0 { break; }
+        ln_i -= 1;
+    }
+
+    if call_line < 0 {
+        send_response(id, Json::Null);
+        return;
+    }
+
+    cln := lines[call_line];
+    // Extract callee identifier (including Type::method or recv.method)
+    ce := call_col;
+    while ce > 0 and cln.byte_at(ce - 1) == 32 { ce -= 1; }
+    // Skip generic args `[...]` if present before `(`
+    if ce > 0 and cln.byte_at(ce - 1) == 93 {
+        gd := 1;
+        ce -= 1;
+        while ce > 0 and gd > 0 {
+            ce -= 1;
+            if cln.byte_at(ce) == 93 { gd += 1; }
+            else if cln.byte_at(ce) == 91 { gd -= 1; }
+        }
+    }
+    cs := ce;
+    while cs > 0 and (is_ident_char(cln[cs - 1]) or cln.byte_at(cs - 1) == 46) {
+        cs -= 1;
+    }
+    callee := cln.slice(cs, ce);
+    if callee == "" {
+        send_response(id, Json::Null);
+        return;
+    }
+
+    sym_opt: ?LspSym = null;
+    is_dot_call := false;
+    if callee.contains(".") {
+        dot_i := callee.index_of(".");
+        // Find last dot
+        k := callee.length() - 1;
+        while k >= 0 {
+            if callee.byte_at(k) == 46 { dot_i = k; break; }
+            k -= 1;
+        }
+        recv_name := callee.slice(0, dot_i);
+        meth_name := callee.slice(dot_i + 1, callee.length());
+        recv_ty := find_local_type(uri, text, call_line, recv_name);
+        sym_opt = find_symbol_method(uri, recv_ty, meth_name);
+        is_dot_call = true;
+    } else {
+        sym_opt = find_symbol_exact(uri, callee);
+    }
+
+    if sym_opt == null {
+        send_response(id, Json::Null);
+        return;
+    }
+    sym := unwrap_sym(sym_opt);
+    op := sym.detail.index_of("(");
+    cp := sym.detail.index_of(")");
+    if op < 0 or cp <= op {
+        send_response(id, Json::Null);
+        return;
+    }
+    raw_params := split_top_level_params(sym.detail.slice(op + 1, cp));
+    if is_dot_call and raw_params.length() > 0 {
+        // Skip implicit `self` / receiver parameter on UFCS dot calls if active_param aligns after it
+        // Keep parameter list as written, and shift active_param by +1 if first param is receiver
+        p0 := raw_params[0];
+        if p0 == "self" or !sym.name.starts_with("String::") or p0.contains(":") {
+            if sym.name.contains("::") and raw_params.length() >= 1 {
+                active_param += 1;
+            }
+        }
+    }
+
+    p_objs: [Json] = [];
+    for rp in raw_params {
+        pm := Map::new[String, Json]();
+        pm.set("label", Json::Str(rp));
+        p_objs.append(Json::Obj(pm));
+    }
+
+    sig_m := Map::new[String, Json]();
+    sig_m.set("label", Json::Str(sym.detail));
+    if sym.doc != "" {
+        dm := Map::new[String, Json]();
+        dm.set("kind", Json::Str("markdown"));
+        dm.set("value", Json::Str(sym.doc));
+        sig_m.set("documentation", Json::Obj(dm));
+    }
+    sig_m.set("parameters", Json::Arr(p_objs));
+
+    res := Map::new[String, Json]();
+    res.set("signatures", Json::Arr([Json::Obj(sig_m)]));
+    res.set("activeSignature", Json::Int(0));
+    if active_param >= raw_params.length() and raw_params.length() > 0 {
+        active_param = raw_params.length() - 1;
+    }
+    res.set("activeParameter", Json::Int(active_param));
+    send_response(id, Json::Obj(res));
 }
 
 fn find_local_def(uri: String, text: String, line: Int, w: String) ?Json {
@@ -892,7 +1491,7 @@ fn handle_definition(id: Json, params: Json) {
             q := rest.index_of("\"");
             if q > 0 {
                 imp := rest.slice(0, q);
-                resolved := resolve_doc_import(path_dir(uri_to_path(uri)), imp);
+                resolved := resolve_doc_import(Path::dir(uri_to_path(uri)), imp);
                 if resolved != "" {
                     lm := Map::new[String, Json]();
                     lm.set("uri", Json::Str(path_to_uri(resolved)));
@@ -945,6 +1544,589 @@ fn handle_definition(id: Json, params: Json) {
     send_response(id, Json::Null);
 }
 
+fn format_line_brace_delta(line: String, in_ml_str: [Bool]) (Int, Int) {
+    // Returns (leading_close_count, net_brace_delta) while tracking strings, chars, comments, and `"""`.
+    n := line.length();
+    i := 0;
+    in_str := false;
+    in_char := false;
+    lead_closes := 0;
+    seen_code := false;
+    delta := 0;
+    while i < n {
+        if in_ml_str[0] {
+            if i + 2 < n and line.byte_at(i) == 34 and line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
+                in_ml_str[0] = false;
+                i += 3;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        c := line.byte_at(i);
+        if in_str {
+            if c == 92 {
+                i += 2;
+            } else if c == 34 {
+                in_str = false;
+                i += 1;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if in_char {
+            if c == 92 {
+                i += 2;
+            } else if c == 39 {
+                in_char = false;
+                i += 1;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if c == 32 or c == 9 or c == 13 {
+            i += 1;
+            continue;
+        }
+        if c == 47 and i + 1 < n and line.byte_at(i + 1) == 47 {
+            break;
+        }
+        if c == 34 {
+            seen_code = true;
+            if i + 2 < n and line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
+                in_ml_str[0] = true;
+                i += 3;
+            } else {
+                in_str = true;
+                i += 1;
+            }
+            continue;
+        }
+        if c == 39 {
+            seen_code = true;
+            in_char = true;
+            i += 1;
+            continue;
+        }
+        if c == 125 {
+            if !seen_code {
+                lead_closes += 1;
+            }
+            delta -= 1;
+            seen_code = true;
+            i += 1;
+            continue;
+        }
+        if c == 123 {
+            delta += 1;
+            seen_code = true;
+            i += 1;
+            continue;
+        }
+        seen_code = true;
+        i += 1;
+    }
+    return (lead_closes, delta);
+}
+
+fn format_she_source(src: String, tab_size: Int) String {
+    nl := String::from_char_code(10);
+    lines := src.split(nl);
+    out_lines: [String] = [];
+    indent := 0;
+    in_ml_str := [false];
+    blank_run := 0;
+
+    unit := "";
+    for _ in 0..tab_size {
+        unit = unit + " ";
+    }
+
+    for raw in lines {
+        // Strip trailing CR/spaces
+        end := raw.length();
+        while end > 0 {
+            bc := raw.byte_at(end - 1);
+            if bc == 32 or bc == 9 or bc == 13 {
+                end -= 1;
+            } else {
+                break;
+            }
+        }
+        clean := raw.slice(0, end);
+
+        if in_ml_str[0] {
+            out_lines.append(clean);
+            _, _ = format_line_brace_delta(clean, in_ml_str);
+            blank_run = 0;
+            continue;
+        }
+
+        tr := clean.trim();
+        if tr == "" {
+            if out_lines.length() > 0 and blank_run == 0 {
+                out_lines.append("");
+            }
+            blank_run += 1;
+            continue;
+        }
+        blank_run = 0;
+
+        lead_closes, delta := format_line_brace_delta(tr, in_ml_str);
+        cur_indent := indent - lead_closes;
+        if cur_indent < 0 { cur_indent = 0; }
+
+        pad := "";
+        for _ in 0..cur_indent {
+            pad = pad + unit;
+        }
+        out_lines.append(pad + tr);
+
+        indent += delta;
+        if indent < 0 { indent = 0; }
+    }
+
+    while out_lines.length() > 0 and out_lines[out_lines.length() - 1] == "" {
+        List::delete(out_lines, out_lines.length() - 1);
+    }
+    if out_lines.length() == 0 {
+        return "";
+    }
+    return String::join(out_lines, nl) + nl;
+}
+
+fn handle_formatting(id: Json, params: Json) {
+    uri := j_str(params.get("textDocument").get("uri"), "");
+    if uri == "" or !doc_texts.has(uri) {
+        send_response(id, Json::Arr([]));
+        return;
+    }
+    text := unwrap_str(doc_texts.get(uri), "");
+    tab_size := j_int(params.get("options").get("tabSize"), 4);
+    if tab_size < 1 or tab_size > 16 { tab_size = 4; }
+    formatted := format_she_source(text, tab_size);
+    if formatted == text {
+        send_response(id, Json::Arr([]));
+        return;
+    }
+    nl := String::from_char_code(10);
+    line_count := text.split(nl).length();
+    edit_m := Map::new[String, Json]();
+    edit_m.set("range", make_range(0, 0, line_count, 0));
+    edit_m.set("newText", Json::Str(formatted));
+    send_response(id, Json::Arr([Json::Obj(edit_m)]));
+}
+
+fn bare_word_at(text: String, line: Int, col: Int) (String, Int, Int) {
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    if line < 0 or line >= lines.length() { return ("", 0, 0); }
+    ln := lines[line];
+    if ln.length() == 0 { return ("", 0, 0); }
+    c := Math::clamp(col, 0, ln.length() - 1);
+    if !is_word_byte(ln.byte_at(c)) and c > 0 and is_word_byte(ln.byte_at(c - 1)) {
+        c -= 1;
+    }
+    if !is_word_byte(ln.byte_at(c)) { return ("", 0, 0); }
+    s := c;
+    while s > 0 and is_word_byte(ln.byte_at(s - 1)) { s -= 1; }
+    e := c + 1;
+    while e < ln.length() and is_word_byte(ln.byte_at(e)) { e += 1; }
+    return (ln.slice(s, e), s, e);
+}
+
+fn is_keyword_word(w: String) Bool {
+    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "pub", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
+    for kw in kws {
+        if kw == w { return true; }
+    }
+    return false;
+}
+
+fn enclosing_fn_bounds(lines: [String], line: Int) (Int, Int) {
+    start_ln := line;
+    while start_ln >= 0 {
+        tr := lines[start_ln].trim();
+        if tr.starts_with("fn ") or tr.starts_with("pub fn ") or tr.starts_with("macro fn ") {
+            break;
+        }
+        start_ln -= 1;
+    }
+    if start_ln < 0 { return (0, lines.length() - 1); }
+
+    depth := 0;
+    seen_open := false;
+    end_ln := start_ln;
+    in_ml := [false];
+    while end_ln < lines.length() {
+        _, delta := format_line_brace_delta(lines[end_ln], in_ml);
+        if delta > 0 or lines[end_ln].contains("{") { seen_open = true; }
+        depth += delta;
+        if seen_open and depth <= 0 {
+            break;
+        }
+        end_ln += 1;
+    }
+    if end_ln >= lines.length() { end_ln = lines.length() - 1; }
+    return (start_ln, end_ln);
+}
+
+fn find_word_ranges(text: String, word: String, start_line: Int, end_line: Int) [Json] {
+    out: [Json] = [];
+    if word == "" { return out; }
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    s_ln := start_line;
+    if s_ln < 0 { s_ln = 0; }
+    e_ln := end_line;
+    if e_ln < 0 or e_ln >= lines.length() { e_ln = lines.length() - 1; }
+    wn := word.length();
+    in_ml := false;
+
+    ln_i := 0;
+    while ln_i <= e_ln {
+        ln := lines[ln_i];
+        n := ln.length();
+        i := 0;
+        in_str := false;
+        in_char := false;
+        while i < n {
+            if in_ml {
+                if i + 2 < n and ln.byte_at(i) == 34 and ln.byte_at(i + 1) == 34 and ln.byte_at(i + 2) == 34 {
+                    in_ml = false;
+                    i += 3;
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            c := ln.byte_at(i);
+            if in_str {
+                if c == 92 { i += 2; }
+                else if c == 34 { in_str = false; i += 1; }
+                else { i += 1; }
+                continue;
+            }
+            if in_char {
+                if c == 92 { i += 2; }
+                else if c == 39 { in_char = false; i += 1; }
+                else { i += 1; }
+                continue;
+            }
+            if c == 47 and i + 1 < n and ln.byte_at(i + 1) == 47 {
+                break;
+            }
+            if c == 34 {
+                if i + 2 < n and ln.byte_at(i + 1) == 34 and ln.byte_at(i + 2) == 34 {
+                    in_ml = true;
+                    i += 3;
+                } else {
+                    in_str = true;
+                    i += 1;
+                }
+                continue;
+            }
+            if c == 39 {
+                in_char = true;
+                i += 1;
+                continue;
+            }
+            if is_word_byte(c) {
+                ws := i;
+                while i < n and is_word_byte(ln.byte_at(i)) { i += 1; }
+                if ln_i >= s_ln and i - ws == wn and ln.slice(ws, i) == word {
+                    out.append(make_range(ln_i, ws, ln_i, i));
+                }
+                continue;
+            }
+            i += 1;
+        }
+        ln_i += 1;
+    }
+    return out;
+}
+
+fn handle_document_highlight(id: Json, params: Json) {
+    uri := j_str(params.get("textDocument").get("uri"), "");
+    line := j_int(params.get("position").get("line"), 0);
+    ch := j_int(params.get("position").get("character"), 0);
+    text := unwrap_str(doc_texts.get(uri), "");
+    w, _, _ := bare_word_at(text, line, ch);
+    if w == "" or is_keyword_word(w) {
+        send_response(id, Json::Arr([]));
+        return;
+    }
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    s_ln := 0;
+    e_ln := lines.length() - 1;
+    if find_local_def(uri, text, line, w) != null {
+        s_ln, e_ln = enclosing_fn_bounds(lines, line);
+    }
+    ranges := find_word_ranges(text, w, s_ln, e_ln);
+    out: [Json] = [];
+    for rng in ranges {
+        hm := Map::new[String, Json]();
+        hm.set("range", rng);
+        hm.set("kind", Json::Int(1));
+        out.append(Json::Obj(hm));
+    }
+    send_response(id, Json::Arr(out));
+}
+
+fn handle_references(id: Json, params: Json) {
+    uri := j_str(params.get("textDocument").get("uri"), "");
+    line := j_int(params.get("position").get("line"), 0);
+    ch := j_int(params.get("position").get("character"), 0);
+    text := unwrap_str(doc_texts.get(uri), "");
+    w, _, _ := bare_word_at(text, line, ch);
+    if w == "" or is_keyword_word(w) {
+        send_response(id, Json::Arr([]));
+        return;
+    }
+
+    out: [Json] = [];
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    if find_local_def(uri, text, line, w) != null {
+        s_ln, e_ln := enclosing_fn_bounds(lines, line);
+        for rng in find_word_ranges(text, w, s_ln, e_ln) {
+            lm := Map::new[String, Json]();
+            lm.set("uri", Json::Str(uri));
+            lm.set("range", rng);
+            out.append(Json::Obj(lm));
+        }
+        send_response(id, Json::Arr(out));
+        return;
+    }
+
+    ensure_workspace_indexed();
+    for f_uri in g_ws_texts.keys() {
+        ftext := unwrap_str(g_ws_texts.get(f_uri), "");
+        if !ftext.contains(w) { continue; }
+        for rng in find_word_ranges(ftext, w, 0, -1) {
+            lm := Map::new[String, Json]();
+            lm.set("uri", Json::Str(f_uri));
+            lm.set("range", rng);
+            out.append(Json::Obj(lm));
+        }
+    }
+    send_response(id, Json::Arr(out));
+}
+
+fn handle_prepare_rename(id: Json, params: Json) {
+    uri := j_str(params.get("textDocument").get("uri"), "");
+    line := j_int(params.get("position").get("line"), 0);
+    ch := j_int(params.get("position").get("character"), 0);
+    text := unwrap_str(doc_texts.get(uri), "");
+    w, sc, ec := bare_word_at(text, line, ch);
+    if w == "" or is_keyword_word(w) {
+        send_response(id, Json::Null);
+        return;
+    }
+    rm := Map::new[String, Json]();
+    rm.set("range", make_range(line, sc, line, ec));
+    rm.set("placeholder", Json::Str(w));
+    send_response(id, Json::Obj(rm));
+}
+
+fn handle_rename(id: Json, params: Json) {
+    uri := j_str(params.get("textDocument").get("uri"), "");
+    line := j_int(params.get("position").get("line"), 0);
+    ch := j_int(params.get("position").get("character"), 0);
+    new_name := j_str(params.get("newName"), "");
+    text := unwrap_str(doc_texts.get(uri), "");
+    w, _, _ := bare_word_at(text, line, ch);
+    if w == "" or new_name == "" or is_keyword_word(w) {
+        send_response(id, Json::Null);
+        return;
+    }
+
+    changes := Map::new[String, Json]();
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    if find_local_def(uri, text, line, w) != null {
+        s_ln, e_ln := enclosing_fn_bounds(lines, line);
+        edits: [Json] = [];
+        for rng in find_word_ranges(text, w, s_ln, e_ln) {
+            em := Map::new[String, Json]();
+            em.set("range", rng);
+            em.set("newText", Json::Str(new_name));
+            edits.append(Json::Obj(em));
+        }
+        if edits.length() > 0 {
+            changes.set(uri, Json::Arr(edits));
+        }
+    } else {
+        ensure_workspace_indexed();
+        for f_uri in g_ws_texts.keys() {
+            ftext := unwrap_str(g_ws_texts.get(f_uri), "");
+            if !ftext.contains(w) { continue; }
+            edits: [Json] = [];
+            for rng in find_word_ranges(ftext, w, 0, -1) {
+                em := Map::new[String, Json]();
+                em.set("range", rng);
+                em.set("newText", Json::Str(new_name));
+                edits.append(Json::Obj(em));
+            }
+            if edits.length() > 0 {
+                changes.set(f_uri, Json::Arr(edits));
+            }
+        }
+    }
+
+    wm := Map::new[String, Json]();
+    wm.set("changes", Json::Obj(changes));
+    send_response(id, Json::Obj(wm));
+}
+
+fn handle_workspace_symbol(id: Json, params: Json) {
+    ensure_stdlib_indexed();
+    ensure_workspace_indexed();
+    query := j_str(params.get("query"), "").to_lower();
+    out: [Json] = [];
+
+    for f_uri in g_ws_syms.keys() {
+        g_tmp_sym_list = [];
+        set_tmp_sym_list?(g_ws_syms.get(f_uri));
+        for s in g_tmp_sym_list {
+            if query == "" or s.name.to_lower().contains(query) {
+                lm := Map::new[String, Json]();
+                lm.set("uri", Json::Str(s.uri));
+                lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+                sm := Map::new[String, Json]();
+                sm.set("name", Json::Str(s.name));
+                sm.set("kind", Json::Int(s.kind));
+                sm.set("location", Json::Obj(lm));
+                out.append(Json::Obj(sm));
+                if out.length() >= 100 {
+                    send_response(id, Json::Arr(out));
+                    return;
+                }
+            }
+        }
+    }
+    for s in std_syms {
+        if s.comp_kind == 3 and s.name.ends_with("_") { continue; }
+        if query == "" or s.name.to_lower().contains(query) {
+            lm := Map::new[String, Json]();
+            lm.set("uri", Json::Str(s.uri));
+            lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+            sm := Map::new[String, Json]();
+            sm.set("name", Json::Str(s.name));
+            sm.set("kind", Json::Int(s.kind));
+            sm.set("location", Json::Obj(lm));
+            out.append(Json::Obj(sm));
+            if out.length() >= 100 { break; }
+        }
+    }
+    send_response(id, Json::Arr(out));
+}
+
+fn handle_folding_range(id: Json, params: Json) {
+    uri := j_str(params.get("textDocument").get("uri"), "");
+    text := unwrap_str(doc_texts.get(uri), "");
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    out: [Json] = [];
+    stack: [Int] = [];
+    in_ml := [false];
+    cmt_start := -1;
+
+    for ln_i, raw in lines {
+        tr := raw.trim();
+        if tr.starts_with("//") {
+            if cmt_start < 0 { cmt_start = ln_i; }
+        } else {
+            if cmt_start >= 0 and ln_i - 1 > cmt_start {
+                fm := Map::new[String, Json]();
+                fm.set("startLine", Json::Int(cmt_start));
+                fm.set("endLine", Json::Int(ln_i - 1));
+                fm.set("kind", Json::Str("comment"));
+                out.append(Json::Obj(fm));
+            }
+            cmt_start = -1;
+        }
+        lead_closes, delta := format_line_brace_delta(raw, in_ml);
+        if delta > 0 {
+            for _ in 0..delta {
+                stack.append(ln_i);
+            }
+        } else if delta < 0 {
+            closes := -delta;
+            for _ in 0..closes {
+                if stack.length() > 0 {
+                    sl := stack[stack.length() - 1];
+                    List::delete(stack, stack.length() - 1);
+                    if ln_i > sl {
+                        fm := Map::new[String, Json]();
+                        fm.set("startLine", Json::Int(sl));
+                        fm.set("endLine", Json::Int(ln_i));
+                        fm.set("kind", Json::Str("region"));
+                        out.append(Json::Obj(fm));
+                    }
+                }
+            }
+        }
+    }
+    send_response(id, Json::Arr(out));
+}
+
+fn extract_quoted_sym(msg: String) String {
+    for qch in ["`", "'"] {
+        q1 := msg.index_of(qch);
+        if q1 >= 0 {
+            rest := msg.slice(q1 + 1, msg.length());
+            q2 := rest.index_of(qch);
+            if q2 > 0 {
+                return rest.slice(0, q2);
+            }
+        }
+    }
+    return "";
+}
+
+fn handle_code_action(id: Json, params: Json) {
+    ensure_stdlib_indexed();
+    uri := j_str(params.get("textDocument").get("uri"), "");
+    text := unwrap_str(doc_texts.get(uri), "");
+    diags := params.get("context").get("diagnostics");
+    out: [Json] = [];
+    seen_mods := Map::new[String, Bool]();
+
+    di := 0;
+    while di < 20 {
+        d := diags.at(di);
+        if d.is_null() { break; }
+        msg := j_str(d.get("message"), "");
+        sym := extract_quoted_sym(msg);
+        if sym != "" and g_std_sym_mod.has(sym) {
+            mod_path := g_std_sym_mod.get(sym) ?? "";
+            imp_stmt := "import \"" + mod_path + "\";";
+            if mod_path != "" and !seen_mods.has(mod_path) and !text.contains(imp_stmt) {
+                seen_mods.set(mod_path, true);
+                em := Map::new[String, Json]();
+                em.set("range", make_range(0, 0, 0, 0));
+                em.set("newText", Json::Str(imp_stmt + "\n"));
+                changes := Map::new[String, Json]();
+                changes.set(uri, Json::Arr([Json::Obj(em)]));
+                edit := Map::new[String, Json]();
+                edit.set("changes", Json::Obj(changes));
+
+                act := Map::new[String, Json]();
+                act.set("title", Json::Str("Add `" + imp_stmt + "`"));
+                act.set("kind", Json::Str("quickfix"));
+                act.set("edit", Json::Obj(edit));
+                out.append(Json::Obj(act));
+            }
+        }
+        di += 1;
+    }
+    send_response(id, Json::Arr(out));
+}
+
 fn handle_initialize(id: Json, params: Json) {
     root_uri := j_str(params.get("rootUri"), "");
     if root_uri != "" {
@@ -960,16 +2142,30 @@ fn handle_initialize(id: Json, params: Json) {
     comp_m := Map::new[String, Json]();
     comp_m.set("triggerCharacters", Json::Arr([Json::Str("."), Json::Str(":"), Json::Str("#")]));
 
+    sig_m := Map::new[String, Json]();
+    sig_m.set("triggerCharacters", Json::Arr([Json::Str("("), Json::Str(",")]));
+
+    ren_m := Map::new[String, Json]();
+    ren_m.set("prepareProvider", Json::Bool(true));
+
     caps := Map::new[String, Json]();
     caps.set("textDocumentSync", Json::Obj(sync_m));
     caps.set("hoverProvider", Json::Bool(true));
     caps.set("definitionProvider", Json::Bool(true));
+    caps.set("referencesProvider", Json::Bool(true));
+    caps.set("documentHighlightProvider", Json::Bool(true));
+    caps.set("renameProvider", Json::Obj(ren_m));
     caps.set("documentSymbolProvider", Json::Bool(true));
+    caps.set("workspaceSymbolProvider", Json::Bool(true));
+    caps.set("documentFormattingProvider", Json::Bool(true));
+    caps.set("foldingRangeProvider", Json::Bool(true));
+    caps.set("codeActionProvider", Json::Bool(true));
+    caps.set("signatureHelpProvider", Json::Obj(sig_m));
     caps.set("completionProvider", Json::Obj(comp_m));
 
     info := Map::new[String, Json]();
     info.set("name", Json::Str("she-lsp"));
-    info.set("version", Json::Str("0.1.0"));
+    info.set("version", Json::Str("0.2.0"));
 
     res := Map::new[String, Json]();
     res.set("capabilities", Json::Obj(caps));
@@ -1032,12 +2228,30 @@ fn main() {
             }
         } else if method == "textDocument/completion" {
             handle_completion(id_json, params);
+        } else if method == "textDocument/signatureHelp" {
+            handle_signature_help(id_json, params);
         } else if method == "textDocument/documentSymbol" {
             handle_doc_symbols(id_json, params);
         } else if method == "textDocument/hover" {
             handle_hover(id_json, params);
         } else if method == "textDocument/definition" {
             handle_definition(id_json, params);
+        } else if method == "textDocument/references" {
+            handle_references(id_json, params);
+        } else if method == "textDocument/documentHighlight" {
+            handle_document_highlight(id_json, params);
+        } else if method == "textDocument/prepareRename" {
+            handle_prepare_rename(id_json, params);
+        } else if method == "textDocument/rename" {
+            handle_rename(id_json, params);
+        } else if method == "workspace/symbol" {
+            handle_workspace_symbol(id_json, params);
+        } else if method == "textDocument/foldingRange" {
+            handle_folding_range(id_json, params);
+        } else if method == "textDocument/codeAction" {
+            handle_code_action(id_json, params);
+        } else if method == "textDocument/formatting" {
+            handle_formatting(id_json, params);
         } else if !id_json.is_null() {
             send_response(id_json, Json::Null);
         }

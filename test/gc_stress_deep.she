@@ -11,7 +11,7 @@ live: [Node] = [];
 for i in 0..20 {
     live.append({
         .id = i,
-        .tag = "node_" + String::at("01234567890123456789", i),
+        .tag = "node_" + "01234567890123456789"[i],
         .vals = [i, i * 2, i * 3]
     });
 }

@@ -1,0 +1,7 @@
+Empty character literal
+Character literal may only contain one character
+Empty byte literal
+Byte literal may only contain one byte
+Byte literal must be ASCII
+invalid operand types `Char` and `Int`
+format argument type mismatch for `%c`

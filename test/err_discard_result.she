@@ -1,0 +1,4 @@
+fn save() Void ! String { return "err"; }
+fn main() {
+    save();
+}

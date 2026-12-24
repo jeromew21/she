@@ -1,0 +1,9 @@
+import "std/list.she";
+
+foo: [Int] = [1, 2, 3];
+
+fn List::bark(l: [Int]) ?Int {
+    return null;
+}
+
+println(foo.bark() + 3);

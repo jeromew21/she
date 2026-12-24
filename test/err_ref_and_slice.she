@@ -1,0 +1,4 @@
+fn main() {
+    r := Ref::new(10);
+    println(r.nope);
+}

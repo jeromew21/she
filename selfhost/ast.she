@@ -2,6 +2,9 @@
 
 // Node kinds
 import "std/list.she";
+import "std/str.she";
+import "std/map.she";
+import "std/fs.she";
 pub NK_INT: const = 1;
 pub NK_FLOAT: const = 2;
 pub NK_BOOL: const = 3;
@@ -21,7 +24,6 @@ pub NK_DECL: const = 16;
 pub NK_IF: const = 17;
 pub NK_WHILE: const = 18;
 pub NK_FOR_EACH: const = 19;
-pub NK_FOR_C: const = 20;
 pub NK_RETURN: const = 21;
 pub NK_BLOCK: const = 22;
 pub NK_FN: const = 23;
@@ -39,6 +41,12 @@ pub NK_CAST: const = 34;
 pub NK_INTERFACE_DEF: const = 35;
 pub NK_TRY: const = 36;
 pub NK_CATCH: const = 37;
+pub NK_DEFER: const = 38;
+pub NK_COALESCE: const = 39;
+pub NK_SLICE: const = 40;
+pub NK_MATCH_ARM: const = 41;
+pub NK_CHAR: const = 42;
+pub NK_BYTE: const = 43;
 
 // Binary & Unary ops
 pub OP_ADD: const = 1;
@@ -66,6 +74,9 @@ pub OP_BIT_NOT: const = 21;
 ASTNode :: struct {
     kind: Int,
     line: Int,
+    col: Int,
+    span_len: Int,
+    file: String,
     op: Int,
     int_val: Int,
     text_val: String,
@@ -83,6 +94,7 @@ ASTNode :: struct {
     field_consts: [Bool],
     children: [Int],
     type_params: [String],
+    type_bounds: [String],
     type_args: [Int],
     cap_outer: [Int],
     cap_inner: [Int],
@@ -92,12 +104,16 @@ ASTNode :: struct {
 }
 
 pub ast_nodes: [ASTNode] = [];
+pub ast_cur_file := "";
 
 fn new_node(kind: Int, line: Int) Int {
     id := ast_nodes.length();
     n: ASTNode = {
         .kind = kind,
         .line = line,
+        .col = 1,
+        .span_len = 1,
+        .file = ast_cur_file,
         .op = 0,
         .int_val = 0,
         .text_val = "",
@@ -115,6 +131,7 @@ fn new_node(kind: Int, line: Int) Int {
         .field_consts = [],
         .children = [],
         .type_params = [],
+        .type_bounds = [],
         .type_args = [],
         .cap_outer = [],
         .cap_inner = [],
@@ -123,4 +140,291 @@ fn new_node(kind: Int, line: Int) Int {
     };
     ast_nodes.append(n);
     return id;
+}
+
+// =========================================================================
+// Shared Diagnostic Renderer (2-span compact Rust/Zig-style diagnostics)
+// =========================================================================
+
+diag_sources := Map::new[String, String]();
+g_diag_tmp_src := "";
+fn diag_set_tmp_src(s: String) Int { g_diag_tmp_src = s; return 1; }
+
+fn diag_register_source(file: String, src: String) {
+    if file != "" {
+        diag_sources.set(file, src);
+    }
+}
+
+fn diag_lookup_source(file: String) String {
+    if file == "" { return ""; }
+    opt := diag_sources.get(file);
+    if opt != null {
+        g_diag_tmp_src = "";
+        diag_set_tmp_src?(opt);
+        return g_diag_tmp_src;
+    }
+    loaded := Fs::read_file(file) catch "";
+    if loaded != "" {
+        diag_sources.set(file, loaded);
+    }
+    return loaded;
+}
+
+fn diag_get_line(file: String, line_num: Int) String {
+    if line_num <= 0 or file == "" { return ""; }
+    src := diag_lookup_source(file);
+    if src == "" { return ""; }
+    n := String::length(src);
+    cur := 1;
+    start := 0;
+    for i in 0..n {
+        b := src.byte_at(i);
+        if b == 10 {
+            if cur == line_num {
+                end := i;
+                if end > start and src.byte_at(end - 1) == 13 {
+                    end = end - 1;
+                }
+                return src.slice(start, end);
+            }
+            cur = cur + 1;
+            start = i + 1;
+        }
+    }
+    if cur == line_num and start <= n {
+        end := n;
+        if end > start and src.byte_at(end - 1) == 13 {
+            end = end - 1;
+        }
+        return src.slice(start, end);
+    }
+    return "";
+}
+
+fn diag_repeat(ch: String, count: Int) String {
+    out := "";
+    for _ in 0..count {
+        out = out + ch;
+    }
+    return out;
+}
+
+fn diag_sanitize_line(s: String) String {
+    out := "";
+    n := String::length(s);
+    for i in 0..n {
+        if s.byte_at(i) == 9 {
+            out = out + " ";
+        } else {
+            out = out + s.slice(i, i + 1);
+        }
+    }
+    return out;
+}
+
+extern fn she_stdout_isatty() Int;
+
+pub diag_json_mode := false;
+pub diag_color_mode := 0; // 0 = auto, 1 = always, -1 = never
+
+fn diag_use_color() Bool {
+    if diag_json_mode { return false; }
+    if diag_color_mode == 1 { return true; }
+    if diag_color_mode == -1 { return false; }
+    return she_stdout_isatty() == 1;
+}
+
+fn diag_c(code: String, text: String, use_c: Bool) String {
+    if !use_c { return text; }
+    esc := String::from_char_code(27);
+    return esc + "[" + code + "m" + text + esc + "[0m";
+}
+
+fn diag_json_escape(s: String) String {
+    out := "";
+    n := String::length(s);
+    for i in 0..n {
+        b := s.byte_at(i);
+        if b == 34 {
+            out = out + "\\\"";
+        } else if b == 92 {
+            out = out + "\\\\";
+        } else if b == 10 {
+            out = out + "\\n";
+        } else if b == 13 {
+            out = out + "\\r";
+        } else if b == 9 {
+            out = out + "\\t";
+        } else {
+            out = out + s.slice(i, i + 1);
+        }
+    }
+    return out;
+}
+
+fn diag_print_span(file: String, line: Int, col: Int, span_len: Int, label: String, gw: Int, is_note: Bool) {
+    use_c := diag_use_color();
+    c := col;
+    if c < 1 { c = 1; }
+    arrow := diag_c("1;34", "  at ", use_c);
+    if file != "" and line > 0 {
+        println(arrow + file + ":" + String::from_int(line) + ":" + String::from_int(c));
+    } else if line > 0 {
+        println(arrow + "line " + String::from_int(line) + ":" + String::from_int(c));
+    }
+    raw_line := diag_get_line(file, line);
+    if raw_line != "" {
+        prev_raw := "";
+        next_raw := "";
+        if !is_note {
+            if line > 1 { prev_raw = diag_get_line(file, line - 1); }
+            next_raw = diag_get_line(file, line + 1);
+            if line > 1 and prev_raw != "" {
+                w_prev := String::length(String::from_int(line - 1));
+                if w_prev > gw { gw = w_prev; }
+            }
+            if next_raw != "" {
+                w_next := String::length(String::from_int(line + 1));
+                if w_next > gw { gw = w_next; }
+            }
+        }
+        src_line := diag_sanitize_line(raw_line);
+        ln_str := String::from_int(line);
+        pad_ln := diag_repeat(" ", gw - String::length(ln_str)) + ln_str;
+        pad_bar := diag_repeat(" ", gw);
+        bar := diag_c("1;34", " |", use_c);
+        println(pad_bar + bar);
+        if !is_note and line > 1 and prev_raw != "" {
+            pln := String::from_int(line - 1);
+            ppad := diag_repeat(" ", gw - String::length(pln)) + pln;
+            println(diag_c("1;34", ppad + " | ", use_c) + diag_c("2", diag_sanitize_line(prev_raw), use_c));
+        }
+        println(diag_c("1;34", pad_ln + " | ", use_c) + src_line);
+        line_len := String::length(src_line);
+        if c > line_len + 1 { c = line_len + 1; }
+        slen := span_len;
+        if slen < 1 { slen = 1; }
+        avail := line_len - (c - 1);
+        if avail >= 1 and slen > avail {
+            slen = avail;
+        }
+        if !(is_note and label == "") {
+            caret_col := "1;31";
+            if is_note { caret_col = "1;36"; }
+            carets := diag_repeat(" ", c - 1) + diag_c(caret_col, diag_repeat("^", slen), use_c);
+            if label != "" {
+                println(pad_bar + bar + " " + carets + " " + diag_c(caret_col, label, use_c));
+            } else {
+                println(pad_bar + bar + " " + carets);
+            }
+        }
+        if !is_note and next_raw != "" {
+            nln := String::length(String::from_int(line + 1));
+            npad := diag_repeat(" ", gw - nln) + String::from_int(line + 1);
+            println(diag_c("1;34", npad + " | ", use_c) + diag_c("2", diag_sanitize_line(next_raw), use_c));
+        }
+    }
+}
+
+DiagEntry :: struct {
+    kind: String,
+    msg: String,
+    file: String,
+    line: Int,
+    col: Int,
+    span_len: Int,
+    label: String,
+    note_msg: String,
+    note_file: String,
+    note_line: Int,
+    note_col: Int,
+    note_len: Int,
+    help: String,
+}
+
+pub diag_queue: [DiagEntry] = [];
+
+fn diag_render_entry(d: DiagEntry, idx: Int, total: Int) {
+    use_c := diag_use_color();
+    kcol := "1;31";
+    if d.kind != "error" { kcol = "1;33"; }
+    prefix := d.kind + ": ";
+    if total > 1 {
+        prefix = d.kind + ": [" + String::from_int(idx + 1) + "/" + String::from_int(total) + "] ";
+    }
+    println(diag_c(kcol, prefix, use_c) + diag_c("1", d.msg, use_c));
+    gw := 1;
+    if d.line > 0 {
+        w1 := String::length(String::from_int(d.line + 1));
+        if w1 > gw { gw = w1; }
+    }
+    if d.note_msg != "" and d.note_line > 0 {
+        w2 := String::length(String::from_int(d.note_line));
+        if w2 > gw { gw = w2; }
+    }
+    diag_print_span(d.file, d.line, d.col, d.span_len, d.label, gw, false);
+    pad_bar := diag_repeat(" ", gw);
+    if d.note_msg != "" {
+        println(pad_bar + diag_c("1;34", " |", use_c));
+        println(diag_c("1;36", "note: ", use_c) + d.note_msg);
+        diag_print_span(d.note_file, d.note_line, d.note_col, d.note_len, "", gw, true);
+    }
+    if d.help != "" {
+        println(pad_bar + diag_c("1;34", " |", use_c));
+        println(pad_bar + diag_c("1;32", " = help: ", use_c) + d.help);
+    }
+}
+
+fn diag_flush() {
+    total := diag_queue.length();
+    for idx, d in diag_queue {
+        if idx > 0 { println(""); }
+        diag_render_entry(d, idx, total);
+    }
+    diag_queue = [];
+}
+
+fn diag_emit_2(kind: String, msg: String, file: String, line: Int, col: Int, span_len: Int, label: String, note_msg: String, note_file: String, note_line: Int, note_col: Int, note_len: Int, help: String) {
+    if diag_json_mode {
+        c := col;
+        if c < 1 { c = 1; }
+        slen := span_len;
+        if slen < 1 { slen = 1; }
+        j := "{\"kind\":\"" + diag_json_escape(kind) + "\"";
+        j = j + ",\"message\":\"" + diag_json_escape(msg) + "\"";
+        j = j + ",\"file\":\"" + diag_json_escape(file) + "\"";
+        j = j + ",\"line\":" + String::from_int(line);
+        j = j + ",\"col\":" + String::from_int(c);
+        j = j + ",\"span_len\":" + String::from_int(slen);
+        j = j + ",\"label\":\"" + diag_json_escape(label) + "\"";
+        j = j + ",\"note_message\":\"" + diag_json_escape(note_msg) + "\"";
+        j = j + ",\"note_file\":\"" + diag_json_escape(note_file) + "\"";
+        j = j + ",\"note_line\":" + String::from_int(note_line);
+        j = j + ",\"note_col\":" + String::from_int(note_col);
+        j = j + ",\"note_len\":" + String::from_int(note_len);
+        j = j + ",\"help\":\"" + diag_json_escape(help) + "\"}";
+        println(j);
+        return;
+    }
+    ent: DiagEntry = {
+        .kind = kind,
+        .msg = msg,
+        .file = file,
+        .line = line,
+        .col = col,
+        .span_len = span_len,
+        .label = label,
+        .note_msg = note_msg,
+        .note_file = note_file,
+        .note_line = note_line,
+        .note_col = note_col,
+        .note_len = note_len,
+        .help = help
+    };
+    diag_queue.append(ent);
+}
+
+fn diag_emit(kind: String, msg: String, file: String, line: Int, col: Int, span_len: Int, label: String, help: String) {
+    diag_emit_2(kind, msg, file, line, col, span_len, label, "", "", 0, 1, 1, help);
 }

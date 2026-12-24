@@ -1,0 +1,27 @@
+Printable :: interface {
+    fn format(self) String;
+}
+
+Plain :: struct { x: Int }
+
+fn render[T: Printable](x: T) String {
+    return x.format();
+}
+
+Holder[T: Printable] :: struct {
+    val: T,
+}
+
+MaybeBox[T: Printable] :: union {
+    Some: T,
+    None,
+}
+
+fn bad_u(u: MaybeBox[Plain]) {}
+
+fn main() {
+    p: Plain = { .x = 1 };
+    println(render(p));
+    h: Holder[Plain] = { .val = p };
+    println(h.val.x);
+}

@@ -10,6 +10,13 @@ Map[K, V] :: struct {
     meta: [Int],
 }
 
+/// Creates a new empty hash map `Map[K, V]`.
+///
+/// ```she
+/// m := Map::new[String, Int]();
+/// m.set("apples", 3);
+/// count := m.get("apples") ?? 0;
+/// ```
 fn Map::new[K, V]() Map[K, V] {
     cap := 16;
     buckets: [Int] = [];
@@ -27,7 +34,7 @@ fn Map::len[K, V](m: Map[K, V]) Int {
     return m.meta[0];
 }
 
-fn map_rehash[K, V](m: Map[K, V]) {
+fn map_rehash_[K, V](m: Map[K, V]) {
     old_cap := m.meta[1];
     new_cap := old_cap;
     if m.meta[0] * 2 >= old_cap {
@@ -58,7 +65,7 @@ fn map_rehash[K, V](m: Map[K, V]) {
 
 fn Map::set[K, V](m: Map[K, V], key: K, val: V) {
     if (m.meta[2] + 1) * 10 >= m.meta[1] * 7 {
-        map_rehash(m);
+        map_rehash_(m);
     }
     cap := m.meta[1];
     idx := Hash::of(key) % cap;
@@ -91,7 +98,7 @@ fn Map::set[K, V](m: Map[K, V], key: K, val: V) {
     }
 }
 
-fn map_find_bucket[K, V](m: Map[K, V], key: K) Int {
+fn map_find_bucket_[K, V](m: Map[K, V], key: K) Int {
     cap := m.meta[1];
     idx := Hash::of(key) % cap;
     for step in 0..cap {
@@ -104,23 +111,17 @@ fn map_find_bucket[K, V](m: Map[K, V], key: K) Int {
 }
 
 fn Map::has[K, V](m: Map[K, V], key: K) Bool {
-    return map_find_bucket(m, key) >= 0;
+    return map_find_bucket_(m, key) >= 0;
 }
 
 fn Map::get[K, V](m: Map[K, V], key: K) ?V {
-    pos := map_find_bucket(m, key);
+    pos := map_find_bucket_(m, key);
     if pos < 0 { return null; }
     return m.vals[m.buckets[pos]];
 }
 
-fn Map::get_or[K, V](m: Map[K, V], key: K, fallback: V) V {
-    pos := map_find_bucket(m, key);
-    if pos < 0 { return fallback; }
-    return m.vals[m.buckets[pos]];
-}
-
 fn Map::delete[K, V](m: Map[K, V], key: K) Bool {
-    pos := map_find_bucket(m, key);
+    pos := map_find_bucket_(m, key);
     if pos < 0 { return false; }
     entry_idx := m.buckets[pos];
     m.alive[entry_idx] = false;

@@ -1,0 +1,68 @@
+// N^2 interactions: Interface bounds [T: A + B] x generics (fn/struct) x defer x ?? x slicing x match x try/catch x closures x printf
+import "std/str.she";
+import "std/set.she";
+
+Printable :: interface {
+    fn format(self) String;
+}
+
+Keyed :: interface {
+    fn key(self) String;
+}
+
+Rec :: struct {
+    id: String,
+    val: Int,
+}
+
+fn Rec::format(self: Rec) String {
+    return self.id + ":" + String::from_int(self.val);
+}
+
+fn Rec::key(self: Rec) String {
+    return self.id;
+}
+
+Boxed[T: Printable + Keyed] :: struct {
+    item: T,
+}
+
+fn process[T: Printable + Keyed](b: Boxed[T], opt: ?T, log: [String], fail: Bool) String ! Bool {
+    defer log.append("proc_defer:" + b.item.key());
+    chosen := opt ?? b.item;
+    tag := match chosen.key()[..1] {
+        "a" | "b" => "ab",
+        _ => "other",
+    };
+    if fail { return false; }
+    return sprintf("[%s:%s]", tag, chosen.format());
+}
+
+fn collect_keys[T: Keyed](items: [T]) Set[String] {
+    s := Set::new[String]();
+    for it in items {
+        s.add(it.key());
+    }
+    return s;
+}
+
+fn main() {
+    r1: Rec = { .id = "alpha", .val = 10 };
+    r2: Rec = { .id = "zeta", .val = 20 };
+    bx: Boxed[Rec] = { .item = r1 };
+
+    l1: [String] = [];
+    out1 := process(bx, null, l1, false) catch "err";
+    println(out1, "|", String::join(l1, ","));
+
+    l2: [String] = [];
+    out2 := process(bx, r2, l2, true) catch "err";
+    println(out2, "|", String::join(l2, ","));
+
+    // Closure + bounded generic + Set
+    f := fn(xs: [Rec]) Int {
+        s := collect_keys(xs);
+        return s.len();
+    };
+    println(f([r1, r2, r1]));
+}

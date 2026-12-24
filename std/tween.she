@@ -130,6 +130,14 @@ fn Tween::new(from: Double, to: Double, duration: Double) Tween {
     return tw;
 }
 
+/// Creates a `Tween` from `from` to `to` over `duration` seconds using an easing function.
+///
+/// ```she
+/// import "std/tween.she";
+///
+/// tw := Tween::with_ease(0.0, 100.0, 1.0, Ease::out_cubic);
+/// mid := tw.update(0.5); // interpolated value at t = 0.5s
+/// ```
 fn Tween::with_ease(from: Double, to: Double, duration: Double, ease: fn(Double) Double) Tween {
     d := duration;
     if d <= 0.0 { d = 0.0001; }

@@ -1,53 +1,167 @@
-/// std/path.she - Filesystem path manipulation helpers
+/// std/path.she - Cross-platform filesystem path manipulation helpers
 import "std/str.she";
+import "std/os.she";
+
+/// Namespace for cross-platform filesystem path operations.
+Path :: struct {}
+
+/// Returns the native path separator (`"\\"` on Windows, `"/"` elsewhere).
+fn Path::sep() String {
+    if Os::platform() == "windows" {
+        return "\\";
+    }
+    return "/";
+}
+
+/// Returns `true` if `p` is an absolute path (leading `/`, `\`, or Windows drive root like `C:\`).
+fn Path::is_abs(p: String) Bool {
+    n := String::length(p);
+    if n == 0 { return false; }
+    if p[0] == "/" or p[0] == "\\" { return true; }
+    if n >= 3 and Char::is_alpha(p.char_at(0)) and p[1] == ":" {
+        if p[2] == "/" or p[2] == "\\" { return true; }
+    }
+    return false;
+}
 
 /// Returns the parent directory of `p` (or `"."` / `"/"`).
-fn path_dir(p: String) String {
+fn Path::dir(p: String) String {
     last := -1;
     for i in 0..String::length(p) {
-        ch := String::at(p, i);
+        ch := p[i];
         if ch == "/" or ch == "\\" {
             last = i;
         }
     }
     if last < 0 { return "."; }
     if last == 0 { return "/"; }
-    return p.slice(0, last);
+    return p[..last];
 }
 
 /// Returns the final path component (filename) of `p`.
-fn path_base(p: String) String {
+fn Path::base(p: String) String {
     last := -1;
     for i in 0..String::length(p) {
-        ch := String::at(p, i);
+        ch := p[i];
         if ch == "/" or ch == "\\" {
             last = i;
         }
     }
     if last < 0 { return p; }
-    return p.slice(last + 1, String::length(p));
+    return p[last + 1..];
 }
 
 /// Returns the file extension (including leading `.`) or `""`.
-fn path_ext(p: String) String {
-    base := path_base(p);
+fn Path::ext(p: String) String {
+    base := Path::base(p);
     last := -1;
     for i in 0..String::length(base) {
-        if String::at(base, i) == "." {
+        if base[i] == "." {
             last = i;
         }
     }
     if last <= 0 { return ""; }
-    return base.slice(last, String::length(base));
+    return base[last..];
 }
 
-/// Joins two path segments with `/` when needed.
-fn path_join(a: String, b: String) String {
-    if a == "" or a == "." { return b; }
+/// Joins two path segments using the native OS separator (`Path::sep()`).
+/// If `b` is absolute, `b` is returned directly.
+///
+/// ```she
+/// import "std/path.she";
+///
+/// p := Path::join("src", "main.she"); // "src/main.she" (or "src\\main.she" on Windows)
+/// print(Path::dir(p));                // "src"
+/// print(Path::base(p));               // "main.she"
+/// print(Path::ext(p));                // ".she"
+/// ```
+fn Path::join(a: String, b: String) String {
     if b == "" { return a; }
-    last := String::at(a, String::length(a) - 1);
+    if Path::is_abs(b) { return b; }
+    if a == "" or a == "." { return b; }
+    last := a[String::length(a) - 1];
     if last == "/" or last == "\\" {
         return a + b;
     }
-    return a + "/" + b;
+    return a + Path::sep() + b;
+}
+
+/// Joins a list of path segments left-to-right using `Path::join`.
+///
+/// ```she
+/// import "std/path.she";
+///
+/// p := Path::join_all(["src", "app", "main.she"]);
+/// ```
+fn Path::join_all(parts: [String]) String {
+    acc := "";
+    for i in 0..parts.length() {
+        part := parts[i];
+        if part == "" { continue; }
+        if acc == "" {
+            acc = part;
+        } else {
+            acc = Path::join(acc, part);
+        }
+    }
+    return acc;
+}
+
+/// Lexically normalizes `p`: collapses repeated separators, resolves `.` and `..`,
+/// and converts separators to `Path::sep()`.
+///
+/// ```she
+/// import "std/path.she";
+///
+/// clean := Path::normalize("src//app/../lib/./util.she"); // "src/lib/util.she"
+/// ```
+fn Path::normalize(p: String) String {
+    n := String::length(p);
+    if n == 0 { return "."; }
+
+    sep := Path::sep();
+    prefix := "";
+    is_abs := false;
+    start := 0;
+
+    if n >= 3 and Char::is_alpha(p.char_at(0)) and p[1] == ":" and (p[2] == "/" or p[2] == "\\") {
+        prefix = p[..2] + sep;
+        is_abs = true;
+        start = 3;
+    } else if p[0] == "/" or p[0] == "\\" {
+        prefix = sep;
+        is_abs = true;
+        start = 1;
+    }
+
+    stack: [String] = [];
+    i := start;
+    while i <= n {
+        seg_start := i;
+        while i < n and p[i] != "/" and p[i] != "\\" {
+            i += 1;
+        }
+        seg := p[seg_start..i];
+        i += 1;
+
+        if seg == "" or seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            slen := stack.length();
+            if slen > 0 and stack[slen - 1] != ".." {
+                stack.pop();
+            } else if !is_abs {
+                stack.append("..");
+            }
+            continue;
+        }
+        stack.append(seg);
+    }
+
+    if stack.length() == 0 {
+        if is_abs { return prefix; }
+        return ".";
+    }
+    return prefix + String::join(stack, sep);
 }

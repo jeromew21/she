@@ -1,6 +1,7 @@
 /// std/net.she - Fiber-cooperative non-blocking UDP sockets
 import "std/list.she";
 import "std/error.she";
+import "std/str.she";
 
 /// Received UDP datagram with payload and sender address.
 UdpPacket :: struct {
@@ -17,6 +18,18 @@ UdpSocket :: struct {
 }
 
 /// Binds a UDP socket to `host:port` (pass `0` for an ephemeral port).
+///
+/// ```she
+/// import "std/net.she";
+///
+/// srv := try UdpSocket::bind("127.0.0.1", 0);
+/// cli := try UdpSocket::open();
+/// try cli.send_to("ping", "127.0.0.1", srv.port());
+/// pkt := try srv.recv_from(1024);
+/// print(pkt.data); // "ping"
+/// srv.close();
+/// cli.close();
+/// ```
 fn UdpSocket::bind(host: String, port: Int) UdpSocket ! Error {
     fd := __builtin_udp_bind(host, port);
     if fd < 0 {

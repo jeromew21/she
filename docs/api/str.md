@@ -16,17 +16,7 @@ Returns the byte length of `s`.
 fn String::length(s: String) Int
 ```
 
-_Defined at [`std/str.she:5`](../../std/str.she#L5)_
-
-### `String::at`
-
-Returns the single-character string at index `i`.
-
-```she
-fn String::at(s: String, i: Int) String
-```
-
-_Defined at [`std/str.she:10`](../../std/str.she#L10)_
+_Defined at [`std/str.she:5`](https://github.com/jeromew21/she/blob/main/std/str.she#L5)_
 
 ### `String::slice`
 
@@ -36,7 +26,7 @@ Returns the substring of `s` from `start` (inclusive) to `end` (exclusive).
 fn String::slice(s: String, start: Int, end: Int) String
 ```
 
-_Defined at [`std/str.she:15`](../../std/str.she#L15)_
+_Defined at [`std/str.she:10`](https://github.com/jeromew21/she/blob/main/std/str.she#L10)_
 
 ### `String::index_of`
 
@@ -46,7 +36,7 @@ Returns the first index of `sub` in `s`, or `-1` if not found.
 fn String::index_of(s: String, sub: String) Int
 ```
 
-_Defined at [`std/str.she:20`](../../std/str.she#L20)_
+_Defined at [`std/str.she:15`](https://github.com/jeromew21/she/blob/main/std/str.she#L15)_
 
 ### `String::index_of_from`
 
@@ -54,7 +44,7 @@ _Defined at [`std/str.she:20`](../../std/str.she#L20)_
 fn String::index_of_from(s: String, sub: String, start: Int) Int
 ```
 
-_Defined at [`std/str.she:24`](../../std/str.she#L24)_
+_Defined at [`std/str.she:19`](https://github.com/jeromew21/she/blob/main/std/str.she#L19)_
 
 ### `String::char_code`
 
@@ -62,7 +52,7 @@ _Defined at [`std/str.she:24`](../../std/str.she#L24)_
 fn String::char_code(s: String) Int
 ```
 
-_Defined at [`std/str.she:28`](../../std/str.she#L28)_
+_Defined at [`std/str.she:23`](https://github.com/jeromew21/she/blob/main/std/str.she#L23)_
 
 ### `String::byte_at`
 
@@ -70,7 +60,7 @@ _Defined at [`std/str.she:28`](../../std/str.she#L28)_
 fn String::byte_at(s: String, idx: Int) Int
 ```
 
-_Defined at [`std/str.she:32`](../../std/str.she#L32)_
+_Defined at [`std/str.she:27`](https://github.com/jeromew21/she/blob/main/std/str.she#L27)_
 
 ### `String::from_char_code`
 
@@ -78,15 +68,97 @@ _Defined at [`std/str.she:32`](../../std/str.she#L32)_
 fn String::from_char_code(c: Int) String
 ```
 
-_Defined at [`std/str.she:36`](../../std/str.she#L36)_
+_Defined at [`std/str.she:31`](https://github.com/jeromew21/she/blob/main/std/str.she#L31)_
+
+### `String::from_char`
+
+Converts a `Char` into a single-character UTF-8 `String`.
+
+```she
+fn String::from_char(c: Char) String
+```
+
+_Defined at [`std/str.she:36`](https://github.com/jeromew21/she/blob/main/std/str.she#L36)_
+
+### `String::char_at`
+
+Decodes the UTF-8 `Char` starting at byte index `idx`.
+
+```she
+fn String::char_at(s: String, idx: Int) Char
+```
+
+_Defined at [`std/str.she:41`](https://github.com/jeromew21/she/blob/main/std/str.she#L41)_
+
+### `Char::to_int`
+
+Returns the Unicode scalar code point of `c`.
+
+```she
+fn Char::to_int(c: Char) Int
+```
+
+_Defined at [`std/str.she:46`](https://github.com/jeromew21/she/blob/main/std/str.she#L46)_
+
+### `Char::from_int`
+
+Converts a code point `n` into a `Char`.
+
+```she
+fn Char::from_int(n: Int) Char
+```
+
+_Defined at [`std/str.she:51`](https://github.com/jeromew21/she/blob/main/std/str.she#L51)_
+
+### `Char::is_digit`
+
+Returns `true` if `c` is an ASCII digit `'0'..'9'`.
+
+```she
+fn Char::is_digit(c: Char) Bool
+```
+
+_Defined at [`std/str.she:56`](https://github.com/jeromew21/she/blob/main/std/str.she#L56)_
+
+### `Char::is_alpha`
+
+Returns `true` if `c` is an ASCII letter `'a'..'z'` or `'A'..'Z'`.
+
+```she
+fn Char::is_alpha(c: Char) Bool
+```
+
+_Defined at [`std/str.she:61`](https://github.com/jeromew21/she/blob/main/std/str.she#L61)_
+
+### `Char::is_alnum`
+
+Returns `true` if `c` is an ASCII letter or digit.
+
+```she
+fn Char::is_alnum(c: Char) Bool
+```
+
+_Defined at [`std/str.she:66`](https://github.com/jeromew21/she/blob/main/std/str.she#L66)_
+
+### `Char::is_space`
+
+Returns `true` if `c` is ASCII whitespace.
+
+```she
+fn Char::is_space(c: Char) Bool
+```
+
+_Defined at [`std/str.she:71`](https://github.com/jeromew21/she/blob/main/std/str.she#L71)_
 
 ### `String::from_int`
+
+Converts an integer `n` to its decimal string representation.
 
 ```she
 fn String::from_int(n: Int) String
 ```
 
-_Defined at [`std/str.she:40`](../../std/str.she#L40)_
+_Defined at [`std/str.she:78`](https://github.com/jeromew21/she/blob/main/std/str.she#L78)_
 
 ### `String::from_bool`
 
@@ -94,7 +166,7 @@ _Defined at [`std/str.she:40`](../../std/str.she#L40)_
 fn String::from_bool(b: Bool) String
 ```
 
-_Defined at [`std/str.she:61`](../../std/str.she#L61)_
+_Defined at [`std/str.she:82`](https://github.com/jeromew21/she/blob/main/std/str.she#L82)_
 
 ### `String::contains`
 
@@ -102,7 +174,7 @@ _Defined at [`std/str.she:61`](../../std/str.she#L61)_
 fn String::contains(s: String, sub: String) Bool
 ```
 
-_Defined at [`std/str.she:68`](../../std/str.she#L68)_
+_Defined at [`std/str.she:87`](https://github.com/jeromew21/she/blob/main/std/str.she#L87)_
 
 ### `String::starts_with`
 
@@ -110,7 +182,7 @@ _Defined at [`std/str.she:68`](../../std/str.she#L68)_
 fn String::starts_with(s: String, prefix: String) Bool
 ```
 
-_Defined at [`std/str.she:72`](../../std/str.she#L72)_
+_Defined at [`std/str.she:91`](https://github.com/jeromew21/she/blob/main/std/str.she#L91)_
 
 ### `String::ends_with`
 
@@ -118,7 +190,7 @@ _Defined at [`std/str.she:72`](../../std/str.she#L72)_
 fn String::ends_with(s: String, suffix: String) Bool
 ```
 
-_Defined at [`std/str.she:77`](../../std/str.she#L77)_
+_Defined at [`std/str.she:96`](https://github.com/jeromew21/she/blob/main/std/str.she#L96)_
 
 ### `String::repeat`
 
@@ -126,15 +198,7 @@ _Defined at [`std/str.she:77`](../../std/str.she#L77)_
 fn String::repeat(s: String, count: Int) String
 ```
 
-_Defined at [`std/str.she:84`](../../std/str.she#L84)_
-
-### `is_ws_char`
-
-```she
-fn is_ws_char(ch: String) Bool
-```
-
-_Defined at [`std/str.she:101`](../../std/str.she#L101)_
+_Defined at [`std/str.she:103`](https://github.com/jeromew21/she/blob/main/std/str.she#L103)_
 
 ### `String::trim_left`
 
@@ -142,7 +206,7 @@ _Defined at [`std/str.she:101`](../../std/str.she#L101)_
 fn String::trim_left(s: String) String
 ```
 
-_Defined at [`std/str.she:106`](../../std/str.she#L106)_
+_Defined at [`std/str.she:125`](https://github.com/jeromew21/she/blob/main/std/str.she#L125)_
 
 ### `String::trim_right`
 
@@ -150,7 +214,7 @@ _Defined at [`std/str.she:106`](../../std/str.she#L106)_
 fn String::trim_right(s: String) String
 ```
 
-_Defined at [`std/str.she:115`](../../std/str.she#L115)_
+_Defined at [`std/str.she:134`](https://github.com/jeromew21/she/blob/main/std/str.she#L134)_
 
 ### `String::trim`
 
@@ -158,15 +222,24 @@ _Defined at [`std/str.she:115`](../../std/str.she#L115)_
 fn String::trim(s: String) String
 ```
 
-_Defined at [`std/str.she:123`](../../std/str.she#L123)_
+_Defined at [`std/str.she:142`](https://github.com/jeromew21/she/blob/main/std/str.she#L142)_
 
 ### `String::split`
+
+Splits `s` on every occurrence of `sep`.
+
+```she
+import "std/str.she";
+
+parts := "a,b,c".split(","); // ["a", "b", "c"]
+joined := String::join(parts, " | "); // "a | b | c"
+```
 
 ```she
 fn String::split(s: String, sep: String) [String]
 ```
 
-_Defined at [`std/str.she:127`](../../std/str.she#L127)_
+_Defined at [`std/str.she:154`](https://github.com/jeromew21/she/blob/main/std/str.she#L154)_
 
 ### `String::join`
 
@@ -174,7 +247,7 @@ _Defined at [`std/str.she:127`](../../std/str.she#L127)_
 fn String::join(parts: [String], sep: String) String
 ```
 
-_Defined at [`std/str.she:152`](../../std/str.she#L152)_
+_Defined at [`std/str.she:179`](https://github.com/jeromew21/she/blob/main/std/str.she#L179)_
 
 ### `String::replace`
 
@@ -182,7 +255,7 @@ _Defined at [`std/str.she:152`](../../std/str.she#L152)_
 fn String::replace(s: String, old: String, new_str: String) String
 ```
 
-_Defined at [`std/str.she:156`](../../std/str.she#L156)_
+_Defined at [`std/str.she:183`](https://github.com/jeromew21/she/blob/main/std/str.she#L183)_
 
 ### `String::to_upper`
 
@@ -190,7 +263,7 @@ _Defined at [`std/str.she:156`](../../std/str.she#L156)_
 fn String::to_upper(s: String) String
 ```
 
-_Defined at [`std/str.she:161`](../../std/str.she#L161)_
+_Defined at [`std/str.she:188`](https://github.com/jeromew21/she/blob/main/std/str.she#L188)_
 
 ### `String::to_lower`
 
@@ -198,4 +271,4 @@ _Defined at [`std/str.she:161`](../../std/str.she#L161)_
 fn String::to_lower(s: String) String
 ```
 
-_Defined at [`std/str.she:178`](../../std/str.she#L178)_
+_Defined at [`std/str.she:205`](https://github.com/jeromew21/she/blob/main/std/str.she#L205)_

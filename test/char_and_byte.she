@@ -1,0 +1,62 @@
+import "std/str.she";
+import "std/map.she";
+
+fn classify(c: Char) String {
+    return match c {
+        'a' | 'e' | 'i' | 'o' | 'u' => "vowel",
+        '0' => "zero",
+        _ => "other",
+    };
+}
+
+fn main() {
+    // Char literals (ASCII, escapes, hex, unicode)
+    c1 := 'A';
+    c2 := '\n';
+    c3 := '\x42';
+    c4 := '\u{00E9}';
+    c5 := '🚀';
+    println(c1);
+    println(c3);
+    println(c4);
+    println(c5);
+    println(c1 < 'Z');
+    println(c1 == 'A');
+    println(c2 as Int);
+    println((67 as Char));
+
+    // Byte literals (u8)
+    b1 := b'x';
+    b2 := b'\n';
+    b3 := b'\xFF';
+    println(b1 == b'x');
+    println(b2 as Int);
+    println(b3 as Int);
+
+    // Default init + fixed-size arrays of Char / u8
+    cbuf: [Char; 3];
+    println(cbuf[0] as Int);
+    cbuf[1] = 'k';
+    println(cbuf[1]);
+
+    bbuf: [u8; 2] = [b'O', b'K'];
+    printf("%c%c\n", bbuf[0], bbuf[1]);
+    printf("ch=%c v=%v\n", c5, c1);
+    s := sprintf("%c-%c", 'X', 'Y');
+    println(s);
+
+    // Match, Map, std/str helpers
+    println(classify('e'));
+    println(classify('z'));
+    println(Char::is_digit('7'));
+    println(Char::is_alpha('q'));
+    println(Char::is_space(' '));
+    println(String::from_char('é'));
+    println("héllo".char_at(1));
+
+    mp := Map::new[Char, Int]();
+    mp.set('a', 10);
+    mp.set('🚀', 99);
+    println(mp.get('a') ?? -1);
+    println(mp.get('🚀') ?? -1);
+}

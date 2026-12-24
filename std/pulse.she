@@ -1,0 +1,443 @@
+/// std/pulse.she - Flagship fiber-native Pulse web framework with routing, middleware, `Error` handling, and `@[...]` reflection binding
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+import "std/json.she";
+import "std/http.she";
+import "std/fs.she";
+import "std/path.she";
+import "std/error.she";
+import "std/reflect.she";
+import "std/template.she";
+
+/// Structural interface for errors that carry an HTTP status code.
+HttpError :: interface {
+    fn message(self) String;
+    fn status_code(self) Int;
+}
+
+/// HTTP-aware error embedding `ErrorBase` via `using`.
+PulseError :: struct {
+    using base: ErrorBase,
+    status: Int,
+}
+
+/// Returns the HTTP status code for `PulseError`.
+fn PulseError::status_code(err: PulseError) Int {
+    return err.status;
+}
+
+/// Creates a `PulseError` with a custom HTTP status code and message.
+fn PulseError::new(status: Int, msg: String) PulseError {
+    base: ErrorBase = { .msg = msg, .code = status };
+    err: PulseError = { .base = base, .status = status };
+    return err;
+}
+
+/// Creates a 400 Bad Request `PulseError`.
+fn PulseError::bad_request(msg: String) PulseError {
+    return PulseError::new(400, msg);
+}
+
+/// Creates a 401 Unauthorized `PulseError`.
+fn PulseError::unauthorized(msg: String) PulseError {
+    return PulseError::new(401, msg);
+}
+
+/// Creates a 403 Forbidden `PulseError`.
+fn PulseError::forbidden(msg: String) PulseError {
+    return PulseError::new(403, msg);
+}
+
+/// Creates a 404 Not Found `PulseError`.
+fn PulseError::not_found(msg: String) PulseError {
+    return PulseError::new(404, msg);
+}
+
+/// Creates a 500 Internal Server Error `PulseError`.
+fn PulseError::internal(msg: String) PulseError {
+    return PulseError::new(500, msg);
+}
+
+/// Request context embedding `HttpRequest` via `using`, with path params and response helpers.
+RequestContext :: struct {
+    using req: HttpRequest,
+    params: Map[String, String],
+    resp_headers: Map[String, String],
+}
+
+/// Returns path parameter `key`, or `""` if not present.
+fn RequestContext::param(req_context: RequestContext, key: String) String {
+    return req_context.params.get(key) ?? "";
+}
+
+/// Sets a response header on `req_context` and returns `req_context` for chaining.
+fn RequestContext::set_header(req_context: RequestContext, key: String, val: String) RequestContext {
+    req_context.resp_headers.set(key, val);
+    return req_context;
+}
+
+fn pulse_apply_headers_(req_context: RequestContext, res: HttpResponse) HttpResponse {
+    for k in req_context.resp_headers.keys() {
+        res.headers.set(k, req_context.resp_headers.get(k) ?? "");
+    }
+    return res;
+}
+
+/// Builds a plain-text `HttpResponse`.
+fn RequestContext::text(req_context: RequestContext, status: Int, body: String) HttpResponse {
+    return pulse_apply_headers_(req_context, HttpResponse::text(status, body));
+}
+
+/// Builds an HTML `HttpResponse`.
+fn RequestContext::html(req_context: RequestContext, status: Int, body: String) HttpResponse {
+    return pulse_apply_headers_(req_context, HttpResponse::html(status, body));
+}
+
+/// Builds a raw JSON `HttpResponse`.
+fn RequestContext::json(req_context: RequestContext, status: Int, body: String) HttpResponse {
+    return pulse_apply_headers_(req_context, HttpResponse::json(status, body));
+}
+
+/// Serializes `val` to JSON via `Json::encode` and returns a JSON `HttpResponse`.
+fn RequestContext::json_val[T](req_context: RequestContext, status: Int, val: T) HttpResponse {
+    return req_context.json(status, Json::encode(val));
+}
+
+/// Renders an HTML template string with `TemplateContext` and returns 200 HTML.
+fn RequestContext::view(req_context: RequestContext, tmpl_src: String, tmpl_data: TemplateContext) HttpResponse {
+    return req_context.html(200, Template::render(tmpl_src, tmpl_data));
+}
+
+/// Renders an HTML template string directly from any struct `obj` via reflection and returns 200 HTML.
+fn RequestContext::view_struct[T](req_context: RequestContext, tmpl_src: String, obj: T) HttpResponse {
+    return req_context.html(200, Template::render_struct(tmpl_src, obj));
+}
+
+/// Returns a 302 redirect response to `location`.
+fn RequestContext::redirect(req_context: RequestContext, location: String) HttpResponse {
+    res := HttpResponse::text(302, "");
+    res.headers.set("Location", location);
+    return pulse_apply_headers_(req_context, res);
+}
+
+/// Parses `req_context.body` into `out` via `Json::decode` and checks `@[required]` fields.
+fn RequestContext::bind_json[T](req_context: RequestContext, out: T) T ! Error {
+    if req_context.body.trim() == "" {
+        return PulseError::bad_request("empty JSON request body");
+    }
+    parsed := Json::parse(req_context.body);
+    match parsed {
+        Obj(_) => {},
+        _ => return PulseError::bad_request("invalid JSON object body"),
+    }
+    Json::decode(req_context.body, out);
+
+    meta := Reflect::of[T]();
+    for field_pos, field in meta.fields {
+        if field.has_attr("required") {
+            if field.type_name == "String" and Reflect::get_str(out, field_pos) == "" {
+                return PulseError::bad_request("missing required field: " + field.name);
+            }
+            if field.type_name == "Int" and Reflect::get_int(out, field_pos) == 0 {
+                return PulseError::bad_request("missing required field: " + field.name);
+            }
+        }
+    }
+    return out;
+}
+
+/// Binds `@[path]`, `@[query]`, `@[header]`, and JSON body fields into `out`, validating `@[required]`.
+fn RequestContext::bind[T](req_context: RequestContext, out: T) T ! Error {
+    if req_context.body.trim() != "" {
+        parsed := Json::parse(req_context.body);
+        match parsed {
+            Obj(_) => Json::decode(req_context.body, out),
+            _ => return PulseError::bad_request("invalid JSON body"),
+        }
+    }
+
+    meta := Reflect::of[T]();
+    for field_pos, field in meta.fields {
+        p_key := field.attr("path");
+        q_key := field.attr("query");
+        h_key := field.attr("header");
+        raw := "";
+        has_raw := false;
+
+        if p_key != "" {
+            raw = req_context.param(p_key);
+            if raw != "" { has_raw = true; }
+        } else if q_key != "" {
+            if req_context.query.has(q_key) {
+                raw = req_context.query.get(q_key) ?? "";
+                has_raw = true;
+            }
+        } else if h_key != "" {
+            hv := req_context.header(h_key);
+            if hv != null {
+                raw = hv ?? "";
+                has_raw = true;
+            }
+        }
+
+        if has_raw {
+            if field.type_name == "String" {
+                Reflect::set_str(out, field_pos, raw);
+            } else if field.type_name == "Int" {
+                Reflect::set_int(out, field_pos, parse_int(raw));
+            } else if field.type_name == "Bool" {
+                Reflect::set_bool(out, field_pos, raw == "true" or raw == "1");
+            }
+        }
+
+        if field.has_attr("required") {
+            if field.type_name == "String" and Reflect::get_str(out, field_pos) == "" {
+                return PulseError::bad_request("missing required field: " + field.name);
+            }
+            if field.type_name == "Int" and Reflect::get_int(out, field_pos) == 0 {
+                return PulseError::bad_request("missing required field: " + field.name);
+            }
+        }
+    }
+    return out;
+}
+
+PulseRoute :: struct {
+    method: String,
+    pattern: String,
+    segments: [String],
+    handler: fn(RequestContext) HttpResponse ! Error,
+}
+
+/// Namespace for creating `PulseApp` instances.
+Pulse :: struct {}
+
+/// Fiber-native Pulse web application with route matching, middleware, and error handling.
+PulseApp :: struct {
+    routes: [PulseRoute],
+    middlewares: [fn(RequestContext, fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error],
+}
+
+/// Creates a new `PulseApp`.
+fn PulseApp::new() PulseApp {
+    app: PulseApp = {
+        .routes = [],
+        .middlewares = [],
+    };
+    return app;
+}
+
+/// Creates a new `PulseApp` (alias for `PulseApp::new()`).
+fn Pulse::new() PulseApp {
+    return PulseApp::new();
+}
+
+/// Registers a middleware function wrapping all matched routes.
+fn PulseApp::use(app: PulseApp, mw: fn(RequestContext, fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error) {
+    app.middlewares.append(mw);
+}
+
+fn pulse_split_path_(p: String) [String] {
+    out: [String] = [];
+    for seg in p.split("/") {
+        if seg != "" {
+            out.append(seg);
+        }
+    }
+    return out;
+}
+
+/// Registers a route for HTTP `method` and `pattern` (supports `:param` and `*rest`).
+fn PulseApp::route(app: PulseApp, method: String, pattern: String, handler: fn(RequestContext) HttpResponse ! Error) {
+    route_entry: PulseRoute = {
+        .method = method.to_upper(),
+        .pattern = pattern,
+        .segments = pulse_split_path_(pattern),
+        .handler = handler,
+    };
+    app.routes.append(route_entry);
+}
+
+/// Registers a `GET` route.
+///
+/// ```she
+/// import "std/pulse.she";
+///
+/// app := Pulse::new();
+/// app.get("/users/:id", fn(req_context: RequestContext) HttpResponse ! Error {
+///     id := req_context.param("id");
+///     return req_context.text(200, "user " + id);
+/// });
+/// ```
+fn PulseApp::get(app: PulseApp, pattern: String, handler: fn(RequestContext) HttpResponse ! Error) {
+    app.route("GET", pattern, handler);
+}
+
+/// Registers a `POST` route.
+fn PulseApp::post(app: PulseApp, pattern: String, handler: fn(RequestContext) HttpResponse ! Error) {
+    app.route("POST", pattern, handler);
+}
+
+/// Registers a `PUT` route.
+fn PulseApp::put(app: PulseApp, pattern: String, handler: fn(RequestContext) HttpResponse ! Error) {
+    app.route("PUT", pattern, handler);
+}
+
+/// Registers a `DELETE` route.
+fn PulseApp::delete(app: PulseApp, pattern: String, handler: fn(RequestContext) HttpResponse ! Error) {
+    app.route("DELETE", pattern, handler);
+}
+
+/// Registers a typed route that binds `Req` from `@[path]`/`@[query]`/`@[header]`/JSON body and serializes `Resp` as JSON.
+fn PulseApp::handle_json[Req, Resp](app: PulseApp, method: String, pattern: String, make_req: fn() Req, handler: fn(RequestContext, Req) Resp ! Error) {
+    app.route(method, pattern, fn(req_context: RequestContext) HttpResponse ! Error {
+        req_obj := try RequestContext::bind[Req](req_context, make_req());
+        resp_obj := try handler(req_context, req_obj);
+        return RequestContext::json_val[Resp](req_context, 200, resp_obj);
+    });
+}
+
+fn pulse_mime_type_(path: String) String {
+    if path.ends_with(".html") or path.ends_with(".htm") { return "text/html; charset=utf-8"; }
+    if path.ends_with(".css") { return "text/css; charset=utf-8"; }
+    if path.ends_with(".js") { return "application/javascript; charset=utf-8"; }
+    if path.ends_with(".json") { return "application/json; charset=utf-8"; }
+    if path.ends_with(".svg") { return "image/svg+xml"; }
+    if path.ends_with(".png") { return "image/png"; }
+    if path.ends_with(".jpg") or path.ends_with(".jpeg") { return "image/jpeg"; }
+    return "text/plain; charset=utf-8";
+}
+
+/// Mounts a static file directory under `prefix` (e.g. `"/static"` -> `"./public"`).
+fn PulseApp::static_dir(app: PulseApp, prefix: String, dir: String) {
+    clean_prefix := prefix;
+    if !clean_prefix.ends_with("/") {
+        clean_prefix = clean_prefix + "/";
+    }
+    app.get(clean_prefix + "*file", fn(req_context: RequestContext) HttpResponse ! Error {
+        rel := req_context.param("file");
+        if rel == "" or rel.contains("..") {
+            return PulseError::forbidden("invalid static path");
+        }
+        full := Path::join(dir, rel);
+        data := Fs::read_file(full) catch {
+            return PulseError::not_found("file not found: " + rel);
+        };
+        return HttpResponse::make(200, pulse_mime_type_(full), data);
+    });
+}
+
+fn pulse_match_route_(route_entry: PulseRoute, method: String, req_segs: [String], params: Map[String, String]) Bool {
+    if route_entry.method != method and route_entry.method != "*" {
+        return false;
+    }
+    pat := route_entry.segments;
+    pn := pat.length();
+    rn := req_segs.length();
+    seg_pos := 0;
+    while seg_pos < pn {
+        part := pat[seg_pos];
+        if part.starts_with("*") {
+            pname := part[1..];
+            rest: [String] = [];
+            tail_pos := seg_pos;
+            while tail_pos < rn {
+                rest.append(req_segs[tail_pos]);
+                tail_pos += 1;
+            }
+            if pname != "" {
+                params.set(pname, rest.join("/"));
+            }
+            return true;
+        }
+        if seg_pos >= rn { return false; }
+        if part.starts_with(":") {
+            params.set(part[1..], req_segs[seg_pos]);
+        } else if part != req_segs[seg_pos] {
+            return false;
+        }
+        seg_pos += 1;
+    }
+    return pn == rn;
+}
+
+fn pulse_run_chain_(req_context: RequestContext, mws: [fn(RequestContext, fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error], mw_pos: Int, final_handler: fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error {
+    if mw_pos >= mws.length() {
+        return try final_handler(req_context);
+    }
+    mw := mws[mw_pos];
+    return try mw(req_context, fn(next_context: RequestContext) HttpResponse ! Error {
+        return try pulse_run_chain_(next_context, mws, mw_pos + 1, final_handler);
+    });
+}
+
+@[json]
+PulseErrBody_ :: struct {
+    error: String,
+    status: Int,
+}
+
+fn pulse_error_response_(err: Error) HttpResponse {
+    status := 500;
+    msg := err.message();
+    if msg.contains("not found") or msg.contains("No such file") {
+        status = 404;
+    } else if msg.contains("invalid") or msg.contains("missing required") or msg.contains("empty JSON") {
+        status = 400;
+    } else if msg.contains("unauthorized") {
+        status = 401;
+    } else if msg.contains("forbidden") {
+        status = 403;
+    }
+    body: PulseErrBody_ = { .error = msg, .status = status };
+    return HttpResponse::json(status, Json::encode(body));
+}
+
+/// Dispatches a single `HttpRequest` through middleware and routes, returning an `HttpResponse`.
+fn PulseApp::dispatch(app: PulseApp, req: HttpRequest) HttpResponse {
+    req_segs := pulse_split_path_(req.path);
+    method := req.method.to_upper();
+
+    for route_entry in app.routes {
+        params := Map::new[String, String]();
+        if pulse_match_route_(route_entry, method, req_segs, params) {
+            req_context: RequestContext = {
+                .req = req,
+                .params = params,
+                .resp_headers = Map::new[String, String](),
+            };
+            handler := route_entry.handler;
+            res := pulse_run_chain_(req_context, app.middlewares, 0, handler) catch err {
+                return pulse_apply_headers_(req_context, pulse_error_response_(err));
+            };
+            return pulse_apply_headers_(req_context, res);
+        }
+    }
+
+    not_found_context: RequestContext = {
+        .req = req,
+        .params = Map::new[String, String](),
+        .resp_headers = Map::new[String, String](),
+    };
+    nf_res := pulse_run_chain_(not_found_context, app.middlewares, 0, fn(nf_req: RequestContext) HttpResponse ! Error {
+        return PulseError::not_found("route not found: " + nf_req.method + " " + nf_req.path);
+    }) catch err {
+        return pulse_error_response_(err);
+    };
+    return nf_res;
+}
+
+/// Starts the HTTP server on `host:port` and serves requests using cooperative fibers.
+fn PulseApp::listen_addr(app: PulseApp, host: String, port: Int) {
+    srv := HttpServer::listen_addr(host, port);
+    printf("pulse listening on http://%s:%d\n", host, srv.port());
+    srv.serve(fn(req: HttpRequest) HttpResponse {
+        return app.dispatch(req);
+    });
+}
+
+/// Starts the HTTP server on `127.0.0.1:port`.
+fn PulseApp::listen(app: PulseApp, port: Int) {
+    app.listen_addr("127.0.0.1", port);
+}

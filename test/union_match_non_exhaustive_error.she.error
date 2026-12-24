@@ -1,0 +1,9 @@
+Shape :: union {
+    Circle: Double,
+    Empty,
+}
+
+s := Shape::Circle(1.0);
+match s {
+    Circle(r) => println(r),
+}

@@ -1,0 +1,164 @@
+// 3-way (N choose 3) feature interaction matrix across core language & stdlib
+import "std/str.she";
+import "std/list.she";
+import "std/set.she";
+import "std/regex.she";
+import "std/time.she";
+
+Fmt :: interface {
+    fn fmt(self) String;
+}
+
+Tag :: interface {
+    fn tag(self) String;
+}
+
+Item :: struct {
+    name: String,
+    score: Int,
+}
+
+fn Item::fmt(self: Item) String {
+    return self.name + "=" + String::from_int(self.score);
+}
+
+fn Item::tag(self: Item) String {
+    return self.name[..1];
+}
+
+Holder[T: Fmt] :: struct {
+    val: T,
+}
+
+Kind :: enum {
+    Low,
+    Mid,
+    High,
+}
+
+Payload :: union {
+    Nums: ?[Int],
+    Empty,
+}
+
+fn parse_year_tag(iso: String) Int ! String {
+    dt := try Time::parse_iso(iso);
+    y := dt.year;
+    return match y {
+        2024 | 2025 => 1,
+        _ if y < 2024 => 2,
+        _ => 3,
+    };
+}
+
+// 1. Bounds x Closure x Defer
+fn run_bounded_closure[T: Fmt + Tag](x: T, log: [String]) String {
+    defer log.append("outer:" + x.tag());
+    f := fn(it: T) String {
+        defer log.append("clos:" + it.tag());
+        return it.fmt();
+    };
+    return f(x);
+}
+
+// 2. Defer x Match x Try/Catch
+fn guarded_op(n: Int, log: [String]) Int ! Bool {
+    defer log.append("op_exit");
+    return match n {
+        0 => 10,
+        k if k < 0 => {
+            defer log.append("neg_arm");
+            return false;
+        },
+        _ => n * 2,
+    };
+}
+
+fn regex_slice_set(input: String) (Int, Bool, Bool) ! String {
+    re := try Regex::compile("[a-z]+");
+    ms := re.find_all(input);
+    uniq := Set::new[String]();
+    for m in ms {
+        uniq.add(m.text[..2]);
+    }
+    return (uniq.len(), uniq.has("ab"), uniq.has("de"));
+}
+
+fn main() {
+    // 1) Bounds x Closure x Defer
+    it1: Item = { .name = "alpha", .score = 7 };
+    l1: [String] = [];
+    r1 := run_bounded_closure(it1, l1);
+    println(r1, "|", String::join(l1, ","));
+
+    // 2) Bounds x Generic Struct x ??
+    h_opt: ?Holder[Item] = null;
+    h_val := h_opt ?? { .val = { .name = "beta", .score = 9 } };
+    println(h_val.val.fmt());
+
+    // 3) Defer x Match x Try/Catch
+    l2: [String] = [];
+    g1 := guarded_op(5, l2) catch -1;
+    g2 := guarded_op(-3, l2) catch -1;
+    println(g1, ",", g2, "|", String::join(l2, ","));
+
+    // 4) ?? x Match x Slice
+    s_opt: ?String = null;
+    w := (s_opt ?? "hello_world")[..5];
+    m_w := match w {
+        "hello" | "hi" => w[1..4],
+        _ => "none",
+    };
+    println(m_w);
+
+    // 5) Set x Regex x Slice x Try/Catch
+    u_len, has_ab, has_de := regex_slice_set("12abc34def56abc78") catch (0, false, false);
+    println(u_len, ",", has_ab, ",", has_de);
+
+    // 6) DateTime x Try/Catch x Match
+    y1 := parse_year_tag("2025-03-01T00:00:00Z") catch -1;
+    y2 := parse_year_tag("2019-01-01T00:00:00Z") catch -1;
+    y3 := parse_year_tag("bad-date") catch -1;
+    println(y1, ",", y2, ",", y3);
+
+    // 7) Tuple x Closure x Match
+    clf := fn(k: Kind, n: Int) (String, Int) {
+        lbl := match k {
+            Low | Mid if n > 0 => "lm+",
+            Low | Mid => "lm0",
+            High => "hi",
+        };
+        return (lbl, n + 1);
+    };
+    t_a, t_b := clf(Kind::Mid, 3);
+    println(t_a, ":", t_b);
+
+    // 8) Loop x Defer x Break/Continue + Match
+    l3: [String] = [];
+    for i in 0..5 {
+        defer l3.append("d" + String::from_int(i));
+        match i {
+            1 => continue,
+            3 => break,
+            _ => l3.append("b" + String::from_int(i)),
+        }
+    }
+    println(String::join(l3, ","));
+
+    // 9) Enum x Match x Sprintf
+    k_val := Kind::High;
+    k_str := match k_val {
+        Low => "low",
+        Mid => "mid",
+        High => "high",
+    };
+    println(sprintf("%-6s:%03d", k_str, 7));
+
+    // 10) Union x ?? x Slice
+    p: Payload = Payload::Nums([10, 20, 30, 40]);
+    sl := match p {
+        Nums(xs) => (xs ?? [0])[1..3],
+        Empty => [0],
+    };
+    println(sl.length(), ",", sl[0], ",", sl[1]);
+}

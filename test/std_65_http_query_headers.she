@@ -5,8 +5,8 @@ Scope::run(fn(s: Scope) {
     p := srv.port();
     s.spawn(fn() {
         srv.serve_n(1, fn(req: HttpRequest) HttpResponse {
-            a := req.query.get_or("a", "");
-            b := req.query.get_or("b", "");
+            a := req.query.get("a") ?? "";
+            b := req.query.get("b") ?? "";
             res := HttpResponse::text(201, a + "+" + b);
             res.headers.set("X-Custom", "she");
             return res;

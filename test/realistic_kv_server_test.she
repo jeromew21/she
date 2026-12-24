@@ -11,11 +11,10 @@ Item :: struct {
     key: String,
     @[json = "v"]
     val: Int,
-    @[json = "-"]
     secret: String = "ignored",
 }
 
-fn handle_ws_notify(conn: WsConn, msg: String) {
+fn handle_ws_notify(msg: String, conn: WsConn) {
     conn.send("ack:" + msg);
 }
 
@@ -66,11 +65,11 @@ Scope::run(fn(s: Scope) {
                 udp_src.send("127.0.0.1", udp_port, "put:" + item.key) catch {};
                 return HttpResponse::json(200, Json::encode(item));
             } else if req.method == "GET" and req.path == "/get" {
-                k := req.query.get_or("k", "");
+                k := req.query.get("k") ?? "";
                 if !store.has(k) {
                     return HttpResponse::text(404, "missing");
                 }
-                v := store.get_or(k, 0);
+                v := store.get(k) ?? 0;
                 out: Item = { .key = k, .val = v };
                 return HttpResponse::json(200, Json::encode(out));
             } else {
@@ -83,7 +82,7 @@ Scope::run(fn(s: Scope) {
         ws_srv.serve_n(1, fn(conn: WsConn) {
             m := conn.recv();
             if m != null {
-                handle_ws_notify?(conn, m);
+                handle_ws_notify?(m, conn);
             }
         });
     });

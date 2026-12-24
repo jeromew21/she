@@ -42,10 +42,12 @@ User :: struct {
     name: String,
     @[json = "role,omitempty"]
     role := "member",
-    @[json = "-"]
     secret: String = "hidden",
+    @[json]
     active := true,
+    @[json]
     scores: [Int] = [],
+    @[json]
     tags: [String] = [],
 }
 
@@ -68,7 +70,7 @@ fn main() {
     check_str(meta.fields[2].type_name, "String", "f2 type");
     check_str(meta.fields[2].attr("json"), "role,omitempty", "f2 json tag");
 
-    check_str(meta.fields[3].attr("json"), "-", "f3 skip tag");
+    check_str(meta.fields[3].attr("json"), "", "f3 untagged");
     check_str(meta.fields[4].type_name, "Bool", "f4 type");
     check_str(meta.fields[5].type_name, "[Int]", "f5 type");
     check_str(meta.fields[6].type_name, "[String]", "f6 type");

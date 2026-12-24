@@ -1,0 +1,5 @@
+a:alpha|π:pi|ZZ#clos_end,clos_end,fn_end
+x:x(λ),y(Ω)|fb:fb(!),fb(!)
+12(2)|ERR
+alpha_pair:δ|sym_pair:#|byte_opt:Q|byte_opt:?|empty:_
+x=x(λ);x=x(λ);#inner0_0,inner0_1,outer0,inner1_0,inner1_1,outer1

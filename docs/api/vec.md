@@ -19,7 +19,7 @@ Vec2 :: struct {
 }
 ```
 
-_Defined at [`std/vec.she:5`](../../std/vec.she#L5)_
+_Defined at [`std/vec.she:5`](https://github.com/jeromew21/she/blob/main/std/vec.she#L5)_
 
 ### `Vec3` (Struct)
 
@@ -33,7 +33,7 @@ Vec3 :: struct {
 }
 ```
 
-_Defined at [`std/vec.she:11`](../../std/vec.she#L11)_
+_Defined at [`std/vec.she:11`](https://github.com/jeromew21/she/blob/main/std/vec.she#L11)_
 
 ## Functions
 
@@ -42,10 +42,19 @@ _Defined at [`std/vec.she:11`](../../std/vec.she#L11)_
 Constructs a `Vec2`.
 
 ```she
+import "std/vec.she";
+
+a := Vec2::new(3.0, 4.0);
+b := Vec2::new(1.0, 2.0);
+sum := a + b;
+unit := a.normalized();
+```
+
+```she
 fn Vec2::new(x: Double, y: Double) Vec2
 ```
 
-_Defined at [`std/vec.she:18`](../../std/vec.she#L18)_
+_Defined at [`std/vec.she:27`](https://github.com/jeromew21/she/blob/main/std/vec.she#L27)_
 
 ### `Vec2::op_add`
 
@@ -53,7 +62,7 @@ _Defined at [`std/vec.she:18`](../../std/vec.she#L18)_
 fn Vec2::op_add(self: Vec2, o: Vec2) Vec2
 ```
 
-_Defined at [`std/vec.she:23`](../../std/vec.she#L23)_
+_Defined at [`std/vec.she:32`](https://github.com/jeromew21/she/blob/main/std/vec.she#L32)_
 
 ### `Vec2::op_sub`
 
@@ -61,7 +70,7 @@ _Defined at [`std/vec.she:23`](../../std/vec.she#L23)_
 fn Vec2::op_sub(self: Vec2, o: Vec2) Vec2
 ```
 
-_Defined at [`std/vec.she:24`](../../std/vec.she#L24)_
+_Defined at [`std/vec.she:33`](https://github.com/jeromew21/she/blob/main/std/vec.she#L33)_
 
 ### `Vec2::op_mul`
 
@@ -69,7 +78,7 @@ _Defined at [`std/vec.she:24`](../../std/vec.she#L24)_
 fn Vec2::op_mul(self: Vec2, s: Double) Vec2
 ```
 
-_Defined at [`std/vec.she:25`](../../std/vec.she#L25)_
+_Defined at [`std/vec.she:34`](https://github.com/jeromew21/she/blob/main/std/vec.she#L34)_
 
 ### `Vec2::op_div`
 
@@ -77,7 +86,7 @@ _Defined at [`std/vec.she:25`](../../std/vec.she#L25)_
 fn Vec2::op_div(self: Vec2, s: Double) Vec2
 ```
 
-_Defined at [`std/vec.she:26`](../../std/vec.she#L26)_
+_Defined at [`std/vec.she:35`](https://github.com/jeromew21/she/blob/main/std/vec.she#L35)_
 
 ### `Vec2::op_neg`
 
@@ -85,7 +94,7 @@ _Defined at [`std/vec.she:26`](../../std/vec.she#L26)_
 fn Vec2::op_neg(self: Vec2) Vec2
 ```
 
-_Defined at [`std/vec.she:27`](../../std/vec.she#L27)_
+_Defined at [`std/vec.she:36`](https://github.com/jeromew21/she/blob/main/std/vec.she#L36)_
 
 ### `Vec2::op_eq`
 
@@ -93,7 +102,7 @@ _Defined at [`std/vec.she:27`](../../std/vec.she#L27)_
 fn Vec2::op_eq(self: Vec2, o: Vec2) Bool
 ```
 
-_Defined at [`std/vec.she:28`](../../std/vec.she#L28)_
+_Defined at [`std/vec.she:37`](https://github.com/jeromew21/she/blob/main/std/vec.she#L37)_
 
 ### `Vec2::dot`
 
@@ -101,7 +110,7 @@ _Defined at [`std/vec.she:28`](../../std/vec.she#L28)_
 fn Vec2::dot(self: Vec2, o: Vec2) Double
 ```
 
-_Defined at [`std/vec.she:29`](../../std/vec.she#L29)_
+_Defined at [`std/vec.she:38`](https://github.com/jeromew21/she/blob/main/std/vec.she#L38)_
 
 ### `Vec2::len_sq`
 
@@ -109,7 +118,7 @@ _Defined at [`std/vec.she:29`](../../std/vec.she#L29)_
 fn Vec2::len_sq(self: Vec2) Double
 ```
 
-_Defined at [`std/vec.she:30`](../../std/vec.she#L30)_
+_Defined at [`std/vec.she:39`](https://github.com/jeromew21/she/blob/main/std/vec.she#L39)_
 
 ### `Vec2::len`
 
@@ -117,7 +126,7 @@ _Defined at [`std/vec.she:30`](../../std/vec.she#L30)_
 fn Vec2::len(self: Vec2) Double
 ```
 
-_Defined at [`std/vec.she:31`](../../std/vec.she#L31)_
+_Defined at [`std/vec.she:40`](https://github.com/jeromew21/she/blob/main/std/vec.she#L40)_
 
 ### `Vec2::normalized`
 
@@ -125,7 +134,7 @@ _Defined at [`std/vec.she:31`](../../std/vec.she#L31)_
 fn Vec2::normalized(self: Vec2) Vec2
 ```
 
-_Defined at [`std/vec.she:32`](../../std/vec.she#L32)_
+_Defined at [`std/vec.she:41`](https://github.com/jeromew21/she/blob/main/std/vec.she#L41)_
 
 ### `Vec2::lerp`
 
@@ -133,7 +142,7 @@ _Defined at [`std/vec.she:32`](../../std/vec.she#L32)_
 fn Vec2::lerp(self: Vec2, o: Vec2, t: Double) Vec2
 ```
 
-_Defined at [`std/vec.she:37`](../../std/vec.she#L37)_
+_Defined at [`std/vec.she:46`](https://github.com/jeromew21/she/blob/main/std/vec.she#L46)_
 
 ### `Vec3::new`
 
@@ -143,7 +152,7 @@ Constructs a `Vec3`.
 fn Vec3::new(x: Double, y: Double, z: Double) Vec3
 ```
 
-_Defined at [`std/vec.she:42`](../../std/vec.she#L42)_
+_Defined at [`std/vec.she:51`](https://github.com/jeromew21/she/blob/main/std/vec.she#L51)_
 
 ### `Vec3::op_add`
 
@@ -151,7 +160,7 @@ _Defined at [`std/vec.she:42`](../../std/vec.she#L42)_
 fn Vec3::op_add(self: Vec3, o: Vec3) Vec3
 ```
 
-_Defined at [`std/vec.she:47`](../../std/vec.she#L47)_
+_Defined at [`std/vec.she:56`](https://github.com/jeromew21/she/blob/main/std/vec.she#L56)_
 
 ### `Vec3::op_sub`
 
@@ -159,7 +168,7 @@ _Defined at [`std/vec.she:47`](../../std/vec.she#L47)_
 fn Vec3::op_sub(self: Vec3, o: Vec3) Vec3
 ```
 
-_Defined at [`std/vec.she:48`](../../std/vec.she#L48)_
+_Defined at [`std/vec.she:57`](https://github.com/jeromew21/she/blob/main/std/vec.she#L57)_
 
 ### `Vec3::op_mul`
 
@@ -167,7 +176,7 @@ _Defined at [`std/vec.she:48`](../../std/vec.she#L48)_
 fn Vec3::op_mul(self: Vec3, s: Double) Vec3
 ```
 
-_Defined at [`std/vec.she:49`](../../std/vec.she#L49)_
+_Defined at [`std/vec.she:58`](https://github.com/jeromew21/she/blob/main/std/vec.she#L58)_
 
 ### `Vec3::op_div`
 
@@ -175,7 +184,7 @@ _Defined at [`std/vec.she:49`](../../std/vec.she#L49)_
 fn Vec3::op_div(self: Vec3, s: Double) Vec3
 ```
 
-_Defined at [`std/vec.she:50`](../../std/vec.she#L50)_
+_Defined at [`std/vec.she:59`](https://github.com/jeromew21/she/blob/main/std/vec.she#L59)_
 
 ### `Vec3::op_neg`
 
@@ -183,7 +192,7 @@ _Defined at [`std/vec.she:50`](../../std/vec.she#L50)_
 fn Vec3::op_neg(self: Vec3) Vec3
 ```
 
-_Defined at [`std/vec.she:51`](../../std/vec.she#L51)_
+_Defined at [`std/vec.she:60`](https://github.com/jeromew21/she/blob/main/std/vec.she#L60)_
 
 ### `Vec3::op_eq`
 
@@ -191,7 +200,7 @@ _Defined at [`std/vec.she:51`](../../std/vec.she#L51)_
 fn Vec3::op_eq(self: Vec3, o: Vec3) Bool
 ```
 
-_Defined at [`std/vec.she:52`](../../std/vec.she#L52)_
+_Defined at [`std/vec.she:61`](https://github.com/jeromew21/she/blob/main/std/vec.she#L61)_
 
 ### `Vec3::dot`
 
@@ -199,7 +208,7 @@ _Defined at [`std/vec.she:52`](../../std/vec.she#L52)_
 fn Vec3::dot(self: Vec3, o: Vec3) Double
 ```
 
-_Defined at [`std/vec.she:53`](../../std/vec.she#L53)_
+_Defined at [`std/vec.she:62`](https://github.com/jeromew21/she/blob/main/std/vec.she#L62)_
 
 ### `Vec3::cross`
 
@@ -207,7 +216,7 @@ _Defined at [`std/vec.she:53`](../../std/vec.she#L53)_
 fn Vec3::cross(self: Vec3, o: Vec3) Vec3
 ```
 
-_Defined at [`std/vec.she:54`](../../std/vec.she#L54)_
+_Defined at [`std/vec.she:63`](https://github.com/jeromew21/she/blob/main/std/vec.she#L63)_
 
 ### `Vec3::len_sq`
 
@@ -215,7 +224,7 @@ _Defined at [`std/vec.she:54`](../../std/vec.she#L54)_
 fn Vec3::len_sq(self: Vec3) Double
 ```
 
-_Defined at [`std/vec.she:61`](../../std/vec.she#L61)_
+_Defined at [`std/vec.she:70`](https://github.com/jeromew21/she/blob/main/std/vec.she#L70)_
 
 ### `Vec3::len`
 
@@ -223,7 +232,7 @@ _Defined at [`std/vec.she:61`](../../std/vec.she#L61)_
 fn Vec3::len(self: Vec3) Double
 ```
 
-_Defined at [`std/vec.she:62`](../../std/vec.she#L62)_
+_Defined at [`std/vec.she:71`](https://github.com/jeromew21/she/blob/main/std/vec.she#L71)_
 
 ### `Vec3::normalized`
 
@@ -231,7 +240,7 @@ _Defined at [`std/vec.she:62`](../../std/vec.she#L62)_
 fn Vec3::normalized(self: Vec3) Vec3
 ```
 
-_Defined at [`std/vec.she:63`](../../std/vec.she#L63)_
+_Defined at [`std/vec.she:72`](https://github.com/jeromew21/she/blob/main/std/vec.she#L72)_
 
 ### `Vec3::lerp`
 
@@ -239,4 +248,4 @@ _Defined at [`std/vec.she:63`](../../std/vec.she#L63)_
 fn Vec3::lerp(self: Vec3, o: Vec3, t: Double) Vec3
 ```
 
-_Defined at [`std/vec.she:68`](../../std/vec.she#L68)_
+_Defined at [`std/vec.she:77`](https://github.com/jeromew21/she/blob/main/std/vec.she#L77)_

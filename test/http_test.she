@@ -11,7 +11,7 @@ Scope::run(fn(s: Scope) {
     s.spawn(fn() {
         srv.serve_n(4, fn(req: HttpRequest) HttpResponse {
             if req.method == "GET" and req.path == "/hello" {
-                who := req.query.get_or("name", "world");
+                who := req.query.get("name") ?? "world";
                 return HttpResponse::ok("hello, " + who);
             }
             if req.method == "POST" and req.path == "/echo" {
@@ -20,7 +20,7 @@ Scope::run(fn(s: Scope) {
             if req.method == "GET" and req.path == "/hdr" {
                 tok := req.header("X-She-Token");
                 if tok != null {
-                    return HttpResponse::ok(req.headers.get_or("x-she-token", ""));
+                    return HttpResponse::ok(req.headers.get("x-she-token") ?? "");
                 }
                 return HttpResponse::text(400, "missing");
             }

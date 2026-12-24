@@ -1,0 +1,10 @@
+alpha=7|clos:a,outer:a
+beta=9
+10,-1|op_exit,neg_arm,op_exit
+ell
+2,true,true
+1,2,-1
+lm+:4
+b0,d0,d1,b2,d2,d3
+high  :007
+2,20,30

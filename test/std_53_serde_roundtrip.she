@@ -1,4 +1,5 @@
 import "std/json.she";
+@[json]
 Rec :: struct {
     @[json = "rec_id"]
     id: Int,

@@ -7,7 +7,7 @@ guess_count: Int = 0;
 
 while x != secret {
     print("Enter your guess: ");
-    x = parse_int(input());
+    x = parse_int(input() ?? "0");
     print("You guessed ");
     println(x);
     if x < secret {

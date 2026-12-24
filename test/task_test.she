@@ -57,7 +57,7 @@ fn main() {
 
         sum := 0;
         while true {
-            v := ch.recv_or(-1);
+            v := ch.recv() ?? -1;
             if v < 0 {
                 break;
             }
@@ -70,9 +70,9 @@ fn main() {
     bch := Channel::buffered[String](2);
     bch.send("one");
     bch.send("two");
-    println(bch.try_recv_or("empty"));
-    println(bch.try_recv_or("empty"));
-    println(bch.try_recv_or("empty"));
+    println(bch.try_recv() ?? "empty");
+    println(bch.try_recv() ?? "empty");
+    println(bch.try_recv() ?? "empty");
 
     // 6. Mutex[Int] + GC collection while fibers are parked
     m := Mutex::new(0);

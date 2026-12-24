@@ -39,7 +39,7 @@ install: build/shec build/libshe_runtime.a
 	install -d $(PREFIX)/bin $(PREFIX)/lib/she/std
 	install -m 755 build/shec $(PREFIX)/bin/shec
 	install -m 644 build/libshe_runtime.a $(PREFIX)/lib/she/libshe_runtime.a
-	install -m 644 std/*.she $(PREFIX)/lib/she/std/
+	install -m 644 std/*.she std/she_raylib.c $(PREFIX)/lib/she/std/
 
 uninstall:
 	rm -rf $(PREFIX)/bin/shec $(PREFIX)/lib/she

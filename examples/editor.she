@@ -1,5 +1,5 @@
 // Graphical Text Editor in she + Raylib + stdlib (JetBrains Mono, HiDPI)
-// Build: ./build/shec build examples/editor.she -o editor examples/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+// Build: ./build/shec build examples/editor.she -o editor std/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
 
 import "std/math.she";
 import "std/str.she";
@@ -10,7 +10,7 @@ import "std/os.she";
 import "std/raylib.she";
 
 
-// Font, DPI, mouse wheel, and clipboard helpers (examples/she_raylib.c)
+// Font, DPI, mouse wheel, and clipboard helpers (std/she_raylib.c)
 
 fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
     return a * 16777216 + b * 65536 + g * 256 + r;
@@ -473,7 +473,7 @@ fn insert_text(txt: String) {
 fn leading_spaces(s: String) String {
     i := 0;
     n := s.length();
-    while i < n and s.at(i) == " " {
+    while i < n and s[i] == " " {
         i += 1;
     }
     return s.slice(0, i);
@@ -712,16 +712,16 @@ fn draw_highlighted_line(line: String, base_x: Int, y: Int) {
         if i > 0 {
             x = base_x + measure_txt(line.slice(0, i), font_size);
         }
-        ch := line.at(i);
+        ch := line[i];
 
-        if ch == "/" and i + 1 < n and line.at(i + 1) == "/" {
+        if ch == "/" and i + 1 < n and line[i + 1] == "/" {
             rest := line.slice(i, n);
             draw_txt(rest, x, y, font_size, col_muted);
             return;
         } else if ch == dq or ch == sq {
             quote := ch;
             j := i + 1;
-            while j < n and line.at(j) != quote {
+            while j < n and line[j] != quote {
                 j += 1;
             }
             if j < n { j = j + 1; }
@@ -729,30 +729,30 @@ fn draw_highlighted_line(line: String, base_x: Int, y: Int) {
             i = j;
         } else if is_digit(ch) {
             j := i + 1;
-            while j < n and (is_digit(line.at(j)) or line.at(j) == ".") {
+            while j < n and (is_digit(line[j]) or line[j] == ".") {
                 j += 1;
             }
             draw_txt(line.slice(i, j), x, y, font_size, col_peach);
             i = j;
         } else if is_alpha(ch) {
             j := i + 1;
-            while j < n and is_alnum(line.at(j)) {
+            while j < n and is_alnum(line[j]) {
                 j += 1;
             }
             tok := line.slice(i, j);
             tok_col := col_text;
             if is_keyword(tok) {
                 tok_col = col_mauve;
-            } else if is_upper(tok.at(0)) {
+            } else if is_upper(tok[0]) {
                 tok_col = col_yellow;
-            } else if j < n and line.at(j) == "(" {
+            } else if j < n and line[j] == "(" {
                 tok_col = col_accent;
             }
             draw_txt(tok, x, y, font_size, tok_col);
             i = j;
         } else if ch == " " {
             j := i + 1;
-            while j < n and line.at(j) == " " {
+            while j < n and line[j] == " " {
                 j += 1;
             }
             i = j;
@@ -779,7 +779,7 @@ sync_font();
 fn first_non_space(s: String) Int {
     i := 0;
     n := s.length();
-    while i < n and s.at(i) == " " {
+    while i < n and s[i] == " " {
         i += 1;
     }
     return i;
@@ -795,16 +795,16 @@ fn vim_word_forward() {
         }
         return;
     }
-    if is_alnum(line.at(cur_col)) {
-        while cur_col < n and is_alnum(line.at(cur_col)) {
+    if is_alnum(line[cur_col]) {
+        while cur_col < n and is_alnum(line[cur_col]) {
             cur_col += 1;
         }
-    } else if line.at(cur_col) != " " {
-        while cur_col < n and !is_alnum(line.at(cur_col)) and line.at(cur_col) != " " {
+    } else if line[cur_col] != " " {
+        while cur_col < n and !is_alnum(line[cur_col]) and line[cur_col] != " " {
             cur_col += 1;
         }
     }
-    while cur_col < n and line.at(cur_col) == " " {
+    while cur_col < n and line[cur_col] == " " {
         cur_col += 1;
     }
     if cur_col >= n and cur_row + 1 < lines.length() {
@@ -823,15 +823,15 @@ fn vim_word_backward() {
     }
     line := lines[cur_row];
     cur_col -= 1;
-    while cur_col > 0 and line.at(cur_col) == " " {
+    while cur_col > 0 and line[cur_col] == " " {
         cur_col -= 1;
     }
-    if is_alnum(line.at(cur_col)) {
-        while cur_col > 0 and is_alnum(line.at(cur_col - 1)) {
+    if is_alnum(line[cur_col]) {
+        while cur_col > 0 and is_alnum(line[cur_col - 1]) {
             cur_col -= 1;
         }
     } else {
-        while cur_col > 0 and !is_alnum(line.at(cur_col - 1)) and line.at(cur_col - 1) != " " {
+        while cur_col > 0 and !is_alnum(line[cur_col - 1]) and line[cur_col - 1] != " " {
             cur_col -= 1;
         }
     }
@@ -852,11 +852,11 @@ fn vim_word_end() {
     } else {
         cur_col += 1;
     }
-    while cur_col < n and line.at(cur_col) == " " {
+    while cur_col < n and line[cur_col] == " " {
         cur_col += 1;
     }
-    if cur_col < n and is_alnum(line.at(cur_col)) {
-        while cur_col + 1 < n and is_alnum(line.at(cur_col + 1)) {
+    if cur_col < n and is_alnum(line[cur_col]) {
+        while cur_col + 1 < n and is_alnum(line[cur_col + 1]) {
             cur_col += 1;
         }
     }
@@ -909,7 +909,7 @@ fn join_lines() {
 fn jump_matching_bracket() {
     line := lines[cur_row];
     if cur_col >= line.length() { return; }
-    ch := line.at(cur_col);
+    ch := line[cur_col];
     open_ch := "";
     close_ch := "";
     dir := 0;
@@ -927,7 +927,7 @@ fn jump_matching_bracket() {
     while r >= 0 and r < lines.length() {
         ln := lines[r];
         while c >= 0 and c < ln.length() {
-            cur := ln.at(c);
+            cur := ln[c];
             if dir == 1 {
                 if cur == open_ch { depth = depth + 1; }
                 else if cur == close_ch {
@@ -978,7 +978,7 @@ fn exec_vim_command(raw: String) {
         for ri in 0..lines.length() {
             ln := lines[ri];
             end_i := ln.length();
-            while end_i > 0 and (ln.at(end_i - 1) == " " or ln.at(end_i - 1) == "\t") {
+            while end_i > 0 and (ln[end_i - 1] == " " or ln[end_i - 1] == "\t") {
                 end_i -= 1;
             }
             lines[ri] = ln.slice(0, end_i);
@@ -992,7 +992,7 @@ fn exec_vim_command(raw: String) {
             Rl::set_window_title("she-edit - " + file_path);
             load_file_if_exists();
         }
-    } else if cmd.length() > 0 and is_digit(cmd.at(0)) {
+    } else if cmd.length() > 0 and is_digit(cmd[0]) {
         ln := parse_int(cmd);
         if ln >= 1 {
             cur_row = Math::clamp(ln - 1, 0, lines.length() - 1);
@@ -1616,7 +1616,7 @@ while !Rl::window_should_close() and !should_quit {
                     } else {
                         cw := 10;
                         if cur_col < line.length() {
-                            cw = measure_txt(line.at(cur_col), font_size);
+                            cw = measure_txt(line[cur_col], font_size);
                             if cw < 8 { cw = 8; }
                         }
                         Rl::draw_rect(cx, y, cw, font_size + 2, rgba(245, 224, 220, 140));

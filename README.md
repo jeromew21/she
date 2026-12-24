@@ -50,6 +50,7 @@ shec build app.she -o app             # Compile to a native binary (-O2 default)
 shec build app.she -o app -O0         # Optimization level (-O0..-O3)
 shec build app.she -o app -g          # Emit DWARF debug line info
 shec build app.she -o app --emit-ll   # Emit LLVM IR (app.ll)
+shec build mod.she -o mod.dylib --shared # Build a shared library (.dylib/.so/.dll)
 shec build app.she -q                 # Suppress build progress output (--quiet)
 shec build app.she --error-format=json # Emit diagnostics as single-line JSON
 shec build app.she --color=never      # Color mode: auto (default), always, never
@@ -249,11 +250,13 @@ Any function can be namespaced with `Namespace::name(...)`. Namespaces are used 
 - **Enum variants and helpers** (`Key::Space`, `Key::from_int(32)`)
 - **Union constructors** (`Shape::Circle(10)`)
 
+#### Module-Private Functions (`*_`)
+Any non-`extern` function whose name ends with `_` (such as `fn helper_()` or `fn Point::helper_()`) is **module-private**: the compiler rejects calls to it from other files, mangles it per module so different files can define the same helper name without collisions, and excludes it from generated API docs and cross-module LSP completions.
+
 #### Uniform Function Call Syntax (UFCS)
-Any method or free function whose first parameter matches the receiver type can be called with dot syntax (`x.f(a, b)` -> `Type::f(x, a, b)` or `f(x, a, b)`):
-- **Structs**: `p.translate(1, 2)` calls `Point::translate(p, 1, 2)`
+UFCS (`x.f(a, b)` -> `Type::f(x, a, b)`) works for **namespaced functions** whose namespace matches the receiver's type (as well as `using`-promoted methods, interface methods, and built-in `length` / `view` / `as_slice` / `to_list` methods). Free (unnamespaced) functions are not resolved via dot syntax:
+- **Structs & `using` embedding**: `p.translate(1, 2)` calls `Point::translate(p, 1, 2)` (or a promoted `using` field method)
 - **Built-ins & generics**: `"a,b".split(",")` calls `String::split("a,b", ",")`; `xs.map(f)` calls `List::map(xs, f)`; `m.get("k")` calls `Map::get(m, "k")`
-- **Free functions**: `x.double()` calls `double(x)` if no `Type::double` exists
 - **Chaining**: UFCS calls chain left-to-right (`text.trim().split(",").join(" | ")`)
 
 ```she
@@ -350,7 +353,7 @@ fn describe(s: Shape, k: Key, n: Int) String {
 
 ### `using` Embedding, Structural `interface`s & Generic Bounds
 
-`using` promotes fields and methods from an embedded field onto the enclosing struct. Interfaces are satisfied structurally without an `implements` clause. Generics use `[T]` and support interface constraints (`[T: Iface]`, `[T: A + B]`) on functions, structs, and unions.
+`using` promotes fields and methods from an embedded field onto the enclosing struct. Interfaces are satisfied structurally without an `implements` clause (and can refer to the implementing type as `Self`). Generics use `[T]` and support interface constraints (`[T: Iface]`, `[T: A + B]`) on functions, structs, and unions.
 
 ```she
 Greeter :: interface {
@@ -374,35 +377,36 @@ g: Greeter = u;
 welcome(u);
 ```
 
-### Attributes (`@[...]`), Reflection & Serde
+### Attributes (`@[...]`), Reflection, JSON & Serde
 
-Structs, enums, and unions can be inspected at compile time/runtime via `std/reflect.she`. `std/serde.she` uses reflection and `@[...]` attributes for JSON and binary serialization.
+Structs, enums, and unions can be inspected at compile time/runtime via `std/reflect.she`. `Json::encode` / `Json::decode` are **opt-in** via `@[json]` or `@[json = "alias"]` on fields (or `@[json]` on the struct); untagged fields are never exposed in JSON. `@[export]` exports a function with an unmangled symbol name for `--shared` libraries and `std/dl.she` hot reloading. `std/serde.she` uses reflection for binary serialization.
 
 ```she
 import "std/reflect.she";
-import "std/serde.she";
+import "std/json.she";
 
 Config :: struct {
     @[json = "port_num", env = "PORT"]
     port: Int = 8080,
-    @[json = "-"]
-    secret: String = "hidden",
+    @[json]
+    host: String = "localhost",
+    secret: String = "hidden", // omitted from JSON automatically
 }
 
 Role :: enum { Admin, Member, Guest }
 
 meta := Reflect::of[Config]();
 for f in meta.fields {
-    printf("%s (%s) env=%s\n", f.name, f.type_name, f.attr_get("env"));
+    printf("%s (%s) env=%s\n", f.name, f.type_name, f.attr("env"));
 }
 
 println(Reflect::enum_name(Role::Admin)); // "Admin"
 println(Reflect::enum_variants[Role]());  // ["Admin", "Member", "Guest"]
 
 c: Config = { .port = 3000 };
-s := Serde::to_json_pretty(c);
+s := Json::encode_pretty(c);
 c2: Config = {};
-Serde::from_json(s, c2);
+Json::decode(s, c2);
 ```
 
 ### Macros & Compile-Time Directives
@@ -442,7 +446,7 @@ Scope::run(fn(s: Scope) {
 
     s.spawn(fn() {
         while true {
-            v := ch.recv_or(-1);
+            v := ch.recv() ?? -1;
             if v < 0 { break; }
             total.update(fn(cur: Int) Int { return cur + v; });
         }
@@ -508,7 +512,7 @@ b.step("run", "Build and run myapp", fn() {
 });
 
 b.step("clean", "Remove .she-cache", fn() {
-    Os::exec("rm -rf .she-cache");
+    b.remove_dir(".she-cache");
 });
 
 b.finish();
@@ -518,12 +522,12 @@ b.finish();
 
 ## Standard Library (`std/`)
 
-Generated API docs are in [`docs/api/README.md`](docs/api/README.md) (`make docs` to regenerate).
+Generated API docs are in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`make docs` to regenerate). See also [`docs/roadmap.md`](docs/roadmap.md).
 
 | Module | Contents |
 | --- | --- |
 | `std/str.she` | Slicing, searching, splitting, trimming, case conversion, `join` |
-| `std/list.she` | `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `slice`, `map`, `filter`, `reduce`, `any`, `all`, `sort_by`, `sum`, `sort_int` |
+| `std/list.she` | `Ordered` trait, `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `slice`, `map`, `filter`, `reduce`, `any`, `all`, `sort`, `sort_by`, `min`, `max`, `sum` |
 | `std/map.she` | `Map[K, V]` open-addressing hash map with `Hash::of` |
 | `std/set.she` | `Set[T]` generic hash set (`add`, `has`, `remove`, `unite`, `intersect`, `diff`) |
 | `std/regex.she` | Regular expression engine (`Regex::compile`, `is_match`, `find`, `find_all`, `replace_all`) & `glob_match` |
@@ -533,19 +537,20 @@ Generated API docs are in [`docs/api/README.md`](docs/api/README.md) (`make docs
 | `std/time.she` | `Time::now_ms`, `Time::sleep_ms`, `DateTime`, ISO-8601 (`from_unix_ms`, `to_unix_ms`, `format_iso`, `parse_iso`) |
 | `std/error.she` | `Error` interface, `ErrorBase`, `SimpleError`, `Error::new`, `Error::with_code` |
 | `std/fs.she` | `Fs::read_file`, `write_file`, `read_bytes`, `write_bytes`, `exists`, `mtime` |
-| `std/path.she` | `path_dir`, `path_base`, `path_ext`, `path_join` |
-| `std/os.she` | `Os::args`, `exec`, `exec_output`, `getenv`/`setenv`, `cwd`/`chdir`, `mkdir_all`, `listdir`, `platform`, `arch` |
+| `std/path.she` | Cross-platform paths: `Path::sep`, `Path::is_abs`, `Path::join`, `Path::join_all`, `Path::normalize`, `Path::dir`/`base`/`ext` |
+| `std/os.she` | `Os::args`, `exec`, `exec_output`, `exec_parallel`, `getenv`/`setenv`, `cwd`/`chdir`, `mkdir_all`, `listdir`, `platform`, `arch` |
+| `std/dl.she` | Dynamic shared library loading (`Dl::open`, `Dl::sym`, `Dl::call1`, `Dl::close`) for plugins and live hot reloading |
 | `std/sys.she` | `Gc::collect`, `Gc::count`, `Hash::of` |
-| `std/json.she` | `Json` union, `Json::parse`, `Json::stringify`, `Json::pretty`, UFCS accessors |
+| `std/json.she` | `Json` union, `Json::parse`, `Json::stringify`, `Json::pretty`, opt-in `Json::encode`/`Json::decode` (`@[json]`) |
 | `std/reflect.she` | Struct, attribute (`@[...]`), enum, and union reflection |
-| `std/serde.she` | `Serde` (JSON) and `Codec` (binary) struct serialization |
-| `std/template.she` | HTML-escaping template engine (`Template::render`, `{{#if}}`, `{{#each}}`, `{{{raw}}}`) |
+| `std/serde.she` | `Serde` (automatic binary struct serialization via reflection) and `Codec` (manual streaming byte/hex reader-writer) |
+| `std/template.she` | HTML-escaping template engine (`TemplateContext`, `Template::render`, `render_struct`, `render_json`, `{{#if}}`, `{{#each}}`, `{{{raw}}}`) |
 | `std/task.she` | `Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`, `Thread`, `SyncMutex[T]`, `AtomicInt` |
 | `std/http.she` | Fiber-aware HTTP/1.1 Keep-Alive client (`Http`, `HttpClient`) and server (`HttpServer`) |
-| `std/web.she` | `WebApp`, `Ctx` (`using req: HttpRequest`), middleware, `WebError`, `HttpError`, `Ctx::bind` (`@[path]`, `@[query]`, `@[header]`, `@[json]`, `@[required]`) |
+| `std/pulse.she` | `Pulse`, `PulseApp`, `RequestContext` (`using req: HttpRequest`), middleware, `PulseError`, `HttpError`, `RequestContext::bind` (`@[path]`, `@[query]`, `@[header]`, `@[json]`, `@[required]`) |
 | `std/ws.she` | RFC 6455 WebSocket server (`WsServer`) and client (`Ws::connect`, `WsConn`) |
 | `std/net.she` | Non-blocking UDP sockets (`UdpSocket::bind`, `open`, `send`, `recv`) |
-| `std/raylib.she` | Raylib graphics/audio/input bindings (`Rl::*`, `RL_*`) |
+| `std/raylib.she` | Raylib graphics/audio/input bindings (`Rl::*`, `RL_*`, paired with `std/she_raylib.c`) |
 | `std/tween.she` | `Tween` & `Ease` easing functions |
 | `std/build.she` | `Build`, `BuildTarget`, incremental rebuilds and parallel test runner |
 
@@ -553,7 +558,7 @@ Generated API docs are in [`docs/api/README.md`](docs/api/README.md) (`make docs
 
 ## LSP & Editor Extension
 
-`lsp/she_lsp.she` + `lsp/lsp_io.c` implement an LSP server with live diagnostics, hover, go-to-definition, completions, and document symbols. `vscode-she/` provides syntax highlighting, snippets, and LSP integration for VS Code and Antigravity.
+`lsp/she_lsp.she` + `lsp/lsp_io.c` implement an LSP server with live diagnostics, context-aware `.` and `::` completion, signature help, hover, go-to-definition, find references, rename, document highlight, document & workspace symbols, folding ranges, formatting, and quick-fix code actions. `vscode-she/` provides syntax highlighting, snippets, and LSP integration for VS Code and Antigravity.
 
 ```sh
 ./build/shec build lsp/she_lsp.she -o build/she-lsp lsp/lsp_io.c
@@ -565,11 +570,12 @@ ln -s /path/to/she/vscode-she ~/.vscode/extensions/she-lang
 
 ## Examples
 
-- `examples/web_app.she`: Full-CRUD web app using `std/web.she`
+- `examples/neon_dodge/`: 2D Raylib arcade game (`main.she` + `game.she`) with live `.dylib`/`.so` hot reloading (`--shared` + `std/dl.she`)
+- `examples/pulse_app.she`: Full-CRUD web app using `std/pulse.she`
 - `examples/http_server.she`: `#embed` HTML + `Serde` JSON server
 - `examples/concurrency.she`: `Scope`, `Channel[T]`, `Mutex[T]`, `Thread::parallel_for`
 - `examples/error_handling.she`, `examples/oop.she`, `examples/refs_and_slices.she`, `examples/json_and_serde.she`, `examples/macros_and_comptime.she`, `examples/match.she`, `examples/lisp.she`
-- `examples/editor.she`: Graphical Vim-modal text editor (Raylib + `examples/she_raylib.c`)
+- `examples/editor.she`: Graphical Vim-modal text editor (Raylib + `std/she_raylib.c`)
 - `examples/tanks_server.she` + `examples/tanks_client.she`: Multiplayer arena (`./build/shec tanks`)
 - `examples/fps_arena.she`, `examples/space_invaders.she`, `examples/pong.she`, `examples/dungeon_gui.she`, `examples/raylib_demo.she`
 

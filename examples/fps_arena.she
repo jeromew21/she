@@ -1,6 +1,6 @@
 // 3D First-Person Arena Shooter in she (Raylib 3D)
 // Uses: cstruct + f32/u8/i32 direct Raylib bindings, std/math.she, std/vec.she (+,-,*,/), and tuple destructuring
-// Build: ./build/shec build examples/fps_arena.she -o /tmp/fps_arena examples/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+// Build: ./build/shec build examples/fps_arena.she -o /tmp/fps_arena std/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
 // Run:   /tmp/fps_arena
 
 import "std/raylib.she";
@@ -91,7 +91,7 @@ fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
 }
 
 fn c_rgba(r: Int, g: Int, b: Int, a: Int) RlColor {
-    c: RlColor = { .r = r, .g = g, .b = b, .a = a };
+    c: RlColor = { .r = r as u8, .g = g as u8, .b = b as u8, .a = a as u8 };
     return c;
 }
 
@@ -653,7 +653,7 @@ fn ray_box_norm(orig: Vec3, dir: Vec3, b: BoxCol) (Double, Vec3) {
 }
 
 fn ray_box(orig: Vec3, dir: Vec3, b: BoxCol) Double {
-    (t, _) := ray_box_norm(orig, dir, b);
+    t, _ := ray_box_norm(orig, dir, b);
     return t;
 }
 
@@ -755,7 +755,7 @@ fn fire_weapon(p: Player) Player {
         hit_norm := Vec3::new(0.0, 1.0, 0.0);
         bi := 0;
         while bi < boxes.length() {
-            (wt, wn) := ray_box_norm(cur_orig, cur_dir, boxes[bi]);
+            wt, wn := ray_box_norm(cur_orig, cur_dir, boxes[bi]);
             if wt > 0.0 and wt < best_t {
                 best_t = wt;
                 hit_box_idx = bi;
@@ -978,7 +978,7 @@ fn draw_viewmodel_3d(p: Player) {
         .target = v3f(0.0, 0.0, -1.0),
         .up = v3f(0.0, 1.0, 0.0),
         .fovy = 60.0,
-        .projection = RL_CAMERA_PERSPECTIVE,
+        .projection = RL_CAMERA_PERSPECTIVE as i32,
     };
     BeginMode3D(vm_cam);
 
@@ -1416,7 +1416,7 @@ fn main() {
                         hit_bn := Vec3::new(0.0, 1.0, 0.0);
                         bi := 0;
                         while bi < boxes.length() {
-                            (wt, wn) := ray_box_norm(eb.pos, sdir, boxes[bi]);
+                            wt, wn := ray_box_norm(eb.pos, sdir, boxes[bi]);
                             if wt >= 0.0 and wt <= best_bt {
                                 best_bt = wt;
                                 hit_bi = bi;
@@ -1540,7 +1540,7 @@ fn main() {
             .target = v3f(p.x + look_x, eye_y + look_y, p.z + look_z),
             .up = v3f(0.0, 1.0, 0.0),
             .fovy = 72.0,
-            .projection = RL_CAMERA_PERSPECTIVE,
+            .projection = RL_CAMERA_PERSPECTIVE as i32,
         };
         BeginMode3D(cam);
 

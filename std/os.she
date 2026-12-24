@@ -18,7 +18,23 @@ fn Os::exec(cmd: String) Int {
     return __builtin_os_exec(cmd);
 }
 
+extern fn she_os_exec_parallel(cmds: [String]) Int;
+
+/// Executes a list of shell commands in parallel and returns 0 if all succeed, or the first non-zero exit code.
+///
+/// ```she
+/// rc := Os::exec_parallel(["cc -c a.c -o a.o", "cc -c b.c -o b.o"]);
+/// ```
+fn Os::exec_parallel(cmds: [String]) Int {
+    return she_os_exec_parallel(cmds);
+}
+
 /// Executes a shell command and captures its exit code and output.
+///
+/// ```she
+/// res := Os::exec_output("git rev-parse --short HEAD");
+/// if res.code == 0 { println(res.output); }
+/// ```
 fn Os::exec_output(cmd: String) OsOutput {
     out := __builtin_os_exec_capture(cmd);
     code := __builtin_os_last_exit_code();
@@ -29,23 +45,6 @@ fn Os::exec_output(cmd: String) OsOutput {
 /// Returns the value of environment variable `name`, or `null` if unset.
 fn Os::getenv(name: String) ?String {
     return __builtin_os_getenv(name);
-}
-
-/// Returns the value of environment variable `name`, or `fallback` if unset.
-fn Os::getenv_or(name: String, fallback: String) String {
-    return os_unwrap_str(__builtin_os_getenv(name), fallback);
-}
-
-g_os_tmp_str := "";
-fn os_set_tmp_str(s: String) {
-    g_os_tmp_str = s;
-}
-
-fn os_unwrap_str(v: ?String, fallback: String) String {
-    if v == null { return fallback; }
-    g_os_tmp_str = fallback;
-    os_set_tmp_str?(v);
-    return g_os_tmp_str;
 }
 
 fn Os::setenv(name: String, val: String) Bool {
@@ -81,7 +80,7 @@ fn Os::mkdir_all(path: String) ! Error {
     }
     for idx, p in parts {
         if p == "" { continue; }
-        if idx == 0 and p.length() == 2 and String::at(p, 1) == ":" {
+        if idx == 0 and p.length() == 2 and p[1] == ":" {
             cur = p;
             continue;
         }

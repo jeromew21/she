@@ -59,7 +59,7 @@ WebRoute :: struct {
 }
 ```
 
-_Defined at [`std/web.she:212`](../../std/web.she#L212)_
+_Defined at [`std/web.she:206`](../../std/web.she#L206)_
 
 ### `WebApp` (Struct)
 
@@ -72,7 +72,18 @@ WebApp :: struct {
 }
 ```
 
-_Defined at [`std/web.she:220`](../../std/web.she#L220)_
+_Defined at [`std/web.she:214`](../../std/web.she#L214)_
+
+### `WebErrBody_` (Struct)
+
+```she
+WebErrBody_ :: struct {
+    error: String,
+    status: Int,
+}
+```
+
+_Defined at [`std/web.she:373`](../../std/web.she#L373)_
 
 ## Functions
 
@@ -156,16 +167,6 @@ fn Ctx::param(ctx: Ctx, key: String) String
 
 _Defined at [`std/web.she:70`](../../std/web.she#L70)_
 
-### `Ctx::query_or`
-
-Returns query parameter `key`, or `fallback` if not present.
-
-```she
-fn Ctx::query_or(ctx: Ctx, key: String, fallback: String) String
-```
-
-_Defined at [`std/web.she:75`](../../std/web.she#L75)_
-
 ### `Ctx::set_header`
 
 Sets a response header on `ctx` and returns `ctx` for chaining.
@@ -174,15 +175,7 @@ Sets a response header on `ctx` and returns `ctx` for chaining.
 fn Ctx::set_header(ctx: Ctx, key: String, val: String) Ctx
 ```
 
-_Defined at [`std/web.she:80`](../../std/web.she#L80)_
-
-### `ctx_apply_headers`
-
-```she
-fn ctx_apply_headers(ctx: Ctx, res: HttpResponse) HttpResponse
-```
-
-_Defined at [`std/web.she:85`](../../std/web.she#L85)_
+_Defined at [`std/web.she:75`](../../std/web.she#L75)_
 
 ### `Ctx::text`
 
@@ -192,7 +185,7 @@ Builds a plain-text `HttpResponse`.
 fn Ctx::text(ctx: Ctx, status: Int, body: String) HttpResponse
 ```
 
-_Defined at [`std/web.she:93`](../../std/web.she#L93)_
+_Defined at [`std/web.she:88`](../../std/web.she#L88)_
 
 ### `Ctx::html`
 
@@ -202,7 +195,7 @@ Builds an HTML `HttpResponse`.
 fn Ctx::html(ctx: Ctx, status: Int, body: String) HttpResponse
 ```
 
-_Defined at [`std/web.she:98`](../../std/web.she#L98)_
+_Defined at [`std/web.she:93`](../../std/web.she#L93)_
 
 ### `Ctx::json`
 
@@ -212,24 +205,34 @@ Builds a raw JSON `HttpResponse`.
 fn Ctx::json(ctx: Ctx, status: Int, body: String) HttpResponse
 ```
 
-_Defined at [`std/web.she:103`](../../std/web.she#L103)_
+_Defined at [`std/web.she:98`](../../std/web.she#L98)_
 
 ### `Ctx::json_val[T]`
 
-Serializes `val` to JSON via `Serde::to_json` and returns a JSON `HttpResponse`.
+Serializes `val` to JSON via `Json::encode` and returns a JSON `HttpResponse`.
 
 ```she
 fn Ctx::json_val[T](ctx: Ctx, status: Int, val: T) HttpResponse
 ```
 
-_Defined at [`std/web.she:108`](../../std/web.she#L108)_
+_Defined at [`std/web.she:103`](../../std/web.she#L103)_
 
 ### `Ctx::view`
 
-Renders an HTML template string with `TemplateCtx` and returns 200 HTML.
+Renders an HTML template string with `TemplateContext` and returns 200 HTML.
 
 ```she
-fn Ctx::view(ctx: Ctx, tmpl_src: String, tctx: TemplateCtx) HttpResponse
+fn Ctx::view(ctx: Ctx, tmpl_src: String, tctx: TemplateContext) HttpResponse
+```
+
+_Defined at [`std/web.she:108`](../../std/web.she#L108)_
+
+### `Ctx::view_struct[T]`
+
+Renders an HTML template string directly from any struct `obj` via reflection and returns 200 HTML.
+
+```she
+fn Ctx::view_struct[T](ctx: Ctx, tmpl_src: String, obj: T) HttpResponse
 ```
 
 _Defined at [`std/web.she:113`](../../std/web.she#L113)_
@@ -244,23 +247,15 @@ fn Ctx::redirect(ctx: Ctx, location: String) HttpResponse
 
 _Defined at [`std/web.she:118`](../../std/web.she#L118)_
 
-### `ctx_unwrap_str`
-
-```she
-fn ctx_unwrap_str(s: String, box: [String])
-```
-
-_Defined at [`std/web.she:124`](../../std/web.she#L124)_
-
 ### `Ctx::bind_json[T]`
 
-Parses `ctx.body` into `out` via `Serde::from_json` and checks `@[required]` fields.
+Parses `ctx.body` into `out` via `Json::decode` and checks `@[required]` fields.
 
 ```she
 fn Ctx::bind_json[T](ctx: Ctx, out: T) T ! Error
 ```
 
-_Defined at [`std/web.she:129`](../../std/web.she#L129)_
+_Defined at [`std/web.she:125`](../../std/web.she#L125)_
 
 ### `Ctx::bind[T]`
 
@@ -270,17 +265,27 @@ Binds `@[path]`, `@[query]`, `@[header]`, and JSON body fields into `out`, valid
 fn Ctx::bind[T](ctx: Ctx, out: T) T ! Error
 ```
 
-_Defined at [`std/web.she:155`](../../std/web.she#L155)_
+_Defined at [`std/web.she:151`](../../std/web.she#L151)_
+
+### `WebApp::new`
+
+Creates a new `WebApp`.
+
+```she
+fn WebApp::new() WebApp
+```
+
+_Defined at [`std/web.she:220`](../../std/web.she#L220)_
 
 ### `Web::new`
 
-Creates a new `WebApp`.
+Creates a new `WebApp` (alias for `WebApp::new()`).
 
 ```she
 fn Web::new() WebApp
 ```
 
-_Defined at [`std/web.she:226`](../../std/web.she#L226)_
+_Defined at [`std/web.she:229`](../../std/web.she#L229)_
 
 ### `WebApp::use`
 
@@ -290,15 +295,7 @@ Registers a middleware function wrapping all matched routes.
 fn WebApp::use(app: WebApp, mw: fn(Ctx, fn(Ctx) HttpResponse ! Error) HttpResponse ! Error)
 ```
 
-_Defined at [`std/web.she:235`](../../std/web.she#L235)_
-
-### `web_split_path`
-
-```she
-fn web_split_path(p: String) [String]
-```
-
-_Defined at [`std/web.she:239`](../../std/web.she#L239)_
+_Defined at [`std/web.she:234`](../../std/web.she#L234)_
 
 ### `WebApp::route`
 
@@ -308,17 +305,27 @@ Registers a route for HTTP `method` and `pattern` (supports `:param` and `*rest`
 fn WebApp::route(app: WebApp, method: String, pattern: String, handler: fn(Ctx) HttpResponse ! Error)
 ```
 
-_Defined at [`std/web.she:250`](../../std/web.she#L250)_
+_Defined at [`std/web.she:249`](../../std/web.she#L249)_
 
 ### `WebApp::get`
 
 Registers a `GET` route.
 
 ```she
+import "std/web.she";
+
+app := WebApp::new();
+app.get("/users/:id", |c: Ctx| {
+id := c.param("id");
+return c.text("user " + id);
+});
+```
+
+```she
 fn WebApp::get(app: WebApp, pattern: String, handler: fn(Ctx) HttpResponse ! Error)
 ```
 
-_Defined at [`std/web.she:261`](../../std/web.she#L261)_
+_Defined at [`std/web.she:270`](../../std/web.she#L270)_
 
 ### `WebApp::post`
 
@@ -328,7 +335,7 @@ Registers a `POST` route.
 fn WebApp::post(app: WebApp, pattern: String, handler: fn(Ctx) HttpResponse ! Error)
 ```
 
-_Defined at [`std/web.she:266`](../../std/web.she#L266)_
+_Defined at [`std/web.she:275`](../../std/web.she#L275)_
 
 ### `WebApp::put`
 
@@ -338,7 +345,7 @@ Registers a `PUT` route.
 fn WebApp::put(app: WebApp, pattern: String, handler: fn(Ctx) HttpResponse ! Error)
 ```
 
-_Defined at [`std/web.she:271`](../../std/web.she#L271)_
+_Defined at [`std/web.she:280`](../../std/web.she#L280)_
 
 ### `WebApp::delete`
 
@@ -348,7 +355,7 @@ Registers a `DELETE` route.
 fn WebApp::delete(app: WebApp, pattern: String, handler: fn(Ctx) HttpResponse ! Error)
 ```
 
-_Defined at [`std/web.she:276`](../../std/web.she#L276)_
+_Defined at [`std/web.she:285`](../../std/web.she#L285)_
 
 ### `WebApp::handle_json[Req, Resp]`
 
@@ -358,15 +365,7 @@ Registers a typed route that binds `Req` from `@[path]`/`@[query]`/`@[header]`/J
 fn WebApp::handle_json[Req, Resp](app: WebApp, method: String, pattern: String, make_req: fn() Req, handler: fn(Ctx, Req) Resp ! Error)
 ```
 
-_Defined at [`std/web.she:281`](../../std/web.she#L281)_
-
-### `web_mime_type`
-
-```she
-fn web_mime_type(path: String) String
-```
-
-_Defined at [`std/web.she:289`](../../std/web.she#L289)_
+_Defined at [`std/web.she:290`](../../std/web.she#L290)_
 
 ### `WebApp::static_dir`
 
@@ -376,31 +375,7 @@ Mounts a static file directory under `prefix` (e.g. `"/static"` -> `"./public"`)
 fn WebApp::static_dir(app: WebApp, prefix: String, dir: String)
 ```
 
-_Defined at [`std/web.she:301`](../../std/web.she#L301)_
-
-### `web_match_route`
-
-```she
-fn web_match_route(r: WebRoute, method: String, req_segs: [String], params: Map[String, String]) Bool
-```
-
-_Defined at [`std/web.she:319`](../../std/web.she#L319)_
-
-### `web_run_chain`
-
-```she
-fn web_run_chain(ctx: Ctx, mws: [fn(Ctx, fn(Ctx) HttpResponse ! Error) HttpResponse ! Error], idx: Int, final_handler: fn(Ctx) HttpResponse ! Error) HttpResponse ! Error
-```
-
-_Defined at [`std/web.she:353`](../../std/web.she#L353)_
-
-### `web_error_response`
-
-```she
-fn web_error_response(err: Error) HttpResponse
-```
-
-_Defined at [`std/web.she:363`](../../std/web.she#L363)_
+_Defined at [`std/web.she:310`](../../std/web.she#L310)_
 
 ### `WebApp::dispatch`
 
@@ -410,7 +385,7 @@ Dispatches a single `HttpRequest` through middleware and routes, returning an `H
 fn WebApp::dispatch(app: WebApp, req: HttpRequest) HttpResponse
 ```
 
-_Defined at [`std/web.she:382`](../../std/web.she#L382)_
+_Defined at [`std/web.she:395`](../../std/web.she#L395)_
 
 ### `WebApp::listen_addr`
 
@@ -420,7 +395,7 @@ Starts the HTTP server on `host:port` and serves requests using cooperative fibe
 fn WebApp::listen_addr(app: WebApp, host: String, port: Int)
 ```
 
-_Defined at [`std/web.she:416`](../../std/web.she#L416)_
+_Defined at [`std/web.she:429`](../../std/web.she#L429)_
 
 ### `WebApp::listen`
 
@@ -430,4 +405,4 @@ Starts the HTTP server on `127.0.0.1:port`.
 fn WebApp::listen(app: WebApp, port: Int)
 ```
 
-_Defined at [`std/web.she:425`](../../std/web.she#L425)_
+_Defined at [`std/web.she:438`](../../std/web.she#L438)_

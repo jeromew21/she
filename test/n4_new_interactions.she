@@ -1,0 +1,103 @@
+// 4-way (N choose 4) interaction tests for Ref[T], Slice[T], [T; N], ?T, generics, closures, defer, and try/catch
+import "std/str.she";
+import "std/list.she";
+
+Acc :: interface {
+    fn add_val(self, x: Int);
+    fn total(self) Int;
+}
+
+FixedBox :: struct {
+    buf: Ref[[Int; 4]],
+}
+
+fn FixedBox::add_val(self: FixedBox, x: Int) {
+    sl := self.buf.as_slice();
+    for i in 0..sl.length() {
+        sl[i] = sl[i] + x;
+    }
+}
+
+fn FixedBox::total(self: FixedBox) Int {
+    sum := 0;
+    for v in self.buf.as_slice() {
+        sum = sum + v;
+    }
+    return sum;
+}
+
+// 1) Ref[[T; N]] x Slice[T] x Closure (mutating captured Ref) x Defer
+fn test_ref_slice_closure_defer() String {
+    log: [String] = [];
+    r := Ref::new([1, 2, 3, 4]);
+    apply := fn(start: Int, end: Int, delta: Int) {
+        defer log.append("apply:" + String::from_int(delta));
+        v := r.view(start, end);
+        for i in 0..v.length() {
+            v[i] = v[i] + delta;
+        }
+    };
+    apply(1, 3, 10);
+    return String::from_int(r[0]) + "," + String::from_int(r[1]) + "," + String::from_int(r[2]) + "," + String::from_int(r[3]) + "|" + String::join(log, ",");
+}
+
+// 2) Generic [T: Acc] x Interface x Optional ?[Int; 3] x Try/Catch
+fn apply_opt_to_acc[T: Acc](acc: T, maybe: ?[Int; 3]) Int ! String {
+    arr := maybe ?? [0, 0, 0];
+    if arr[0] < 0 { return "neg"; }
+    for x in arr {
+        acc.add_val(x);
+    }
+    return acc.total();
+}
+
+// 3) Slice[T] x Generic function x Tuple return x Optional ??
+fn split_and_sum[T](s: Slice[T], idx: Int) (?T, Int) {
+    if idx < 0 or idx >= s.length() {
+        return (null, s.length());
+    }
+    return (s[idx], s.length());
+}
+
+// 4) Union x Ref[T] x Match x Defer
+Msg :: union {
+    Bump: Ref[Int],
+    Read: Ref[Int],
+}
+
+fn bump_ref(r: Ref[Int]) Int {
+    r.val = r.val + 5;
+    return r.val;
+}
+
+fn handle_msg(m: Msg, log: [String]) Int {
+    defer log.append("handled");
+    return match m {
+        Bump(r) => bump_ref(r),
+        Read(r) => r.val,
+    };
+}
+
+fn main() {
+    println(test_ref_slice_closure_defer());
+
+    fb: FixedBox = { .buf = Ref::new([1, 1, 1, 1]) };
+    o1: ?[Int; 3] = [2, 3, 0];
+    o2: ?[Int; 3] = [-1, 0, 0];
+    r2a := apply_opt_to_acc(fb, o1) catch -1;
+    r2b := apply_opt_to_acc(fb, o2) catch -99;
+    r2c := apply_opt_to_acc(fb, null) catch -1;
+    printf("%d %d %d\n", r2a, r2b, r2c);
+
+    xs := [10, 20, 30, 40];
+    sl := xs.view(1, 4);
+    v1, len1 := split_and_sum(sl, 1);
+    v2, len2 := split_and_sum(sl, 9);
+    printf("%d %d %d %d\n", v1 ?? -1, len1, v2 ?? -1, len2);
+
+    cnt := Ref::new(10);
+    l4: [String] = [];
+    a := handle_msg(Msg::Bump(cnt), l4);
+    b := handle_msg(Msg::Read(cnt), l4);
+    printf("%d %d %d %s\n", a, b, cnt.val, String::join(l4, ","));
+}

@@ -5,6 +5,7 @@ import "std/json.she";
 
 HOME_TMPL: const = #embed("web/index.html");
 
+@[json]
 StatusPayload :: struct {
     ok: Bool,
     hits: Int,
@@ -15,7 +16,7 @@ StatusPayload :: struct {
 hits := [0];
 
 fn render_home(count: Int, port: Int) String {
-    ctx := TemplateCtx::new()
+    ctx := TemplateContext::new()
         .set("title", "Hello from she!")
         .set_int("port", port)
         .set_int("views", count)

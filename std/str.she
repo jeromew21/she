@@ -6,11 +6,6 @@ fn String::length(s: String) Int {
     return __builtin_str_length(s);
 }
 
-/// Returns the single-character string at index `i`.
-fn String::at(s: String, i: Int) String {
-    return __builtin_str_at(s, i);
-}
-
 /// Returns the substring of `s` from `start` (inclusive) to `end` (exclusive).
 fn String::slice(s: String, start: Int, end: Int) String {
     return __builtin_str_slice(s, start, end);
@@ -37,43 +32,57 @@ fn String::from_char_code(c: Int) String {
     return __builtin_str_from_char_code(c);
 }
 
+/// Converts a `Char` into a single-character UTF-8 `String`.
+fn String::from_char(c: Char) String {
+    return __builtin_char_to_str(c);
+}
+
+/// Decodes the UTF-8 `Char` starting at byte index `idx`.
+fn String::char_at(s: String, idx: Int) Char {
+    return __builtin_str_char_at(s, idx);
+}
+
+/// Returns the Unicode scalar code point of `c`.
+fn Char::to_int(c: Char) Int {
+    return c as Int;
+}
+
+/// Converts a code point `n` into a `Char`.
+fn Char::from_int(n: Int) Char {
+    return n as Char;
+}
+
+/// Returns `true` if `c` is an ASCII digit `'0'..'9'`.
+fn Char::is_digit(c: Char) Bool {
+    return c >= '0' and c <= '9';
+}
+
+/// Returns `true` if `c` is an ASCII letter `'a'..'z'` or `'A'..'Z'`.
+fn Char::is_alpha(c: Char) Bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z');
+}
+
+/// Returns `true` if `c` is an ASCII letter or digit.
+fn Char::is_alnum(c: Char) Bool {
+    return Char::is_alpha(c) or Char::is_digit(c);
+}
+
+/// Returns `true` if `c` is ASCII whitespace.
+fn Char::is_space(c: Char) Bool {
+    return c == ' ' or c == '\t' or c == '\n' or c == '\r';
+}
+
+extern fn she_str_from_int(n: Int) String;
+
+/// Converts an integer `n` to its decimal string representation.
 fn String::from_int(n: Int) String {
-    if n == 0 { return "0"; }
-    v := n;
-    neg := false;
-    if v < 0 {
-        neg = true;
-        v = 0 - v;
-    }
-    res := "";
-    while v > 0 {
-        q := v / 10;
-        r := v - q * 10;
-        res = "0123456789".at(r) + res;
-        v = q;
-    }
-    if neg {
-        res = "-" + res;
-    }
-    return res;
+    return she_str_from_int(n);
 }
 
 fn String::from_bool(b: Bool) String {
     if b { return "true"; }
     return "false";
 }
-
-/// Parses a base-10 integer from `s`.
-fn String::parse_int(s: String) Int {
-    return parse_int(s);
-}
-
-/// Parses a floating-point `Double` from `s`.
-fn String::parse_double(s: String) Double {
-    return parse_double(s);
-}
-
-
 
 fn String::contains(s: String, sub: String) Bool {
     return s.index_of(sub) >= 0;
@@ -108,7 +117,7 @@ fn String::repeat(s: String, count: Int) String {
     return out;
 }
 
-fn is_ws_char(ch: String) Bool {
+fn is_ws_char_(ch: String) Bool {
     c := ch.char_code();
     return c == 32 or c == 9 or c == 10 or c == 13;
 }
@@ -116,7 +125,7 @@ fn is_ws_char(ch: String) Bool {
 fn String::trim_left(s: String) String {
     n := s.length();
     i := 0;
-    while i < n and is_ws_char(s.at(i)) {
+    while i < n and is_ws_char_(s[i]) {
         i += 1;
     }
     return s.slice(i, n);
@@ -124,7 +133,7 @@ fn String::trim_left(s: String) String {
 
 fn String::trim_right(s: String) String {
     i := s.length();
-    while i > 0 and is_ws_char(s.at(i - 1)) {
+    while i > 0 and is_ws_char_(s[i - 1]) {
         i -= 1;
     }
     return s.slice(0, i);
@@ -134,6 +143,14 @@ fn String::trim(s: String) String {
     return s.trim_left().trim_right();
 }
 
+/// Splits `s` on every occurrence of `sep`.
+///
+/// ```she
+/// import "std/str.she";
+///
+/// parts := "a,b,c".split(","); // ["a", "b", "c"]
+/// joined := String::join(parts, " | "); // "a | b | c"
+/// ```
 fn String::split(s: String, sep: String) [String] {
     out: [String] = [];
     n := s.length();
@@ -141,7 +158,7 @@ fn String::split(s: String, sep: String) [String] {
     if m == 0 {
         i := 0;
         while i < n {
-            out.append(s.at(i));
+            out.append(s[i]);
             i += 1;
         }
         return out;
@@ -173,7 +190,7 @@ fn String::to_upper(s: String) String {
     i := 0;
     n := s.length();
     while i < n {
-        ch := s.at(i);
+        ch := s[i];
         code := ch.char_code();
         if code >= 97 and code <= 122 {
             out = out + String::from_char_code(code - 32);
@@ -190,7 +207,7 @@ fn String::to_lower(s: String) String {
     i := 0;
     n := s.length();
     while i < n {
-        ch := s.at(i);
+        ch := s[i];
         code := ch.char_code();
         if code >= 65 and code <= 90 {
             out = out + String::from_char_code(code + 32);

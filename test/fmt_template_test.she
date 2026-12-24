@@ -24,7 +24,7 @@ tmpl := """
     <ul>{{#each items}}<li>{{.}}</li>{{/each}}</ul>
     """;
 
-ctx := TemplateCtx::new()
+ctx := TemplateContext::new()
     .set("title", "<script>alert(1)</script>")
     .set("raw_html", "<b>bold</b>")
     .set_bool("show", true)

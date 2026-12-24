@@ -1,0 +1,9 @@
+fn main() {
+    a := '';
+    b := 'ab';
+    c := b'';
+    d := b'xy';
+    e := b'🚀';
+    x: Char = 'a' + 1;
+    printf("%c\n", "str");
+}

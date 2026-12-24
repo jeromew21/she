@@ -1,0 +1,185 @@
+// N^2 feature interaction matrix:
+// defer x ?? x slicing x match (expr/stmt/union/enum/Int/String/Bool/guards/|)
+// x try/catch x loops x closures x generics x interfaces x tuples x optionals
+import "std/str.she";
+import "std/list.she";
+
+Describable :: interface {
+    fn describe(self) String;
+}
+
+Box :: union {
+    Full: [Int],
+    Empty,
+}
+
+Tag :: enum {
+    Alpha,
+    Beta,
+    Gamma,
+}
+
+Pair :: struct {
+    k: String,
+    v: Int,
+}
+
+fn Pair::describe(p: Pair) String {
+    return p.k + "=" + String::from_int(p.v);
+}
+
+fn unwrap_or(b: Box, fallback: [Int]) [Int] {
+    return match b {
+        Full(x) => x,
+        Empty => fallback,
+    };
+}
+
+fn pick_first[T](xs: [T], fallback: T) T {
+    return match xs.length() {
+        0 => fallback,
+        _ => xs[0],
+    };
+}
+
+fn maybe_pair(ok: Bool) ?Pair {
+    if !ok { return null; }
+    return { .k = "hi", .v = 7 };
+}
+
+fn maybe_int(ok: Bool, val: Int) ?Int {
+    if !ok { return null; }
+    return val;
+}
+
+fn fallible_slice(s: String, fail: Bool) String ! Bool {
+    if fail { return false; }
+    return s[1..4];
+}
+
+// 1. defer x match-expr x try x ?? x slicing
+fn test_defer_match_try_coalesce(log: [String], fail: Bool, opt: ?Int) Int ! Bool {
+    defer log.append("outer_defer");
+    res := match opt ?? 0 {
+        0 => {
+            defer log.append("arm0_defer");
+            return 100;
+        },
+        n if n > 10 => {
+            defer log.append("arm_big_defer");
+            sub := try fallible_slice("abcdef", fail);
+            return sub.length() + n;
+        },
+        _ => 1,
+    };
+    return res;
+}
+
+// 2. defer x loop x match-stmt x break/continue x slicing
+fn test_defer_loop_match() String {
+    log: [String] = [];
+    words := ["skip", "go", "stop", "after"];
+    for idx, w in words[..4] {
+        defer log.append("d" + String::from_int(idx));
+        match w {
+            "skip" => continue,
+            "stop" => break,
+            s if s.length() == 2 => log.append("two:" + s),
+            _ => log.append("other:" + w),
+        }
+    }
+    return String::join(log, ",");
+}
+
+// 3. ?? x struct/list/string/value x chaining x slicing x interface
+fn test_coalesce_matrix() {
+    // Value ?? chain (right-associative) and ?T ?? ?T
+    v := maybe_int(false, 1) ?? maybe_int(false, 2) ?? maybe_int(true, 33) ?? 99;
+    vo := maybe_int(false, 1) ?? maybe_int(true, 44);
+    println(v, ",", vo ?? 0);
+
+    // Ptr struct ?? -> interface call
+    p1 := maybe_pair(true) ?? { .k = "none", .v = 0 };
+    p2 := maybe_pair(false) ?? { .k = "fallback", .v = -1 };
+    items: [Describable] = [p1, p2];
+    for it in items {
+        println(it.describe());
+    }
+
+    // Opt string ?? -> slice -> match expr
+    os: ?String = null;
+    sliced := (os ?? "xxhelloyy")[2..7];
+    tag := match sliced {
+        "world" | "earth" => 1,
+        "hello" => 2,
+        _ => 0,
+    };
+    println(sliced, ":", tag);
+
+    // Opt list ?? -> slice -> loop
+    ol: ?[Int] = null;
+    nums := (ol ?? [5, 10, 15, 20])[1..3];
+    println(nums.length(), ",", nums[0], ",", nums[1]);
+}
+
+// 4. Nested match expressions x generics x tuples x closures
+fn test_nested_match_generics_closures() {
+    b1 := Box::Full([10, 20, 30, 40]);
+    b2 := Box::Empty;
+    s1 := unwrap_or(b1, [0]);
+    s2 := unwrap_or(b2, [99]);
+    println(s1[1..3].length(), ",", pick_first(s1[1..3], 0), ",", pick_first(s2, 0));
+
+    // Closure + match expr + slice
+    pick := fn(t: Tag, n: Int) (String, Int) {
+        lbl := match t {
+            Alpha | Beta if n > 0 => "pos",
+            Alpha | Beta => "nonpos",
+            Gamma => match n {
+                1 | 2 => "g_small",
+                _ => "g_other",
+            },
+        };
+        return (lbl, n * 2);
+    };
+    a, x := pick(Tag::Alpha, 3);
+    b, y := pick(Tag::Gamma, 2);
+    println(a, x, b, y);
+
+    // Match expr as function arg + inside list literal
+    arr := [
+        match true { true => "T", false => "F" },
+        match "ab" { "a" | "ab" => "AB", _ => "X" },
+    ];
+    println(arr[0], arr[1]);
+}
+
+// 5. Out-of-bounds / empty slice clamping x try/catch
+fn test_slice_edge_cases() {
+    s := "abc";
+    println("[", s[10..20], "|", s[2..1], "|", s[..100], "]");
+    xs := [1, 2, 3];
+    println(xs[5..9].length(), xs[2..1].length(), xs[..100].length());
+    ok_s := fallible_slice("wxyz", false) catch "err";
+    bad_s := fallible_slice("wxyz", true) catch "err";
+    println(ok_s, ",", bad_s);
+}
+
+fn main() {
+    l1: [String] = [];
+    r1 := test_defer_match_try_coalesce(l1, false, null) catch -1;
+    println(r1, "|", String::join(l1, ","));
+
+    l2: [String] = [];
+    r2 := test_defer_match_try_coalesce(l2, true, 20) catch -1;
+    println(r2, "|", String::join(l2, ","));
+
+    l3: [String] = [];
+    r3 := test_defer_match_try_coalesce(l3, false, 20) catch -1;
+    println(r3, "|", String::join(l3, ","));
+
+    println(test_defer_loop_match());
+    test_coalesce_matrix();
+    test_nested_match_generics_closures();
+    test_slice_edge_cases();
+}

@@ -1,4 +1,5 @@
 200:<b>Hi World</b>
+200:<b>Hi Struct</b>
 200:user=42,q=ok
 404:{"error":"user not found","status":404}
 200:{"org":"acme","tag":"hw","name":"widget","qty":3}

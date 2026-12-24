@@ -1,0 +1,47 @@
+import "std/str.she";
+
+Printable :: interface {
+    fn format(self) String;
+}
+
+Tag :: interface {
+    fn tag(self) String;
+}
+
+Item :: struct {
+    name: String,
+    id: Int,
+}
+
+fn Item::format(self: Item) String {
+    return self.name + "#" + String::from_int(self.id);
+}
+
+fn Item::tag(self: Item) String {
+    return "item";
+}
+
+fn render[T: Printable](x: T) String {
+    return x.format();
+}
+
+fn render_tagged[T: Printable + Tag](x: T) String {
+    return "[" + x.tag() + "] " + x.format();
+}
+
+Holder[T: Printable] :: struct {
+    val: T,
+}
+
+MaybeBox[T: Printable] :: union {
+    Some: T,
+    None,
+}
+
+fn main() {
+    it: Item = { .name = "widget", .id = 42 };
+    println(render(it));
+    println(render_tagged[Item](it));
+    h: Holder[Item] = { .val = it };
+    println(h.val.format());
+}

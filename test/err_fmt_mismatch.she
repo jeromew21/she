@@ -1,0 +1,3 @@
+fn main() {
+    printf("%-10s %-10fs\n", "foo", "bar");
+}

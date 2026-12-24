@@ -1,0 +1,5 @@
+fn fook(k: Int) {
+    return k;
+}
+
+fook(1);

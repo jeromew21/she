@@ -31,7 +31,7 @@ fn main() {
 
         s.spawn(fn() {
             while true {
-                v := ch.recv_or(-1);
+                v := ch.recv() ?? -1;
                 if v < 0 { break; }
                 total.update(fn(cur: Int) Int { return cur + v; });
             }

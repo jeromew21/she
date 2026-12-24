@@ -1,0 +1,5 @@
+fn inc(x: Int) Int {
+    return x + 1;
+}
+
+println(inc?(5));

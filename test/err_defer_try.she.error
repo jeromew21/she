@@ -1,0 +1,1 @@
+cannot use `try` inside a `defer` block

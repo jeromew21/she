@@ -1,0 +1,6 @@
+fn f() Int {
+    defer {
+        return 1;
+    }
+    return 0;
+}

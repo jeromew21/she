@@ -1,0 +1,93 @@
+LEN: const = 3;
+
+Vec3 :: cstruct {
+    v: [Double; 3],
+}
+
+Holder :: struct {
+    buf: [Int; 3],
+    name: String,
+}
+
+fn sum3(xs: [Int; 3]) Int {
+    total := 0;
+    for x in xs {
+        total += x;
+    }
+    return total;
+}
+
+fn make_pair(a: Int, b: Int) [Int; 2] {
+    return [a, b];
+}
+
+fn main() {
+    a: [Int; 4] = [10, 20, 30, 40];
+    println(a);
+    println(a.length());
+    a[1] = 99;
+    a[2] += 5;
+    println(a[0]);
+    println(a[1]);
+    println(a[2]);
+
+    // Repeat initializers (small & large)
+    z := [0; 4];
+    println(z);
+    big := [7; 20];
+    println(big.length());
+    println(big[0]);
+    println(big[19]);
+
+    // Const expr length
+    c: [Int; LEN + 1] = [5; LEN + 1];
+    println(c.length());
+    println(c[3]);
+
+    // Value semantics
+    b := a;
+    b[0] = 777;
+    println(a[0]);
+    println(b[0]);
+
+    // Equality
+    x: [Int; 3] = [1, 2, 3];
+    y: [Int; 3] = [1, 2, 3];
+    w: [Int; 3] = [1, 2, 4];
+    println(x == y);
+    println(x != w);
+
+    // Iteration with index & value
+    acc := 0;
+    for i, val in x {
+        acc += i * 10 + val;
+    }
+    println(acc);
+
+    // Slicing -> [T]
+    sl := a[1..3];
+    println(sl);
+
+    // Nested fixed-size arrays
+    mat: [[Int; 2]; 2] = [[1, 2], [3, 4]];
+    mat[1][0] = 42;
+    println(mat[1][0]);
+    println(mat[1][1]);
+
+    // Inline in cstruct and struct
+    v: Vec3 = { .v = [1.5, 2.5, 3.5] };
+    println(v.v[1]);
+
+    h: Holder = { .buf = [4, 5, 6], .name = "ok" };
+    h.buf[2] = 60;
+    println(h.buf);
+    println(sum3(h.buf));
+
+    p := make_pair(8, 9);
+    println(p);
+
+    // Optional elements + ??
+    opts: [?Int; 3] = [null, 12, null];
+    println(opts[0] ?? -1);
+    println(opts[1] ?? -1);
+}

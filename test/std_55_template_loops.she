@@ -1,5 +1,5 @@
 import "std/template.she";
-ctx := TemplateCtx::new()
+ctx := TemplateContext::new()
     .set("title", "<Hello>")
     .set_bool("show", true)
     .set_list("items", ["one", "two"]);

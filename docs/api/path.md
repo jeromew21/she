@@ -1,49 +1,124 @@
 # `std/path.she`
 
-std/path.she - Filesystem path manipulation helpers
+std/path.she - Cross-platform filesystem path manipulation helpers
 
 ```she
 import "std/path.she";
 ```
 
+## Types
+
+### `Path` (Struct)
+
+Namespace for cross-platform filesystem path operations.
+
+```she
+Path :: struct {}
+```
+
+_Defined at [`std/path.she:6`](https://github.com/jeromew21/she/blob/main/std/path.she#L6)_
+
 ## Functions
 
-### `path_dir`
+### `Path::sep`
+
+Returns the native path separator (`"\\"` on Windows, `"/"` elsewhere).
+
+```she
+fn Path::sep() String
+```
+
+_Defined at [`std/path.she:9`](https://github.com/jeromew21/she/blob/main/std/path.she#L9)_
+
+### `Path::is_abs`
+
+Returns `true` if `p` is an absolute path (leading `/`, `\`, or Windows drive root like `C:\`).
+
+```she
+fn Path::is_abs(p: String) Bool
+```
+
+_Defined at [`std/path.she:17`](https://github.com/jeromew21/she/blob/main/std/path.she#L17)_
+
+### `Path::dir`
 
 Returns the parent directory of `p` (or `"."` / `"/"`).
 
 ```she
-fn path_dir(p: String) String
+fn Path::dir(p: String) String
 ```
 
-_Defined at [`std/path.she:5`](../../std/path.she#L5)_
+_Defined at [`std/path.she:28`](https://github.com/jeromew21/she/blob/main/std/path.she#L28)_
 
-### `path_base`
+### `Path::base`
 
 Returns the final path component (filename) of `p`.
 
 ```she
-fn path_base(p: String) String
+fn Path::base(p: String) String
 ```
 
-_Defined at [`std/path.she:18`](../../std/path.she#L18)_
+_Defined at [`std/path.she:42`](https://github.com/jeromew21/she/blob/main/std/path.she#L42)_
 
-### `path_ext`
+### `Path::ext`
 
 Returns the file extension (including leading `.`) or `""`.
 
 ```she
-fn path_ext(p: String) String
+fn Path::ext(p: String) String
 ```
 
-_Defined at [`std/path.she:30`](../../std/path.she#L30)_
+_Defined at [`std/path.she:55`](https://github.com/jeromew21/she/blob/main/std/path.she#L55)_
 
-### `path_join`
+### `Path::join`
 
-Joins two path segments with `/` when needed.
+Joins two path segments using the native OS separator (`Path::sep()`).
+If `b` is absolute, `b` is returned directly.
 
 ```she
-fn path_join(a: String, b: String) String
+import "std/path.she";
+
+p := Path::join("src", "main.she"); // "src/main.she" (or "src\\main.she" on Windows)
+print(Path::dir(p));                // "src"
+print(Path::base(p));               // "main.she"
+print(Path::ext(p));                // ".she"
 ```
 
-_Defined at [`std/path.she:43`](../../std/path.she#L43)_
+```she
+fn Path::join(a: String, b: String) String
+```
+
+_Defined at [`std/path.she:78`](https://github.com/jeromew21/she/blob/main/std/path.she#L78)_
+
+### `Path::join_all`
+
+Joins a list of path segments left-to-right using `Path::join`.
+
+```she
+import "std/path.she";
+
+p := Path::join_all(["src", "app", "main.she"]);
+```
+
+```she
+fn Path::join_all(parts: [String]) String
+```
+
+_Defined at [`std/path.she:96`](https://github.com/jeromew21/she/blob/main/std/path.she#L96)_
+
+### `Path::normalize`
+
+Lexically normalizes `p`: collapses repeated separators, resolves `.` and `..`,
+and converts separators to `Path::sep()`.
+
+```she
+import "std/path.she";
+
+clean := Path::normalize("src//app/../lib/./util.she"); // "src/lib/util.she"
+```
+
+```she
+fn Path::normalize(p: String) String
+```
+
+_Defined at [`std/path.she:118`](https://github.com/jeromew21/she/blob/main/std/path.she#L118)_

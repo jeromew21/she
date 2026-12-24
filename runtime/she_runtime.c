@@ -15,14 +15,17 @@
 #define _POSIX_C_SOURCE 200809L
 #include <arpa/inet.h>
 #include <dirent.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
+#include <spawn.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
+extern char **environ;
 #endif
 
 #include "she_runtime.h"
@@ -75,7 +78,10 @@ typedef struct GCTableEntry {
     GCObject *val;
 } GCTableEntry;
 
-#define GC_TOMBSTONE ((void *)(uintptr_t)1)
+typedef struct GCSlab {
+    struct GCSlab *next;
+    GCObject items[4096];
+} GCSlab;
 
 typedef struct GCState {
     GCObject *head;
@@ -90,9 +96,13 @@ typedef struct GCState {
     size_t next_gc;
     bool collecting;
     GCObject *free_nodes;
+    GCSlab *slabs;
+    size_t slab_idx;
+    uintptr_t min_ptr;
+    uintptr_t max_ptr;
 } GCState;
 
-#define GC_MIN_THRESHOLD 4096
+#define GC_MIN_THRESHOLD 65536
 
 static GCState g_gc = {
     .head = NULL,
@@ -107,6 +117,10 @@ static GCState g_gc = {
     .next_gc = GC_MIN_THRESHOLD,
     .collecting = false,
     .free_nodes = NULL,
+    .slabs = NULL,
+    .slab_idx = 4096,
+    .min_ptr = UINTPTR_MAX,
+    .max_ptr = 0,
 };
 
 #ifdef _WIN32
@@ -739,7 +753,7 @@ static void gc_table_rehash(size_t new_cap) {
 
     for (size_t i = 0; i < old_cap; i++) {
         void *k = old_buckets[i].key;
-        if (k != NULL && k != GC_TOMBSTONE) {
+        if (k != NULL) {
             size_t idx = gc_hash_ptr(k) & (new_cap - 1);
             while (g_gc.buckets[idx].key != NULL) {
                 idx = (idx + 1) & (new_cap - 1);
@@ -754,38 +768,31 @@ static void gc_table_rehash(size_t new_cap) {
 
 static void gc_table_insert(void *ptr, GCObject *obj) {
     if (g_gc.bucket_cap == 0) {
-        gc_table_rehash(1024);
-    } else if ((g_gc.bucket_used + 1) * 10 >= g_gc.bucket_cap * 7) {
-        size_t new_cap = (g_gc.count * 2 > g_gc.bucket_cap) ? g_gc.bucket_cap * 2 : g_gc.bucket_cap;
+        gc_table_rehash(16384);
+    } else if ((g_gc.bucket_used + 1) * 2 >= g_gc.bucket_cap) {
+        size_t new_cap = g_gc.bucket_cap * 2;
         gc_table_rehash(new_cap);
     }
     size_t mask = g_gc.bucket_cap - 1;
     size_t idx = gc_hash_ptr(ptr) & mask;
-    size_t first_tomb = (size_t)-1;
     for (;;) {
         void *k = g_gc.buckets[idx].key;
         if (k == NULL) {
-            size_t target = (first_tomb != (size_t)-1) ? first_tomb : idx;
-            if (g_gc.buckets[target].key == NULL) {
-                g_gc.bucket_used++;
-            }
-            g_gc.buckets[target].key = ptr;
-            g_gc.buckets[target].val = obj;
+            g_gc.bucket_used++;
+            g_gc.buckets[idx].key = ptr;
+            g_gc.buckets[idx].val = obj;
             return;
         }
         if (k == ptr) {
             g_gc.buckets[idx].val = obj;
             return;
         }
-        if (k == GC_TOMBSTONE && first_tomb == (size_t)-1) {
-            first_tomb = idx;
-        }
         idx = (idx + 1) & mask;
     }
 }
 
 static GCObject *gc_table_find(void *ptr) {
-    if (g_gc.bucket_cap == 0 || ptr == NULL || ptr == GC_TOMBSTONE) {
+    if (g_gc.bucket_cap == 0 || ptr == NULL) {
         return NULL;
     }
     size_t mask = g_gc.bucket_cap - 1;
@@ -803,7 +810,7 @@ static GCObject *gc_table_find(void *ptr) {
 }
 
 static void gc_table_erase(void *ptr) {
-    if (g_gc.bucket_cap == 0 || ptr == NULL || ptr == GC_TOMBSTONE) {
+    if (g_gc.bucket_cap == 0 || ptr == NULL) {
         return;
     }
     size_t mask = g_gc.bucket_cap - 1;
@@ -814,9 +821,24 @@ static void gc_table_erase(void *ptr) {
             return;
         }
         if (k == ptr) {
-            g_gc.buckets[idx].key = GC_TOMBSTONE;
-            g_gc.buckets[idx].val = NULL;
-            return;
+            /* Backward-shift deletion: zero tombstones */
+            size_t hole = idx;
+            size_t next = (hole + 1) & mask;
+            for (;;) {
+                void *nk = g_gc.buckets[next].key;
+                if (nk == NULL) {
+                    g_gc.buckets[hole].key = NULL;
+                    g_gc.buckets[hole].val = NULL;
+                    g_gc.bucket_used--;
+                    return;
+                }
+                size_t ideal = gc_hash_ptr(nk) & mask;
+                if (((next - ideal) & mask) >= ((next - hole) & mask)) {
+                    g_gc.buckets[hole] = g_gc.buckets[next];
+                    hole = next;
+                }
+                next = (next + 1) & mask;
+            }
         }
         idx = (idx + 1) & mask;
     }
@@ -857,7 +879,8 @@ static void gc_mark_object(GCObject *obj) {
 }
 
 static void gc_mark_ptr(void *p) {
-    if (p == NULL) {
+    uintptr_t up = (uintptr_t)p;
+    if (up < g_gc.min_ptr || up > g_gc.max_ptr || (up & (sizeof(void *) - 1)) != 0) {
         return;
     }
     GCObject *obj = gc_table_find(p);
@@ -908,7 +931,13 @@ static void *gc_register(void *ptr, size_t size, GCObjectKind kind) {
     if (node != NULL) {
         g_gc.free_nodes = node->next;
     } else {
-        node = (GCObject *)malloc(sizeof(GCObject));
+        if (g_gc.slab_idx >= 4096 || g_gc.slabs == NULL) {
+            GCSlab *slab = (GCSlab *)malloc(sizeof(GCSlab));
+            slab->next = g_gc.slabs;
+            g_gc.slabs = slab;
+            g_gc.slab_idx = 0;
+        }
+        node = &g_gc.slabs->items[g_gc.slab_idx++];
     }
     node->ptr = ptr;
     node->size = size;
@@ -916,6 +945,9 @@ static void *gc_register(void *ptr, size_t size, GCObjectKind kind) {
     node->marked = false;
     node->next = g_gc.head;
     g_gc.head = node;
+    uintptr_t up = (uintptr_t)ptr;
+    if (up < g_gc.min_ptr) g_gc.min_ptr = up;
+    if (up > g_gc.max_ptr) g_gc.max_ptr = up;
     gc_table_insert(ptr, node);
     g_gc.count++;
     gc_unlock();
@@ -1110,8 +1142,8 @@ static void she_gc_collect_locked(void) {
         }
     }
 
-    size_t doubled = g_gc.count * 2;
-    g_gc.next_gc = doubled > GC_MIN_THRESHOLD ? doubled : GC_MIN_THRESHOLD;
+    size_t next_thresh = g_gc.count * 2 + g_gc.count / 2;
+    g_gc.next_gc = next_thresh > GC_MIN_THRESHOLD ? next_thresh : GC_MIN_THRESHOLD;
     g_gc.collecting = false;
 }
 
@@ -1228,17 +1260,20 @@ void she_gc_shutdown(void) {
         } else {
             free(cur->ptr);
         }
-        free(cur);
         cur = next;
     }
     g_gc.head = NULL;
-    GCObject *fn = g_gc.free_nodes;
-    while (fn != NULL) {
-        GCObject *next = fn->next;
-        free(fn);
-        fn = next;
-    }
     g_gc.free_nodes = NULL;
+    GCSlab *slab = g_gc.slabs;
+    while (slab != NULL) {
+        GCSlab *next = slab->next;
+        free(slab);
+        slab = next;
+    }
+    g_gc.slabs = NULL;
+    g_gc.slab_idx = 4096;
+    g_gc.min_ptr = UINTPTR_MAX;
+    g_gc.max_ptr = 0;
     free(g_gc.buckets);
     g_gc.buckets = NULL;
     g_gc.bucket_cap = 0;
@@ -1279,6 +1314,12 @@ SheString *she_str_from_cstr(const char *s, int64_t len) {
 SheString *she_str_concat(const SheString *a, const SheString *b) {
     int64_t la = a ? a->length : 0;
     int64_t lb = b ? b->length : 0;
+    if (la == 0 && b != NULL) {
+        return (SheString *)b;
+    }
+    if (lb == 0 && a != NULL) {
+        return (SheString *)a;
+    }
     int64_t total = la + lb;
     SheString *str = (SheString *)malloc(sizeof(SheString) + (size_t)total + 1);
     str->length = total;
@@ -1386,6 +1427,8 @@ SheString *she_str_join(const SheList *parts, const SheString *sep) {
     if (!parts || parts->count <= 0) {
         return she_str_from_cstr("", 0);
     }
+    const SheList * volatile keep_parts = parts;
+    const SheString * volatile keep_sep = sep;
     int64_t n = parts->count;
     SheString **items = (SheString **)parts->data;
     int64_t sep_len = sep ? sep->length : 0;
@@ -1412,6 +1455,8 @@ SheString *she_str_join(const SheList *parts, const SheString *sep) {
         }
     }
     res->data[total] = '\0';
+    (void)keep_parts;
+    (void)keep_sep;
     return res;
 }
 
@@ -1420,10 +1465,102 @@ SheString *she_str_from_charcode(int64_t code) {
     return she_str_from_cstr(&c, 1);
 }
 
-SheString *she_int_to_str(int64_t v) {
+static size_t she_utf8_encode(int32_t cp, char out[4]) {
+    uint32_t u = (uint32_t)cp;
+    if (u < 0x80) {
+        out[0] = (char)u;
+        return 1;
+    } else if (u < 0x800) {
+        out[0] = (char)(0xC0 | (u >> 6));
+        out[1] = (char)(0x80 | (u & 0x3F));
+        return 2;
+    } else if (u < 0x10000) {
+        out[0] = (char)(0xE0 | (u >> 12));
+        out[1] = (char)(0x80 | ((u >> 6) & 0x3F));
+        out[2] = (char)(0x80 | (u & 0x3F));
+        return 3;
+    } else if (u <= 0x10FFFF) {
+        out[0] = (char)(0xF0 | (u >> 18));
+        out[1] = (char)(0x80 | ((u >> 12) & 0x3F));
+        out[2] = (char)(0x80 | ((u >> 6) & 0x3F));
+        out[3] = (char)(0x80 | (u & 0x3F));
+        return 4;
+    }
+    out[0] = '?';
+    return 1;
+}
+
+SheString *she_char_to_str(int32_t cp) {
+    char buf[4];
+    size_t n = she_utf8_encode(cp, buf);
+    return she_str_from_cstr(buf, (int64_t)n);
+}
+
+void she_print_char(int32_t cp) {
+    char buf[4];
+    size_t n = she_utf8_encode(cp, buf);
+    fwrite(buf, 1, n, stdout);
+}
+
+int32_t she_str_char_at(const SheString *s, int64_t idx) {
+    if (!s || !s->data || idx < 0 || idx >= s->length) return 0;
+    const uint8_t *p = (const uint8_t *)s->data + idx;
+    uint8_t b0 = p[0];
+    if (b0 < 0x80) return (int32_t)b0;
+    if ((b0 & 0xE0) == 0xC0 && idx + 1 < s->length) {
+        return (int32_t)(((b0 & 0x1F) << 6) | (p[1] & 0x3F));
+    }
+    if ((b0 & 0xF0) == 0xE0 && idx + 2 < s->length) {
+        return (int32_t)(((b0 & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F));
+    }
+    if ((b0 & 0xF8) == 0xF0 && idx + 3 < s->length) {
+        return (int32_t)(((b0 & 0x07) << 18) | ((p[1] & 0x3F) << 12) | ((p[2] & 0x3F) << 6) | (p[3] & 0x3F));
+    }
+    return (int32_t)b0;
+}
+
+SheString *she_int_to_str(int64_t n) {
+    static SheString small_strs[256];
+    static char small_bufs[256][4];
+    static bool small_inited = false;
+    if (!small_inited) {
+        for (int i = 0; i < 256; i++) {
+            int len = 0;
+            if (i >= 100) {
+                small_bufs[i][len++] = (char)('0' + i / 100);
+                small_bufs[i][len++] = (char)('0' + (i / 10) % 10);
+                small_bufs[i][len++] = (char)('0' + i % 10);
+            } else if (i >= 10) {
+                small_bufs[i][len++] = (char)('0' + i / 10);
+                small_bufs[i][len++] = (char)('0' + i % 10);
+            } else {
+                small_bufs[i][len++] = (char)('0' + i);
+            }
+            small_bufs[i][len] = '\0';
+            small_strs[i].length = len;
+            small_strs[i].data = small_bufs[i];
+        }
+        small_inited = true;
+    }
+    if (n >= 0 && n < 256) {
+        return &small_strs[n];
+    }
     char buf[32];
-    int n = snprintf(buf, sizeof(buf), "%lld", (long long)v);
-    return she_str_from_cstr(buf, n);
+    int pos = 31;
+    buf[pos] = '\0';
+    uint64_t u = (n < 0) ? (uint64_t)(-(n + 1)) + 1ULL : (uint64_t)n;
+    do {
+        buf[--pos] = (char)('0' + (u % 10ULL));
+        u /= 10ULL;
+    } while (u > 0ULL);
+    if (n < 0) {
+        buf[--pos] = '-';
+    }
+    return she_str_from_cstr(buf + pos, (int64_t)(31 - pos));
+}
+
+const char *she_str_from_int(int64_t n) {
+    return she_int_to_str(n)->data;
 }
 
 SheString *she_double_to_str(double v) {
@@ -1436,6 +1573,35 @@ SheString *she_bool_to_str(int8_t v) {
     return v ? she_str_from_cstr("true", 4) : she_str_from_cstr("false", 5);
 }
 
+SheString *she_json_quote_str(SheString *s) {
+    if (!s) return she_str_from_cstr("\"\"", 2);
+    size_t cap = (size_t)s->length * 2 + 4;
+    char *buf = (char *)malloc(cap);
+    size_t out = 0;
+    buf[out++] = '"';
+    for (int64_t i = 0; i < s->length; i++) {
+        unsigned char c = (unsigned char)s->data[i];
+        if (out + 8 >= cap) {
+            cap *= 2;
+            buf = (char *)realloc(buf, cap);
+        }
+        if (c == '"') { buf[out++] = '\\'; buf[out++] = '"'; }
+        else if (c == '\\') { buf[out++] = '\\'; buf[out++] = '\\'; }
+        else if (c == '\n') { buf[out++] = '\\'; buf[out++] = 'n'; }
+        else if (c == '\r') { buf[out++] = '\\'; buf[out++] = 'r'; }
+        else if (c == '\t') { buf[out++] = '\\'; buf[out++] = 't'; }
+        else if (c < 0x20) {
+            out += (size_t)snprintf(buf + out, 8, "\\u%04x", (unsigned int)c);
+        } else {
+            buf[out++] = (char)c;
+        }
+    }
+    buf[out++] = '"';
+    SheString *res = she_str_from_cstr(buf, (int64_t)out);
+    free(buf);
+    return res;
+}
+
 SheList *she_list_new(int64_t elem_size, int64_t initial_count) {
     if (elem_size <= 0) {
         elem_size = 8;
@@ -1443,12 +1609,15 @@ SheList *she_list_new(int64_t elem_size, int64_t initial_count) {
     if (initial_count < 0) {
         initial_count = 0;
     }
-    int64_t cap = initial_count < 4 ? 4 : initial_count;
     SheList *list = (SheList *)malloc(sizeof(SheList));
     list->count = initial_count;
-    list->capacity = cap;
+    list->capacity = initial_count;
     list->elem_size = elem_size;
-    list->data = (uint8_t *)calloc((size_t)cap, (size_t)elem_size);
+    if (initial_count == 0) {
+        list->data = NULL;
+    } else {
+        list->data = (uint8_t *)calloc((size_t)initial_count, (size_t)elem_size);
+    }
     gc_maybe_collect();
     return (SheList *)gc_register(list, sizeof(SheList), GC_LIST);
 }
@@ -1458,7 +1627,7 @@ void she_list_append(SheList *list, const void *elem_ptr) {
         return;
     }
     if (list->count >= list->capacity) {
-        list->capacity *= 2;
+        list->capacity = list->capacity == 0 ? 4 : list->capacity * 2;
         list->data = (uint8_t *)realloc(list->data, (size_t)list->capacity * (size_t)list->elem_size);
     }
     memcpy(list->data + list->count * list->elem_size, elem_ptr, (size_t)list->elem_size);
@@ -1490,6 +1659,13 @@ void she_list_set(SheList *list, int64_t idx, const void *in_ptr, int64_t line) 
     memcpy(list->data + idx * list->elem_size, in_ptr, (size_t)list->elem_size);
 }
 
+void she_array_oob(int64_t idx, int64_t len, int64_t line) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "Array index %lld out of bounds (length %lld)",
+             (long long)idx, (long long)len);
+    runtime_abort(line, buf);
+}
+
 void she_list_delete(SheList *list, int64_t idx) {
     if (!list || idx < 0 || idx >= list->count) {
         return;
@@ -1507,9 +1683,95 @@ int64_t she_list_len(const SheList *list) {
     return list ? list->count : 0;
 }
 
+SheList *she_list_slice(const SheList *list, int64_t start, int64_t end) {
+    if (!list || list->count <= 0) {
+        return she_list_new(list ? list->elem_size : 8, 0);
+    }
+    int64_t lo = start < 0 ? 0 : start;
+    int64_t hi = end > list->count ? list->count : end;
+    if (lo >= hi) {
+        return she_list_new(list->elem_size, 0);
+    }
+    int64_t n = hi - lo;
+    SheList *out = she_list_new(list->elem_size, n);
+    memcpy(out->data, list->data + lo * list->elem_size, (size_t)n * (size_t)list->elem_size);
+    return out;
+}
+
+SheSlice *she_slice_from_list(SheList *list, int64_t start, int64_t end) {
+    int64_t total = list ? list->count : 0;
+    int64_t lo = start < 0 ? 0 : start;
+    int64_t hi = end > total ? total : end;
+    if (lo > hi) {
+        hi = lo;
+    }
+    SheSlice *s = (SheSlice *)she_alloc((int64_t)sizeof(SheSlice));
+    s->owner = (void *)list;
+    s->offset = lo;
+    s->len = hi - lo;
+    s->elem_size = list ? list->elem_size : 8;
+    s->owner_is_list = 1;
+    return s;
+}
+
+SheSlice *she_slice_from_buf(void *owner, int64_t total_len, int64_t elem_size, int64_t start, int64_t end) {
+    int64_t lo = start < 0 ? 0 : start;
+    int64_t hi = end > total_len ? total_len : end;
+    if (lo > hi) {
+        hi = lo;
+    }
+    SheSlice *s = (SheSlice *)she_alloc((int64_t)sizeof(SheSlice));
+    s->owner = owner;
+    s->offset = lo;
+    s->len = hi - lo;
+    s->elem_size = elem_size > 0 ? elem_size : 8;
+    s->owner_is_list = 0;
+    return s;
+}
+
+SheSlice *she_slice_sub(const SheSlice *src, int64_t start, int64_t end) {
+    int64_t total = src ? src->len : 0;
+    int64_t lo = start < 0 ? 0 : start;
+    int64_t hi = end > total ? total : end;
+    if (lo > hi) {
+        hi = lo;
+    }
+    SheSlice *s = (SheSlice *)she_alloc((int64_t)sizeof(SheSlice));
+    s->owner = src ? src->owner : NULL;
+    s->offset = (src ? src->offset : 0) + lo;
+    s->len = hi - lo;
+    s->elem_size = src ? src->elem_size : 8;
+    s->owner_is_list = src ? src->owner_is_list : 0;
+    return s;
+}
+
+int64_t she_slice_len(const SheSlice *s) {
+    return s ? s->len : 0;
+}
+
+void *she_slice_elem_ptr(const SheSlice *s, int64_t idx, int64_t line) {
+    if (!s || idx < 0 || idx >= s->len) {
+        fprintf(stderr, "Runtime error: slice index %lld out of bounds (len %lld) at line %lld\n",
+                (long long)idx, (long long)(s ? s->len : 0), (long long)line);
+        exit(1);
+    }
+    int64_t real_idx = s->offset + idx;
+    if (s->owner_is_list) {
+        SheList *lst = (SheList *)s->owner;
+        if (!lst || real_idx < 0 || real_idx >= lst->count) {
+            fprintf(stderr, "Runtime error: slice backing list index %lld out of bounds (len %lld) at line %lld\n",
+                    (long long)real_idx, (long long)(lst ? lst->count : 0), (long long)line);
+            exit(1);
+        }
+        return lst->data + real_idx * s->elem_size;
+    }
+    return (uint8_t *)s->owner + real_idx * s->elem_size;
+}
+
 void she_print_str(const SheString *s) {
     if (s && s->data) {
         fwrite(s->data, 1, (size_t)s->length, stdout);
+        fflush(stdout);
     }
 }
 
@@ -1842,13 +2104,6 @@ SheList *she_sys_args(void) {
         she_list_append(list, &s);
     }
     return list;
-}
-
-int64_t she_sys_exec(const SheString *cmd) {
-    if (!cmd || !cmd->data) {
-        return -1;
-    }
-    return (int64_t)system(cmd->data);
 }
 
 int64_t she_hash_str(const SheString *s) {
@@ -2230,6 +2485,10 @@ static void fmt_append_arg_default(FmtBuf *b, const SheFmtArg *a) {
     } else if (a->kind == 2) {
         const char *bs = a->i_val ? "true" : "false";
         fmt_buf_append(b, bs, strlen(bs));
+    } else if (a->kind == 4) {
+        char cbuf[4];
+        size_t cn = she_utf8_encode((int32_t)a->i_val, cbuf);
+        fmt_buf_append(b, cbuf, cn);
     } else if (a->kind == 3) {
         const SheString *s = (const SheString *)a->p_val;
         if (s && s->data && s->length > 0) {
@@ -2294,46 +2553,62 @@ SheString *she_sprintf(const SheString *fmt, int64_t argc, const SheFmtArg *argv
             }
         }
         if (i >= n) {
-            fmt_buf_append(&b, f + spec_start, (size_t)(n - spec_start));
-            break;
+            fprintf(stderr, "Runtime error: malformed format string: unterminated specifier\n");
+            exit(1);
         }
         char conv = f[i++];
         if (arg_idx >= argc) {
-            fmt_buf_append(&b, f + spec_start, (size_t)(i - spec_start));
-            continue;
+            fprintf(stderr, "Runtime error: missing argument for format specifier '%%%c'\n", conv);
+            exit(1);
         }
         const SheFmtArg *a = &argv[arg_idx++];
         if (conv == 'v') {
             fmt_append_arg_default(&b, a);
         } else if (conv == 'b') {
+            if (a->kind != 2) {
+                fprintf(stderr, "Runtime error: format specifier '%%b' expects Bool\n");
+                exit(1);
+            }
             const char *bs = a->i_val ? "true" : "false";
             fmt_buf_append(&b, bs, strlen(bs));
         } else if (conv == 's') {
-            if (a->kind == 3) {
-                size_t spec_len = (size_t)(i - spec_start);
-                if (spec_len == 2) {
-                    const SheString *s = (const SheString *)a->p_val;
-                    if (s && s->data && s->length > 0) {
-                        fmt_buf_append(&b, s->data, (size_t)s->length);
-                    }
-                } else if (spec_len < 32) {
-                    char cfmt[34];
-                    memcpy(cfmt, f + spec_start, spec_len);
-                    cfmt[spec_len] = '\0';
-                    const SheString *s = (const SheString *)a->p_val;
-                    const char *cs = (s && s->data) ? s->data : "";
-                    int needed = snprintf(NULL, 0, cfmt, cs);
-                    if (needed > 0) {
-                        char *tmp = (char *)malloc((size_t)needed + 1);
-                        snprintf(tmp, (size_t)needed + 1, cfmt, cs);
-                        fmt_buf_append(&b, tmp, (size_t)needed);
-                        free(tmp);
-                    }
-                }
-            } else {
-                fmt_append_arg_default(&b, a);
+            if (a->kind != 3) {
+                fprintf(stderr, "Runtime error: format specifier '%%s' expects String\n");
+                exit(1);
             }
+            size_t spec_len = (size_t)(i - spec_start);
+            if (spec_len == 2) {
+                const SheString *s = (const SheString *)a->p_val;
+                if (s && s->data && s->length > 0) {
+                    fmt_buf_append(&b, s->data, (size_t)s->length);
+                }
+            } else if (spec_len < 32) {
+                char cfmt[34];
+                memcpy(cfmt, f + spec_start, spec_len);
+                cfmt[spec_len] = '\0';
+                const SheString *s = (const SheString *)a->p_val;
+                const char *cs = (s && s->data) ? s->data : "";
+                int needed = snprintf(NULL, 0, cfmt, cs);
+                if (needed > 0) {
+                    char *tmp = (char *)malloc((size_t)needed + 1);
+                    snprintf(tmp, (size_t)needed + 1, cfmt, cs);
+                    fmt_buf_append(&b, tmp, (size_t)needed);
+                    free(tmp);
+                }
+            }
+        } else if (conv == 'c') {
+            if (a->kind != 4 && a->kind != 0) {
+                fprintf(stderr, "Runtime error: format specifier '%%c' expects Char or u8\n");
+                exit(1);
+            }
+            char cbuf[4];
+            size_t cn = she_utf8_encode((int32_t)a->i_val, cbuf);
+            fmt_buf_append(&b, cbuf, cn);
         } else if (conv == 'd' || conv == 'i' || conv == 'u' || conv == 'x' || conv == 'X' || conv == 'o') {
+            if (a->kind != 0) {
+                fprintf(stderr, "Runtime error: format specifier '%%%c' expects Int\n", conv);
+                exit(1);
+            }
             size_t prefix_len = (size_t)(i - 1 - spec_start);
             if (prefix_len < 24) {
                 char cfmt[32];
@@ -2343,28 +2618,35 @@ SheString *she_sprintf(const SheString *fmt, int64_t argc, const SheFmtArg *argv
                 cfmt[prefix_len + 2] = conv;
                 cfmt[prefix_len + 3] = '\0';
                 char tmp[128];
-                int64_t iv = a->kind == 1 ? (int64_t)a->d_val : a->i_val;
-                int wrote = snprintf(tmp, sizeof(tmp), cfmt, (long long)iv);
+                int wrote = snprintf(tmp, sizeof(tmp), cfmt, (long long)a->i_val);
                 if (wrote > 0) {
                     fmt_buf_append(&b, tmp, (size_t)wrote);
                 }
             }
         } else if (conv == 'f' || conv == 'g' || conv == 'e' || conv == 'F' || conv == 'G' || conv == 'E') {
+            if (a->kind != 1) {
+                fprintf(stderr, "Runtime error: format specifier '%%%c' expects Double\n", conv);
+                exit(1);
+            }
             size_t spec_len = (size_t)(i - spec_start);
             if (spec_len < 28) {
                 char cfmt[32];
                 memcpy(cfmt, f + spec_start, spec_len);
                 cfmt[spec_len] = '\0';
                 char tmp[128];
-                double dv = a->kind == 1 ? a->d_val : (double)a->i_val;
-                int wrote = snprintf(tmp, sizeof(tmp), cfmt, dv);
+                int wrote = snprintf(tmp, sizeof(tmp), cfmt, a->d_val);
                 if (wrote > 0) {
                     fmt_buf_append(&b, tmp, (size_t)wrote);
                 }
             }
         } else {
-            fmt_buf_append(&b, f + spec_start, (size_t)(i - spec_start));
+            fprintf(stderr, "Runtime error: unknown format specifier '%%%c'\n", conv);
+            exit(1);
         }
+    }
+    if (arg_idx < argc) {
+        fprintf(stderr, "Runtime error: too many arguments for format string\n");
+        exit(1);
     }
 
     SheString *res = she_str_from_cstr(b.data ? b.data : "", (int64_t)b.len);
@@ -2566,17 +2848,115 @@ int64_t she_os_exec(const SheString *cmd) {
     if (!cmd || !cmd->data) {
         return -1;
     }
+#ifdef _WIN32
+    she_gc_enter_blocking();
     int st = system(cmd->data);
+    she_gc_leave_blocking();
     if (st < 0) {
         return -1;
     }
-#ifdef _WIN32
     return (int64_t)st;
 #else
+    char *argv[] = { (char *)"sh", (char *)"-c", (char *)cmd->data, NULL };
+    pid_t pid = -1;
+    if (posix_spawn(&pid, "/bin/sh", NULL, NULL, argv, environ) != 0) {
+        return -1;
+    }
+    int st = 0;
+    she_gc_enter_blocking();
+    pid_t w = waitpid(pid, &st, 0);
+    she_gc_leave_blocking();
+    if (w < 0) {
+        return -1;
+    }
     if (WIFEXITED(st)) {
         return (int64_t)WEXITSTATUS(st);
     }
     return -1;
+#endif
+}
+
+int64_t she_os_exec_parallel(const SheList *cmds) {
+    if (!cmds || cmds->count <= 0) {
+        return 0;
+    }
+    int64_t n = cmds->count;
+    SheString **items = (SheString **)(void *)cmds->data;
+#ifdef _WIN32
+    HANDLE *procs = (HANDLE *)malloc((size_t)n * sizeof(HANDLE));
+    if (!procs) return -1;
+    int64_t rc = 0;
+    for (int64_t i = 0; i < n; i++) {
+        SheString *cmd = items[i];
+        const char *cstr = (cmd && cmd->data) ? cmd->data : "";
+        size_t clen = strlen(cstr);
+        char *cmdline = (char *)malloc(clen + 16);
+        if (!cmdline) { procs[i] = NULL; rc = -1; continue; }
+        memcpy(cmdline, "cmd.exe /c ", 11);
+        memcpy(cmdline + 11, cstr, clen + 1);
+        STARTUPINFOA si;
+        PROCESS_INFORMATION pi;
+        ZeroMemory(&si, sizeof(si));
+        si.cb = sizeof(si);
+        ZeroMemory(&pi, sizeof(pi));
+        if (!CreateProcessA(NULL, cmdline, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+            procs[i] = NULL;
+            rc = -1;
+        } else {
+            CloseHandle(pi.hThread);
+            procs[i] = pi.hProcess;
+        }
+        free(cmdline);
+    }
+    she_gc_enter_blocking();
+    for (int64_t i = 0; i < n; i++) {
+        if (procs[i]) {
+            WaitForSingleObject(procs[i], INFINITE);
+            DWORD code = 0;
+            if (GetExitCodeProcess(procs[i], &code)) {
+                if (code != 0 && rc == 0) rc = (int64_t)code;
+            } else if (rc == 0) {
+                rc = -1;
+            }
+            CloseHandle(procs[i]);
+        }
+    }
+    she_gc_leave_blocking();
+    free(procs);
+    return rc;
+#else
+    pid_t *pids = (pid_t *)malloc((size_t)n * sizeof(pid_t));
+    if (!pids) return -1;
+    int64_t rc = 0;
+    for (int64_t i = 0; i < n; i++) {
+        SheString *cmd = items[i];
+        const char *cstr = (cmd && cmd->data) ? cmd->data : "";
+        char *argv[] = { (char *)"sh", (char *)"-c", (char *)cstr, NULL };
+        pid_t pid = -1;
+        if (posix_spawn(&pid, "/bin/sh", NULL, NULL, argv, environ) != 0) {
+            pids[i] = -1;
+            rc = -1;
+        } else {
+            pids[i] = pid;
+        }
+    }
+    she_gc_enter_blocking();
+    for (int64_t i = 0; i < n; i++) {
+        if (pids[i] > 0) {
+            int st = 0;
+            if (waitpid(pids[i], &st, 0) < 0) {
+                if (rc == 0) rc = -1;
+            } else if (WIFEXITED(st)) {
+                int code = WEXITSTATUS(st);
+                if (code != 0 && rc == 0) rc = (int64_t)code;
+            } else if (rc == 0) {
+                rc = -1;
+            }
+        }
+    }
+    she_gc_leave_blocking();
+    free(pids);
+    return rc;
 #endif
 }
 
@@ -2830,4 +3210,190 @@ int8_t she_atomic_cas(int64_t handle, int64_t expected, int64_t desired) {
     }
     int64_t exp = expected;
     return __atomic_compare_exchange_n((int64_t *)(intptr_t)handle, &exp, desired, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) ? 1 : 0;
+}
+
+int64_t she_stdout_isatty(void) {
+#ifdef _WIN32
+    return _isatty(_fileno(stdout)) ? 1 : 0;
+#else
+    return isatty(1) ? 1 : 0;
+#endif
+}
+
+int8_t she_stderr_isatty(void) {
+#ifdef _WIN32
+    return _isatty(_fileno(stderr)) ? 1 : 0;
+#else
+    return isatty(2) ? 1 : 0;
+#endif
+}
+
+void she_eprint(const SheString *s) {
+    if (s && s->data) {
+        fwrite(s->data, 1, (size_t)s->length, stderr);
+        fflush(stderr);
+    }
+}
+
+static volatile int g_prog_active = 0;
+static char g_prog_msg[256] = "";
+static int64_t g_prog_start_ms = 0;
+static int g_prog_thread_started = 0;
+#ifdef _WIN32
+static CRITICAL_SECTION g_prog_lock;
+static INIT_ONCE g_prog_lock_once = INIT_ONCE_STATIC_INIT;
+static HANDLE g_prog_thread = NULL;
+static BOOL CALLBACK prog_lock_init_cb(PINIT_ONCE once, PVOID param, PVOID *ctx) {
+    (void)once; (void)param; (void)ctx;
+    InitializeCriticalSection(&g_prog_lock);
+    return TRUE;
+}
+static void prog_lock(void) {
+    InitOnceExecuteOnce(&g_prog_lock_once, prog_lock_init_cb, NULL, NULL);
+    EnterCriticalSection(&g_prog_lock);
+}
+static void prog_unlock(void) {
+    LeaveCriticalSection(&g_prog_lock);
+}
+#else
+static pthread_mutex_t g_prog_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_t g_prog_thread;
+static void prog_lock(void) { pthread_mutex_lock(&g_prog_lock); }
+static void prog_unlock(void) { pthread_mutex_unlock(&g_prog_lock); }
+#endif
+
+static void prog_copy_msg(const SheString *msg) {
+    if (!msg || !msg->data) {
+        g_prog_msg[0] = '\0';
+        return;
+    }
+    size_t n = (size_t)msg->length;
+    if (n >= sizeof(g_prog_msg)) {
+        n = sizeof(g_prog_msg) - 1;
+    }
+    memcpy(g_prog_msg, msg->data, n);
+    g_prog_msg[n] = '\0';
+}
+
+#ifdef _WIN32
+static DWORD WINAPI she_progress_worker(LPVOID arg) {
+#else
+static void *she_progress_worker(void *arg) {
+#endif
+    (void)arg;
+    static const char *frames[10] = {
+        "\xe2\xa0\x8b", "\xe2\xa0\x99", "\xe2\xa0\xb9", "\xe2\xa0\xb8", "\xe2\xa0\xbc",
+        "\xe2\xa0\xb4", "\xe2\xa0\xa6", "\xe2\xa0\xa7", "\xe2\xa0\x87", "\xe2\xa0\x8f"
+    };
+    int frame = 0;
+    for (;;) {
+        prog_lock();
+        if (!g_prog_active) {
+            prog_unlock();
+            break;
+        }
+        char msg_copy[256];
+        memcpy(msg_copy, g_prog_msg, sizeof(msg_copy));
+        int64_t elapsed_ms = she_time_now_ms() - g_prog_start_ms;
+        prog_unlock();
+
+        int64_t tenths = elapsed_ms / 100;
+        fprintf(stderr, "\r\x1b[2K\x1b[36m%s\x1b[0m %s \x1b[2m(%lld.%llds)\x1b[0m",
+                frames[frame % 10], msg_copy, (long long)(tenths / 10), (long long)(tenths % 10));
+        fflush(stderr);
+        frame++;
+        she_time_sleep_ms(80);
+    }
+#ifdef _WIN32
+    return 0;
+#else
+    return NULL;
+#endif
+}
+
+void she_progress_start(const SheString *msg) {
+    she_progress_stop();
+    prog_lock();
+    prog_copy_msg(msg);
+    g_prog_start_ms = she_time_now_ms();
+    g_prog_active = 1;
+    prog_unlock();
+#ifdef _WIN32
+    g_prog_thread = CreateThread(NULL, 0, she_progress_worker, NULL, 0, NULL);
+    g_prog_thread_started = (g_prog_thread != NULL);
+#else
+    g_prog_thread_started = (pthread_create(&g_prog_thread, NULL, she_progress_worker, NULL) == 0);
+#endif
+}
+
+void she_progress_update(const SheString *msg) {
+    prog_lock();
+    prog_copy_msg(msg);
+    prog_unlock();
+}
+
+void she_progress_stop(void) {
+    prog_lock();
+    int was_started = g_prog_thread_started;
+    g_prog_active = 0;
+    g_prog_thread_started = 0;
+    prog_unlock();
+    if (was_started) {
+#ifdef _WIN32
+        WaitForSingleObject(g_prog_thread, INFINITE);
+        CloseHandle(g_prog_thread);
+        g_prog_thread = NULL;
+#else
+        pthread_join(g_prog_thread, NULL);
+#endif
+        fprintf(stderr, "\r\x1b[2K");
+        fflush(stderr);
+    }
+}
+
+int64_t she_dl_open(const char *path) {
+    if (!path) return 0;
+#ifdef _WIN32
+    HMODULE h = LoadLibraryA(path);
+    return (int64_t)(uintptr_t)h;
+#else
+    void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    return (int64_t)(uintptr_t)h;
+#endif
+}
+
+int64_t she_dl_sym(int64_t handle, const char *name) {
+    if (handle == 0 || !name) return 0;
+#ifdef _WIN32
+    FARPROC p = GetProcAddress((HMODULE)(uintptr_t)handle, name);
+    return (int64_t)(uintptr_t)p;
+#else
+    void *p = dlsym((void *)(uintptr_t)handle, name);
+    return (int64_t)(uintptr_t)p;
+#endif
+}
+
+void she_dl_close(int64_t handle) {
+    if (handle == 0) return;
+#ifdef _WIN32
+    FreeLibrary((HMODULE)(uintptr_t)handle);
+#else
+    dlclose((void *)(uintptr_t)handle);
+#endif
+}
+
+const char *she_dl_error(void) {
+#ifdef _WIN32
+    return "";
+#else
+    const char *e = dlerror();
+    return e ? e : "";
+#endif
+}
+
+int64_t she_dl_call1(int64_t fn_addr, void *arg0) {
+    if (fn_addr == 0) return 0;
+    typedef int64_t (*SheDlFn1)(void *, void *);
+    SheDlFn1 f = (SheDlFn1)(uintptr_t)fn_addr;
+    return f(NULL, arg0);
 }

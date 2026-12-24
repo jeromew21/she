@@ -20,7 +20,7 @@ UdpPacket :: struct {
 }
 ```
 
-_Defined at [`std/net.she:6`](../../std/net.she#L6)_
+_Defined at [`std/net.she:7`](https://github.com/jeromew21/she/blob/main/std/net.she#L7)_
 
 ### `UdpSocket` (Struct)
 
@@ -34,7 +34,7 @@ UdpSocket :: struct {
 }
 ```
 
-_Defined at [`std/net.she:13`](../../std/net.she#L13)_
+_Defined at [`std/net.she:14`](https://github.com/jeromew21/she/blob/main/std/net.she#L14)_
 
 ## Functions
 
@@ -43,10 +43,22 @@ _Defined at [`std/net.she:13`](../../std/net.she#L13)_
 Binds a UDP socket to `host:port` (pass `0` for an ephemeral port).
 
 ```she
+import "std/net.she";
+
+srv := try UdpSocket::bind("127.0.0.1", 0);
+cli := try UdpSocket::open();
+try cli.send_to("ping", "127.0.0.1", srv.port());
+pkt := try srv.recv_from(1024);
+print(pkt.data); // "ping"
+srv.close();
+cli.close();
+```
+
+```she
 fn UdpSocket::bind(host: String, port: Int) UdpSocket ! Error
 ```
 
-_Defined at [`std/net.she:20`](../../std/net.she#L20)_
+_Defined at [`std/net.she:33`](https://github.com/jeromew21/she/blob/main/std/net.she#L33)_
 
 ### `UdpSocket::open`
 
@@ -56,7 +68,7 @@ Opens an unbound UDP client socket.
 fn UdpSocket::open() UdpSocket ! Error
 ```
 
-_Defined at [`std/net.she:31`](../../std/net.she#L31)_
+_Defined at [`std/net.she:44`](https://github.com/jeromew21/she/blob/main/std/net.she#L44)_
 
 ### `UdpSocket::port`
 
@@ -64,7 +76,7 @@ _Defined at [`std/net.she:31`](../../std/net.she#L31)_
 fn UdpSocket::port(s: UdpSocket) Int
 ```
 
-_Defined at [`std/net.she:40`](../../std/net.she#L40)_
+_Defined at [`std/net.she:53`](https://github.com/jeromew21/she/blob/main/std/net.she#L53)_
 
 ### `UdpSocket::send`
 
@@ -72,7 +84,7 @@ _Defined at [`std/net.she:40`](../../std/net.she#L40)_
 fn UdpSocket::send(s: UdpSocket, host: String, port: Int, data: String) Int ! Error
 ```
 
-_Defined at [`std/net.she:44`](../../std/net.she#L44)_
+_Defined at [`std/net.she:57`](https://github.com/jeromew21/she/blob/main/std/net.she#L57)_
 
 ### `UdpSocket::recv`
 
@@ -80,7 +92,7 @@ _Defined at [`std/net.she:44`](../../std/net.she#L44)_
 fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) ?UdpPacket
 ```
 
-_Defined at [`std/net.she:55`](../../std/net.she#L55)_
+_Defined at [`std/net.she:68`](https://github.com/jeromew21/she/blob/main/std/net.she#L68)_
 
 ### `UdpSocket::close`
 
@@ -88,4 +100,4 @@ _Defined at [`std/net.she:55`](../../std/net.she#L55)_
 fn UdpSocket::close(s: UdpSocket)
 ```
 
-_Defined at [`std/net.she:69`](../../std/net.she#L69)_
+_Defined at [`std/net.she:82`](https://github.com/jeromew21/she/blob/main/std/net.she#L82)_

@@ -1,17 +1,13 @@
-/// examples/web_app.she - Flagship `std/web.she` CRUD web app with in-memory store & interactive UI
-import "std/web.she";
+/// examples/pulse_app.she - Flagship `std/pulse.she` CRUD web app with in-memory store & interactive UI
+import "std/pulse.she";
 import "std/time.she";
 
+@[json]
 Note :: struct {
-    @[json = "id"]
     id: Int,
-    @[json = "board"]
     board: String,
-    @[json = "author"]
     author: String,
-    @[json = "title"]
     title: String,
-    @[json = "body"]
     body: String,
 }
 
@@ -20,32 +16,32 @@ CreateNoteReq :: struct {
     board: String,
     @[query = "author"]
     author: String = "anon",
-    @[json = "title", required]
+    @[json, required]
     title: String,
-    @[json = "body"]
+    @[json]
     body: String = "",
 }
 
 UpdateNoteReq :: struct {
     @[path = "id", required]
     id: Int,
-    @[json = "title", required]
+    @[json, required]
     title: String,
-    @[json = "body"]
+    @[json]
     body: String = "",
 }
 
 g_next_id := 3;
 g_notes: [Note] = [
-    { .id = 1, .board = "general", .author = "ada", .title = "Welcome to she-web", .body = "Full CRUD backed by an in-memory store and @[...] reflection." },
+    { .id = 1, .board = "general", .author = "ada", .title = "Welcome to Pulse", .body = "Full CRUD backed by an in-memory store and @[...] reflection." },
     { .id = 2, .board = "ideas", .author = "grace", .title = "Fiber-native HTTP", .body = "Each request runs in a cooperative stackful fiber." },
 ];
 
-fn request_logger(ctx: Ctx, next: fn(Ctx) HttpResponse ! Error) HttpResponse ! Error {
+fn request_logger(req_context: RequestContext, next: fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error {
     t0 := Time::now_ms();
-    ctx.set_header("X-Powered-By", "she-web");
-    res := try next(ctx);
-    printf("[%s] %s -> %d (%dms)\n", ctx.method, ctx.path, res.status, Time::now_ms() - t0);
+    req_context.set_header("X-Powered-By", "Pulse");
+    res := try next(req_context);
+    printf("[%s] %s -> %d (%dms)\n", req_context.method, req_context.path, res.status, Time::now_ms() - t0);
     return res;
 }
 
@@ -55,7 +51,7 @@ INDEX_HTML: const = """
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>she-web Notes CRUD</title>
+  <title>Pulse Notes CRUD</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; padding: 32px 16px; }
@@ -81,8 +77,8 @@ INDEX_HTML: const = """
 </head>
 <body>
   <div class="wrap">
-    <h1>she-web Notes</h1>
-    <p class="sub">Simulated in-memory CRUD powered by <code>std/web.she</code>, <code>@[...]</code> binding, and <code>Json</code></p>
+    <h1>Pulse Notes</h1>
+    <p class="sub">Simulated in-memory CRUD powered by <code>std/pulse.she</code>, <code>@[...]</code> binding, and <code>Json</code></p>
 
     <div class="card">
       <div class="row">
@@ -183,30 +179,26 @@ INDEX_HTML: const = """
 </html>
 """;
 
-fn home_page(ctx: Ctx) HttpResponse ! Error {
-    return ctx.html(200, INDEX_HTML);
+fn home_page(req_context: RequestContext) HttpResponse ! Error {
+    return req_context.html(200, INDEX_HTML);
 }
 
-fn list_notes(ctx: Ctx) HttpResponse ! Error {
-    items: [String] = [];
-    for n in g_notes {
-        items.append(Json::encode(n));
-    }
-    return ctx.json(200, "[" + items.join(",") + "]");
+fn list_notes(req_context: RequestContext) HttpResponse ! Error {
+    return req_context.json_val(200, g_notes);
 }
 
-fn get_note(ctx: Ctx) HttpResponse ! Error {
-    target := parse_int(ctx.param("id"));
-    for n in g_notes {
-        if n.id == target {
-            return ctx.json_val(200, n);
+fn get_note(req_context: RequestContext) HttpResponse ! Error {
+    target := parse_int(req_context.param("id"));
+    for note in g_notes {
+        if note.id == target {
+            return req_context.json_val(200, note);
         }
     }
-    return WebError::not_found("note not found");
+    return PulseError::not_found("note not found");
 }
 
-fn create_note(ctx: Ctx, req: CreateNoteReq) Note ! Error {
-    n: Note = {
+fn create_note(req_context: RequestContext, req: CreateNoteReq) Note ! Error {
+    note: Note = {
         .id = g_next_id,
         .board = req.board,
         .author = req.author,
@@ -214,46 +206,46 @@ fn create_note(ctx: Ctx, req: CreateNoteReq) Note ! Error {
         .body = req.body,
     };
     g_next_id += 1;
-    g_notes.append(n);
-    return n;
+    g_notes.append(note);
+    return note;
 }
 
-fn update_note(ctx: Ctx, req: UpdateNoteReq) Note ! Error {
-    for n in g_notes {
-        if n.id == req.id {
-            n.title = req.title;
-            n.body = req.body;
-            return n;
+fn update_note(req_context: RequestContext, req: UpdateNoteReq) Note ! Error {
+    for note in g_notes {
+        if note.id == req.id {
+            note.title = req.title;
+            note.body = req.body;
+            return note;
         }
     }
-    return WebError::not_found("note not found");
+    return PulseError::not_found("note not found");
 }
 
-fn delete_note(ctx: Ctx) HttpResponse ! Error {
-    target := parse_int(ctx.param("id"));
-    for i, n in g_notes {
-        if n.id == target {
-            g_notes.delete(i);
-            return ctx.json(200, "{\"deleted\":true}");
+fn delete_note(req_context: RequestContext) HttpResponse ! Error {
+    target := parse_int(req_context.param("id"));
+    for pos, note in g_notes {
+        if note.id == target {
+            g_notes.delete(pos);
+            return req_context.json(200, "{\"deleted\":true}");
         }
     }
-    return WebError::not_found("note not found");
+    return PulseError::not_found("note not found");
 }
 
 fn main() {
-    app := Web::new();
+    app := Pulse::new();
     app.use(request_logger);
     app.get("/", home_page);
     app.get("/notes", list_notes);
     app.get("/notes/:id", get_note);
     app.delete("/notes/:id", delete_note);
 
-    WebApp::handle_json[CreateNoteReq, Note](app, "POST", "/boards/:board/notes", fn() CreateNoteReq {
+    PulseApp::handle_json[CreateNoteReq, Note](app, "POST", "/boards/:board/notes", fn() CreateNoteReq {
         r: CreateNoteReq = { .board = "", .title = "" };
         return r;
     }, create_note);
 
-    WebApp::handle_json[UpdateNoteReq, Note](app, "PUT", "/notes/:id", fn() UpdateNoteReq {
+    PulseApp::handle_json[UpdateNoteReq, Note](app, "PUT", "/notes/:id", fn() UpdateNoteReq {
         r: UpdateNoteReq = { .id = 0, .title = "" };
         return r;
     }, update_note);

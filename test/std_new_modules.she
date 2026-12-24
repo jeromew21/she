@@ -1,0 +1,49 @@
+import "std/set.she";
+import "std/regex.she";
+import "std/time.she";
+
+fn main() {
+    // 1. Set[T]
+    s1 := Set::from_list([1, 2, 3, 2, 1]);
+    s2 := Set::from_list([3, 4, 5]);
+    println(s1.len(), s1.has(2), s1.has(9));
+    u := s1.unite(s2);
+    inter := s1.intersect(s2);
+    df := s1.diff(s2);
+    println(u.len(), inter.len(), inter.has(3), df.len(), df.has(1), df.has(3));
+    println(s1.remove(2), s1.len(), s1.has(2));
+
+    // 2. Regex & glob
+    re := Regex::compile("[a-z]+-[0-9]{2,3}") catch {
+        println("REGEX_ERR");
+        return;
+    };
+    println(re.is_match("item-42"), re.is_match("item-1"));
+    m := re.find("pre abc-123 post");
+    mv := m ?? { .start = -1, .end = -1, .text = "" };
+    println(mv.start, mv.end, mv.text);
+    all := re.find_all("a-10 b-200 c-3");
+    println(all.length(), all[0].text, all[1].text);
+    println(re.replace_all("x-11 and y-222", "TAG"));
+
+    re_alt := Regex::compile("^(foo|bar)+$") catch {
+        println("ALT_ERR");
+        return;
+    };
+    println(re_alt.is_match("foobarfoo"), re_alt.is_match("foobaz"));
+
+    println(glob_match("*.she", "main.she"), glob_match("*.she", "main.c"));
+    println(glob_match("test_[0-9]?.txt", "test_4a.txt"), glob_match("test_[0-9]?.txt", "test_ab.txt"));
+
+    // 3. Time DateTime & ISO-8601
+    dt := Time::from_unix_ms(0);
+    println(Time::format_iso(dt));
+    dt2 := Time::parse_iso("2024-02-29T13:45:09.125Z") catch {
+        println("TIME_ERR");
+        return;
+    };
+    println(Time::format_iso_ms(dt2));
+    ms := Time::to_unix_ms(dt2);
+    dt3 := Time::from_unix_ms(ms);
+    println(Time::format_iso_ms(dt3));
+}

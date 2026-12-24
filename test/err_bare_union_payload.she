@@ -1,0 +1,4 @@
+Expr :: union { Num: Int, Empty }
+fn main() {
+    e: Expr = Expr::Num;
+}

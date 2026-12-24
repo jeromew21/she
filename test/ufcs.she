@@ -34,7 +34,7 @@ println(items.length());
 
 word := "hello";
 println(word.length());
-println(word.at(1));
+println(word[1]);
 
 mv1 := Vec2::maybe_pos(5);
 println(mv1.scale?(3).sum?());

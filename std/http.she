@@ -65,7 +65,7 @@ fn HttpRequest::header(req: HttpRequest, name: String) ?String {
     return req.headers.get(name.to_lower());
 }
 
-fn http_status_text(code: Int) String {
+fn http_status_text_(code: Int) String {
     if code == 200 { return "OK"; }
     if code == 201 { return "Created"; }
     if code == 204 { return "No Content"; }
@@ -77,7 +77,7 @@ fn http_status_text(code: Int) String {
     return "OK";
 }
 
-fn http_parse_query(qs: String) Map[String, String] {
+fn http_parse_query_(qs: String) Map[String, String] {
     q := Map::new[String, String]();
     if qs == "" { return q; }
     pairs := qs.split("&");
@@ -167,7 +167,7 @@ fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
     return buf;
 }
 
-fn http_hex_to_int(s: String) Int {
+fn http_hex_to_int_(s: String) Int {
     clean := s.trim().to_lower();
     semi := clean.index_of(";");
     if semi >= 0 {
@@ -191,7 +191,7 @@ fn http_hex_to_int(s: String) Int {
     return val;
 }
 
-fn http_decode_chunked(raw: String) String {
+fn http_decode_chunked_(raw: String) String {
     parts: [String] = [];
     pos := 0;
     n := raw.length();
@@ -199,7 +199,7 @@ fn http_decode_chunked(raw: String) String {
     while pos < n {
         crlf_idx := raw.index_of_from(crlf, pos);
         if crlf_idx < 0 { break; }
-        sz := http_hex_to_int(raw.slice(pos, crlf_idx));
+        sz := http_hex_to_int_(raw.slice(pos, crlf_idx));
         pos = crlf_idx + 2;
         if sz <= 0 { break; }
         end := pos + sz;
@@ -236,7 +236,7 @@ fn http_parse_request(raw: String) HttpRequest {
     qidx := raw_path.index_of("?");
     if qidx >= 0 {
         path = raw_path.slice(0, qidx);
-        q = http_parse_query(raw_path.slice(qidx + 1, raw_path.length()));
+        q = http_parse_query_(raw_path.slice(qidx + 1, raw_path.length()));
     }
 
     for i in 1..lines.length() {
@@ -260,17 +260,17 @@ fn http_parse_request(raw: String) HttpRequest {
     return req;
 }
 
-fn http_format_response(res: HttpResponse) String {
+fn http_format_response_(res: HttpResponse) String {
     crlf := http_crlf();
     parts: [String] = [];
-    parts.append("HTTP/1.1 " + String::from_int(res.status) + " " + http_status_text(res.status) + crlf);
+    parts.append("HTTP/1.1 " + String::from_int(res.status) + " " + http_status_text_(res.status) + crlf);
     has_len := false;
     has_conn := false;
     for k in res.headers.keys() {
         lk := k.to_lower();
         if lk == "content-length" { has_len = true; }
         if lk == "connection" { has_conn = true; }
-        parts.append(k + ": " + res.headers.get_or(k, "") + crlf);
+        parts.append(k + ": " + (res.headers.get(k) ?? "") + crlf);
     }
     if !has_len {
         parts.append("content-length: " + String::from_int(res.body.length()) + crlf);
@@ -283,7 +283,7 @@ fn http_format_response(res: HttpResponse) String {
     return String::join(parts, "");
 }
 
-fn http_parse_response(raw: String) HttpResponse {
+fn http_parse_response_(raw: String) HttpResponse {
     hdrs := Map::new[String, String]();
     if raw == "" {
         err_res: HttpResponse = {
@@ -325,7 +325,7 @@ fn http_parse_response(raw: String) HttpResponse {
         }
     }
     if is_chunked {
-        body = http_decode_chunked(body);
+        body = http_decode_chunked_(body);
     }
     res: HttpResponse = {
         .status = status,
@@ -396,7 +396,7 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
         if lk == "host" { has_host = true; }
         if lk == "connection" { has_conn = true; }
         if lk == "content-length" { has_len = true; }
-        parts.append(k + ": " + headers.get_or(k, "") + crlf);
+        parts.append(k + ": " + (headers.get(k) ?? "") + crlf);
     }
     if !has_host {
         parts.append("Host: " + parsed.host + ":" + String::from_int(parsed.port) + crlf);
@@ -420,9 +420,15 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
 
     raw := http_read_message(fd, true);
     __builtin_net_close(fd);
-    return http_parse_response(raw);
+    return http_parse_response_(raw);
 }
 
+/// Sends an HTTP GET request to `url` and returns the `HttpResponse`.
+///
+/// ```she
+/// res := Http::get("http://127.0.0.1:8080/health");
+/// if res.is_ok() { println(res.body); }
+/// ```
 fn Http::get(url: String) HttpResponse {
     return Http::request("GET", url, Map::new[String, String](), "");
 }
@@ -447,6 +453,14 @@ fn HttpServer::listen_addr(host: String, port: Int) HttpServer {
     return srv;
 }
 
+/// Starts an HTTP server listening on `0.0.0.0:port`.
+///
+/// ```she
+/// srv := HttpServer::listen(8080);
+/// srv.serve(fn(req: HttpRequest) HttpResponse {
+///     return HttpResponse::ok("hello " + req.path);
+/// });
+/// ```
 fn HttpServer::listen(port: Int) HttpServer {
     return HttpServer::listen_addr("127.0.0.1", port);
 }
@@ -475,7 +489,7 @@ fn HttpServer::accept_and_handle(srv: HttpServer, handler: fn(HttpRequest) HttpR
     if raw != "" {
         req := http_parse_request(raw);
         res := handler(req);
-        out := http_format_response(res);
+        out := http_format_response_(res);
         __builtin_net_write(cfd, out);
     }
     __builtin_net_close(cfd);
@@ -497,7 +511,7 @@ fn HttpServer::serve_n(srv: HttpServer, count: Int, handler: fn(HttpRequest) Htt
             if raw != "" {
                 req := http_parse_request(raw);
                 res := handler(req);
-                out := http_format_response(res);
+                out := http_format_response_(res);
                 __builtin_net_write(cfd, out);
             }
             __builtin_net_close(cfd);
@@ -523,12 +537,12 @@ fn HttpServer::serve(srv: HttpServer, handler: fn(HttpRequest) HttpResponse) {
                 }
                 req := http_parse_request(raw);
                 res := handler(req);
-                req_conn := req.headers.get_or("connection", "").to_lower();
+                req_conn := (req.headers.get("connection") ?? "").to_lower();
                 keep := req_conn != "close";
                 if keep and !res.headers.has("connection") and !res.headers.has("Connection") {
                     res.headers.set("Connection", "keep-alive");
                 }
-                out := http_format_response(res);
+                out := http_format_response_(res);
                 if __builtin_net_write(cfd, out) < 0 {
                     break;
                 }
@@ -574,7 +588,7 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
         lk := k.to_lower();
         if lk == "host" { has_host = true; }
         if lk == "content-length" { has_len = true; }
-        parts.append(k + ": " + headers.get_or(k, "") + crlf);
+        parts.append(k + ": " + (headers.get(k) ?? "") + crlf);
     }
     if !has_host {
         parts.append("Host: " + c.host + ":" + String::from_int(c.port) + crlf);
@@ -599,8 +613,8 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
         if wrote >= 0 {
             raw := http_read_message(c.fd, false);
             if raw != "" {
-                res := http_parse_response(raw);
-                if res.headers.get_or("connection", "").to_lower() == "close" {
+                res := http_parse_response_(raw);
+                if (res.headers.get("connection") ?? "").to_lower() == "close" {
                     c.close();
                 }
                 return res;

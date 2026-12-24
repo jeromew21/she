@@ -1,0 +1,144 @@
+// 4-way (N choose 4) feature interaction matrix — stress-testing compiler & runtime
+import "std/str.she";
+import "std/list.she";
+import "std/set.she";
+import "std/regex.she";
+import "std/time.she";
+
+Fmt :: interface {
+    fn fmt(self) String;
+}
+
+Keyed :: interface {
+    fn key(self) String;
+}
+
+Node :: struct {
+    k: String,
+    v: Int,
+}
+
+fn Node::fmt(self: Node) String {
+    return self.k + "#" + String::from_int(self.v);
+}
+
+fn Node::key(self: Node) String {
+    return self.k;
+}
+
+Box[T: Fmt] :: struct {
+    item: T,
+}
+
+Entry :: union {
+    Items: ?[String],
+    Single: ?String,
+    Empty,
+}
+
+fn check_positive(n: Int) Int ! Bool {
+    if n <= 0 { return false; }
+    return n * 10;
+}
+
+// 1) Bounds [T: Fmt + Keyed] x Closure (capturing T) x Defer x Try/Catch
+fn bounded_closure_defer_try[T: Fmt + Keyed](x: T, n: Int, log: [String]) String ! Bool {
+    defer log.append("fn_defer:" + x.key());
+    mk := fn(mult: Int) String {
+        defer log.append("clos_defer:" + x.key());
+        return x.fmt() + "*" + String::from_int(mult);
+    };
+    scaled := try check_positive(n);
+    return mk(scaled);
+}
+
+// 2) Union x ?? x Slice x Match expression
+fn eval_entry(e: Entry) String {
+    return match e {
+        Items(xs) => String::join((xs ?? ["a", "b", "c", "d"])[1..3], "-"),
+        Single(s) => (s ?? "fallback")[..4],
+        Empty => "empty",
+    };
+}
+
+// 3) Set x Regex x DateTime x Defer x For/Continue x Try/Catch
+fn extract_months(lines: [String], log: [String]) Int ! String {
+    defer log.append("extract_done");
+    re := try Regex::compile("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
+    months := Set::new[String]();
+    for i, line in lines {
+        defer log.append("iter" + String::from_int(i));
+        m := re.find(line);
+        if m == null { continue; }
+        matched := m ?? { .start = 0, .end = 0, .text = "" };
+        dt := try Time::parse_iso(matched.text);
+        months.add(Time::format_iso(dt)[..7]);
+    }
+    extra := Set::new[String]();
+    extra.add("2025-01");
+    extra.add("2026-02");
+    both := months.unite(extra);
+    common := months.intersect(extra);
+    return both.len() * 10 + common.len();
+}
+
+// 4) Generic Struct[T: Fmt] x Tuple x Match expression x Sprintf
+fn format_box_pair[T: Fmt](bx: Box[T], code: Int) String {
+    lbl, num := match code {
+        1 | 2 => (bx.item.fmt(), code * 10),
+        k if k > 10 => (bx.item.fmt()[..2], k),
+        _ => ("other", 0),
+    };
+    return sprintf("%04d:%-6s", num, lbl);
+}
+
+// 5) Nested For x Defer x Match stmt x Break/Continue x ??
+fn nested_loop_matrix(opts: [?Int], log: [String]) {
+    for i in 0..2 {
+        defer log.append("out" + String::from_int(i));
+        for j, o in opts {
+            defer log.append("in" + String::from_int(i) + "_" + String::from_int(j));
+            v := o ?? -1;
+            match v {
+                -1 => continue,
+                99 => break,
+                _ if v > 5 => log.append("big:" + String::from_int(v)),
+                _ => log.append("ok:" + String::from_int(v)),
+            }
+        }
+    }
+}
+
+fn main() {
+    // Test 1
+    nd: Node = { .k = "k1", .v = 3 };
+    l1: [String] = [];
+    r1a := bounded_closure_defer_try(nd, 2, l1) catch "err";
+    r1b := bounded_closure_defer_try(nd, 0, l1) catch "err";
+    println(r1a, "|", r1b, "|", String::join(l1, ","));
+
+    // Test 2
+    println(
+        eval_entry(Entry::Items(null)), "|",
+        eval_entry(Entry::Items(["w", "x", "y", "z"])), "|",
+        eval_entry(Entry::Single("abcdef")), "|",
+        eval_entry(Entry::Empty)
+    );
+
+    // Test 3
+    l3: [String] = [];
+    m_score := extract_months(
+        ["ts=2025-01-15T12:00:00Z", "skip_me", "ts=2025-04-01T00:00:00Z", "ts=2025-01-20T08:00:00Z"],
+        l3
+    ) catch -1;
+    println(m_score, "|", String::join(l3, ","));
+
+    // Test 4
+    bx: Box[Node] = { .item = { .k = "alpha", .v = 5 } };
+    println(format_box_pair(bx, 2), "|", format_box_pair(bx, 42));
+
+    // Test 5
+    l5: [String] = [];
+    nested_loop_matrix([null, 3, 8, 99, 1], l5);
+    println(String::join(l5, ","));
+}

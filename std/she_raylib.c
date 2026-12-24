@@ -1,5 +1,6 @@
 #include <math.h>
 #include <raylib.h>
+#include <rlgl.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -58,6 +59,23 @@ static float get_dpi_scale(void) {
     return sx > sy ? sx : sy;
 }
 
+static int64_t g_virt_w = 0;
+static int64_t g_virt_h = 0;
+static bool g_virt_active = false;
+static double g_virt_scale = 1.0;
+static double g_virt_ox = 0.0;
+static double g_virt_oy = 0.0;
+
+static float get_effective_font_scale(void) {
+    float dpi = get_dpi_scale();
+    float vscale = (g_virt_w > 0 && g_virt_h > 0) ? (float)g_virt_scale : 1.0f;
+    float eff = dpi * vscale;
+    float q = ceilf(eff * 2.0f) * 0.5f;
+    if (q < 1.0f) q = 1.0f;
+    if (q > 4.0f) q = 4.0f;
+    return q;
+}
+
 static Font *find_cached_font(int raster_size) {
     for (int i = 0; i < g_font_count; ++i) {
         if (g_fonts[i].raster_size == raster_size) {
@@ -71,10 +89,10 @@ static Font get_font_for_logical_size(int64_t handle, int64_t logical_size) {
     if (handle <= 0 || g_font_path[0] == '\0') {
         return GetFontDefault();
     }
-    float dpi = get_dpi_scale();
-    int raster_size = (int)lroundf((float)logical_size * dpi);
-    if (raster_size < 8) {
-        raster_size = 8;
+    float eff_scale = get_effective_font_scale();
+    int raster_size = (int)lroundf((float)logical_size * eff_scale);
+    if (raster_size < 12) {
+        raster_size = 12;
     }
     Font *cached = find_cached_font(raster_size);
     if (cached) {
@@ -84,7 +102,8 @@ static Font get_font_for_logical_size(int64_t handle, int64_t logical_size) {
     if (f.texture.id == 0) {
         return GetFontDefault();
     }
-    SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
+    GenTextureMipmaps(&f.texture);
+    SetTextureFilter(f.texture, TEXTURE_FILTER_TRILINEAR);
     if (g_font_count >= g_font_cap) {
         int new_cap = g_font_cap == 0 ? 16 : g_font_cap * 2;
         CachedFont *grown = (CachedFont *)realloc(g_fonts, (size_t)new_cap * sizeof(CachedFont));
@@ -127,7 +146,8 @@ int64_t she_load_font(const char *path, int64_t size) {
         if (f.texture.id == 0) {
             return 0;
         }
-        SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
+        GenTextureMipmaps(&f.texture);
+        SetTextureFilter(f.texture, TEXTURE_FILTER_TRILINEAR);
         if (g_font_count >= g_font_cap) {
             int new_cap = g_font_cap == 0 ? 16 : g_font_cap * 2;
             CachedFont *grown = (CachedFont *)realloc(g_fonts, (size_t)new_cap * sizeof(CachedFont));
@@ -165,8 +185,9 @@ void she_draw_text_ex(int64_t font_handle, const char *text, int64_t x, int64_t 
     }
     Font f = get_font_for_logical_size(font_handle, size);
     Color col = unpack_color(color_rgba);
-    float sx = get_dpi_scale_x();
-    float sy = get_dpi_scale_y();
+    float vs = g_virt_active ? (float)g_virt_scale : 1.0f;
+    float sx = get_dpi_scale_x() * vs;
+    float sy = get_dpi_scale_y() * vs;
 
     float scale = (float)size / (float)f.baseSize;
     float cursor_x = (float)x;
@@ -295,15 +316,98 @@ void she_rl_hide_cursor(void) { HideCursor(); }
 void she_rl_show_cursor(void) { ShowCursor(); }
 bool she_rl_is_cursor_hidden(void) { return IsCursorHidden(); }
 
+static void she_rl_update_virtual_metrics(void) {
+    if (g_virt_w <= 0 || g_virt_h <= 0) {
+        g_virt_scale = 1.0;
+        g_virt_ox = 0.0;
+        g_virt_oy = 0.0;
+        return;
+    }
+    double sw = (double)GetScreenWidth();
+    double sh = (double)GetScreenHeight();
+    if (sw <= 0.0 || sh <= 0.0) {
+        g_virt_scale = 1.0;
+        g_virt_ox = 0.0;
+        g_virt_oy = 0.0;
+        return;
+    }
+    double sx = sw / (double)g_virt_w;
+    double sy = sh / (double)g_virt_h;
+    g_virt_scale = (sx < sy) ? sx : sy;
+    if (g_virt_scale <= 0.0001) g_virt_scale = 0.0001;
+    g_virt_ox = (sw - (double)g_virt_w * g_virt_scale) * 0.5;
+    g_virt_oy = (sh - (double)g_virt_h * g_virt_scale) * 0.5;
+}
+
+void she_rl_set_virtual_size(int64_t w, int64_t h) {
+    g_virt_w = w;
+    g_virt_h = h;
+    she_rl_update_virtual_metrics();
+}
+
+void she_rl_set_window_min_size(int64_t w, int64_t h) {
+    SetWindowMinSize((int)w, (int)h);
+}
+
 // --- Drawing, Scissors & Camera2D ---
 
-void she_rl_begin_drawing(void) { BeginDrawing(); }
-void she_rl_end_drawing(void) { EndDrawing(); }
-void she_rl_clear_background(int64_t rgba) { ClearBackground(unpack_color(rgba)); }
-void she_rl_begin_scissor_mode(int64_t x, int64_t y, int64_t w, int64_t h) {
-    BeginScissorMode((int)x, (int)y, (int)w, (int)h);
+void she_rl_begin_drawing(void) {
+    BeginDrawing();
+    if (g_virt_w > 0 && g_virt_h > 0) {
+        she_rl_update_virtual_metrics();
+        ClearBackground((Color){ 10, 12, 18, 255 });
+        int vx = (int)floor(g_virt_ox + 0.5);
+        int vy = (int)floor(g_virt_oy + 0.5);
+        int vw = (int)floor((double)g_virt_w * g_virt_scale + 0.5);
+        int vh = (int)floor((double)g_virt_h * g_virt_scale + 0.5);
+        BeginScissorMode(vx, vy, vw, vh);
+        rlDrawRenderBatchActive();
+        rlPushMatrix();
+        rlTranslatef((float)g_virt_ox, (float)g_virt_oy, 0.0f);
+        rlScalef((float)g_virt_scale, (float)g_virt_scale, 1.0f);
+        g_virt_active = true;
+    } else {
+        g_virt_active = false;
+    }
 }
-void she_rl_end_scissor_mode(void) { EndScissorMode(); }
+void she_rl_end_drawing(void) {
+    if (g_virt_active) {
+        rlDrawRenderBatchActive();
+        rlPopMatrix();
+        EndScissorMode();
+        g_virt_active = false;
+    }
+    EndDrawing();
+}
+void she_rl_clear_background(int64_t rgba) {
+    if (g_virt_active) {
+        DrawRectangle(0, 0, (int)g_virt_w, (int)g_virt_h, unpack_color(rgba));
+    } else {
+        ClearBackground(unpack_color(rgba));
+    }
+}
+void she_rl_begin_scissor_mode(int64_t x, int64_t y, int64_t w, int64_t h) {
+    if (g_virt_active) {
+        int sx = (int)floor(g_virt_ox + (double)x * g_virt_scale + 0.5);
+        int sy = (int)floor(g_virt_oy + (double)y * g_virt_scale + 0.5);
+        int sw = (int)floor((double)w * g_virt_scale + 0.5);
+        int sh = (int)floor((double)h * g_virt_scale + 0.5);
+        BeginScissorMode(sx, sy, sw, sh);
+    } else {
+        BeginScissorMode((int)x, (int)y, (int)w, (int)h);
+    }
+}
+void she_rl_end_scissor_mode(void) {
+    if (g_virt_active) {
+        int vx = (int)floor(g_virt_ox + 0.5);
+        int vy = (int)floor(g_virt_oy + 0.5);
+        int vw = (int)floor((double)g_virt_w * g_virt_scale + 0.5);
+        int vh = (int)floor((double)g_virt_h * g_virt_scale + 0.5);
+        BeginScissorMode(vx, vy, vw, vh);
+    } else {
+        EndScissorMode();
+    }
+}
 void she_rl_begin_mode_2d(double ox, double oy, double tx, double ty, double rot, double zoom) {
     Camera2D cam;
     cam.offset = (Vector2){(float)ox, (float)oy};
@@ -456,10 +560,34 @@ bool she_rl_is_key_up(int64_t key) { return IsKeyUp((int)key); }
 int64_t she_rl_get_key_pressed(void) { return (int64_t)GetKeyPressed(); }
 int64_t she_rl_get_char_pressed(void) { return (int64_t)GetCharPressed(); }
 
-int64_t she_rl_get_mouse_x(void) { return (int64_t)GetMouseX(); }
-int64_t she_rl_get_mouse_y(void) { return (int64_t)GetMouseY(); }
-double she_rl_get_mouse_delta_x(void) { return (double)GetMouseDelta().x; }
-double she_rl_get_mouse_delta_y(void) { return (double)GetMouseDelta().y; }
+int64_t she_rl_get_mouse_x(void) {
+    if (g_virt_w > 0 && g_virt_h > 0) {
+        she_rl_update_virtual_metrics();
+        return (int64_t)floor(((double)GetMouseX() - g_virt_ox) / g_virt_scale + 0.5);
+    }
+    return (int64_t)GetMouseX();
+}
+int64_t she_rl_get_mouse_y(void) {
+    if (g_virt_w > 0 && g_virt_h > 0) {
+        she_rl_update_virtual_metrics();
+        return (int64_t)floor(((double)GetMouseY() - g_virt_oy) / g_virt_scale + 0.5);
+    }
+    return (int64_t)GetMouseY();
+}
+double she_rl_get_mouse_delta_x(void) {
+    if (g_virt_w > 0 && g_virt_h > 0) {
+        she_rl_update_virtual_metrics();
+        return (double)GetMouseDelta().x / g_virt_scale;
+    }
+    return (double)GetMouseDelta().x;
+}
+double she_rl_get_mouse_delta_y(void) {
+    if (g_virt_w > 0 && g_virt_h > 0) {
+        she_rl_update_virtual_metrics();
+        return (double)GetMouseDelta().y / g_virt_scale;
+    }
+    return (double)GetMouseDelta().y;
+}
 void she_rl_set_mouse_position(int64_t x, int64_t y) { SetMousePosition((int)x, (int)y); }
 bool she_rl_is_mouse_button_pressed(int64_t btn) { return IsMouseButtonPressed((int)btn); }
 bool she_rl_is_mouse_button_down(int64_t btn) { return IsMouseButtonDown((int)btn); }

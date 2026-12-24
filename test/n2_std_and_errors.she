@@ -1,0 +1,55 @@
+// N^2 stdlib & language interaction matrix:
+// Set[T] x Regex x glob_match x DateTime x defer x ?? x slicing x match x try/catch x Json
+import "std/set.she";
+import "std/regex.she";
+import "std/time.she";
+import "std/json.she";
+import "std/str.she";
+
+fn parse_and_match_dates(inputs: [String], log: [String]) Int ! String {
+    defer log.append("done_dates");
+    re := try Regex::compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}");
+    seen := Set::new[String]();
+    for raw in inputs {
+        m := re.find(raw);
+        prefix := match (m != null) {
+            false => "none",
+            true => (m ?? { .start = 0, .end = 0, .text = "" }).text,
+        };
+        if prefix != "none" {
+            dt := try Time::parse_iso(raw);
+            seen.add(Time::format_iso(dt)[..10]);
+        }
+    }
+    return seen.len();
+}
+
+fn main() {
+    log: [String] = [];
+    cnt := parse_and_match_dates(
+        ["2025-01-01T00:00:00Z", "2025-01-01T12:30:00Z", "invalid", "2024-12-31T23:59:59Z"],
+        log
+    ) catch -1;
+    println(cnt, "|", String::join(log, ","));
+
+    // Set[String] x slicing x glob_match x match expr
+    files := ["a.she", "b.she", "c.c", "d.she", "a.she"];
+    she_set := Set::new[String]();
+    for f in files[1..] {
+        if glob_match("*.she", f) {
+            she_set.add(f);
+        }
+    }
+    println(she_set.len(), she_set.has("b.she"), she_set.has("a.she"));
+
+    // Json x ?? x Regex x DateTime
+    doc := Json::parse("{\"ts\":\"2026-03-15T08:09:10Z\",\"tags\":[\"alpha\",\"beta\",\"gamma\"]}");
+    ts_str := doc.get("ts").as_str() ?? "1970-01-01T00:00:00Z";
+    dt := Time::parse_iso(ts_str) catch Time::from_unix_ms(0);
+    kind := match dt.month {
+        1 | 2 | 3 => "Q1",
+        4 | 5 | 6 => "Q2",
+        _ => "H2",
+    };
+    println(kind, "|", dt.year, "-", dt.day);
+}

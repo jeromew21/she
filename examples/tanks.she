@@ -1,5 +1,5 @@
 // Wii Play-inspired Tanks in she + Raylib + stdlib
-// Build: ./build/shec build examples/tanks.she -o /tmp/tanks examples/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+// Build: ./build/shec build examples/tanks.she -o /tmp/tanks std/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
 
 import "std/raylib.she";
 import "std/list.she";

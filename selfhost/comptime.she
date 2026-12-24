@@ -53,25 +53,21 @@ fn ct_unwrap_val(opt: ?CtVal) CtVal {
 
 fn ct_error(line: Int, msg: String) {
     ct_had_error = true;
-    if ct_cur_file != "" {
-        println("[Comptime Error] " + ct_cur_file + ":" + String::from_int(line) + ": " + msg);
-    } else {
-        println("[Comptime Error] line " + String::from_int(line) + ": " + msg);
-    }
+    diag_emit("error", msg, ct_cur_file, line, 1, 1, "", "");
 }
 
 fn ct_dirname(path: String) String {
     last := -1;
     n := String::length(path);
     for i in 0..n {
-        if String::at(path, i) == "/" { last = i; }
+        if path[i] == "/" { last = i; }
     }
     if last < 0 { return ""; }
     return String::slice(path, 0, last);
 }
 
 fn ct_resolve_path(path: String) String {
-    if String::length(path) > 0 and String::at(path, 0) == "/" {
+    if String::length(path) > 0 and path[0] == "/" {
         return path;
     }
     dir := ct_dirname(ct_cur_file);
@@ -193,12 +189,12 @@ fn ct_make_ident(name: String, line: Int) Int {
     n := String::length(name);
     i := 0;
     while i < n {
-        if i + 1 < n and String::at(name, i) == ":" and String::at(name, i + 1) == ":" {
+        if i + 1 < n and name[i] == ":" and name[i + 1] == ":" {
             ast_nodes[nd].parts.append(cur);
             cur = "";
             i = i + 2;
         } else {
-            cur = cur + String::at(name, i);
+            cur = cur + name[i];
             i = i + 1;
         }
     }
@@ -459,7 +455,7 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
                 if idx >= 0 and idx < xs.length() { return xs[idx]; }
             },
             Str(s) => {
-                if idx >= 0 and idx < String::length(s) { return CtVal::Str(String::at(s, idx)); }
+                if idx >= 0 and idx < String::length(s) { return CtVal::Str(s[idx]); }
             },
             _ => {},
         }

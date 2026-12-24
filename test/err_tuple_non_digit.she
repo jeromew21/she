@@ -1,0 +1,4 @@
+fn main() {
+    t := (10, "hi");
+    println(t.foo);
+}

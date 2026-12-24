@@ -1,0 +1,573 @@
+/// std/regex.she - Regular expression engine and glob matching
+import "std/str.she";
+import "std/list.she";
+
+RE_LIT: const = 1;
+RE_DOT: const = 2;
+RE_BOL: const = 3;
+RE_EOL: const = 4;
+RE_CLASS: const = 5;
+RE_SEQ: const = 6;
+RE_ALT: const = 7;
+RE_REP: const = 8;
+RE_GROUP: const = 9;
+RE_SHORT: const = 10; // 'd', 'D', 'w', 'W', 's', 'S'
+
+ReNode :: struct {
+    kind: Int,
+    ch: Int,
+    neg: Bool,
+    min_rep: Int,
+    max_rep: Int, // -1 = unbounded
+    ranges_lo: [Int],
+    ranges_hi: [Int],
+    children: [Int],
+}
+
+RegexMatch :: struct {
+    start: Int,
+    end: Int,
+    text: String,
+}
+
+Regex :: struct {
+    pattern: String,
+    nodes: [ReNode],
+    root: Int,
+}
+
+fn re_new_node_(nodes: [ReNode], kind: Int) Int {
+    id := nodes.length();
+    nodes.append({
+        .kind = kind,
+        .ch = 0,
+        .neg = false,
+        .min_rep = 1,
+        .max_rep = 1,
+        .ranges_lo = [],
+        .ranges_hi = [],
+        .children = [],
+    });
+    return id;
+}
+
+fn re_is_digit_(c: Int) Bool {
+    return c >= 48 and c <= 57;
+}
+
+fn re_is_word_(c: Int) Bool {
+    return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95;
+}
+
+fn re_is_space_(c: Int) Bool {
+    return c == 32 or c == 9 or c == 10 or c == 13;
+}
+
+fn re_match_short_(code: Int, c: Int) Bool {
+    if code == 100 { return re_is_digit_(c); }       // 'd'
+    if code == 68  { return !re_is_digit_(c); }      // 'D'
+    if code == 119 { return re_is_word_(c); }        // 'w'
+    if code == 87  { return !re_is_word_(c); }       // 'W'
+    if code == 115 { return re_is_space_(c); }       // 's'
+    if code == 83  { return !re_is_space_(c); }      // 'S'
+    return false;
+}
+
+fn re_parse_alt_(pat: String, pos: [Int], nodes: [ReNode]) Int ! String {
+    alts: [Int] = [];
+    alts.append(try re_parse_seq_(pat, pos, nodes));
+    n := pat.length();
+    while pos[0] < n and pat.byte_at(pos[0]) == 124 { // '|'
+        pos[0] += 1;
+        alts.append(try re_parse_seq_(pat, pos, nodes));
+    }
+    if alts.length() == 1 { return alts[0]; }
+    id := re_new_node_(nodes, RE_ALT);
+    nodes[id].children = alts;
+    return id;
+}
+
+fn re_parse_seq_(pat: String, pos: [Int], nodes: [ReNode]) Int ! String {
+    items: [Int] = [];
+    n := pat.length();
+    while pos[0] < n {
+        c := pat.byte_at(pos[0]);
+        if c == 124 or c == 41 { // '|' or ')'
+            break;
+        }
+        items.append(try re_parse_rep_(pat, pos, nodes));
+    }
+    if items.length() == 1 { return items[0]; }
+    id := re_new_node_(nodes, RE_SEQ);
+    nodes[id].children = items;
+    return id;
+}
+
+fn re_parse_uint_(pat: String, pos: [Int]) Int ! String {
+    n := pat.length();
+    start := pos[0];
+    val := 0;
+    while pos[0] < n and re_is_digit_(pat.byte_at(pos[0])) {
+        val = val * 10 + (pat.byte_at(pos[0]) - 48);
+        pos[0] += 1;
+    }
+    if pos[0] == start {
+        return "expected number in quantifier";
+    }
+    return val;
+}
+
+fn re_parse_rep_(pat: String, pos: [Int], nodes: [ReNode]) Int ! String {
+    atom := try re_parse_atom_(pat, pos, nodes);
+    n := pat.length();
+    while pos[0] < n {
+        c := pat.byte_at(pos[0]);
+        if c == 42 { // '*'
+            pos[0] += 1;
+            r := re_new_node_(nodes, RE_REP);
+            nodes[r].min_rep = 0;
+            nodes[r].max_rep = -1;
+            nodes[r].children.append(atom);
+            atom = r;
+        } else if c == 43 { // '+'
+            pos[0] += 1;
+            r := re_new_node_(nodes, RE_REP);
+            nodes[r].min_rep = 1;
+            nodes[r].max_rep = -1;
+            nodes[r].children.append(atom);
+            atom = r;
+        } else if c == 63 { // '?'
+            pos[0] += 1;
+            r := re_new_node_(nodes, RE_REP);
+            nodes[r].min_rep = 0;
+            nodes[r].max_rep = 1;
+            nodes[r].children.append(atom);
+            atom = r;
+        } else if c == 123 { // '{'
+            pos[0] += 1;
+            lo := try re_parse_uint_(pat, pos);
+            hi := lo;
+            if pos[0] < n and pat.byte_at(pos[0]) == 44 { // ','
+                pos[0] += 1;
+                if pos[0] < n and pat.byte_at(pos[0]) == 125 { // '}'
+                    hi = -1;
+                } else {
+                    hi = try re_parse_uint_(pat, pos);
+                }
+            }
+            if pos[0] >= n or pat.byte_at(pos[0]) != 125 {
+                return "unclosed `{...}` quantifier";
+            }
+            pos[0] += 1;
+            if hi >= 0 and hi < lo {
+                return "invalid `{min,max}` quantifier range";
+            }
+            r := re_new_node_(nodes, RE_REP);
+            nodes[r].min_rep = lo;
+            nodes[r].max_rep = hi;
+            nodes[r].children.append(atom);
+            atom = r;
+        } else {
+            break;
+        }
+    }
+    return atom;
+}
+
+fn re_parse_class_(pat: String, pos: [Int], nodes: [ReNode]) Int ! String {
+    n := pat.length();
+    id := re_new_node_(nodes, RE_CLASS);
+    if pos[0] < n and pat.byte_at(pos[0]) == 94 { // '^'
+        nodes[id].neg = true;
+        pos[0] += 1;
+    }
+    first := true;
+    while pos[0] < n {
+        c := pat.byte_at(pos[0]);
+        if c == 93 and !first { // ']'
+            pos[0] += 1;
+            return id;
+        }
+        first = false;
+        pos[0] += 1;
+        if c == 92 and pos[0] < n { // '\'
+            esc := pat.byte_at(pos[0]);
+            pos[0] += 1;
+            if esc == 100 or esc == 68 or esc == 119 or esc == 87 or esc == 115 or esc == 83 {
+                sn := re_new_node_(nodes, RE_SHORT);
+                nodes[sn].ch = esc;
+                nodes[id].children.append(sn);
+                continue;
+            }
+            if esc == 110 { c = 10; }
+            else if esc == 116 { c = 9; }
+            else if esc == 114 { c = 13; }
+            else { c = esc; }
+        }
+        if pos[0] + 1 < n and pat.byte_at(pos[0]) == 45 and pat.byte_at(pos[0] + 1) != 93 {
+            pos[0] += 1;
+            hi := pat.byte_at(pos[0]);
+            pos[0] += 1;
+            if hi == 92 and pos[0] < n {
+                hi = pat.byte_at(pos[0]);
+                pos[0] += 1;
+            }
+            nodes[id].ranges_lo.append(c);
+            nodes[id].ranges_hi.append(hi);
+        } else {
+            nodes[id].ranges_lo.append(c);
+            nodes[id].ranges_hi.append(c);
+        }
+    }
+    return "unclosed `[...]` character class";
+}
+
+fn re_parse_atom_(pat: String, pos: [Int], nodes: [ReNode]) Int ! String {
+    n := pat.length();
+    if pos[0] >= n {
+        return "unexpected end of regex";
+    }
+    c := pat.byte_at(pos[0]);
+    if c == 40 { // '('
+        pos[0] += 1;
+        inner := try re_parse_alt_(pat, pos, nodes);
+        if pos[0] >= n or pat.byte_at(pos[0]) != 41 {
+            return "unclosed `(` in regex";
+        }
+        pos[0] += 1;
+        g := re_new_node_(nodes, RE_GROUP);
+        nodes[g].children.append(inner);
+        return g;
+    }
+    if c == 91 { // '['
+        pos[0] += 1;
+        return try re_parse_class_(pat, pos, nodes);
+    }
+    if c == 46 { // '.'
+        pos[0] += 1;
+        return re_new_node_(nodes, RE_DOT);
+    }
+    if c == 94 { // '^'
+        pos[0] += 1;
+        return re_new_node_(nodes, RE_BOL);
+    }
+    if c == 36 { // '$'
+        pos[0] += 1;
+        return re_new_node_(nodes, RE_EOL);
+    }
+    if c == 42 or c == 43 or c == 63 or c == 123 {
+        return "quantifier has nothing to repeat";
+    }
+    if c == 92 { // '\'
+        pos[0] += 1;
+        if pos[0] >= n {
+            return "trailing `\\` in regex";
+        }
+        esc := pat.byte_at(pos[0]);
+        pos[0] += 1;
+        if esc == 100 or esc == 68 or esc == 119 or esc == 87 or esc == 115 or esc == 83 {
+            sn := re_new_node_(nodes, RE_SHORT);
+            nodes[sn].ch = esc;
+            return sn;
+        }
+        lit := re_new_node_(nodes, RE_LIT);
+        if esc == 110 { nodes[lit].ch = 10; }
+        else if esc == 116 { nodes[lit].ch = 9; }
+        else if esc == 114 { nodes[lit].ch = 13; }
+        else { nodes[lit].ch = esc; }
+        return lit;
+    }
+    pos[0] += 1;
+    lit := re_new_node_(nodes, RE_LIT);
+    nodes[lit].ch = c;
+    return lit;
+}
+
+/// Compiles a regular expression pattern.
+/// Compiles a regular expression pattern, or returns an error string.
+///
+/// ```she
+/// re := try Regex::compile("[0-9]+");
+/// m := re.find("order #42");
+/// if m != null { println((m ?? { .start = 0, .end = 0, .text = "" }).text); }
+/// ```
+fn Regex::compile(pattern: String) Regex ! String {
+    nodes: [ReNode] = [];
+    pos := [0];
+    root := try re_parse_alt_(pattern, pos, nodes);
+    if pos[0] < pattern.length() {
+        return "unexpected `)` in regex";
+    }
+    return { .pattern = pattern, .nodes = nodes, .root = root };
+}
+
+fn re_match_class_(node: ReNode, nodes: [ReNode], c: Int) Bool {
+    matched := false;
+    for i in 0..node.ranges_lo.length() {
+        if c >= node.ranges_lo[i] and c <= node.ranges_hi[i] {
+            matched = true;
+            break;
+        }
+    }
+    if !matched {
+        for sn_id in node.children {
+            if re_match_short_(nodes[sn_id].ch, c) {
+                matched = true;
+                break;
+            }
+        }
+    }
+    if node.neg { return !matched; }
+    return matched;
+}
+
+fn re_match_here_(nodes: [ReNode], nid: Int, s: String, pos: Int, slen: Int, cont: [Int]) Int {
+    nd := nodes[nid];
+    k := nd.kind;
+    if k == RE_LIT {
+        if pos < slen and s.byte_at(pos) == nd.ch {
+            return re_run_cont_(nodes, cont, s, pos + 1, slen);
+        }
+        return -1;
+    }
+    if k == RE_DOT {
+        if pos < slen and s.byte_at(pos) != 10 {
+            return re_run_cont_(nodes, cont, s, pos + 1, slen);
+        }
+        return -1;
+    }
+    if k == RE_BOL {
+        if pos == 0 {
+            return re_run_cont_(nodes, cont, s, pos, slen);
+        }
+        return -1;
+    }
+    if k == RE_EOL {
+        if pos == slen {
+            return re_run_cont_(nodes, cont, s, pos, slen);
+        }
+        return -1;
+    }
+    if k == RE_SHORT {
+        if pos < slen and re_match_short_(nd.ch, s.byte_at(pos)) {
+            return re_run_cont_(nodes, cont, s, pos + 1, slen);
+        }
+        return -1;
+    }
+    if k == RE_CLASS {
+        if pos < slen and re_match_class_(nd, nodes, s.byte_at(pos)) {
+            return re_run_cont_(nodes, cont, s, pos + 1, slen);
+        }
+        return -1;
+    }
+    if k == RE_GROUP {
+        return re_match_here_(nodes, nd.children[0], s, pos, slen, cont);
+    }
+    if k == RE_ALT {
+        for alt_id in nd.children {
+            res := re_match_here_(nodes, alt_id, s, pos, slen, cont);
+            if res >= 0 { return res; }
+        }
+        return -1;
+    }
+    if k == RE_SEQ {
+        if nd.children.length() == 0 {
+            return re_run_cont_(nodes, cont, s, pos, slen);
+        }
+        next_cont: [Int] = [];
+        i := nd.children.length() - 1;
+        while i >= 1 {
+            next_cont.append(nd.children[i]);
+            i -= 1;
+        }
+        for c in cont {
+            next_cont.append(c);
+        }
+        return re_match_here_(nodes, nd.children[0], s, pos, slen, next_cont);
+    }
+    if k == RE_REP {
+        return re_match_rep_(nodes, nd.children[0], nd.min_rep, nd.max_rep, s, pos, slen, cont);
+    }
+    return -1;
+}
+
+fn re_run_cont_(nodes: [ReNode], cont: [Int], s: String, pos: Int, slen: Int) Int {
+    if cont.length() == 0 { return pos; }
+    last := cont.length() - 1;
+    next_id := cont[last];
+    rest: [Int] = [];
+    for i in 0..last {
+        rest.append(cont[i]);
+    }
+    return re_match_here_(nodes, next_id, s, pos, slen, rest);
+}
+
+fn re_match_rep_(nodes: [ReNode], atom_id: Int, min_r: Int, max_r: Int, s: String, pos: Int, slen: Int, cont: [Int]) Int {
+    positions: [Int] = [pos];
+    cur := pos;
+    count := 0;
+    empty_cont: [Int] = [];
+    while max_r < 0 or count < max_r {
+        nxt := re_match_here_(nodes, atom_id, s, cur, slen, empty_cont);
+        if nxt < 0 or nxt == cur {
+            break;
+        }
+        cur = nxt;
+        count += 1;
+        positions.append(cur);
+    }
+    if count < min_r {
+        return -1;
+    }
+    i := count;
+    while i >= min_r {
+        res := re_run_cont_(nodes, cont, s, positions[i], slen);
+        if res >= 0 { return res; }
+        i -= 1;
+    }
+    return -1;
+}
+
+/// Finds the first match of `re` in `s`, or `null` if not found.
+fn Regex::find(re: Regex, s: String) ?RegexMatch {
+    n := s.length();
+    empty_cont: [Int] = [];
+    for i in 0..(n + 1) {
+        end_pos := re_match_here_(re.nodes, re.root, s, i, n, empty_cont);
+        if end_pos >= 0 {
+            return { .start = i, .end = end_pos, .text = s[i..end_pos] };
+        }
+    }
+    return null;
+}
+
+/// Returns `true` if `re` matches anywhere in `s`.
+fn Regex::is_match(re: Regex, s: String) Bool {
+    return re.find(s) != null;
+}
+
+/// Returns all non-overlapping matches of `re` in `s`.
+fn Regex::find_all(re: Regex, s: String) [RegexMatch] {
+    out: [RegexMatch] = [];
+    n := s.length();
+    empty_cont: [Int] = [];
+    i := 0;
+    while i <= n {
+        end_pos := re_match_here_(re.nodes, re.root, s, i, n, empty_cont);
+        if end_pos >= 0 {
+            out.append({ .start = i, .end = end_pos, .text = s[i..end_pos] });
+            if end_pos > i {
+                i = end_pos;
+            } else {
+                i += 1;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    return out;
+}
+
+/// Replaces the first match of `re` in `s` with `repl`.
+fn Regex::replace(re: Regex, s: String, repl: String) String {
+    m := re.find(s);
+    if m == null { return s; }
+    mv := m ?? { .start = 0, .end = 0, .text = "" };
+    return s[..mv.start] + repl + s[mv.end..];
+}
+
+/// Replaces all non-overlapping matches of `re` in `s` with `repl`.
+fn Regex::replace_all(re: Regex, s: String, repl: String) String {
+    matches := re.find_all(s);
+    if matches.length() == 0 { return s; }
+    out := "";
+    last := 0;
+    for mv in matches {
+        out = out + s[last..mv.start] + repl;
+        last = mv.end;
+    }
+    return out + s[last..];
+}
+
+/// Matches `text` against a shell-style glob pattern (`*`, `?`, `[abc]`, `[a-z]`, `[!...]`).
+fn glob_match(pattern: String, text: String) Bool {
+    pn := pattern.length();
+    tn := text.length();
+    pi := 0;
+    ti := 0;
+    star_pi := -1;
+    star_ti := 0;
+    while ti < tn {
+        if pi < pn and pattern.byte_at(pi) == 63 { // '?'
+            pi += 1;
+            ti += 1;
+        } else if pi < pn and pattern.byte_at(pi) == 42 { // '*'
+            star_pi = pi;
+            star_ti = ti;
+            pi += 1;
+        } else if pi < pn and pattern.byte_at(pi) == 91 { // '['
+            neg := false;
+            j := pi + 1;
+            if j < pn and (pattern.byte_at(j) == 33 or pattern.byte_at(j) == 94) {
+                neg = true;
+                j += 1;
+            }
+            tc := text.byte_at(ti);
+            matched := false;
+            first := true;
+            closed := false;
+            while j < pn {
+                pc := pattern.byte_at(j);
+                if pc == 93 and !first {
+                    closed = true;
+                    j += 1;
+                    break;
+                }
+                first = false;
+                j += 1;
+                if j + 1 < pn and pattern.byte_at(j) == 45 and pattern.byte_at(j + 1) != 93 {
+                    hi := pattern.byte_at(j + 1);
+                    j += 2;
+                    if tc >= pc and tc <= hi { matched = true; }
+                } else {
+                    if tc == pc { matched = true; }
+                }
+            }
+            if !closed {
+                if tc == 91 {
+                    pi += 1;
+                    ti += 1;
+                    continue;
+                }
+            } else {
+                ok := matched;
+                if neg { ok = !matched; }
+                if ok {
+                    pi = j;
+                    ti += 1;
+                    continue;
+                }
+            }
+            if star_pi >= 0 {
+                pi = star_pi + 1;
+                star_ti += 1;
+                ti = star_ti;
+            } else {
+                return false;
+            }
+        } else if pi < pn and pattern.byte_at(pi) == text.byte_at(ti) {
+            pi += 1;
+            ti += 1;
+        } else if star_pi >= 0 {
+            pi = star_pi + 1;
+            star_ti += 1;
+            ti = star_ti;
+        } else {
+            return false;
+        }
+    }
+    while pi < pn and pattern.byte_at(pi) == 42 {
+        pi += 1;
+    }
+    return pi == pn;
+}

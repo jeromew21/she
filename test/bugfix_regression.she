@@ -36,6 +36,7 @@ match j_back {
 }
 
 // 3. JSON & Binary Serde roundtrip with escapes
+@[json]
 Pair :: struct {
     msg: String,
     n: Int,

@@ -1,0 +1,8 @@
+E :: enum { A, B }
+fn main() {
+    x := E::A;
+    match x {
+        _ => {},
+        A => {},
+    }
+}

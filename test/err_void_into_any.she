@@ -1,0 +1,4 @@
+fn nope() {}
+fn main() {
+    println(nope());
+}

@@ -15,11 +15,11 @@ fn FsError::message(e: FsError) String {
     return e.msg + ": " + e.path;
 }
 
-fn fs_set_str_box(s: String, box: [String]) {
-    box[0] = s;
-}
-
-/// Reads an entire file into a `String`, or returns an `Error` if it cannot be opened.
+/// Reads the entire UTF-8 contents of `path`, or returns `FsError`.
+///
+/// ```she
+/// text := Fs::read_file("notes.txt") catch "";
+/// ```
 fn Fs::read_file(path: String) String ! Error {
     res := __builtin_fs_read_file(path);
     if res == null {
@@ -27,9 +27,7 @@ fn Fs::read_file(path: String) String ! Error {
         err: FsError = { .base = b, .path = path };
         return err;
     }
-    box := [""];
-    fs_set_str_box?(res, box);
-    return box[0];
+    return res ?? "";
 }
 
 /// Writes `content` to `path`, returning an `Error` on failure.
@@ -41,10 +39,6 @@ fn Fs::write_file(path: String, content: String) ! Error {
     }
 }
 
-fn fs_set_bytes_box(bs: [Int], box: [[Int]]) {
-    box[0] = bs;
-}
-
 /// Reads an entire file as raw bytes (`[Int]` in `0..255`), or returns an `Error`.
 fn Fs::read_bytes(path: String) [Int] ! Error {
     res := __builtin_fs_read_bytes(path);
@@ -54,9 +48,7 @@ fn Fs::read_bytes(path: String) [Int] ! Error {
         return err;
     }
     empty: [Int] = [];
-    box := [empty];
-    fs_set_bytes_box?(res, box);
-    return box[0];
+    return res ?? empty;
 }
 
 /// Writes raw bytes (`[Int]` in `0..255`) to `path`, returning an `Error` on failure.

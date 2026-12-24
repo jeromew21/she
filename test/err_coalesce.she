@@ -1,0 +1,5 @@
+fn might_fail() Int ! String {
+    return 1;
+}
+
+x := might_fail() ?? 0;

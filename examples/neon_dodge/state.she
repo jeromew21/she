@@ -1,0 +1,64 @@
+/// examples/neon_dodge/state.she - Shared state between the Neon Dodge host and hot-reloaded game library
+
+Orb :: struct {
+    x: Double,
+    y: Double,
+    radius: Double,
+    phase: Double,
+    gold: Bool,
+}
+
+Hazard :: struct {
+    x: Double,
+    y: Double,
+    vx: Double,
+    vy: Double,
+    radius: Double,
+    seeker: Bool,
+    rot: Double,
+}
+
+Particle :: struct {
+    x: Double,
+    y: Double,
+    vx: Double,
+    vy: Double,
+    life: Double,
+    max_life: Double,
+    size: Double,
+    color: Int,
+}
+
+GameState :: struct {
+    width: Int,
+    height: Int,
+
+    px: Double,
+    py: Double,
+    vx: Double,
+    vy: Double,
+    dash_timer: Double,
+    dash_cd: Double,
+    invuln_timer: Double,
+
+    score: Int,
+    best_score: Int,
+    combo: Int,
+    combo_timer: Double,
+    orbs_collected: Int,
+    wave: Int,
+    lives: Int,
+    game_over: Bool,
+    paused: Bool,
+
+    elapsed: Double,
+    shake_timer: Double,
+
+    reload_version: Int,
+    reload_toast_timer: Double,
+    last_error: String,
+
+    orbs: [Orb],
+    hazards: [Hazard],
+    particles: [Particle],
+}

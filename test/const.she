@@ -1,6 +1,6 @@
 x: const = 10;
 y: Int const = 20;
-z: const Int = 30;
+z: Int const = 30;
 println(x + y + z);
 
 a: [Int const] = [1, 2];

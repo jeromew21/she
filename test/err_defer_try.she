@@ -1,0 +1,6 @@
+fn g() Int ! String { return 1; }
+fn f() Int ! String {
+    defer { x := try g(); }
+    return 0;
+}
+fn main() {}

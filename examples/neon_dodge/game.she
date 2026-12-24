@@ -1,0 +1,379 @@
+/// examples/neon_dodge/game.she - Hot-reloadable 2D gameplay & renderer for Neon Dodge
+/// Edit this file while `neon_dodge` is running to see live code changes without losing state!
+import "std/str.she";
+import "std/math.she";
+import "std/rand.she";
+import "std/raylib.she";
+import "state.she";
+
+KEY_A: const = 65;
+KEY_D: const = 68;
+KEY_P: const = 80;
+KEY_S: const = 83;
+KEY_W: const = 87;
+
+fn spawn_burst(st: GameState, x: Double, y: Double, count: Int, color: Int, speed: Double) {
+    for _ in 0..count {
+        ang := Rand::float() * 6.283185;
+        spd := speed * (0.35 + Rand::float() * 0.85);
+        life := 0.25 + Rand::float() * 0.45;
+        p: Particle = {
+            .x = x,
+            .y = y,
+            .vx = Math::cos(ang) * spd,
+            .vy = Math::sin(ang) * spd,
+            .life = life,
+            .max_life = life,
+            .size = 2.0 + Rand::float() * 3.5,
+            .color = color,
+        };
+        st.particles.append(p);
+    }
+}
+
+fn spawn_orb(st: GameState, is_gold: Bool) {
+    pad := 48.0;
+    ox := pad + Rand::float() * ((st.width as Double) - pad * 2.0);
+    oy := 72.0 + Rand::float() * ((st.height as Double) - 72.0 - pad);
+    r := 11.0;
+    if is_gold { r = 13.0; }
+    o: Orb = {
+        .x = ox,
+        .y = oy,
+        .radius = r,
+        .phase = Rand::float() * 6.283185,
+        .gold = is_gold,
+    };
+    st.orbs.append(o);
+}
+
+fn spawn_hazard(st: GameState, is_seeker: Bool) {
+    w := st.width as Double;
+    h := st.height as Double;
+    hx := 40.0 + Rand::float() * (w - 80.0);
+    hy := 80.0 + Rand::float() * (h - 120.0);
+    dx := hx - st.px;
+    dy := hy - st.py;
+    if dx * dx + dy * dy < 160.0 * 160.0 {
+        hx = w - hx;
+        hy = h - hy;
+    }
+    ang := Rand::float() * 6.283185;
+    spd := 145.0 + (st.wave as Double) * 18.0;
+    if is_seeker { spd = 110.0 + (st.wave as Double) * 12.0; }
+    hz: Hazard = {
+        .x = hx,
+        .y = hy,
+        .vx = Math::cos(ang) * spd,
+        .vy = Math::sin(ang) * spd,
+        .radius = 14.0,
+        .seeker = is_seeker,
+        .rot = 0.0,
+    };
+    st.hazards.append(hz);
+}
+
+fn reset_run(st: GameState) {
+    st.px = (st.width as Double) * 0.5;
+    st.py = (st.height as Double) * 0.55;
+    st.vx = 0.0;
+    st.vy = 0.0;
+    st.dash_timer = 0.0;
+    st.dash_cd = 0.0;
+    st.invuln_timer = 1.0;
+    st.score = 0;
+    st.combo = 1;
+    st.combo_timer = 0.0;
+    st.orbs_collected = 0;
+    st.wave = 1;
+    st.lives = 3;
+    st.game_over = false;
+    st.paused = false;
+    st.shake_timer = 0.0;
+    st.orbs = [];
+    st.hazards = [];
+    st.particles = [];
+
+    spawn_orb(st, false);
+    spawn_orb(st, false);
+    spawn_orb(st, true);
+    spawn_hazard(st, false);
+    spawn_hazard(st, false);
+    spawn_hazard(st, true);
+}
+
+@[export]
+fn game_init(st: GameState) Int {
+    Rand::seed(1337);
+    reset_run(st);
+    return 0;
+}
+
+fn update_game(st: GameState, dt: Double) {
+    st.elapsed += dt;
+    if st.reload_toast_timer > 0.0 {
+        st.reload_toast_timer -= dt;
+        if st.reload_toast_timer < 0.0 { st.reload_toast_timer = 0.0; }
+    }
+
+    if Rl::is_key_pressed(KEY_P) {
+        st.paused = !st.paused;
+    }
+    if st.game_over {
+        if Rl::is_key_pressed(RL_KEY_ENTER) {
+            reset_run(st);
+        }
+        return;
+    }
+    if st.paused { return; }
+
+    if st.shake_timer > 0.0 { st.shake_timer -= dt; }
+    if st.invuln_timer > 0.0 { st.invuln_timer -= dt; }
+    if st.dash_cd > 0.0 { st.dash_cd -= dt; }
+    if st.dash_timer > 0.0 { st.dash_timer -= dt; }
+
+    if st.combo_timer > 0.0 {
+        st.combo_timer -= dt;
+        if st.combo_timer <= 0.0 { st.combo = 1; }
+    }
+
+    // Player movement (tweak speed or dash here and save to hot-reload!)
+    ix := 0.0;
+    iy := 0.0;
+    if Rl::is_key_down(KEY_A) or Rl::is_key_down(RL_KEY_LEFT) { ix -= 1.0; }
+    if Rl::is_key_down(KEY_D) or Rl::is_key_down(RL_KEY_RIGHT) { ix += 1.0; }
+    if Rl::is_key_down(KEY_W) or Rl::is_key_down(RL_KEY_UP) { iy -= 1.0; }
+    if Rl::is_key_down(KEY_S) or Rl::is_key_down(RL_KEY_DOWN) { iy += 1.0; }
+
+    ilen := Math::sqrt(ix * ix + iy * iy);
+    if ilen > 0.0 {
+        ix /= ilen;
+        iy /= ilen;
+    }
+
+    if Rl::is_key_pressed(RL_KEY_SPACE) and st.dash_cd <= 0.0 and ilen > 0.0 {
+        st.dash_timer = 0.16;
+        st.dash_cd = 0.85;
+        st.invuln_timer = 0.22;
+        st.vx = ix * 780.0;
+        st.vy = iy * 780.0;
+        spawn_burst(st, st.px, st.py, 14, Rl::rgba(56, 189, 248, 255), 210.0);
+    }
+
+    move_speed := 320.0;
+    if st.dash_timer <= 0.0 {
+        st.vx = ix * move_speed;
+        st.vy = iy * move_speed;
+    } else {
+        spawn_burst(st, st.px, st.py, 2, Rl::rgba(14, 165, 233, 200), 60.0);
+    }
+
+    st.px += st.vx * dt;
+    st.py += st.vy * dt;
+    pr := 13.0;
+    w := st.width as Double;
+    h := st.height as Double;
+    if st.px < pr { st.px = pr; }
+    if st.px > w - pr { st.px = w - pr; }
+    if st.py < 58.0 + pr { st.py = 58.0 + pr; }
+    if st.py > h - pr { st.py = h - pr; }
+
+    // Update orbs & check collection
+    oi := 0;
+    while oi < st.orbs.length() {
+        o := st.orbs[oi];
+        o.phase += dt * 4.5;
+        if Rl::check_collision_circles(st.px, st.py, pr + 4.0, o.x, o.y, o.radius) {
+            pts := 10 * st.combo;
+            col := Rl::rgba(34, 211, 238, 255);
+            if o.gold {
+                pts = 25 * st.combo;
+                col = Rl::rgba(250, 204, 21, 255);
+            }
+            st.score += pts;
+            if st.score > st.best_score { st.best_score = st.score; }
+            st.combo += 1;
+            if st.combo > 8 { st.combo = 8; }
+            st.combo_timer = 2.6;
+            st.orbs_collected += 1;
+            spawn_burst(st, o.x, o.y, 16, col, 220.0);
+
+            was_gold := o.gold;
+            st.orbs.delete(oi);
+            spawn_orb(st, was_gold or (st.orbs_collected % 4 == 0));
+
+            if st.orbs_collected % 5 == 0 {
+                st.wave += 1;
+                spawn_hazard(st, st.wave % 2 == 0);
+                spawn_burst(st, w * 0.5, h * 0.5, 20, Rl::rgba(168, 85, 247, 255), 260.0);
+            }
+            continue;
+        }
+        oi += 1;
+    }
+
+    // Update hazards & check hits
+    for hz in st.hazards {
+        hz.rot += dt * 180.0;
+        if hz.seeker {
+            dx := st.px - hz.x;
+            dy := st.py - hz.y;
+            dist := Math::sqrt(dx * dx + dy * dy);
+            if dist > 1.0 {
+                target_spd := 115.0 + (st.wave as Double) * 10.0;
+                hz.vx += ((dx / dist) * target_spd - hz.vx) * dt * 2.1;
+                hz.vy += ((dy / dist) * target_spd - hz.vy) * dt * 2.1;
+            }
+        }
+        hz.x += hz.vx * dt;
+        hz.y += hz.vy * dt;
+
+        if hz.x < hz.radius { hz.x = hz.radius; hz.vx = 0.0 - hz.vx; }
+        if hz.x > w - hz.radius { hz.x = w - hz.radius; hz.vx = 0.0 - hz.vx; }
+        if hz.y < 58.0 + hz.radius { hz.y = 58.0 + hz.radius; hz.vy = 0.0 - hz.vy; }
+        if hz.y > h - hz.radius { hz.y = h - hz.radius; hz.vy = 0.0 - hz.vy; }
+
+        if st.invuln_timer <= 0.0 and Rl::check_collision_circles(st.px, st.py, pr - 1.0, hz.x, hz.y, hz.radius - 1.0) {
+            st.lives -= 1;
+            st.combo = 1;
+            st.combo_timer = 0.0;
+            st.invuln_timer = 1.4;
+            st.shake_timer = 0.28;
+            spawn_burst(st, st.px, st.py, 26, Rl::rgba(244, 63, 94, 255), 310.0);
+            if st.lives <= 0 {
+                st.game_over = true;
+            }
+        }
+    }
+
+    // Update particles
+    pi := 0;
+    while pi < st.particles.length() {
+        p := st.particles[pi];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.94;
+        p.vy *= 0.94;
+        p.life -= dt;
+        if p.life <= 0.0 {
+            st.particles.delete(pi);
+            continue;
+        }
+        pi += 1;
+    }
+}
+
+fn draw_game(st: GameState) {
+    Rl::begin_drawing();
+    Rl::clear_background(Rl::rgba(10, 14, 26, 255));
+
+    sx := 0.0;
+    sy := 0.0;
+    if st.shake_timer > 0.0 {
+        sx = (Rand::float() - 0.5) * 12.0;
+        sy = (Rand::float() - 0.5) * 12.0;
+    }
+
+    // Subtle neon grid
+    grid_col := Rl::rgba(24, 34, 58, 255);
+    gx := 0;
+    while gx < st.width {
+        Rl::draw_line(gx, 56, gx, st.height, grid_col);
+        gx += 45;
+    }
+    gy := 56;
+    while gy < st.height {
+        Rl::draw_line(0, gy, st.width, gy, grid_col);
+        gy += 45;
+    }
+
+    // Particles
+    for p in st.particles {
+        Rl::draw_circle_v(p.x + sx, p.y + sy, p.size * (p.life / p.max_life), p.color);
+    }
+
+    // Orbs
+    for o in st.orbs {
+        pulse := Math::sin(o.phase) * 2.5;
+        core_col := Rl::rgba(34, 211, 238, 255);
+        glow_col := Rl::rgba(34, 211, 238, 70);
+        if o.gold {
+            core_col = Rl::rgba(250, 204, 21, 255);
+            glow_col = Rl::rgba(250, 204, 21, 80);
+        }
+        Rl::draw_circle_v(o.x + sx, o.y + sy, o.radius + 6.0 + pulse, glow_col);
+        Rl::draw_circle_v(o.x + sx, o.y + sy, o.radius, core_col);
+    }
+
+    // Hazards
+    for hz in st.hazards {
+        if hz.seeker {
+            Rl::draw_circle_v(hz.x + sx, hz.y + sy, hz.radius + 5.0, Rl::rgba(249, 115, 22, 65));
+            Rl::draw_poly(hz.x + sx, hz.y + sy, 3, hz.radius + 2.0, hz.rot, Rl::rgba(251, 146, 60, 255));
+        } else {
+            Rl::draw_circle_v(hz.x + sx, hz.y + sy, hz.radius + 5.0, Rl::rgba(236, 72, 153, 65));
+            Rl::draw_poly(hz.x + sx, hz.y + sy, 4, hz.radius + 1.0, hz.rot, Rl::rgba(244, 63, 94, 255));
+        }
+    }
+
+    // Player
+    blink := st.invuln_timer > 0.0 and (((st.elapsed * 20.0) as Int) % 2 == 0);
+    if !blink {
+        p_col := Rl::rgba(56, 189, 248, 255);
+        if st.dash_timer > 0.0 { p_col = Rl::rgba(224, 242, 254, 255); }
+        Rl::draw_circle_v(st.px + sx, st.py + sy, 20.0, Rl::rgba(56, 189, 248, 70));
+        Rl::draw_circle_v(st.px + sx, st.py + sy, 13.0, p_col);
+        Rl::draw_circle_v(st.px + sx, st.py + sy, 5.0, Rl::rgba(255, 255, 255, 255));
+    }
+
+    // Top HUD bar
+    Rl::draw_rect(0, 0, st.width, 54, Rl::rgba(15, 23, 42, 240));
+    Rl::draw_line(0, 54, st.width, 54, Rl::rgba(56, 189, 248, 120));
+
+    Rl::draw_text("NEON DODGE", 16, 15, 22, Rl::rgba(56, 189, 248, 255));
+    Rl::draw_text("SCORE " + String::from_int(st.score), 190, 17, 18, Rl::rgba(248, 250, 252, 255));
+    Rl::draw_text("BEST " + String::from_int(st.best_score), 320, 17, 18, Rl::rgba(148, 163, 184, 255));
+    Rl::draw_text("WAVE " + String::from_int(st.wave), 445, 17, 18, Rl::rgba(192, 132, 252, 255));
+    Rl::draw_text("x" + String::from_int(st.combo), 545, 17, 18, Rl::rgba(250, 204, 21, 255));
+    Rl::draw_text("LIVES " + String::from_int(st.lives), 600, 17, 18, Rl::rgba(244, 63, 94, 255));
+
+    // Hot-reload badge
+    badge_col := Rl::rgba(16, 185, 129, 255);
+    Rl::draw_rect_rounded(715.0, 11.0, 168.0, 30.0, 0.35, 6, Rl::rgba(16, 185, 129, 45));
+    Rl::draw_text("HOT RELOAD v" + String::from_int(st.reload_version), 728, 18, 15, badge_col);
+
+    // Hot-reload toast
+    if st.reload_toast_timer > 0.0 {
+        Rl::draw_rect_rounded(290.0, 66.0, 320.0, 34.0, 0.3, 6, Rl::rgba(16, 185, 129, 220));
+        Rl::draw_text("RELOADED LIVE CODE (v" + String::from_int(st.reload_version) + ")", 322, 75, 16, Rl::rgba(10, 14, 26, 255));
+    }
+
+    // Compile error banner (if user saved invalid code while playing)
+    if st.last_error != "" {
+        Rl::draw_rect(0, st.height - 34, st.width, 34, Rl::rgba(127, 29, 29, 235));
+        Rl::draw_text("Hot-reload compile error: " + st.last_error, 12, st.height - 25, 15, Rl::rgba(254, 202, 202, 255));
+    } else {
+        Rl::draw_text("WASD/Arrows: Move   SPACE: Dash   P: Pause   R: Force Reload   Edit examples/neon_dodge/game.she live!", 14, st.height - 22, 14, Rl::rgba(100, 116, 139, 255));
+    }
+
+    if st.paused {
+        Rl::draw_rect(0, 54, st.width, st.height - 54, Rl::rgba(10, 14, 26, 165));
+        Rl::draw_text("PAUSED", 390, 270, 36, Rl::rgba(248, 250, 252, 255));
+    }
+    if st.game_over {
+        Rl::draw_rect(0, 54, st.width, st.height - 54, Rl::rgba(10, 14, 26, 185));
+        Rl::draw_text("GAME OVER", 345, 240, 40, Rl::rgba(244, 63, 94, 255));
+        Rl::draw_text("Final Score: " + String::from_int(st.score) + "   (Press ENTER to restart)", 265, 296, 20, Rl::rgba(226, 232, 240, 255));
+    }
+
+    Rl::end_drawing();
+}
+
+@[export]
+fn game_step(st: GameState) Int {
+    dt := Rl::frame_time();
+    if dt > 0.05 { dt = 0.05; }
+    update_game(st, dt);
+    draw_game(st);
+    return 0;
+}

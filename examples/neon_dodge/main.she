@@ -1,0 +1,154 @@
+/// examples/neon_dodge/main.she - Hot-reloading 2D Neon Dodge host runner
+/// Build:
+///   ./build/shec build examples/neon_dodge/main.she -o examples/neon_dodge/neon_dodge std/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+/// Run:
+///   ./examples/neon_dodge/neon_dodge
+/// While running, edit `examples/neon_dodge/game.she` and save — the game recompiles & hot-reloads live!
+import "std/str.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/path.she";
+import "std/dl.she";
+import "std/raylib.she";
+import "state.she";
+
+fn find_shec_bin() String {
+    if Fs::exists("./build/shec") { return "./build/shec"; }
+    return "shec";
+}
+
+fn resolve_game_src() String {
+    if Fs::exists("examples/neon_dodge/game.she") {
+        return "examples/neon_dodge/game.she";
+    }
+    return "game.she";
+}
+
+fn shared_ext() String {
+    plat := Os::platform();
+    if plat == "macos" { return ".dylib"; }
+    if plat == "windows" { return ".dll"; }
+    return ".so";
+}
+
+fn compile_game_lib(shec: String, src_path: String, out_lib: String) String {
+    cmd := shec + " build " + src_path + " -o " + out_lib + " --shared -O1 -q 2>&1";
+    res := Os::exec_output(cmd);
+    if res.code != 0 {
+        first_line := res.output.trim().split("\n")[0];
+        if first_line == "" { first_line = "compile failed"; }
+        return first_line;
+    }
+    return "";
+}
+
+fn main() Int {
+    src_path := resolve_game_src();
+    shec := find_shec_bin();
+    hot_dir := Path::join(Path::dir(src_path), ".hot");
+    Os::mkdir_all(hot_dir) catch {};
+
+    ver := 1;
+    ext := shared_ext();
+    cur_lib_path := Path::join(hot_dir, "neon_dodge_v" + String::from_int(ver) + ext);
+    err_msg := compile_game_lib(shec, src_path, cur_lib_path);
+    if err_msg != "" {
+        println("Initial build failed: " + err_msg);
+        return 1;
+    }
+
+    lib := Dl::open(cur_lib_path) catch err {
+        println("Failed to load " + cur_lib_path + ": " + err.message());
+        return 1;
+    };
+    init_fn := lib.sym("game_init");
+    step_fn := lib.sym("game_step");
+    if init_fn == 0 or step_fn == 0 {
+        println("Missing exported game_init / game_step symbols");
+        lib.close();
+        return 1;
+    }
+
+    st: GameState = {
+        .width = 900,
+        .height = 600,
+        .px = 450.0,
+        .py = 330.0,
+        .vx = 0.0,
+        .vy = 0.0,
+        .dash_timer = 0.0,
+        .dash_cd = 0.0,
+        .invuln_timer = 1.0,
+        .score = 0,
+        .best_score = 0,
+        .combo = 1,
+        .combo_timer = 0.0,
+        .orbs_collected = 0,
+        .wave = 1,
+        .lives = 3,
+        .game_over = false,
+        .paused = false,
+        .elapsed = 0.0,
+        .shake_timer = 0.0,
+        .reload_version = ver,
+        .reload_toast_timer = 2.0,
+        .last_error = "",
+        .orbs = [],
+        .hazards = [],
+        .particles = [],
+    };
+
+    Rl::init_window(st.width, st.height, "Neon Dodge — Live Hot Reload (she)");
+    Rl::set_target_fps(60);
+
+    _init_rc := Dl::call1[GameState](init_fn, st);
+    last_mtime := Fs::mtime(src_path);
+    frame_tick := 0;
+
+    while !Rl::window_should_close() {
+        frame_tick += 1;
+        force_reload := Rl::is_key_pressed(82); // 'R'
+        if force_reload or (frame_tick % 18 == 0) {
+            cur_mtime := Fs::mtime(src_path);
+            if force_reload or (cur_mtime > last_mtime) {
+                last_mtime = cur_mtime;
+                next_ver := ver + 1;
+                next_path := Path::join(hot_dir, "neon_dodge_v" + String::from_int(next_ver) + ext);
+                c_err := compile_game_lib(shec, src_path, next_path);
+                if c_err != "" {
+                    st.last_error = c_err;
+                } else {
+                    new_lib := Dl::open(next_path) catch err {
+                        st.last_error = err.message();
+                        continue;
+                    };
+                    new_step := new_lib.sym("game_step");
+                    if new_step == 0 {
+                        st.last_error = "missing game_step symbol";
+                        new_lib.close();
+                    } else {
+                        old_path := cur_lib_path;
+                        lib.close();
+                        Os::remove(old_path) catch {};
+                        lib = new_lib;
+                        cur_lib_path = next_path;
+                        step_fn = new_step;
+                        ver = next_ver;
+                        st.reload_version = ver;
+                        st.reload_toast_timer = 2.5;
+                        st.last_error = "";
+                    }
+                }
+            }
+        }
+
+        _step_rc := Dl::call1[GameState](step_fn, st);
+    }
+
+    Rl::close_window();
+    lib.close();
+    Os::remove(cur_lib_path) catch {};
+    return 0;
+}
+
+_ := main();

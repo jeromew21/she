@@ -1,0 +1,11 @@
+fixed-size array length mismatch
+fixed-size array length must be positive
+array length must be a compile-time constant
+array element type cannot be `Void`
+array index 2 out of bounds
+cannot assign to `const`
+slice the fixed-size array
+fixed-size arrays must have matching length
+cannot call `append` on fixed-size array
+cannot infer element type for `[_; ...]`
+has no default value

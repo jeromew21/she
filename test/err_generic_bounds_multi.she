@@ -1,0 +1,16 @@
+Printable :: interface { fn format(self) String; }
+Keyed :: interface { fn key(self) String; }
+
+Half :: struct { id: String }
+fn Half::format(self: Half) String { return self.id; }
+
+fn both[T: Printable + Keyed](x: T) String {
+    return x.format() + ":" + x.key();
+}
+
+fn bad_iface[T: DoesNotExist](x: T) {}
+
+fn main() {
+    h: Half = { .id = "x" };
+    println(both(h));
+}

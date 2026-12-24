@@ -26,7 +26,7 @@ fn put(k: String, v: Int) {
 fn get(k: String) Int {
     if !vals.has(k) { return -1; }
     touch(k);
-    return vals.get_or(k, -1);
+    return vals.get(k) ?? -1;
 }
 put("a", 1); put("b", 2);
 println(get("a"));

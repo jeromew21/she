@@ -2,48 +2,80 @@
 import "std/str.she";
 import "std/map.she";
 import "std/list.she";
+import "std/json.she";
 
-TemplateCtx :: struct {
-    vars: Map[String, String],
-    bools: Map[String, Bool],
-    lists: Map[String, [String]],
+/// Key-value template context backed by `Json` values.
+TemplateContext :: struct {
+    data: Map[String, Json],
 }
 
-fn TemplateCtx::new() TemplateCtx {
-    c: TemplateCtx = {
-        .vars = Map::new[String, String](),
-        .bools = Map::new[String, Bool](),
-        .lists = Map::new[String, [String]](),
+/// Creates an empty `TemplateContext`.
+fn TemplateContext::new() TemplateContext {
+    c: TemplateContext = {
+        .data = Map::new[String, Json](),
     };
     return c;
 }
 
-fn TemplateCtx::set(c: TemplateCtx, key: String, val: String) TemplateCtx {
-    c.vars.set(key, val);
+/// Sets a `String` variable on `c` and returns `c` for chaining.
+fn TemplateContext::set(c: TemplateContext, key: String, val: String) TemplateContext {
+    c.data.set(key, Json::Str(val));
     return c;
 }
 
-fn TemplateCtx::set_int(c: TemplateCtx, key: String, val: Int) TemplateCtx {
-    c.vars.set(key, String::from_int(val));
+/// Sets an `Int` variable on `c` and returns `c` for chaining.
+fn TemplateContext::set_int(c: TemplateContext, key: String, val: Int) TemplateContext {
+    c.data.set(key, Json::Int(val));
     return c;
 }
 
-fn TemplateCtx::set_bool(c: TemplateCtx, key: String, val: Bool) TemplateCtx {
-    c.bools.set(key, val);
+/// Sets a `Double` variable on `c` and returns `c` for chaining.
+fn TemplateContext::set_double(c: TemplateContext, key: String, val: Double) TemplateContext {
+    c.data.set(key, Json::Float(val));
     return c;
 }
 
-fn TemplateCtx::set_list(c: TemplateCtx, key: String, items: [String]) TemplateCtx {
-    c.lists.set(key, items);
+/// Sets a `Bool` variable on `c` and returns `c` for chaining.
+fn TemplateContext::set_bool(c: TemplateContext, key: String, val: Bool) TemplateContext {
+    c.data.set(key, Json::Bool(val));
     return c;
 }
 
+/// Sets a `[String]` list variable on `c` and returns `c` for chaining.
+fn TemplateContext::set_list(c: TemplateContext, key: String, items: [String]) TemplateContext {
+    arr: [Json] = [];
+    for s in items {
+        arr.append(Json::Str(s));
+    }
+    c.data.set(key, Json::Arr(arr));
+    return c;
+}
+
+/// Sets an arbitrary `Json` value on `c` and returns `c` for chaining.
+fn TemplateContext::set_json(c: TemplateContext, key: String, val: Json) TemplateContext {
+    c.data.set(key, val);
+    return c;
+}
+
+fn tmpl_struct_to_json_[T](obj: T) Json {
+    parts: [String] = [];
+    __builtin_reflect_to_json_all(obj, parts);
+    return Json::parse(String::join(parts, ""));
+}
+
+/// Reflects all fields of struct `obj` (recursively) into `c` under `key` without requiring `@[json]`.
+fn TemplateContext::set_struct[T](c: TemplateContext, key: String, obj: T) TemplateContext {
+    c.data.set(key, tmpl_struct_to_json_[T](obj));
+    return c;
+}
+
+/// Escapes `&`, `<`, `>`, `"`, and `'` for safe HTML interpolation.
 fn Template::escape_html(s: String) String {
     parts: [String] = [];
     n := s.length();
     q := String::from_char_code(34);
     for i in 0..n {
-        ch := s.at(i);
+        ch := s[i];
         if ch == "&" {
             parts.append("&amp;");
         } else if ch == "<" {
@@ -61,23 +93,7 @@ fn Template::escape_html(s: String) String {
     return String::join(parts, "");
 }
 
-fn tmpl_is_truthy(c: TemplateCtx, key: String) Bool {
-    if c.bools.has(key) {
-        return c.bools.get_or(key, false);
-    }
-    if c.vars.has(key) {
-        v := c.vars.get_or(key, "");
-        return v != "" and v != "false" and v != "0";
-    }
-    if c.lists.has(key) {
-        empty_items: [String] = [];
-        items := c.lists.get_or(key, empty_items);
-        return items.length() > 0;
-    }
-    return false;
-}
-
-fn tmpl_find_matching_end(src: String, start: Int, open_prefix: String, close_tag: String) Int {
+fn tmpl_find_matching_end_(src: String, start: Int, open_prefix: String, close_tag: String) Int {
     depth := 1;
     pos := start;
     n := src.length();
@@ -101,7 +117,7 @@ fn tmpl_find_matching_end(src: String, start: Int, open_prefix: String, close_ta
     return -1;
 }
 
-fn tmpl_find_top_else(src: String, start: Int, end_pos: Int) Int {
+fn tmpl_find_top_else_(src: String, start: Int, end_pos: Int) Int {
     depth := 0;
     pos := start;
     while pos < end_pos {
@@ -127,7 +143,67 @@ fn tmpl_find_top_else(src: String, start: Int, end_pos: Int) Int {
     return -1;
 }
 
-fn tmpl_render_with_dot(src: String, ctx: TemplateCtx, dot_val: String, has_dot: Bool) String {
+fn tmpl_json_lookup_in_(scope: Json, parts: [String]) ?Json {
+    cur := scope;
+    for p in parts {
+        match cur {
+            Obj(m) => {
+                v := m.get(p);
+                if v == null { return null; }
+                cur = v ?? Json::Null;
+            },
+            _ => return null,
+        }
+    }
+    return cur;
+}
+
+fn tmpl_json_resolve_(scopes: [Json], path: String) Json {
+    if path == "." {
+        if scopes.length() > 0 {
+            return scopes[scopes.length() - 1];
+        }
+        return Json::Null;
+    }
+    parts := path.split(".");
+    i := scopes.length() - 1;
+    while i >= 0 {
+        found := tmpl_json_lookup_in_(scopes[i], parts);
+        if found != null {
+            return found ?? Json::Null;
+        }
+        i = i - 1;
+    }
+    return Json::Null;
+}
+
+fn tmpl_json_to_str_(v: Json) String {
+    match v {
+        Str(s) => return s,
+        Int(n) => return String::from_int(n),
+        Float(f) => return sprintf("%g", f),
+        Bool(b) => {
+            if b { return "true"; }
+            return "false";
+        },
+        Null => return "",
+        _ => return Json::stringify(v),
+    }
+}
+
+fn tmpl_json_truthy_(v: Json) Bool {
+    match v {
+        Null => return false,
+        Bool(b) => return b,
+        Int(n) => return n != 0,
+        Float(f) => return f != 0.0,
+        Str(s) => return s != "" and s != "false" and s != "0",
+        Arr(xs) => return xs.length() > 0,
+        Obj(m) => return m.keys().length() > 0,
+    }
+}
+
+fn tmpl_render_json_scopes_(src: String, scopes: [Json]) String {
     out: [String] = [];
     pos := 0;
     n := src.length();
@@ -141,7 +217,7 @@ fn tmpl_render_with_dot(src: String, ctx: TemplateCtx, dot_val: String, has_dot:
             out.append(src.slice(pos, open));
         }
 
-        // Raw triple-brace {{{key}}}
+        // Raw triple-brace {{{path}}}
         if src.slice(open, open + 3) == "{{{" {
             close3 := src.index_of_from("}}}", open + 3);
             if close3 < 0 {
@@ -149,11 +225,7 @@ fn tmpl_render_with_dot(src: String, ctx: TemplateCtx, dot_val: String, has_dot:
                 break;
             }
             key := src.slice(open + 3, close3).trim();
-            if key == "." and has_dot {
-                out.append(dot_val);
-            } else {
-                out.append(ctx.vars.get_or(key, ""));
-            }
+            out.append(tmpl_json_to_str_(tmpl_json_resolve_(scopes, key)));
             pos = close3 + 3;
             continue;
         }
@@ -168,23 +240,24 @@ fn tmpl_render_with_dot(src: String, ctx: TemplateCtx, dot_val: String, has_dot:
 
         if tag.starts_with("#if ") {
             key := tag.slice(4, tag.length()).trim();
-            end_if := tmpl_find_matching_end(src, after_tag, "{{#if ", "{{/if}}");
+            end_if := tmpl_find_matching_end_(src, after_tag, "{{#if ", "{{/if}}");
             if end_if < 0 {
                 pos = after_tag;
                 continue;
             }
-            else_pos := tmpl_find_top_else(src, after_tag, end_if);
-            if tmpl_is_truthy(ctx, key) {
+            else_pos := tmpl_find_top_else_(src, after_tag, end_if);
+            val := tmpl_json_resolve_(scopes, key);
+            if tmpl_json_truthy_(val) {
                 branch := "";
                 if else_pos >= 0 {
                     branch = src.slice(after_tag, else_pos);
                 } else {
                     branch = src.slice(after_tag, end_if);
                 }
-                out.append(tmpl_render_with_dot(branch, ctx, dot_val, has_dot));
+                out.append(tmpl_render_json_scopes_(branch, scopes));
             } else if else_pos >= 0 {
                 branch := src.slice(else_pos + 8, end_if);
-                out.append(tmpl_render_with_dot(branch, ctx, dot_val, has_dot));
+                out.append(tmpl_render_json_scopes_(branch, scopes));
             }
             pos = end_if + 7;
             continue;
@@ -192,42 +265,76 @@ fn tmpl_render_with_dot(src: String, ctx: TemplateCtx, dot_val: String, has_dot:
 
         if tag.starts_with("#each ") {
             key := tag.slice(6, tag.length()).trim();
-            end_each := tmpl_find_matching_end(src, after_tag, "{{#each ", "{{/each}}");
+            end_each := tmpl_find_matching_end_(src, after_tag, "{{#each ", "{{/each}}");
             if end_each < 0 {
                 pos = after_tag;
                 continue;
             }
             body := src.slice(after_tag, end_each);
-            empty_items: [String] = [];
-            items := ctx.lists.get_or(key, empty_items);
-            for item in items {
-                out.append(tmpl_render_with_dot(body, ctx, item, true));
+            val := tmpl_json_resolve_(scopes, key);
+            match val {
+                Arr(items) => {
+                    for item in items {
+                        scopes.append(item);
+                        out.append(tmpl_render_json_scopes_(body, scopes));
+                        scopes.pop();
+                    }
+                },
+                _ => {},
             }
             pos = end_each + 9;
             continue;
         }
 
-        // Variable {{key}} (HTML-escaped)
-        val := "";
-        if tag == "." and has_dot {
-            val = dot_val;
-        } else {
-            val = ctx.vars.get_or(tag, "");
-        }
-        out.append(Template::escape_html(val));
+        val := tmpl_json_resolve_(scopes, tag);
+        out.append(Template::escape_html(tmpl_json_to_str_(val)));
         pos = after_tag;
     }
     return String::join(out, "");
 }
 
-fn Template::render(src: String, ctx: TemplateCtx) String {
-    return tmpl_render_with_dot(src, ctx, "", false);
+/// Renders `src` against a `Json` value, supporting dotted paths (`{{user.name}}`),
+/// conditionals (`{{#if flag}}`), and loops over scalar or object arrays (`{{#each items}}`).
+fn Template::render_json(src: String, data: Json) String {
+    scopes := [data];
+    return tmpl_render_json_scopes_(src, scopes);
 }
 
+/// Renders an HTML/text template with a `TemplateContext`.
+///
+/// ```she
+/// import "std/template.she";
+///
+/// ctx := TemplateContext::new()
+///     .set("title", "Items")
+///     .set_list("items", ["A", "B"]);
+/// html := Template::render("<h1>{{title}}</h1>{{#each items}}<li>{{.}}</li>{{/each}}", ctx);
+/// ```
+fn Template::render(src: String, ctx: TemplateContext) String {
+    return Template::render_json(src, Json::Obj(ctx.data));
+}
+
+/// Renders `src` from a `Map[String, String]`.
 fn Template::render_map(src: String, vars: Map[String, String]) String {
-    ctx := TemplateCtx::new();
+    ctx := TemplateContext::new();
     for k in vars.keys() {
-        ctx.set(k, vars.get_or(k, ""));
+        ctx.set(k, vars.get(k) ?? "");
     }
     return Template::render(src, ctx);
+}
+
+/// Renders `src` directly from any struct `obj` using recursive reflection (all fields, no `@[json]` needed).
+/// Supports nested structs, lists of structs, enums, and optionals.
+///
+/// ```she
+/// import "std/template.she";
+///
+/// User :: struct { name: String, role: String }
+/// Page :: struct { title: String, users: [User] }
+///
+/// page: Page = { .title = "Team", .users = [{ .name = "Ada", .role = "admin" }] };
+/// html := Template::render_struct("<h1>{{title}}</h1>{{#each users}}<li>{{name}} ({{role}})</li>{{/each}}", page);
+/// ```
+fn Template::render_struct[T](src: String, obj: T) String {
+    return Template::render_json(src, tmpl_struct_to_json_[T](obj));
 }

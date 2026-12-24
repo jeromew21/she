@@ -2,10 +2,10 @@ import "std/path.she";
 import "std/json.she";
 import "std/str.she";
 
-println(path_dir("a/b/c.she"));
-println(path_base("a/b/c.she"));
-println(path_ext("a/b/c.she"));
-println(path_join("a/b", "c.she"));
+println(Path::dir("a/b/c.she"));
+println(Path::base("a/b/c.she"));
+println(Path::ext("a/b/c.she"));
+println(Path::join("a/b", "c.she"));
 
 q := String::from_char_code(34);
 raw := "{" + q + "name" + q + ":" + q + "she" + q + "," + q + "nums" + q + ":[1,2,3]," + q + "ok" + q + ":true}";

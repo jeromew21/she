@@ -9,4 +9,4 @@ for i in 0..50 {
 }
 println(m.len());
 println(m.has("k_10"));
-println(m.get_or("k_99", -1));
+println(m.get("k_99") ?? -1);

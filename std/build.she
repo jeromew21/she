@@ -34,21 +34,22 @@ Build :: struct {
     pass_args: [String],
 }
 
-fn set_str_box(s: String, box: [String]) { box[0] = s; }
-
-fn unwrap_str_or(opt: ?String, fallback: String) String {
-    box := [fallback];
-    set_str_box?(opt, box);
-    return box[0];
-}
-
+/// Initializes a `Build` context from CLI flags (`-Dopt=...`, `-Dforce`, step name).
+///
+/// ```she
+/// import "std/build.she";
+/// b := Build::init();
+/// b.exe("app", "src/main.she").out("build/app");
+/// b.test_dir("test");
+/// b.finish();
+/// ```
 fn Build::init() Build {
     args := Os::args();
     shec_bin := "./build/shec";
     if args.length() > 0 {
         shec_bin = args[0];
     }
-    shec_bin = unwrap_str_or(Os::getenv("SHE_BUILD_SHEC"), shec_bin);
+    shec_bin = Os::getenv("SHE_BUILD_SHEC") ?? shec_bin;
 
     opts := Map::new[String, String]();
     step_nm := "";
@@ -100,7 +101,7 @@ fn Build::init() Build {
 }
 
 fn Build::option(b: Build, key: String, fallback: String) String {
-    return b.options.get_or(key, fallback);
+    return b.options.get(key) ?? fallback;
 }
 
 fn Build::has_flag(b: Build, key: String) Bool {
@@ -124,8 +125,13 @@ fn Build::exe(b: Build, name: String, root: String) BuildTarget {
     return t;
 }
 
+/// Sets the output binary path for `t` (auto-appends `.exe` on Windows).
 fn BuildTarget::out(t: BuildTarget, path: String) BuildTarget {
-    t.out_path = path;
+    out_bin := path;
+    if Os::platform() == "windows" and !out_bin.ends_with(".exe") {
+        out_bin = out_bin + ".exe";
+    }
+    t.out_path = out_bin;
     return t;
 }
 
@@ -157,23 +163,86 @@ fn Build::test_dir(b: Build, dir: String) {
     b.test_dirs.append(dir);
 }
 
-fn build_needs_rebuild(t: BuildTarget, force: Bool) Bool {
+/// Recursively removes `path` if it exists (cross-platform).
+fn Build::remove_dir(b: Build, path: String) {
+    if !Fs::exists(path) { return; }
+    if Os::platform() == "windows" {
+        Os::exec("if exist \"" + path + "\" rmdir /s /q \"" + path + "\"");
+    } else {
+        Os::exec("rm -rf \"" + path + "\"");
+    }
+}
+
+fn build_resolve_import_(shec: String, cur_file: String, imp: String) String {
+    dir := Path::dir(cur_file);
+    cand := imp;
+    if dir != "." and dir != "" {
+        cand = Path::join(dir, imp);
+    }
+    if Fs::exists(cand) { return cand; }
+    if Fs::exists(imp) { return imp; }
+    exe_dir := Path::dir(shec);
+    if exe_dir != "." and exe_dir != "" {
+        c1 := Path::join(exe_dir, imp);
+        if Fs::exists(c1) { return c1; }
+        c2 := Path::join(exe_dir, "../lib/she/" + imp);
+        if Fs::exists(c2) { return c2; }
+        c3 := Path::join(exe_dir, "../" + imp);
+        if Fs::exists(c3) { return c3; }
+    }
+    return cand;
+}
+
+fn build_collect_she_deps(shec: String, root: String) [String] {
+    visited := Map::new[String, Bool]();
+    queue: [String] = [root];
+    visited.set(root, true);
+    qi := 0;
+    while qi < queue.length() {
+        cur := queue[qi];
+        qi = qi + 1;
+        src := Fs::read_file(cur) catch "";
+        if src == "" { continue; }
+        lines := src.split("\n");
+        for raw_line in lines {
+            line := raw_line.trim();
+            if !line.starts_with("import") { continue; }
+            q1 := line.index_of("\"");
+            if q1 < 0 { continue; }
+            rest := line[q1 + 1..];
+            q2 := rest.index_of("\"");
+            if q2 <= 0 { continue; }
+            imp := rest[..q2];
+            resolved := build_resolve_import_(shec, cur, imp);
+            if !visited.has(resolved) {
+                visited.set(resolved, true);
+                queue.append(resolved);
+            }
+        }
+    }
+    return queue;
+}
+
+fn build_needs_rebuild(shec: String, t: BuildTarget, force: Bool) Bool {
     if force { return true; }
     out_m := Fs::mtime(t.out_path);
     if out_m < 0 { return true; }
-    if Fs::mtime(t.root) > out_m { return true; }
     if Fs::mtime("build.she") > out_m { return true; }
     for cf in t.c_files {
         if Fs::mtime(cf) > out_m { return true; }
+    }
+    deps := build_collect_she_deps(shec, t.root);
+    for dep in deps {
+        if Fs::mtime(dep) > out_m { return true; }
     }
     return false;
 }
 
 fn Build::build_target(b: Build, t: BuildTarget) Bool {
-    if !build_needs_rebuild(t, b.force) {
+    if !build_needs_rebuild(b.shec, t, b.force) {
         return true;
     }
-    out_dir := path_dir(t.out_path);
+    out_dir := Path::dir(t.out_path);
     if out_dir != "." and out_dir != "" {
         Os::mkdir_all(out_dir) catch {};
     }
@@ -181,7 +250,12 @@ fn Build::build_target(b: Build, t: BuildTarget) Bool {
     for cf in t.c_files { parts.append(cf); }
     for fl in t.extra_flags { parts.append(fl); }
     cmd := parts.join(" ");
-    printf("[build] %s -> %s\n", t.name, t.out_path);
+    if (Os::getenv("NO_COLOR") ?? "") == "" and (Os::getenv("TERM") ?? "") != "dumb" and __builtin_stderr_isatty() {
+        esc := String::from_char_code(27);
+        __builtin_eprint(esc + "[1;36mBuilding" + esc + "[0m " + esc + "[1m" + t.name + esc + "[0m " + esc + "[2m(" + t.out_path + ")" + esc + "[0m\n");
+    } else {
+        printf("Building %s (%s)\n", t.name, t.out_path);
+    }
     rc := Os::exec(cmd);
     return rc == 0;
 }
@@ -195,15 +269,15 @@ fn Build::run_target(b: Build, t: BuildTarget) Int {
     return Os::exec(cmd);
 }
 
-fn run_test_dir_parallel(shec: String, dir: String) Bool {
+fn run_test_dir_parallel_(shec: String, dir: String) Bool {
     entries := Os::listdir(dir);
     pos_files: [String] = [];
     neg_files: [String] = [];
     for e in entries {
         if e.ends_with(".she.correct") {
-            pos_files.append(path_join(dir, e));
+            pos_files.append(Path::join(dir, e));
         } else if e.starts_with("err_") and e.ends_with(".she.error") {
-            neg_files.append(path_join(dir, e));
+            neg_files.append(Path::join(dir, e));
         }
     }
 
@@ -218,7 +292,7 @@ fn run_test_dir_parallel(shec: String, dir: String) Bool {
         for i in s..e {
             corr := pos_files[i];
             src := corr.slice(0, corr.length() - 8); // strip .correct
-            stem := path_base(src);
+            stem := Path::base(src);
             out_bin := ".she-cache/test/pos_" + stem;
             out_txt := ".she-cache/test/pos_" + stem + ".out";
             blog := ".she-cache/test/pos_" + stem + ".log";
@@ -251,7 +325,7 @@ fn run_test_dir_parallel(shec: String, dir: String) Bool {
         for i in s..e {
             errf := neg_files[i];
             src := errf.slice(0, errf.length() - 6); // strip .error
-            stem := path_base(src);
+            stem := Path::base(src);
             out_bin := ".she-cache/test/neg_" + stem;
             elog := ".she-cache/test/neg_" + stem + ".log";
             rc := Os::exec(shec + " build " + src + " -o " + out_bin + " -O0 > " + elog + " 2>&1");
@@ -302,7 +376,7 @@ fn Build::finish(b: Build) {
     if b.step_name == "test" and b.test_dirs.length() > 0 {
         ok := true;
         for d in b.test_dirs {
-            if !run_test_dir_parallel(b.shec, d) {
+            if !run_test_dir_parallel_(b.shec, d) {
                 ok = false;
             }
         }

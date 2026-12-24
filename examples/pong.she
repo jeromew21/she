@@ -1,5 +1,5 @@
 // Pong in she + Raylib + LLVM
-// Build: ./build/shec build examples/pong.she -o pong examples/she_raylib.c /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+// Build: ./build/shec build examples/pong.she -o pong std/she_raylib.c /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
 
 import "std/str.she";
 import "std/raylib.she";
@@ -7,6 +7,8 @@ import "std/raylib.she";
 fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
     return a * 16777216 + b * 65536 + g * 256 + r;
 }
+
+DIGITS: [String; 10] const = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 fn int_to_str(n: Int) String {
     if n == 0 {
@@ -22,7 +24,7 @@ fn int_to_str(n: Int) String {
     while v > 0 {
         q := v / 10;
         r := v - q * 10;
-        res = "0123456789".at(r) + res;
+        res = DIGITS[r] + res;
         v = q;
     }
     if neg {

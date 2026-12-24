@@ -1,0 +1,4 @@
+fn fail() Int ! String { return "err"; }
+fn main() {
+    x := fail() catch err { println(err); };
+}

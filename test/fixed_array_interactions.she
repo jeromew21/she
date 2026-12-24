@@ -1,0 +1,107 @@
+import "std/str.she";
+import "std/map.she";
+
+Point :: cstruct {
+    x: Int,
+    y: Int,
+}
+
+Box[T] :: struct {
+    val: T,
+}
+
+WithDef :: struct {
+    buf: [Int; 3] = [_; 3],
+}
+
+MyErr :: enum {
+    Bad,
+}
+
+fn first3[T](xs: [T; 3]) T {
+    return xs[0];
+}
+
+fn make_arr_res(ok: Bool) [Int; 2] ! MyErr {
+    if !ok { return MyErr::Bad; }
+    return [7, 8];
+}
+
+fn use_try(ok: Bool) Int ! MyErr {
+    a := try make_arr_res(ok);
+    return a[0] + a[1];
+}
+
+fn main() {
+    // 1. Default initialization syntax: omitted initializer and `[_; N]`
+    di: [Int; 4];
+    println(di);
+
+    ds: [String; 3];
+    println(ds[0].length());
+    ds[1] = "hi";
+    println(ds);
+
+    db: [Bool; 2] = [_; 2];
+    println(db);
+
+    dopt: [?Int; 3] = [_; 3];
+    println(dopt[0] ?? 99);
+
+    dc: [Point; 2];
+    dc[1].x = 42;
+    println(dc[0].x);
+    println(dc[1].x);
+
+    wd: WithDef = {};
+    println(wd.buf);
+
+    // 2. For loops + break/continue + defer
+    nums: [Int; 5] = [1, 2, 3, 4, 5];
+    sum := 0;
+    for i, v in nums {
+        if i == 1 { continue; }
+        if i == 4 { break; }
+        sum += v;
+    }
+    println(sum);
+
+    // 3. Closure capturing fixed-size array
+    cap: [Int; 3] = [10, 20, 30];
+    inc := fn() Int {
+        cap[1] += 5;
+        return cap[0] + cap[1];
+    };
+    println(inc());
+    println(cap[1]);
+
+    // 4. Generics + fixed-size arrays
+    bx: Box[[Int; 3]] = { .val = [3, 6, 9] };
+    println(first3(bx.val));
+
+    // 5. Error unions + try/catch
+    r1 := use_try(true) catch -1;
+    r2 := use_try(false) catch -1;
+    println(r1);
+    println(r2);
+
+    // 6. Optional fixed-size array + ??
+    oa: ?[Int; 2] = null;
+    ua := oa ?? [11, 22];
+    println(ua);
+
+    // 7. Match returning fixed-size array
+    flag := 1;
+    ma: [Int; 2] = match flag {
+        1 => [100, 200],
+        _ => [_; 2],
+    };
+    println(ma);
+
+    // 8. Map storing fixed-size arrays
+    mp := Map::new[String, [Int; 2]]();
+    mv: [Int; 2] = [5, 6];
+    mp.set("k", mv);
+    got := mp.get("k") ?? [_; 2];
+    println(got);
+}

@@ -50,7 +50,7 @@ Thread::parallel_for(N, 4, fn(start: Int, end: Int) {
         sc.spawn(fn() {
             want := end - start;
             for k in 0..want {
-                processed.add(ch.recv_or(0));
+                processed.add(ch.recv() ?? 0);
             }
         });
 

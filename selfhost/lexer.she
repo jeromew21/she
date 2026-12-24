@@ -50,7 +50,6 @@ pub TK_IN: const = 37;
 pub TK_OR: const = 38;
 pub TK_RETURN: const = 39;
 pub TK_TRUE: const = 40;
-pub TK_VAR: const = 41;
 pub TK_CONST: const = 42;
 pub TK_WHILE: const = 43;
 pub TK_STRUCT: const = 44;
@@ -83,63 +82,123 @@ pub TK_PLUS_EQUAL: const = 75;
 pub TK_MINUS_EQUAL: const = 76;
 pub TK_STAR_EQUAL: const = 77;
 pub TK_SLASH_EQUAL: const = 78;
+pub TK_DEFER: const = 79;
+pub TK_QUESTION_QUESTION: const = 80;
+pub TK_CHAR: const = 81;
+pub TK_BYTE: const = 82;
 
 Tok :: struct {
     kind: Int,
     lexeme: String,
     line: Int,
+    col: Int,
+    span_len: Int,
+}
+
+LEX_CHAR_CLASS: [u8; 256] = [0 as u8; 256];
+LEX_HEX_VAL: [Int; 256] = [-1; 256];
+lexer_tables_ready := false;
+
+fn ensure_lexer_tables() {
+    if lexer_tables_ready { return; }
+    lexer_tables_ready = true;
+    for c in (b'a' as Int)..(b'z' as Int + 1) {
+        LEX_CHAR_CLASS[c] = 1 as u8;
+    }
+    for c in (b'A' as Int)..(b'Z' as Int + 1) {
+        LEX_CHAR_CLASS[c] = 1 as u8;
+    }
+    LEX_CHAR_CLASS[b'_' as Int] = 1 as u8;
+    for c in (b'0' as Int)..(b'9' as Int + 1) {
+        LEX_CHAR_CLASS[c] = 2 as u8;
+        LEX_HEX_VAL[c] = c - (b'0' as Int);
+    }
+    for c in (b'a' as Int)..(b'f' as Int + 1) {
+        LEX_HEX_VAL[c] = c - (b'a' as Int) + 10;
+    }
+    for c in (b'A' as Int)..(b'F' as Int + 1) {
+        LEX_HEX_VAL[c] = c - (b'A' as Int) + 10;
+    }
 }
 
 fn is_alpha_code(c: Int) Bool {
-    if c >= 97 and c <= 122 { return true; }
-    if c >= 65 and c <= 90 { return true; }
-    return c == 95;
+    if c < 0 or c >= 256 { return false; }
+    return LEX_CHAR_CLASS[c] == (1 as u8);
 }
 
 fn is_digit_code(c: Int) Bool {
-    return c >= 48 and c <= 57;
+    if c < 0 or c >= 256 { return false; }
+    return LEX_CHAR_CLASS[c] == (2 as u8);
 }
 
 fn char_code_at(src: String, idx: Int) Int {
     return src.byte_at(idx);
 }
 
+fn hex_val_code(c: Int) Int {
+    if c < 0 or c >= 256 { return -1; }
+    return LEX_HEX_VAL[c];
+}
+
 fn keyword_kind(s: String) Int {
-    if s == "and" { return TK_AND; }
-    if s == "as" { return TK_AS; }
-    if s == "break" { return TK_BREAK; }
-    if s == "catch" { return TK_CATCH; }
-    if s == "continue" { return TK_CONTINUE; }
-    if s == "else" { return TK_ELSE; }
-    if s == "enum" { return TK_ENUM; }
-    if s == "false" { return TK_FALSE; }
-    if s == "for" { return TK_FOR; }
-    if s == "fn" { return TK_FN; }
-    if s == "if" { return TK_IF; }
-    if s == "in" { return TK_IN; }
+    slen := s.length();
+    if slen < 2 or slen > 9 { return TK_IDENT; }
+    if slen == 2 {
+        if s == "if" { return TK_IF; }
+        if s == "fn" { return TK_FN; }
+        if s == "in" { return TK_IN; }
+        if s == "or" { return TK_OR; }
+        if s == "as" { return TK_AS; }
+        return TK_IDENT;
+    }
+    if slen == 3 {
+        if s == "for" { return TK_FOR; }
+        if s == "and" { return TK_AND; }
+        if s == "pub" { return TK_PUB; }
+        if s == "try" { return TK_TRY; }
+        return TK_IDENT;
+    }
+    if slen == 4 {
+        if s == "else" { return TK_ELSE; }
+        if s == "true" { return TK_TRUE; }
+        if s == "null" { return TK_NULL; }
+        if s == "enum" { return TK_ENUM; }
+        return TK_IDENT;
+    }
+    if slen == 5 {
+        if s == "while" { return TK_WHILE; }
+        if s == "false" { return TK_FALSE; }
+        if s == "const" { return TK_CONST; }
+        if s == "defer" { return TK_DEFER; }
+        if s == "match" { return TK_MATCH; }
+        if s == "break" { return TK_BREAK; }
+        if s == "catch" { return TK_CATCH; }
+        if s == "union" { return TK_UNION; }
+        if s == "using" { return TK_USING; }
+        if s == "macro" { return TK_MACRO; }
+        return TK_IDENT;
+    }
+    if slen == 6 {
+        if s == "return" { return TK_RETURN; }
+        if s == "struct" { return TK_STRUCT; }
+        if s == "import" { return TK_IMPORT; }
+        if s == "extern" { return TK_EXTERN; }
+        return TK_IDENT;
+    }
+    if slen == 7 {
+        if s == "cstruct" { return TK_CSTRUCT; }
+        return TK_IDENT;
+    }
+    if slen == 8 {
+        if s == "continue" { return TK_CONTINUE; }
+        return TK_IDENT;
+    }
     if s == "interface" { return TK_INTERFACE; }
-    if s == "or" { return TK_OR; }
-    if s == "return" { return TK_RETURN; }
-    if s == "true" { return TK_TRUE; }
-    if s == "try" { return TK_TRY; }
-    if s == "var" { return TK_VAR; }
-    if s == "const" { return TK_CONST; }
-    if s == "pub" { return TK_PUB; }
-    if s == "while" { return TK_WHILE; }
-    if s == "struct" { return TK_STRUCT; }
-    if s == "cstruct" { return TK_CSTRUCT; }
-    if s == "union" { return TK_UNION; }
-    if s == "using" { return TK_USING; }
-    if s == "match" { return TK_MATCH; }
-    if s == "null" { return TK_NULL; }
-    if s == "import" { return TK_IMPORT; }
-    if s == "extern" { return TK_EXTERN; }
-    if s == "macro" { return TK_MACRO; }
     return TK_IDENT;
 }
 
 fn make_tok(kind: Int, lexeme: String, line: Int) Tok {
-    t: Tok = { .kind = kind, .lexeme = lexeme, .line = line };
+    t: Tok = { .kind = kind, .lexeme = lexeme, .line = line, .col = 1, .span_len = String::length(lexeme) };
     return t;
 }
 
@@ -170,7 +229,7 @@ fn dedent_multiline(raw: String) String {
     if String::length(tail) == 0 {
         return body;
     }
-    lines := body.split(String::from_char_code(10));
+    lines := body.split("\n");
     out_lines: [String] = [];
     tlen := String::length(tail);
     for ln in lines {
@@ -180,14 +239,16 @@ fn dedent_multiline(raw: String) String {
             out_lines.append(ln);
         }
     }
-    return String::join(out_lines, String::from_char_code(10));
+    return String::join(out_lines, "\n");
 }
 
 fn tokenize(src: String) [Tok] {
+    ensure_lexer_tables();
     tokens: [Tok] = [];
     n := String::length(src);
     i := 0;
     line := 1;
+    line_start := 0;
 
     while i < n {
         skip := true;
@@ -198,6 +259,7 @@ fn tokenize(src: String) [Tok] {
             } else if c == 10 {
                 line = line + 1;
                 i = i + 1;
+                line_start = i;
             } else if c == 47 and i + 1 < n and char_code_at(src, i + 1) == 47 {
                 i = i + 2;
                 while i < n and char_code_at(src, i) != 10 {
@@ -210,6 +272,9 @@ fn tokenize(src: String) [Tok] {
 
         if i < n {
             start := i;
+            tok_line := line;
+            tok_col := start - line_start + 1;
+            before_tok_count := tokens.length();
             c := char_code_at(src, i);
             i = i + 1;
 
@@ -224,7 +289,83 @@ fn tokenize(src: String) [Tok] {
                     }
                 }
                 lex := src.slice(start, i);
-                tokens.append(make_tok(keyword_kind(lex), lex, line));
+                if lex == "b" and i < n and char_code_at(src, i) == 39 {
+                    i = i + 1;
+                    bline := line;
+                    if i >= n or char_code_at(src, i) == 10 {
+                        tokens.append(make_tok(TK_ERROR, "Unterminated byte literal.", bline));
+                    } else if char_code_at(src, i) == 39 {
+                        i = i + 1;
+                        tokens.append(make_tok(TK_ERROR, "Empty byte literal.", bline));
+                    } else {
+                        bval := -1;
+                        berr := "";
+                        bc := char_code_at(src, i);
+                        if bc == 92 {
+                            i = i + 1;
+                            if i >= n {
+                                berr = "Unterminated byte literal.";
+                            } else {
+                                esc := char_code_at(src, i);
+                                i = i + 1;
+                                if esc == 110 { bval = 10; }
+                                else if esc == 116 { bval = 9; }
+                                else if esc == 114 { bval = 13; }
+                                else if esc == 48 { bval = 0; }
+                                else if esc == 39 { bval = 39; }
+                                else if esc == 34 { bval = 34; }
+                                else if esc == 92 { bval = 92; }
+                                else if esc == 120 {
+                                    if i + 1 < n {
+                                        h1 := hex_val_code(char_code_at(src, i));
+                                        h2 := hex_val_code(char_code_at(src, i + 1));
+                                        if h1 >= 0 and h2 >= 0 {
+                                            bval = h1 * 16 + h2;
+                                            i = i + 2;
+                                        } else {
+                                            berr = "Invalid hex escape in byte literal.";
+                                        }
+                                    } else {
+                                        berr = "Incomplete hex escape in byte literal.";
+                                    }
+                                } else {
+                                    berr = "Unknown escape sequence in byte literal.";
+                                }
+                            }
+                        } else if bc >= 128 {
+                            i = i + 1;
+                            berr = "Byte literal must be ASCII (use '\\xHH' for non-ASCII bytes).";
+                        } else {
+                            bval = bc;
+                            i = i + 1;
+                        }
+                        if berr == "" {
+                            if i >= n or char_code_at(src, i) == 10 {
+                                berr = "Unterminated byte literal.";
+                            } else if char_code_at(src, i) != 39 {
+                                while i < n and char_code_at(src, i) != 39 and char_code_at(src, i) != 10 {
+                                    i = i + 1;
+                                }
+                                if i < n and char_code_at(src, i) == 39 { i = i + 1; }
+                                berr = "Byte literal may only contain one byte.";
+                            } else {
+                                i = i + 1;
+                            }
+                        } else {
+                            while i < n and char_code_at(src, i) != 39 and char_code_at(src, i) != 10 {
+                                i = i + 1;
+                            }
+                            if i < n and char_code_at(src, i) == 39 { i = i + 1; }
+                        }
+                        if berr != "" {
+                            tokens.append(make_tok(TK_ERROR, berr, bline));
+                        } else {
+                            tokens.append(make_tok(TK_BYTE, String::from_int(bval), bline));
+                        }
+                    }
+                } else {
+                    tokens.append(make_tok(keyword_kind(lex), lex, line));
+                }
             } else if is_digit_code(c) {
                 cont := true;
                 while cont and i < n {
@@ -253,6 +394,111 @@ fn tokenize(src: String) [Tok] {
                 } else {
                     tokens.append(make_tok(TK_INT, lex, line));
                 }
+            } else if c == 39 {
+                cline := line;
+                if i >= n or char_code_at(src, i) == 10 {
+                    tokens.append(make_tok(TK_ERROR, "Unterminated character literal.", cline));
+                } else if char_code_at(src, i) == 39 {
+                    i = i + 1;
+                    tokens.append(make_tok(TK_ERROR, "Empty character literal.", cline));
+                } else {
+                    cval := -1;
+                    cerr := "";
+                    cc := char_code_at(src, i);
+                    if cc == 92 {
+                        i = i + 1;
+                        if i >= n {
+                            cerr = "Unterminated character literal.";
+                        } else {
+                            esc := char_code_at(src, i);
+                            i = i + 1;
+                            if esc == 110 { cval = 10; }
+                            else if esc == 116 { cval = 9; }
+                            else if esc == 114 { cval = 13; }
+                            else if esc == 48 { cval = 0; }
+                            else if esc == 39 { cval = 39; }
+                            else if esc == 34 { cval = 34; }
+                            else if esc == 92 { cval = 92; }
+                            else if esc == 120 {
+                                if i + 1 < n {
+                                    h1 := hex_val_code(char_code_at(src, i));
+                                    h2 := hex_val_code(char_code_at(src, i + 1));
+                                    if h1 >= 0 and h2 >= 0 {
+                                        cval = h1 * 16 + h2;
+                                        i = i + 2;
+                                    } else {
+                                        cerr = "Invalid hex escape in character literal.";
+                                    }
+                                } else {
+                                    cerr = "Incomplete hex escape in character literal.";
+                                }
+                            } else if esc == 117 and i < n and char_code_at(src, i) == 123 {
+                                i = i + 1;
+                                uval := 0;
+                                udigits := 0;
+                                while i < n and char_code_at(src, i) != 125 and udigits < 8 {
+                                    hv := hex_val_code(char_code_at(src, i));
+                                    if hv < 0 { break; }
+                                    uval = uval * 16 + hv;
+                                    udigits = udigits + 1;
+                                    i = i + 1;
+                                }
+                                if udigits == 0 or i >= n or char_code_at(src, i) != 125 or uval > 1114111 {
+                                    cerr = "Invalid unicode escape in character literal.";
+                                } else {
+                                    i = i + 1;
+                                    cval = uval;
+                                }
+                            } else {
+                                cerr = "Unknown escape sequence in character literal.";
+                            }
+                        }
+                    } else if cc < 128 {
+                        cval = cc;
+                        i = i + 1;
+                    } else if cc >= 192 and cc <= 223 and i + 1 < n {
+                        b1 := char_code_at(src, i + 1);
+                        cval = (cc - 192) * 64 + (b1 - 128);
+                        i = i + 2;
+                    } else if cc >= 224 and cc <= 239 and i + 2 < n {
+                        b1 := char_code_at(src, i + 1);
+                        b2 := char_code_at(src, i + 2);
+                        cval = (cc - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128);
+                        i = i + 3;
+                    } else if cc >= 240 and cc <= 247 and i + 3 < n {
+                        b1 := char_code_at(src, i + 1);
+                        b2 := char_code_at(src, i + 2);
+                        b3 := char_code_at(src, i + 3);
+                        cval = (cc - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128);
+                        i = i + 4;
+                    } else {
+                        i = i + 1;
+                        cerr = "Invalid UTF-8 sequence in character literal.";
+                    }
+                    if cerr == "" {
+                        if i >= n or char_code_at(src, i) == 10 {
+                            cerr = "Unterminated character literal.";
+                        } else if char_code_at(src, i) != 39 {
+                            while i < n and char_code_at(src, i) != 39 and char_code_at(src, i) != 10 {
+                                i = i + 1;
+                            }
+                            if i < n and char_code_at(src, i) == 39 { i = i + 1; }
+                            cerr = "Character literal may only contain one character.";
+                        } else {
+                            i = i + 1;
+                        }
+                    } else {
+                        while i < n and char_code_at(src, i) != 39 and char_code_at(src, i) != 10 {
+                            i = i + 1;
+                        }
+                        if i < n and char_code_at(src, i) == 39 { i = i + 1; }
+                    }
+                    if cerr != "" {
+                        tokens.append(make_tok(TK_ERROR, cerr, cline));
+                    } else {
+                        tokens.append(make_tok(TK_CHAR, String::from_int(cval), cline));
+                    }
+                }
             } else if c == 34 {
                 str_line := line;
                 if i + 1 < n and char_code_at(src, i) == 34 and char_code_at(src, i + 1) == 34 {
@@ -263,6 +509,7 @@ fn tokenize(src: String) [Tok] {
                     if i < n and char_code_at(src, i) == 10 {
                         i = i + 1;
                         line = line + 1;
+                        line_start = i;
                     }
                     content_start := i;
                     found_end := false;
@@ -274,6 +521,7 @@ fn tokenize(src: String) [Tok] {
                         }
                         if sc == 10 {
                             line = line + 1;
+                            line_start = i + 1;
                         }
                         i = i + 1;
                     }
@@ -286,48 +534,61 @@ fn tokenize(src: String) [Tok] {
                     }
                 } else {
                     lex := "";
+                    seg_start := i;
                     cont := true;
                     while cont and i < n {
                         sc := char_code_at(src, i);
                         if sc == 34 {
                             cont = false;
                         } else if sc == 92 {
+                            if i > seg_start {
+                                lex = lex + src.slice(seg_start, i);
+                            }
                             if i + 1 < n {
                                 esc := char_code_at(src, i + 1);
                                 if esc == 110 {
-                                    lex = lex + String::from_char_code(10);
+                                    lex = lex + "\n";
                                 } else if esc == 116 {
-                                    lex = lex + String::from_char_code(9);
+                                    lex = lex + "\t";
                                 } else if esc == 114 {
-                                    lex = lex + String::from_char_code(13);
+                                    lex = lex + "\r";
                                 } else if esc == 48 {
-                                    lex = lex + String::from_char_code(0);
+                                    lex = lex + "\0";
                                 } else if esc == 34 {
-                                    lex = lex + String::from_char_code(34);
+                                    lex = lex + "\"";
                                 } else if esc == 92 {
-                                    lex = lex + String::from_char_code(92);
+                                    lex = lex + "\\";
                                 } else {
                                     if esc == 10 {
                                         line = line + 1;
+                                        line_start = i + 2;
                                     }
-                                    lex = lex + String::from_char_code(92) + String::from_char_code(esc);
+                                    lex = lex + "\\" + String::from_char_code(esc);
                                 }
                                 i = i + 2;
                             } else {
-                                lex = lex + String::from_char_code(92);
+                                lex = lex + "\\";
                                 i = i + 1;
                             }
+                            seg_start = i;
                         } else {
                             if sc == 10 {
                                 line = line + 1;
+                                line_start = i + 1;
                             }
-                            lex = lex + String::from_char_code(sc);
                             i = i + 1;
                         }
                     }
                     if i >= n {
                         tokens.append(make_tok(TK_ERROR, "Unterminated string.", str_line));
                     } else {
+                        if i > seg_start {
+                            if lex == "" {
+                                lex = src.slice(seg_start, i);
+                            } else {
+                                lex = lex + src.slice(seg_start, i);
+                            }
+                        }
                         i = i + 1;
                         tokens.append(make_tok(TK_STRING, lex, str_line));
                     }
@@ -385,7 +646,14 @@ fn tokenize(src: String) [Tok] {
                         tokens.append(make_tok(TK_SLASH, "/", line));
                     }
                 }
-                if c == 63 { tokens.append(make_tok(TK_QUESTION, "?", line)); }
+                if c == 63 {
+                    if i < n and char_code_at(src, i) == 63 {
+                        i = i + 1;
+                        tokens.append(make_tok(TK_QUESTION_QUESTION, "??", line));
+                    } else {
+                        tokens.append(make_tok(TK_QUESTION, "?", line));
+                    }
+                }
                 if c == 38 { tokens.append(make_tok(TK_AMP, "&", line)); }
                 if c == 124 { tokens.append(make_tok(TK_PIPE, "|", line)); }
                 if c == 94 { tokens.append(make_tok(TK_CARET, "^", line)); }
@@ -453,9 +721,23 @@ fn tokenize(src: String) [Tok] {
                     tokens.append(make_tok(TK_ERROR, "Unexpected character '" + String::from_char_code(c) + "'.", line));
                 }
             }
+            if tokens.length() > before_tok_count {
+                last_idx := tokens.length() - 1;
+                tokens[last_idx].col = tok_col;
+                if tokens[last_idx].kind == TK_ERROR or line != tok_line {
+                    tokens[last_idx].span_len = 1;
+                } else {
+                    slen := i - start;
+                    if slen < 1 { slen = 1; }
+                    tokens[last_idx].span_len = slen;
+                }
+            }
         }
     }
 
     tokens.append(make_tok(TK_EOF, "", line));
+    eof_idx := tokens.length() - 1;
+    tokens[eof_idx].col = n - line_start + 1;
+    tokens[eof_idx].span_len = 1;
     return tokens;
 }

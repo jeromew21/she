@@ -29,5 +29,5 @@ for i, e in entries {
 
 // String & parse_int builtins
 word := "Hello";
-println(word.length(), word.at(1), "A".char_code(), String::from_char_code(66));
+println(word.length(), word[1], "A".char_code(), String::from_char_code(66));
 println(parse_int("12345") + 5);

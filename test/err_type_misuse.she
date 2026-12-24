@@ -1,0 +1,13 @@
+Box[T] :: struct { val: T }
+Plain :: struct { x: Int }
+
+fn f_dbl_opt(x: ??Int) {}
+fn f_void_opt(x: ?Void) {}
+fn f_uninst(x: Box) {}
+fn f_nongeneric(x: Plain[Int]) {}
+fn f_void_targ(x: Box[Void]) {}
+fn f_void_list(x: [Void]) {}
+
+fn main() {
+    println("unreachable");
+}

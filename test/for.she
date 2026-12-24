@@ -1,30 +1,32 @@
 sum := 0;
-for i := 0; i < 5; i = i + 1 {
+for i in 0..5 {
     sum = sum + i;
 }
 println(sum);
 
 // Reuse loop variable name i
-for i := 10; i < 13; i = i + 1 {
+for i in 10..13 {
     println(i);
 }
 
-// Empty init
+// while loop
 x := 0;
-for ; x < 3; x = x + 1 {
+while x < 3 {
     println(x);
+    x = x + 1;
 }
 
-// Empty step
-for k := 0; k < 2; {
+// while loop with k
+k := 0;
+while k < 2 {
     println(k + 100);
     k = k + 1;
 }
 
 // Inside function + nested + early return
 fn find_pair_sum(target: Int) Int {
-    for a := 1; a <= 5; a = a + 1 {
-        for b := 1; b <= 5; b = b + 1 {
+    for a in 1..6 {
+        for b in 1..6 {
             if a * 10 + b == target {
                 return a + b;
             }

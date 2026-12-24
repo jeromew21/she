@@ -34,9 +34,9 @@ for idx, v in [10, 20, 30, 40, 50] {
 }
 println(list_res);
 
-// break and continue in C-style for
+// break and continue in range for
 c_sum := 0;
-for k := 0; k < 10; k = k + 1 {
+for k in 0..10 {
     if k % 3 == 0 { continue; }
     if k == 8 { break; }
     c_sum = c_sum + k;

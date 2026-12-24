@@ -1,6 +1,35 @@
 import "std/path.she";
-p := path_join("/usr/local", "bin/shec");
+p := Path::join("/usr/local", "bin/shec");
 println(p);
-println(path_dir(p));
-println(path_base(p));
-println(path_ext("foo.bar.she"));
+println(Path::dir(p));
+println(Path::base(p));
+println(Path::ext("foo.bar.she"));
+
+// Cross-platform helpers
+fn check(cond: Bool, msg: String) {
+    if !cond {
+        println("FAIL: " + msg);
+    }
+}
+
+sep := Path::sep();
+check(sep == "/" or sep == "\\", "sep valid");
+check(Path::is_abs("/usr/bin"), "unix abs");
+check(Path::is_abs("C:\\Windows\\System32"), "win backslash abs");
+check(Path::is_abs("C:/Users/dev"), "win slash abs");
+check(!Path::is_abs("src/main.she"), "relative not abs");
+check(!Path::is_abs(""), "empty not abs");
+
+// Join overrides with absolute b
+check(Path::join("/a/b", "/c/d") == "/c/d", "join abs overrides");
+check(Path::join("a", "C:\\x") == "C:\\x", "join win abs overrides");
+check(Path::join_all(["src", "app", "main.she"]) == "src" + sep + "app" + sep + "main.she", "join_all");
+check(Path::join_all(["src", "", "/etc", "hosts"]) == "/etc" + sep + "hosts", "join_all abs reset");
+
+// Normalize
+check(Path::normalize("") == ".", "norm empty");
+check(Path::normalize("src//app/../lib/./util.she") == "src" + sep + "lib" + sep + "util.she", "norm rel");
+check(Path::normalize("/a/b/../../..") == sep, "norm root clamp");
+check(Path::normalize("../a/b/..") == ".." + sep + "a", "norm leading dotdot");
+check(Path::normalize("a/..") == ".", "norm cancel to dot");
+check(Path::normalize("C:\\a\\..\\b\\.\\c") == "C:" + sep + "b" + sep + "c", "norm win drive");

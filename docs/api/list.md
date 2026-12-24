@@ -6,6 +6,20 @@ std/list.she - Generic and numeric list utilities (supports UFCS via `List::*`)
 import "std/list.she";
 ```
 
+## Types
+
+### `Ordered` (Interface)
+
+Structural ordering trait (`cmp` returns `< 0`, `0`, or `> 0`).
+
+```she
+Ordered :: interface {
+    fn cmp(self, other: Self) Int;
+}
+```
+
+_Defined at [`std/list.she:205`](https://github.com/jeromew21/she/blob/main/std/list.she#L205)_
+
 ## Functions
 
 ### `List::append[T]`
@@ -16,7 +30,7 @@ Appends `val` to the end of `xs`.
 fn List::append[T](xs: [T], val: T)
 ```
 
-_Defined at [`std/list.she:4`](../../std/list.she#L4)_
+_Defined at [`std/list.she:4`](https://github.com/jeromew21/she/blob/main/std/list.she#L4)_
 
 ### `List::delete[T]`
 
@@ -26,7 +40,7 @@ Deletes the element at index `idx` from `xs`.
 fn List::delete[T](xs: [T], idx: Int)
 ```
 
-_Defined at [`std/list.she:9`](../../std/list.she#L9)_
+_Defined at [`std/list.she:9`](https://github.com/jeromew21/she/blob/main/std/list.she#L9)_
 
 ### `List::length[T]`
 
@@ -36,7 +50,7 @@ Returns the number of elements in `xs`.
 fn List::length[T](xs: [T]) Int
 ```
 
-_Defined at [`std/list.she:14`](../../std/list.she#L14)_
+_Defined at [`std/list.she:14`](https://github.com/jeromew21/she/blob/main/std/list.she#L14)_
 
 ### `List::clone[T]`
 
@@ -46,7 +60,17 @@ Returns a shallow copy of `xs`.
 fn List::clone[T](xs: [T]) [T]
 ```
 
-_Defined at [`std/list.she:19`](../../std/list.she#L19)_
+_Defined at [`std/list.she:19`](https://github.com/jeromew21/she/blob/main/std/list.she#L19)_
+
+### `List::filled[T]`
+
+Returns a new list of length `n` filled with `val`.
+
+```she
+fn List::filled[T](n: Int, val: T) [T]
+```
+
+_Defined at [`std/list.she:28`](https://github.com/jeromew21/she/blob/main/std/list.she#L28)_
 
 ### `List::first[T]`
 
@@ -56,7 +80,7 @@ Returns the first element of `xs`, or `null` if empty.
 fn List::first[T](xs: [T]) ?T
 ```
 
-_Defined at [`std/list.she:28`](../../std/list.she#L28)_
+_Defined at [`std/list.she:39`](https://github.com/jeromew21/she/blob/main/std/list.she#L39)_
 
 ### `List::last[T]`
 
@@ -66,7 +90,7 @@ Returns the last element of `xs`, or `null` if empty.
 fn List::last[T](xs: [T]) ?T
 ```
 
-_Defined at [`std/list.she:34`](../../std/list.she#L34)_
+_Defined at [`std/list.she:45`](https://github.com/jeromew21/she/blob/main/std/list.she#L45)_
 
 ### `List::pop[T]`
 
@@ -76,7 +100,7 @@ Removes and returns the last element of `xs`, or `null` if empty.
 fn List::pop[T](xs: [T]) ?T
 ```
 
-_Defined at [`std/list.she:41`](../../std/list.she#L41)_
+_Defined at [`std/list.she:52`](https://github.com/jeromew21/she/blob/main/std/list.she#L52)_
 
 ### `List::index_of[T]`
 
@@ -86,7 +110,7 @@ Returns the index of the first element equal to `val`, or `-1` if not found.
 fn List::index_of[T](xs: [T], val: T) Int
 ```
 
-_Defined at [`std/list.she:50`](../../std/list.she#L50)_
+_Defined at [`std/list.she:61`](https://github.com/jeromew21/she/blob/main/std/list.she#L61)_
 
 ### `List::contains[T]`
 
@@ -96,7 +120,7 @@ Returns `true` if `xs` contains an element equal to `val`.
 fn List::contains[T](xs: [T], val: T) Bool
 ```
 
-_Defined at [`std/list.she:61`](../../std/list.she#L61)_
+_Defined at [`std/list.she:72`](https://github.com/jeromew21/she/blob/main/std/list.she#L72)_
 
 ### `List::reverse[T]`
 
@@ -106,7 +130,7 @@ Returns a new list with the elements of `xs` in reverse order.
 fn List::reverse[T](xs: [T]) [T]
 ```
 
-_Defined at [`std/list.she:66`](../../std/list.she#L66)_
+_Defined at [`std/list.she:77`](https://github.com/jeromew21/she/blob/main/std/list.she#L77)_
 
 ### `List::slice[T]`
 
@@ -116,7 +140,7 @@ Returns a sub-list of `xs` from `start` (inclusive) to `end` (exclusive).
 fn List::slice[T](xs: [T], start: Int, end: Int) [T]
 ```
 
-_Defined at [`std/list.she:77`](../../std/list.she#L77)_
+_Defined at [`std/list.she:88`](https://github.com/jeromew21/she/blob/main/std/list.she#L88)_
 
 ### `List::map[T, U]`
 
@@ -126,17 +150,21 @@ Transforms each element of `xs` using `f` and returns a new list.
 fn List::map[T, U](xs: [T], f: fn(T) U) [U]
 ```
 
-_Defined at [`std/list.she:93`](../../std/list.she#L93)_
+_Defined at [`std/list.she:104`](https://github.com/jeromew21/she/blob/main/std/list.she#L104)_
 
 ### `List::filter[T]`
 
 Returns a new list containing only elements for which `pred` returns `true`.
 
 ```she
+evens := [1, 2, 3, 4].filter(fn(x: Int) Bool { return x % 2 == 0; });
+```
+
+```she
 fn List::filter[T](xs: [T], pred: fn(T) Bool) [T]
 ```
 
-_Defined at [`std/list.she:102`](../../std/list.she#L102)_
+_Defined at [`std/list.she:117`](https://github.com/jeromew21/she/blob/main/std/list.she#L117)_
 
 ### `List::reduce[T, U]`
 
@@ -146,7 +174,7 @@ Folds `xs` from left to right starting at `init` using `f(acc, elem)`.
 fn List::reduce[T, U](xs: [T], init: U, f: fn(U, T) U) U
 ```
 
-_Defined at [`std/list.she:113`](../../std/list.she#L113)_
+_Defined at [`std/list.she:128`](https://github.com/jeromew21/she/blob/main/std/list.she#L128)_
 
 ### `List::any[T]`
 
@@ -156,7 +184,7 @@ Returns `true` if `pred` returns `true` for at least one element of `xs`.
 fn List::any[T](xs: [T], pred: fn(T) Bool) Bool
 ```
 
-_Defined at [`std/list.she:122`](../../std/list.she#L122)_
+_Defined at [`std/list.she:137`](https://github.com/jeromew21/she/blob/main/std/list.she#L137)_
 
 ### `List::all[T]`
 
@@ -166,25 +194,21 @@ Returns `true` if `pred` returns `true` for all elements of `xs`.
 fn List::all[T](xs: [T], pred: fn(T) Bool) Bool
 ```
 
-_Defined at [`std/list.she:130`](../../std/list.she#L130)_
-
-### `list_qsort_by[T]`
-
-```she
-fn list_qsort_by[T](xs: [T], lo: Int, hi: Int, cmp: fn(T, T) Int)
-```
-
-_Defined at [`std/list.she:137`](../../std/list.she#L137)_
+_Defined at [`std/list.she:145`](https://github.com/jeromew21/she/blob/main/std/list.she#L145)_
 
 ### `List::sort_by[T]`
 
 Returns a sorted copy of `xs` using comparator `cmp(a, b)` (<0 if a<b, 0 if a==b, >0 if a>b).
 
 ```she
+desc := [3, 1, 2].sort_by(fn(a: Int, b: Int) Int { return b - a; });
+```
+
+```she
 fn List::sort_by[T](xs: [T], cmp: fn(T, T) Int) [T]
 ```
 
-_Defined at [`std/list.she:158`](../../std/list.she#L158)_
+_Defined at [`std/list.she:177`](https://github.com/jeromew21/she/blob/main/std/list.she#L177)_
 
 ### `List::sum`
 
@@ -194,7 +218,7 @@ Returns the sum of all integers in `xs`.
 fn List::sum(xs: [Int]) Int
 ```
 
-_Defined at [`std/list.she:168`](../../std/list.she#L168)_
+_Defined at [`std/list.she:187`](https://github.com/jeromew21/she/blob/main/std/list.she#L187)_
 
 ### `List::product`
 
@@ -204,27 +228,68 @@ Returns the product of all integers in `xs`.
 fn List::product(xs: [Int]) Int
 ```
 
-_Defined at [`std/list.she:177`](../../std/list.she#L177)_
+_Defined at [`std/list.she:196`](https://github.com/jeromew21/she/blob/main/std/list.she#L196)_
 
-### `List::min_int`
-
-Returns the minimum integer in `xs`, or `null` if empty.
+### `Int::cmp`
 
 ```she
-fn List::min_int(xs: [Int]) ?Int
+fn Int::cmp(a: Int, b: Int) Int
 ```
 
-_Defined at [`std/list.she:186`](../../std/list.she#L186)_
+_Defined at [`std/list.she:209`](https://github.com/jeromew21/she/blob/main/std/list.she#L209)_
 
-### `List::max_int`
-
-Returns the maximum integer in `xs`, or `null` if empty.
+### `Double::cmp`
 
 ```she
-fn List::max_int(xs: [Int]) ?Int
+fn Double::cmp(a: Double, b: Double) Int
 ```
 
-_Defined at [`std/list.she:199`](../../std/list.she#L199)_
+_Defined at [`std/list.she:215`](https://github.com/jeromew21/she/blob/main/std/list.she#L215)_
+
+### `Char::cmp`
+
+```she
+fn Char::cmp(a: Char, b: Char) Int
+```
+
+_Defined at [`std/list.she:221`](https://github.com/jeromew21/she/blob/main/std/list.she#L221)_
+
+### `String::cmp`
+
+```she
+fn String::cmp(a: String, b: String) Int
+```
+
+_Defined at [`std/list.she:229`](https://github.com/jeromew21/she/blob/main/std/list.she#L229)_
+
+### `List::min[T: Ordered]`
+
+Returns the minimum element in `xs`, or `null` if empty.
+
+```she
+m := [3, 1, 2].min() ?? 0; // 1
+s := ["b", "a"].min() ?? ""; // "a"
+```
+
+```she
+fn List::min[T: Ordered](xs: [T]) ?T
+```
+
+_Defined at [`std/list.she:248`](https://github.com/jeromew21/she/blob/main/std/list.she#L248)_
+
+### `List::max[T: Ordered]`
+
+Returns the maximum element in `xs`, or `null` if empty.
+
+```she
+m := [3, 1, 2].max() ?? 0; // 3
+```
+
+```she
+fn List::max[T: Ordered](xs: [T]) ?T
+```
+
+_Defined at [`std/list.she:265`](https://github.com/jeromew21/she/blob/main/std/list.she#L265)_
 
 ### `List::join`
 
@@ -234,7 +299,7 @@ Joins a list of strings with `sep` between elements.
 fn List::join(parts: [String], sep: String) String
 ```
 
-_Defined at [`std/list.she:212`](../../std/list.she#L212)_
+_Defined at [`std/list.she:278`](https://github.com/jeromew21/she/blob/main/std/list.she#L278)_
 
 ### `List::range`
 
@@ -244,22 +309,19 @@ Returns a list of integers `[start, start+1, ..., end-1]`.
 fn List::range(start: Int, end: Int) [Int]
 ```
 
-_Defined at [`std/list.she:225`](../../std/list.she#L225)_
+_Defined at [`std/list.she:283`](https://github.com/jeromew21/she/blob/main/std/list.she#L283)_
 
-### `list_qsort_int`
+### `List::sort[T: Ordered]`
 
-```she
-fn list_qsort_int(xs: [Int], lo: Int, hi: Int)
-```
-
-_Defined at [`std/list.she:235`](../../std/list.she#L235)_
-
-### `List::sort_int`
-
-Returns a sorted copy of `xs` in ascending order.
+Returns a sorted copy of `xs` in ascending order (works on `Int`, `Double`, `String`, `Char`, and custom `Ordered` types).
 
 ```she
-fn List::sort_int(xs: [Int]) [Int]
+nums := [3, 1, 2].sort();       // [1, 2, 3]
+words := ["b", "a"].sort();     // ["a", "b"]
 ```
 
-_Defined at [`std/list.she:256`](../../std/list.she#L256)_
+```she
+fn List::sort[T: Ordered](xs: [T]) [T]
+```
+
+_Defined at [`std/list.she:319`](https://github.com/jeromew21/she/blob/main/std/list.she#L319)_

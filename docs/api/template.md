@@ -8,112 +8,167 @@ import "std/template.she";
 
 ## Types
 
-### `TemplateCtx` (Struct)
+### `TemplateContext` (Struct)
+
+Key-value template context backed by `Json` values.
 
 ```she
-TemplateCtx :: struct {
-    vars: Map[String, String],
-    bools: Map[String, Bool],
-    lists: Map[String, [String]],
+TemplateContext :: struct {
+    data: Map[String, Json],
 }
 ```
 
-_Defined at [`std/template.she:6`](../../std/template.she#L6)_
+_Defined at [`std/template.she:8`](https://github.com/jeromew21/she/blob/main/std/template.she#L8)_
 
 ## Functions
 
-### `TemplateCtx::new`
+### `TemplateContext::new`
+
+Creates an empty `TemplateContext`.
 
 ```she
-fn TemplateCtx::new() TemplateCtx
+fn TemplateContext::new() TemplateContext
 ```
 
-_Defined at [`std/template.she:12`](../../std/template.she#L12)_
+_Defined at [`std/template.she:13`](https://github.com/jeromew21/she/blob/main/std/template.she#L13)_
 
-### `TemplateCtx::set`
+### `TemplateContext::set`
+
+Sets a `String` variable on `c` and returns `c` for chaining.
 
 ```she
-fn TemplateCtx::set(c: TemplateCtx, key: String, val: String) TemplateCtx
+fn TemplateContext::set(c: TemplateContext, key: String, val: String) TemplateContext
 ```
 
-_Defined at [`std/template.she:21`](../../std/template.she#L21)_
+_Defined at [`std/template.she:21`](https://github.com/jeromew21/she/blob/main/std/template.she#L21)_
 
-### `TemplateCtx::set_int`
+### `TemplateContext::set_int`
+
+Sets an `Int` variable on `c` and returns `c` for chaining.
 
 ```she
-fn TemplateCtx::set_int(c: TemplateCtx, key: String, val: Int) TemplateCtx
+fn TemplateContext::set_int(c: TemplateContext, key: String, val: Int) TemplateContext
 ```
 
-_Defined at [`std/template.she:26`](../../std/template.she#L26)_
+_Defined at [`std/template.she:27`](https://github.com/jeromew21/she/blob/main/std/template.she#L27)_
 
-### `TemplateCtx::set_bool`
+### `TemplateContext::set_double`
+
+Sets a `Double` variable on `c` and returns `c` for chaining.
 
 ```she
-fn TemplateCtx::set_bool(c: TemplateCtx, key: String, val: Bool) TemplateCtx
+fn TemplateContext::set_double(c: TemplateContext, key: String, val: Double) TemplateContext
 ```
 
-_Defined at [`std/template.she:31`](../../std/template.she#L31)_
+_Defined at [`std/template.she:33`](https://github.com/jeromew21/she/blob/main/std/template.she#L33)_
 
-### `TemplateCtx::set_list`
+### `TemplateContext::set_bool`
+
+Sets a `Bool` variable on `c` and returns `c` for chaining.
 
 ```she
-fn TemplateCtx::set_list(c: TemplateCtx, key: String, items: [String]) TemplateCtx
+fn TemplateContext::set_bool(c: TemplateContext, key: String, val: Bool) TemplateContext
 ```
 
-_Defined at [`std/template.she:36`](../../std/template.she#L36)_
+_Defined at [`std/template.she:39`](https://github.com/jeromew21/she/blob/main/std/template.she#L39)_
+
+### `TemplateContext::set_list`
+
+Sets a `[String]` list variable on `c` and returns `c` for chaining.
+
+```she
+fn TemplateContext::set_list(c: TemplateContext, key: String, items: [String]) TemplateContext
+```
+
+_Defined at [`std/template.she:45`](https://github.com/jeromew21/she/blob/main/std/template.she#L45)_
+
+### `TemplateContext::set_json`
+
+Sets an arbitrary `Json` value on `c` and returns `c` for chaining.
+
+```she
+fn TemplateContext::set_json(c: TemplateContext, key: String, val: Json) TemplateContext
+```
+
+_Defined at [`std/template.she:55`](https://github.com/jeromew21/she/blob/main/std/template.she#L55)_
+
+### `TemplateContext::set_struct[T]`
+
+Reflects all fields of struct `obj` (recursively) into `c` under `key` without requiring `@[json]`.
+
+```she
+fn TemplateContext::set_struct[T](c: TemplateContext, key: String, obj: T) TemplateContext
+```
+
+_Defined at [`std/template.she:67`](https://github.com/jeromew21/she/blob/main/std/template.she#L67)_
 
 ### `Template::escape_html`
+
+Escapes `&`, `<`, `>`, `"`, and `'` for safe HTML interpolation.
 
 ```she
 fn Template::escape_html(s: String) String
 ```
 
-_Defined at [`std/template.she:41`](../../std/template.she#L41)_
+_Defined at [`std/template.she:73`](https://github.com/jeromew21/she/blob/main/std/template.she#L73)_
 
-### `tmpl_is_truthy`
+### `Template::render_json`
 
-```she
-fn tmpl_is_truthy(c: TemplateCtx, key: String) Bool
-```
-
-_Defined at [`std/template.she:64`](../../std/template.she#L64)_
-
-### `tmpl_find_matching_end`
+Renders `src` against a `Json` value, supporting dotted paths (`{{user.name}}`),
+conditionals (`{{#if flag}}`), and loops over scalar or object arrays (`{{#each items}}`).
 
 ```she
-fn tmpl_find_matching_end(src: String, start: Int, open_prefix: String, close_tag: String) Int
+fn Template::render_json(src: String, data: Json) String
 ```
 
-_Defined at [`std/template.she:80`](../../std/template.she#L80)_
-
-### `tmpl_find_top_else`
-
-```she
-fn tmpl_find_top_else(src: String, start: Int, end_pos: Int) Int
-```
-
-_Defined at [`std/template.she:104`](../../std/template.she#L104)_
-
-### `tmpl_render_with_dot`
-
-```she
-fn tmpl_render_with_dot(src: String, ctx: TemplateCtx, dot_val: String, has_dot: Bool) String
-```
-
-_Defined at [`std/template.she:130`](../../std/template.she#L130)_
+_Defined at [`std/template.she:298`](https://github.com/jeromew21/she/blob/main/std/template.she#L298)_
 
 ### `Template::render`
 
+Renders an HTML/text template with a `TemplateContext`.
+
 ```she
-fn Template::render(src: String, ctx: TemplateCtx) String
+import "std/template.she";
+
+ctx := TemplateContext::new()
+.set("title", "Items")
+.set_list("items", ["A", "B"]);
+html := Template::render("<h1>{{title}}</h1>{{#each items}}<li>{{.}}</li>{{/each}}", ctx);
 ```
 
-_Defined at [`std/template.she:223`](../../std/template.she#L223)_
+```she
+fn Template::render(src: String, ctx: TemplateContext) String
+```
+
+_Defined at [`std/template.she:313`](https://github.com/jeromew21/she/blob/main/std/template.she#L313)_
 
 ### `Template::render_map`
+
+Renders `src` from a `Map[String, String]`.
 
 ```she
 fn Template::render_map(src: String, vars: Map[String, String]) String
 ```
 
-_Defined at [`std/template.she:227`](../../std/template.she#L227)_
+_Defined at [`std/template.she:318`](https://github.com/jeromew21/she/blob/main/std/template.she#L318)_
+
+### `Template::render_struct[T]`
+
+Renders `src` directly from any struct `obj` using recursive reflection (all fields, no `@[json]` needed).
+Supports nested structs, lists of structs, enums, and optionals.
+
+```she
+import "std/template.she";
+
+User :: struct { name: String, role: String }
+Page :: struct { title: String, users: [User] }
+
+page: Page = { .title = "Team", .users = [{ .name = "Ada", .role = "admin" }] };
+html := Template::render_struct("<h1>{{title}}</h1>{{#each users}}<li>{{name}} ({{role}})</li>{{/each}}", page);
+```
+
+```she
+fn Template::render_struct[T](src: String, obj: T) String
+```
+
+_Defined at [`std/template.she:338`](https://github.com/jeromew21/she/blob/main/std/template.she#L338)_

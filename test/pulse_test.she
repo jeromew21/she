@@ -1,4 +1,4 @@
-import "std/web.she";
+import "std/pulse.she";
 import "std/task.she";
 
 CreateItemReq :: struct {
@@ -6,37 +6,38 @@ CreateItemReq :: struct {
     org: String,
     @[query = "tag"]
     tag: String = "general",
-    @[json = "name", required]
+    @[json, required]
     name: String,
-    @[json = "qty"]
+    @[json]
     qty: Int = 1,
 }
 
+@[json]
 ItemResp :: struct {
-    @[json = "org"]
     org: String,
-    @[json = "tag"]
     tag: String,
-    @[json = "name"]
     name: String,
-    @[json = "qty"]
     qty: Int,
 }
 
-fn add_header_mw(ctx: Ctx, next: fn(Ctx) HttpResponse ! Error) HttpResponse ! Error {
-    ctx.set_header("X-Framework", "she-web");
-    return try next(ctx);
+HelloModel :: struct {
+    who: String,
 }
 
-fn get_user(ctx: Ctx) HttpResponse ! Error {
-    uid := ctx.param("id");
+fn add_header_mw(req_context: RequestContext, next: fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error {
+    req_context.set_header("X-Framework", "pulse");
+    return try next(req_context);
+}
+
+fn get_user(req_context: RequestContext) HttpResponse ! Error {
+    uid := req_context.param("id");
     if uid == "0" {
-        return WebError::not_found("user not found");
+        return PulseError::not_found("user not found");
     }
-    return ctx.text(200, "user=" + uid + ",q=" + ctx.query_or("q", "none"));
+    return req_context.text(200, "user=" + uid + ",q=" + (req_context.query.get("q") ?? "none"));
 }
 
-fn create_item(ctx: Ctx, req: CreateItemReq) ItemResp ! Error {
+fn create_item(req_context: RequestContext, req: CreateItemReq) ItemResp ! Error {
     resp: ItemResp = {
         .org = req.org,
         .tag = req.tag,
@@ -46,16 +47,20 @@ fn create_item(ctx: Ctx, req: CreateItemReq) ItemResp ! Error {
     return resp;
 }
 
-app := Web::new();
+app := Pulse::new();
 app.use(add_header_mw);
 
-app.get("/hello", fn(ctx: Ctx) HttpResponse ! Error {
-    tc := TemplateCtx::new().set("who", "World");
-    return ctx.view("<b>Hi {{who}}</b>", tc);
+app.get("/hello", fn(req_context: RequestContext) HttpResponse ! Error {
+    tmpl_data := TemplateContext::new().set("who", "World");
+    return req_context.view("<b>Hi {{who}}</b>", tmpl_data);
+});
+app.get("/hello-struct", fn(req_context: RequestContext) HttpResponse ! Error {
+    m: HelloModel = { .who = "Struct" };
+    return req_context.view_struct("<b>Hi {{who}}</b>", m);
 });
 app.get("/users/:id", get_user);
 
-WebApp::handle_json[CreateItemReq, ItemResp](app, "POST", "/orgs/:org/items", fn() CreateItemReq {
+PulseApp::handle_json[CreateItemReq, ItemResp](app, "POST", "/orgs/:org/items", fn() CreateItemReq {
     r: CreateItemReq = { .org = "", .name = "" };
     return r;
 }, create_item);
@@ -64,7 +69,7 @@ Scope::run(fn(s: Scope) {
     srv := HttpServer::listen(0);
     port := srv.port();
     s.spawn(fn() {
-        srv.serve_n(5, fn(req: HttpRequest) HttpResponse {
+        srv.serve_n(6, fn(req: HttpRequest) HttpResponse {
             return app.dispatch(req);
         });
     });
@@ -73,6 +78,9 @@ Scope::run(fn(s: Scope) {
 
     r1 := hc.get("/hello");
     println(String::from_int(r1.status) + ":" + r1.body);
+
+    r1s := hc.get("/hello-struct");
+    println(String::from_int(r1s.status) + ":" + r1s.body);
 
     r2 := hc.get("/users/42?q=ok");
     println(String::from_int(r2.status) + ":" + r2.body);

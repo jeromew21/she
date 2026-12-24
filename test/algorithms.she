@@ -8,12 +8,16 @@ fn primes_up_to(limit: Int) [Int] {
     }
     if limit > 0 { is_prime[0] = false; }
     if limit > 1 { is_prime[1] = false; }
-    for p := 2; p * p < limit; p = p + 1 {
+    p := 2;
+    while p * p < limit {
         if is_prime[p] {
-            for m := p * p; m < limit; m = m + p {
+            m := p * p;
+            while m < limit {
                 is_prime[m] = false;
+                m = m + p;
             }
         }
+        p = p + 1;
     }
     out: [Int] = [];
     for i, flag in is_prime {

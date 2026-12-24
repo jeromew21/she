@@ -39,7 +39,7 @@ fn make_vec3f(x: Double, y: Double, z: Double) Vec3f {
 q, r := divmod(17, 5);
 check(q == 3 and r == 2, "divmod");
 
-(lo, hi) := min_max(9.5, 2.5);
+lo, hi := min_max(9.5, 2.5);
 check(lo == 2.5 and hi == 9.5, "min_max");
 
 _, only_r := divmod(23, 6);

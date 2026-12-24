@@ -2,10 +2,10 @@ import "std/str.she";
 fn rle_encode(s: String) String {
     if s.length() == 0 { return ""; }
     out := "";
-    cur := s.at(0);
+    cur := s[0];
     cnt := 1;
     for i in 1..s.length() {
-        ch := s.at(i);
+        ch := s[i];
         if ch == cur {
             cnt = cnt + 1;
         } else {

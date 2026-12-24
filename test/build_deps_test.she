@@ -1,0 +1,41 @@
+import "std/build.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/str.she";
+import "std/time.she";
+
+fn main() {
+    base := sprintf("/tmp/she_build_deps_%d", Os::pid());
+    Os::mkdir_all(base) catch {};
+    defer {
+        Os::remove(base + "/main.she") catch {};
+        Os::remove(base + "/a.she") catch {};
+        Os::remove(base + "/b.she") catch {};
+        Os::remove(base + "/out_bin") catch {};
+    }
+
+    Fs::write_file(base + "/b.she", "import \"a.she\";\npub fn val() Int { return 42; }\n") catch {};
+    Fs::write_file(base + "/a.she", "import \"b.she\";\n") catch {};
+    Fs::write_file(base + "/main.she", "import \"a.she\";\nfn main() { println(val()); }\n") catch {};
+
+    deps := build_collect_she_deps("./build/shec", base + "/main.she");
+    println(deps.length());
+
+    t: BuildTarget = {
+        .name = "app",
+        .root = base + "/main.she",
+        .out_path = base + "/out_bin",
+        .opt_flag = "-O2",
+        .c_files = [],
+        .extra_flags = [],
+    };
+    println(build_needs_rebuild("./build/shec", t, false));
+
+    Time::sleep_ms(1100);
+    Fs::write_file(base + "/out_bin", "bin") catch {};
+    println(build_needs_rebuild("./build/shec", t, false));
+
+    Time::sleep_ms(1100);
+    Fs::write_file(base + "/b.she", "import \"a.she\";\npub fn val() Int { return 99; }\n") catch {};
+    println(build_needs_rebuild("./build/shec", t, false));
+}

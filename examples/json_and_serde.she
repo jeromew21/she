@@ -16,12 +16,13 @@ User :: struct {
     id: Int,
     @[json = "user_name"]
     name: String,
-    @[json = "role"]
+    @[json]
     role: Int = 1,
-    @[json = "score"]
+    @[json]
     score: Double = 0.0,
-    @[json = "-", serde_skip]
+    @[serde_skip]
     token: String = "secret-xyz",
+    @[json]
     tags: [String] = [],
 }
 

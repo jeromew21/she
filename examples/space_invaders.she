@@ -1,5 +1,5 @@
 // Space Invaders in she + Raylib + stdlib
-// Build: ./build/shec build examples/space_invaders.she -o /tmp/space_invaders examples/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+// Build: ./build/shec build examples/space_invaders.she -o /tmp/space_invaders std/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
 
 import "std/raylib.she";
 import "std/list.she";
@@ -62,7 +62,7 @@ Particle :: struct {
     col: Int,
 }
 
-Star :: struct {
+Star :: cstruct {
     x: Int,
     y: Int,
     sz: Int,
@@ -91,7 +91,7 @@ enemy_fire_timer := 0.8;
 bullets: [Bullet] = [];
 shields: [ShieldBlock] = [];
 particles: [Particle] = [];
-stars: [Star] = [];
+stars: [Star; 70] = [{ .x = 0, .y = 0, .sz = 1 }; 70];
 
 ufo_active := false;
 ufo_x := 0.0;
@@ -308,7 +308,7 @@ for i in 0..70 {
         .y = Rand::range(48, H - 40),
         .sz = Rand::range(1, 2),
     };
-    stars.append(st);
+    stars[i] = st;
 }
 reset_game();
 

@@ -1,0 +1,3 @@
+import "helpers/mod_priv_a.she";
+
+println(helper_(1));

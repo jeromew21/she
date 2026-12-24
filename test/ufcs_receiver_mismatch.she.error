@@ -1,0 +1,4 @@
+import "std/list.she";
+
+bar: [String] = ["a", "b", "c"];
+println(bar.min_int());

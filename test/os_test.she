@@ -9,9 +9,9 @@ println(Os::cwd().length() > 0);
 
 // 2. Environment variables
 println(Os::getenv("SHE_MISSING_ENV_XYZ") == null);
-println(Os::getenv_or("SHE_MISSING_ENV_XYZ", "fallback"));
+println(Os::getenv("SHE_MISSING_ENV_XYZ") ?? "fallback");
 println(Os::setenv("SHE_TEST_VAR", "hello_os"));
-println(Os::getenv_or("SHE_TEST_VAR", "bad"));
+println(Os::getenv("SHE_TEST_VAR") ?? "bad");
 
 // 3. Shell commands (exec and exec_output)
 rc := Os::exec("true");

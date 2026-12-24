@@ -1,0 +1,71 @@
+import "std/str.she";
+
+fn bump(r: Ref[Int]) {
+    r.val += 5;
+}
+
+fn fill_arr(r: Ref[[Int; 4]]) {
+    for i in 0..r.length() {
+        r[i] = (i + 1) * 10;
+    }
+}
+
+fn set_slice_head(s: Slice[Int], v: Int) {
+    if s.length() > 0 {
+        s[0] = v;
+    }
+}
+
+fn unbox[T](r: Ref[T]) T {
+    return r.val;
+}
+
+fn first_elem[T](s: Slice[T]) T {
+    return s[0];
+}
+
+fn main() {
+    // 1. Ref[Int]
+    ri := Ref::new(10);
+    bump(ri);
+    println(ri.val, "|", unbox(ri), "|", ri);
+
+    // 2. Ref[[Int; 4]] with inferred [_; 4] and direct indexing/iteration
+    ra: Ref[[Int; 4]] = Ref::new([_; 4]);
+    fill_arr(ra);
+    println(ra[0], "|", ra[3], "|", ra.length(), "|", ra);
+
+    sum_ra := 0;
+    for i, v in ra {
+        sum_ra += i + v;
+    }
+    println(sum_ra);
+
+    // 3. Zero-copy Slice[Int] over Ref[[Int; 4]]
+    sa := ra.view(1, 3);
+    set_slice_head(sa, 999);
+    println(ra[1], "|", sa, "|", first_elem(sa));
+
+    // 4. Zero-copy Slice[Int] over [Int] (survives list.append reallocation)
+    xs := [1, 2, 3, 4];
+    sl := xs.view(1, 4);
+    for k in 0..32 {
+        xs.append(100 + k);
+    }
+    sl[1] = 777;
+    println(xs[2], "|", sl.length(), "|", sl);
+
+    // 5. Sub-slicing, iteration, and to_list
+    sub := sl[1..3];
+    sub[0] = 888;
+    println(xs[2], "|", sub.to_list());
+
+    // 6. Optional ?Ref[Int] and ?Slice[Int]
+    opt_r: ?Ref[Int] = null;
+    ur := opt_r ?? Ref::new(55);
+    println(ur.val);
+
+    opt_s: ?Slice[Int] = xs.as_slice();
+    us := opt_s ?? sa;
+    println(us.length());
+}

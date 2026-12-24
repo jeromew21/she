@@ -1,0 +1,163 @@
+// 5-way (N choose 5) feature interaction matrix — stress-testing compiler & runtime
+import "std/str.she";
+import "std/map.she";
+
+Fmt :: interface {
+    fn fmt(self) String;
+}
+
+Keyed :: interface {
+    fn key(self) String;
+}
+
+Tag :: struct {
+    id: String,
+    ch: Char,
+}
+
+fn Tag::fmt(self: Tag) String {
+    return sprintf("%s(%c)", self.id, self.ch);
+}
+
+fn Tag::key(self: Tag) String {
+    return self.id;
+}
+
+PairBox[T: Fmt] :: struct {
+    items: [T; 2],
+}
+
+FrameErr :: enum {
+    BadByte,
+}
+
+Packet :: union {
+    Chars: [Char; 2],
+    ByteOpt: ?u8,
+    Empty,
+}
+
+// 1) [Char; 3] x Char Match x Closure (capturing [Char; 3]) x Defer x Sprintf
+fn char_array_closure_match_defer(input: [Char; 3], log: [String]) String {
+    defer log.append("fn_end");
+    buf := input;
+    step := fn(idx: Int) String {
+        defer log.append("clos_end");
+        c := buf[idx];
+        lbl := match c {
+            'a' => "alpha",
+            'π' => "pi",
+            '\n' => "nl",
+            _ => "other",
+        };
+        buf[idx] = 'Z';
+        return sprintf("%c:%s", c, lbl);
+    };
+    a := step(0);
+    b := step(1);
+    return a + "|" + b + "|" + String::from_char(buf[0]) + String::from_char(buf[1]);
+}
+
+// 2) [T: Fmt + Keyed] x Generic PairBox[T] x [T; 2] x Map[String, [T; 2]] x ??
+fn map_generic_bounded_array[T: Fmt + Keyed](mp: Map[String, [T; 2]], k: String, fallback: PairBox[T]) String {
+    arr := mp.get(k) ?? fallback.items;
+    return arr[0].key() + ":" + arr[0].fmt() + "," + arr[1].fmt();
+}
+
+// 3) [u8; 4] x For(continue/break) x Match(u8) x Try/Catch ! FrameErr x Slice [u8]
+fn parse_byte_frame(frame: [u8; 4]) [u8] ! FrameErr {
+    out: [u8; 2] = [_; 2];
+    idx := 0;
+    for _, b in frame {
+        if b == b'#' { continue; }
+        if b == b'!' { break; }
+        val := match b {
+            b'A' => b'1',
+            b'B' => b'2',
+            _ => b'\0',
+        };
+        if val == b'\0' { return FrameErr::BadByte; }
+        if idx < 2 {
+            out[idx] = val;
+            idx += 1;
+        }
+    }
+    return out[0..idx];
+}
+
+fn run_frame_checked(frame: [u8; 4]) String ! FrameErr {
+    sl := try parse_byte_frame(frame);
+    return sprintf("%c%c(%d)", sl[0], sl[1], sl.length());
+}
+
+// 4) Union([Char; 2], ?u8) x Match->Tuple x Char::is_alpha/from_char x ?? x Sprintf
+fn inspect_packet(p: Packet) String {
+    ch, kind := match p {
+        Chars(cs) => (cs[1], match cs[0] {
+            c if Char::is_alpha(c) => "alpha_pair",
+            _ => "sym_pair",
+        }),
+        ByteOpt(ob) => (Char::from_int((ob ?? b'?') as Int), "byte_opt"),
+        Empty => ('_', "empty"),
+    };
+    return sprintf("%s:%c", kind, ch);
+}
+
+// 5) Generic [T: Fmt + Keyed] x [_; 2] default array x Nested For+Defer x Closure->?T x ??
+fn nested_generic_pipeline[T: Fmt + Keyed](seed: T, log: [String]) String {
+    slots: [T; 2] = [seed; 2];
+    slots[0] = seed;
+    picker := fn(i: Int) ?T {
+        if i == 0 { return slots[0]; }
+        return null;
+    };
+    res := "";
+    for i in 0..2 {
+        defer log.append("outer" + String::from_int(i));
+        for j in 0..2 {
+            defer log.append("inner" + String::from_int(i) + "_" + String::from_int(j));
+            if j == 1 { break; }
+            chosen := picker(i) ?? seed;
+            res = res + chosen.key() + "=" + chosen.fmt() + ";";
+        }
+    }
+    return res;
+}
+
+fn main() {
+    // Test 1
+    l1: [String] = [];
+    r1 := char_array_closure_match_defer(['a', 'π', '\n'], l1);
+    println(r1, "#", String::join(l1, ","));
+
+    // Test 2
+    t1: Tag = { .id = "x", .ch = 'λ' };
+    t2: Tag = { .id = "y", .ch = 'Ω' };
+    t3: Tag = { .id = "fb", .ch = '!' };
+    mp := Map::new[String, [Tag; 2]]();
+    pair: [Tag; 2] = [t1, t2];
+    mp.set("main", pair);
+    fb: PairBox[Tag] = { .items = [t3, t3] };
+    println(map_generic_bounded_array(mp, "main", fb), "|", map_generic_bounded_array(mp, "missing", fb));
+
+    // Test 3
+    f_ok: [u8; 4] = [b'#', b'A', b'B', b'!'];
+    f_bad: [u8; 4] = [b'A', b'X', b'B', b'!'];
+    r3a := run_frame_checked(f_ok) catch "ERR";
+    r3b := run_frame_checked(f_bad) catch "ERR";
+    println(r3a, "|", r3b);
+
+    // Test 4
+    println(
+        inspect_packet(Packet::Chars(['k', 'δ'])), "|",
+        inspect_packet(Packet::Chars(['9', '#'])), "|",
+        inspect_packet(Packet::ByteOpt(b'Q')), "|",
+        inspect_packet(Packet::ByteOpt(null)), "|",
+        inspect_packet(Packet::Empty)
+    );
+
+    // Test 5
+    l5: [String] = [];
+    r5 := nested_generic_pipeline(t1, l5);
+    println(r5, "#", String::join(l5, ","));
+}

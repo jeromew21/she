@@ -1,0 +1,6 @@
+fn fook(k: Int) Int {
+    return k;
+}
+
+j: ?Int = null;
+fook(j);

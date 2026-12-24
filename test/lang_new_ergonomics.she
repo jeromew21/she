@@ -1,0 +1,147 @@
+// Tests: defer, ??, slicing (String & [T]), match expressions, primitive match, guards, multi-patterns
+import "std/str.she";
+import "std/list.she";
+
+Shape :: union {
+    Circle: Double,
+    Rect: (Double, Double),
+    Point,
+}
+
+Color :: enum {
+    Red,
+    Green,
+    Blue,
+}
+
+fn test_defer_order() {
+    log: [String] = [];
+    {
+        defer log.append("first");
+        defer {
+            log.append("second");
+        }
+        log.append("body");
+    }
+    println(String::join(log, ","));
+}
+
+fn test_defer_return(early: Bool) String {
+    log: [String] = [];
+    defer log.append("cleanup");
+    if early {
+        defer log.append("early_defer");
+        return "early:" + String::join(log, ",");
+    }
+    return "normal:" + String::join(log, ",");
+}
+
+fn maybe_err(fail: Bool) Int ! String {
+    if fail { return "boom"; }
+    return 7;
+}
+
+fn test_defer_try(log: [String], fail: Bool) Int ! String {
+    defer log.append("try_defer");
+    v := try maybe_err(fail);
+    return v + 1;
+}
+
+fn test_defer_loop() {
+    log: [String] = [];
+    for i in 0..4 {
+        defer log.append("d" + String::from_int(i));
+        if i == 1 { continue; }
+        if i == 3 { break; }
+        log.append("b" + String::from_int(i));
+    }
+    println(String::join(log, ","));
+}
+
+fn side_effect(log: [String], val: Int) Int {
+    log.append("eval");
+    return val;
+}
+
+fn test_coalesce() {
+    a: ?Int = 42;
+    b: ?Int = null;
+    log: [String] = [];
+    println(a ?? side_effect(log, 99));
+    println(log.length());
+    println(b ?? side_effect(log, 99));
+    println(log.length());
+}
+
+fn test_slice() {
+    s := "abcdef";
+    println(s[1..4], s[..3], s[4..], s[2..2]);
+    xs := [10, 20, 30, 40, 50];
+    sub := xs[1..4];
+    println(sub.length(), sub[0], sub[2]);
+    head := xs[..2];
+    tail := xs[3..];
+    println(head.length(), head[1], tail.length(), tail[0]);
+}
+
+fn test_match_all() {
+    // Match expression on union with guard + multi-pattern
+    sh1 := Shape::Circle(5.0);
+    sh2 := Shape::Point;
+    sh3 := Shape::Circle(1.0);
+    for sh in [sh1, sh2, sh3] {
+        desc := match sh {
+            Circle(r) if r > 2.0 => "big_circle",
+            Circle(r) => "small_circle",
+            Rect | Point => "other",
+        };
+        println(desc);
+    }
+
+    // Match expression on enum with multi-pattern
+    c := Color::Green;
+    cname := match c {
+        Red | Green => "warm_or_green",
+        Blue => "cool",
+    };
+    println(cname);
+
+    // Match on Int with multi-pattern + binding + guard
+    for n in [0, 2, 7, 15] {
+        label := match n {
+            0 => "zero",
+            1 | 2 | 3 => "small",
+            x if x > 10 => "big",
+            _ => "mid",
+        };
+        println(label);
+    }
+
+    // Match on String & Bool
+    for cmd in ["start", "quit", "exit", "help"] {
+        out := match cmd {
+            "start" => 1,
+            "quit" | "exit" => 2,
+            _ => 0,
+        };
+        println(out);
+    }
+
+    flag := true;
+    btxt := match flag {
+        true => "yes",
+        false => "no",
+    };
+    println(btxt);
+}
+
+test_defer_order();
+r1 := test_defer_return(true);
+println(r1);
+dlog: [String] = [];
+_ := test_defer_try(dlog, true) catch 0;
+println(String::join(dlog, ","));
+test_defer_loop();
+test_coalesce();
+test_slice();
+test_match_all();

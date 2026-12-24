@@ -1,0 +1,85 @@
+/// std/set.she - Generic hash set `Set[T]` backed by `Map[T, Bool]` (supports UFCS via `Set::*`)
+import "std/map.she";
+import "std/list.she";
+
+Set[T] :: struct {
+    map: Map[T, Bool],
+}
+
+/// Creates an empty hash set `Set[T]`.
+///
+/// ```she
+/// s := Set::new[String]();
+/// s.add("alpha");
+/// if s.has("alpha") { println(s.len()); }
+/// ```
+fn Set::new[T]() Set[T] {
+    return { .map = Map::new[T, Bool]() };
+}
+
+fn Set::from_list[T](xs: [T]) Set[T] {
+    s := Set::new[T]();
+    for x in xs {
+        s.add(x);
+    }
+    return s;
+}
+
+fn Set::len[T](s: Set[T]) Int {
+    return s.map.len();
+}
+
+fn Set::is_empty[T](s: Set[T]) Bool {
+    return s.map.len() == 0;
+}
+
+fn Set::add[T](s: Set[T], val: T) {
+    s.map.set(val, true);
+}
+
+fn Set::has[T](s: Set[T], val: T) Bool {
+    return s.map.has(val);
+}
+
+fn Set::remove[T](s: Set[T], val: T) Bool {
+    return s.map.delete(val);
+}
+
+fn Set::clear[T](s: Set[T]) {
+    s.map = Map::new[T, Bool]();
+}
+
+fn Set::to_list[T](s: Set[T]) [T] {
+    return Map::keys(s.map);
+}
+
+fn Set::unite[T](a: Set[T], b: Set[T]) Set[T] {
+    out := Set::new[T]();
+    for x in Map::keys(a.map) {
+        out.add(x);
+    }
+    for x in Map::keys(b.map) {
+        out.add(x);
+    }
+    return out;
+}
+
+fn Set::intersect[T](a: Set[T], b: Set[T]) Set[T] {
+    out := Set::new[T]();
+    for x in Map::keys(a.map) {
+        if b.has(x) {
+            out.add(x);
+        }
+    }
+    return out;
+}
+
+fn Set::diff[T](a: Set[T], b: Set[T]) Set[T] {
+    out := Set::new[T]();
+    for x in Map::keys(a.map) {
+        if !b.has(x) {
+            out.add(x);
+        }
+    }
+    return out;
+}

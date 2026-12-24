@@ -1,0 +1,38 @@
+// examples/refs_and_slices.she - Fixed-size arrays, Ref[T], and Slice[T]
+import "std/str.she";
+
+fn double_slice(s: Slice[Int]) {
+    for i in 0..s.length() {
+        s[i] = s[i] * 2;
+    }
+}
+
+fn sum_slice(s: Slice[Int]) Int {
+    total := 0;
+    for v in s {
+        total = total + v;
+    }
+    return total;
+}
+
+fn main() {
+    // Fixed-size array with value semantics
+    a: [Int; 5] = [1, 2, 3, 4, 5];
+    b := a;
+    b[0] = 99;
+    printf("value copy: a[0]=%d, b[0]=%d\n", a[0], b[0]);
+
+    // Heap-boxed reference Ref[[T; N]] for shared mutation
+    shared := Ref::new([10, 20, 30, 40, 50]);
+    double_slice(shared.view(1, 4));
+    printf("after slice double: %d %d %d %d %d (sum=%d)\n",
+        shared[0], shared[1], shared[2], shared[3], shared[4],
+        sum_slice(shared.as_slice()));
+
+    // Ref[T] scalar box
+    counter := Ref::new(0);
+    inc := fn() { counter.val = counter.val + 1; };
+    inc();
+    inc();
+    printf("counter=%d\n", counter.val);
+}

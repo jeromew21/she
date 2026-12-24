@@ -18,7 +18,7 @@ FieldMeta :: struct {
 }
 ```
 
-_Defined at [`std/reflect.she:5`](../../std/reflect.she#L5)_
+_Defined at [`std/reflect.she:5`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L5)_
 
 ### `TypeMeta` (Struct)
 
@@ -30,7 +30,7 @@ TypeMeta :: struct {
 }
 ```
 
-_Defined at [`std/reflect.she:11`](../../std/reflect.she#L11)_
+_Defined at [`std/reflect.she:11`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L11)_
 
 ### `UnionVariantMeta` (Struct)
 
@@ -41,7 +41,7 @@ UnionVariantMeta :: struct {
 }
 ```
 
-_Defined at [`std/reflect.she:50`](../../std/reflect.she#L50)_
+_Defined at [`std/reflect.she:59`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L59)_
 
 ### `UnionMeta` (Struct)
 
@@ -52,17 +52,27 @@ UnionMeta :: struct {
 }
 ```
 
-_Defined at [`std/reflect.she:55`](../../std/reflect.she#L55)_
+_Defined at [`std/reflect.she:64`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L64)_
 
 ## Functions
 
 ### `Reflect::type_name[T]`
 
+Returns the compile-time type name of `T`.
+
+```she
+import "std/reflect.she";
+
+User :: struct { name: String, age: Int }
+print(Reflect::type_name[User]()); // "User"
+print(Reflect::field_count[User]()); // 2
+```
+
 ```she
 fn Reflect::type_name[T]() String
 ```
 
-_Defined at [`std/reflect.she:17`](../../std/reflect.she#L17)_
+_Defined at [`std/reflect.she:26`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L26)_
 
 ### `Reflect::type_attrs[T]`
 
@@ -70,7 +80,7 @@ _Defined at [`std/reflect.she:17`](../../std/reflect.she#L17)_
 fn Reflect::type_attrs[T]() String
 ```
 
-_Defined at [`std/reflect.she:21`](../../std/reflect.she#L21)_
+_Defined at [`std/reflect.she:30`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L30)_
 
 ### `Reflect::enum_name[T]`
 
@@ -80,7 +90,7 @@ Returns the variant name of enum value `val` (e.g. `Role::Admin` -> `"Admin"`), 
 fn Reflect::enum_name[T](val: T) String
 ```
 
-_Defined at [`std/reflect.she:26`](../../std/reflect.she#L26)_
+_Defined at [`std/reflect.she:35`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L35)_
 
 ### `Reflect::enum_count[T]`
 
@@ -90,7 +100,7 @@ Returns the number of variants in enum `T`.
 fn Reflect::enum_count[T]() Int
 ```
 
-_Defined at [`std/reflect.she:31`](../../std/reflect.she#L31)_
+_Defined at [`std/reflect.she:40`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L40)_
 
 ### `Reflect::enum_variant_name[T]`
 
@@ -100,7 +110,7 @@ Returns the variant name at index `idx` in enum `T`.
 fn Reflect::enum_variant_name[T](idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:36`](../../std/reflect.she#L36)_
+_Defined at [`std/reflect.she:45`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L45)_
 
 ### `Reflect::enum_variants[T]`
 
@@ -110,7 +120,7 @@ Returns all variant names of enum `T` in declaration order.
 fn Reflect::enum_variants[T]() [String]
 ```
 
-_Defined at [`std/reflect.she:41`](../../std/reflect.she#L41)_
+_Defined at [`std/reflect.she:50`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L50)_
 
 ### `Reflect::union_count[U]`
 
@@ -120,7 +130,7 @@ Returns the number of variants in tagged union `U`.
 fn Reflect::union_count[U]() Int
 ```
 
-_Defined at [`std/reflect.she:61`](../../std/reflect.she#L61)_
+_Defined at [`std/reflect.she:70`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L70)_
 
 ### `Reflect::union_variant_name[U]`
 
@@ -130,7 +140,7 @@ Returns the variant name at index `idx` in tagged union `U`.
 fn Reflect::union_variant_name[U](idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:66`](../../std/reflect.she#L66)_
+_Defined at [`std/reflect.she:75`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L75)_
 
 ### `Reflect::union_variant_type[U]`
 
@@ -140,7 +150,7 @@ Returns the payload type name at index `idx` in tagged union `U` (or `""` for un
 fn Reflect::union_variant_type[U](idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:71`](../../std/reflect.she#L71)_
+_Defined at [`std/reflect.she:80`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L80)_
 
 ### `Reflect::union_variants[U]`
 
@@ -150,7 +160,7 @@ Returns all variant names of tagged union `U` in declaration order.
 fn Reflect::union_variants[U]() [String]
 ```
 
-_Defined at [`std/reflect.she:76`](../../std/reflect.she#L76)_
+_Defined at [`std/reflect.she:85`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L85)_
 
 ### `Reflect::union_of[U]`
 
@@ -160,7 +170,7 @@ Returns full `UnionMeta` for tagged union `U`.
 fn Reflect::union_of[U]() UnionMeta
 ```
 
-_Defined at [`std/reflect.she:86`](../../std/reflect.she#L86)_
+_Defined at [`std/reflect.she:95`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L95)_
 
 ### `Reflect::union_tag[U]`
 
@@ -170,7 +180,7 @@ Returns the 0-based active variant tag index of union value `u`.
 fn Reflect::union_tag[U](u: U) Int
 ```
 
-_Defined at [`std/reflect.she:104`](../../std/reflect.she#L104)_
+_Defined at [`std/reflect.she:113`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L113)_
 
 ### `Reflect::union_name[U]`
 
@@ -180,7 +190,7 @@ Returns the active variant name of union value `u`.
 fn Reflect::union_name[U](u: U) String
 ```
 
-_Defined at [`std/reflect.she:109`](../../std/reflect.she#L109)_
+_Defined at [`std/reflect.she:118`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L118)_
 
 ### `Reflect::field_count[T]`
 
@@ -188,7 +198,7 @@ _Defined at [`std/reflect.she:109`](../../std/reflect.she#L109)_
 fn Reflect::field_count[T]() Int
 ```
 
-_Defined at [`std/reflect.she:113`](../../std/reflect.she#L113)_
+_Defined at [`std/reflect.she:122`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L122)_
 
 ### `Reflect::field_name[T]`
 
@@ -196,7 +206,7 @@ _Defined at [`std/reflect.she:113`](../../std/reflect.she#L113)_
 fn Reflect::field_name[T](idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:117`](../../std/reflect.she#L117)_
+_Defined at [`std/reflect.she:126`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L126)_
 
 ### `Reflect::field_type[T]`
 
@@ -204,7 +214,7 @@ _Defined at [`std/reflect.she:117`](../../std/reflect.she#L117)_
 fn Reflect::field_type[T](idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:121`](../../std/reflect.she#L121)_
+_Defined at [`std/reflect.she:130`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L130)_
 
 ### `Reflect::field_tag[T]`
 
@@ -212,7 +222,7 @@ _Defined at [`std/reflect.she:121`](../../std/reflect.she#L121)_
 fn Reflect::field_tag[T](idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:125`](../../std/reflect.she#L125)_
+_Defined at [`std/reflect.she:134`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L134)_
 
 ### `Reflect::get_int[T]`
 
@@ -220,7 +230,7 @@ _Defined at [`std/reflect.she:125`](../../std/reflect.she#L125)_
 fn Reflect::get_int[T](obj: T, idx: Int) Int
 ```
 
-_Defined at [`std/reflect.she:129`](../../std/reflect.she#L129)_
+_Defined at [`std/reflect.she:138`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L138)_
 
 ### `Reflect::get_double[T]`
 
@@ -228,7 +238,7 @@ _Defined at [`std/reflect.she:129`](../../std/reflect.she#L129)_
 fn Reflect::get_double[T](obj: T, idx: Int) Double
 ```
 
-_Defined at [`std/reflect.she:133`](../../std/reflect.she#L133)_
+_Defined at [`std/reflect.she:142`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L142)_
 
 ### `Reflect::get_bool[T]`
 
@@ -236,7 +246,7 @@ _Defined at [`std/reflect.she:133`](../../std/reflect.she#L133)_
 fn Reflect::get_bool[T](obj: T, idx: Int) Bool
 ```
 
-_Defined at [`std/reflect.she:137`](../../std/reflect.she#L137)_
+_Defined at [`std/reflect.she:146`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L146)_
 
 ### `Reflect::get_str[T]`
 
@@ -244,7 +254,7 @@ _Defined at [`std/reflect.she:137`](../../std/reflect.she#L137)_
 fn Reflect::get_str[T](obj: T, idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:141`](../../std/reflect.she#L141)_
+_Defined at [`std/reflect.she:150`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L150)_
 
 ### `Reflect::get_int_list[T]`
 
@@ -252,7 +262,7 @@ _Defined at [`std/reflect.she:141`](../../std/reflect.she#L141)_
 fn Reflect::get_int_list[T](obj: T, idx: Int) [Int]
 ```
 
-_Defined at [`std/reflect.she:145`](../../std/reflect.she#L145)_
+_Defined at [`std/reflect.she:154`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L154)_
 
 ### `Reflect::get_str_list[T]`
 
@@ -260,7 +270,7 @@ _Defined at [`std/reflect.she:145`](../../std/reflect.she#L145)_
 fn Reflect::get_str_list[T](obj: T, idx: Int) [String]
 ```
 
-_Defined at [`std/reflect.she:149`](../../std/reflect.she#L149)_
+_Defined at [`std/reflect.she:158`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L158)_
 
 ### `Reflect::set_int[T]`
 
@@ -268,7 +278,7 @@ _Defined at [`std/reflect.she:149`](../../std/reflect.she#L149)_
 fn Reflect::set_int[T](obj: T, idx: Int, val: Int)
 ```
 
-_Defined at [`std/reflect.she:153`](../../std/reflect.she#L153)_
+_Defined at [`std/reflect.she:162`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L162)_
 
 ### `Reflect::set_double[T]`
 
@@ -276,7 +286,7 @@ _Defined at [`std/reflect.she:153`](../../std/reflect.she#L153)_
 fn Reflect::set_double[T](obj: T, idx: Int, val: Double)
 ```
 
-_Defined at [`std/reflect.she:157`](../../std/reflect.she#L157)_
+_Defined at [`std/reflect.she:166`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L166)_
 
 ### `Reflect::set_bool[T]`
 
@@ -284,7 +294,7 @@ _Defined at [`std/reflect.she:157`](../../std/reflect.she#L157)_
 fn Reflect::set_bool[T](obj: T, idx: Int, val: Bool)
 ```
 
-_Defined at [`std/reflect.she:161`](../../std/reflect.she#L161)_
+_Defined at [`std/reflect.she:170`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L170)_
 
 ### `Reflect::set_str[T]`
 
@@ -292,7 +302,7 @@ _Defined at [`std/reflect.she:161`](../../std/reflect.she#L161)_
 fn Reflect::set_str[T](obj: T, idx: Int, val: String)
 ```
 
-_Defined at [`std/reflect.she:165`](../../std/reflect.she#L165)_
+_Defined at [`std/reflect.she:174`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L174)_
 
 ### `Reflect::set_int_list[T]`
 
@@ -300,7 +310,7 @@ _Defined at [`std/reflect.she:165`](../../std/reflect.she#L165)_
 fn Reflect::set_int_list[T](obj: T, idx: Int, val: [Int])
 ```
 
-_Defined at [`std/reflect.she:169`](../../std/reflect.she#L169)_
+_Defined at [`std/reflect.she:178`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L178)_
 
 ### `Reflect::set_str_list[T]`
 
@@ -308,7 +318,7 @@ _Defined at [`std/reflect.she:169`](../../std/reflect.she#L169)_
 fn Reflect::set_str_list[T](obj: T, idx: Int, val: [String])
 ```
 
-_Defined at [`std/reflect.she:173`](../../std/reflect.she#L173)_
+_Defined at [`std/reflect.she:182`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L182)_
 
 ### `Reflect::of[T]`
 
@@ -316,23 +326,7 @@ _Defined at [`std/reflect.she:173`](../../std/reflect.she#L173)_
 fn Reflect::of[T]() TypeMeta
 ```
 
-_Defined at [`std/reflect.she:177`](../../std/reflect.she#L177)_
-
-### `attr_lookup`
-
-```she
-fn attr_lookup(raw: String, key: String) String
-```
-
-_Defined at [`std/reflect.she:198`](../../std/reflect.she#L198)_
-
-### `attr_has`
-
-```she
-fn attr_has(raw: String, key: String) Bool
-```
-
-_Defined at [`std/reflect.she:214`](../../std/reflect.she#L214)_
+_Defined at [`std/reflect.she:186`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L186)_
 
 ### `FieldMeta::attr`
 
@@ -342,7 +336,7 @@ Returns the value of attribute `key` from `@[key = val, ...]`, or `""` if absent
 fn FieldMeta::attr(f: FieldMeta, key: String) String
 ```
 
-_Defined at [`std/reflect.she:230`](../../std/reflect.she#L230)_
+_Defined at [`std/reflect.she:239`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L239)_
 
 ### `FieldMeta::has_attr`
 
@@ -352,7 +346,7 @@ Returns `true` if attribute `key` is present on the field.
 fn FieldMeta::has_attr(f: FieldMeta, key: String) Bool
 ```
 
-_Defined at [`std/reflect.she:235`](../../std/reflect.she#L235)_
+_Defined at [`std/reflect.she:244`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L244)_
 
 ### `TypeMeta::attr`
 
@@ -362,7 +356,7 @@ Returns the value of attribute `key` on the struct, or `""` if absent.
 fn TypeMeta::attr(t: TypeMeta, key: String) String
 ```
 
-_Defined at [`std/reflect.she:240`](../../std/reflect.she#L240)_
+_Defined at [`std/reflect.she:249`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L249)_
 
 ### `TypeMeta::has_attr`
 
@@ -372,4 +366,4 @@ Returns `true` if attribute `key` is present on the struct.
 fn TypeMeta::has_attr(t: TypeMeta, key: String) Bool
 ```
 
-_Defined at [`std/reflect.she:245`](../../std/reflect.she#L245)_
+_Defined at [`std/reflect.she:254`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L254)_

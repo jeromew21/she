@@ -1,0 +1,20 @@
+Item :: struct {
+    x: Int,
+}
+
+fn main() {
+    a: [Int; 3] = [1, 2];
+    b: [Int; 0] = [1];
+    n := 3;
+    c: [Int; n] = [0; 3];
+    d: [Void; 2] = [0; 2];
+    e: [Int; 2] = [10, 20];
+    println(e[2]);
+    f: [Int const; 2] = [1, 2];
+    f[0] = 3;
+    g: [Int] = e;
+    h: [Int; 3] = e;
+    e.append(30);
+    x := [_; 3];
+    y: [Item; 2];
+}

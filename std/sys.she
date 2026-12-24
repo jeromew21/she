@@ -11,6 +11,13 @@ fn Gc::count() Int {
 }
 
 /// Computes a structural 64-bit hash for any value `val`.
+///
+/// ```she
+/// import "std/sys.she";
+///
+/// Point :: struct { x: Int, y: Int }
+/// h := Hash::of(Point { .x = 1, .y = 2 });
+/// ```
 fn Hash::of[T](val: T) Int {
     return __builtin_hash_of(val);
 }
