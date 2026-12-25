@@ -115,7 +115,7 @@ See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/i
 | Module | Contents |
 | --- | --- |
 | `std/fmt.she` | Type-checked `Fmt::printf`, `Fmt::sprintf` |
-| `std/str.she` | `Int::parse`, `Double::parse`, slicing, searching, splitting, trimming, case conversion, `join` |
+| `std/str.she` | `StringBuilder`, `Int::parse`, `Double::parse`, slicing, searching, splitting, trimming, case conversion, `join` |
 | `std/list.she` | `Ordered` trait, `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `slice`, `map`, `filter`, `reduce`, `any`, `all`, `sort`, `sort_by`, `min`, `max`, `sum` |
 | `std/map.she` | `Map[K, V]` open-addressing hash map with `Hash::of` |
 | `std/set.she` | `Set[T]` generic hash set (`add`, `has`, `remove`, `unite`, `intersect`, `diff`) |
@@ -130,7 +130,8 @@ See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/i
 | `std/path.she` | Cross-platform paths: `Path::sep`, `Path::is_abs`, `Path::join`, `Path::join_all`, `Path::normalize`, `Path::dir`/`base`/`ext` |
 | `std/os.she` | `Os::args`, `Os::input`, `exec`, `exec_output`, `exec_parallel`, `getenv`/`setenv`, `cwd`/`chdir`, `mkdir_all`, `listdir`, `platform`, `arch` |
 | `std/dl.she` | Dynamic shared library loading (`Dl::open`, `Dl::sym`, `Dl::call1`, `Dl::close`) for plugins and live hot reloading |
-| `std/sys.she` | `Gc::collect`, `Gc::count`, `Hash::of` |
+| `std/gc.she` | `Gc::collect`, `Gc::count` |
+| `std/hash.she` | `Hash::of`, `Hash::combine` |
 | `std/json.she` | `Json` union, `Json::parse`, `Json::try_parse` (`Json ! Error`), `Json::stringify`, `Json::pretty`, opt-in `Json::encode`/`Json::decode` (`@[json]`) |
 | `std/reflect.she` | Struct, attribute (`@[...]`), enum, and union reflection |
 | `std/serde.she` | `Serde` (automatic binary struct serialization via reflection) and `Codec` (manual streaming byte/hex reader-writer) |

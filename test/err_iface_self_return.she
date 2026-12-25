@@ -1,0 +1,9 @@
+Holder :: struct {
+    item: Cloneable,
+}
+
+Cloneable :: interface {
+    fn clone(self) Self;
+}
+
+fn main() {}

@@ -1,4 +1,4 @@
-import "std/sys.she";
+import "std/hash.she";
 P :: struct { a: Int, b: String }
 p1: P = { .a = 1, .b = "x" };
 p2: P = { .a = 1, .b = "x" };

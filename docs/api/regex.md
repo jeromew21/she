@@ -125,4 +125,4 @@ Matches `text` against a shell-style glob pattern (`*`, `?`, `[abc]`, `[a-z]`, `
 fn glob_match(pattern: String, text: String) Bool
 ```
 
-_Defined at [`std/regex.she:506`](https://github.com/jeromew21/she/blob/main/std/regex.she#L506)_
+_Defined at [`std/regex.she:508`](https://github.com/jeromew21/she/blob/main/std/regex.she#L508)_

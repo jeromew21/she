@@ -4,10 +4,10 @@
 
 `she` uses a stop-the-world conservative mark-and-sweep garbage collector backed by 64 KB size-class slabs and an inline bump-pointer fast path for small allocations. Managed heap objects—strings, dynamic lists, `struct` instances, tagged unions, closures, and `Ref[T]` boxes—are reclaimed automatically once unreachable from stack frames, registers, and globals.
 
-Explicit collection and allocation diagnostics are available in `std/sys.she`:
+Explicit collection and allocation diagnostics are available in `std/gc.she`:
 
 ```she
-import "std/sys.she";
+import "std/gc.she";
 
 Gc::collect();
 live := Gc::count();
@@ -58,6 +58,21 @@ println(buf.length(), buf[0] + buf[1]); // 4 30
 - `s[i]` reads or writes element `i` in place; `s[a..b]` produces a sub-slice; `s.to_list()` copies elements into a new `[T]`.
 - Slices backed by a dynamic list `[T]` reference the list header rather than a raw data pointer, so they remain valid even if `list.append(...)` triggers backing-array reallocation.
 - Both `Ref[T const]` and `Slice[T const]` enforce read-only element access at compile time and cannot be implicitly converted to mutable `Ref[T]` or `Slice[T]`.
+
+### Slicing (`[x..y]`) vs. Zero-Copy Views (`.view` / `.as_slice`)
+
+| Receiver | Expression | Return Type | Copies? | Mutations affect original? |
+| --- | --- | --- | --- | --- |
+| `[T]` (`list`) | `list[x..y]` | `[T]` | Yes (new list) | No |
+| `[T]` (`list`) | `list.view(x, y)` / `list.as_slice()` | `Slice[T]` | No (zero-copy view) | Yes |
+| `[T; N]` (`arr`) | `arr[x..y]` | `[T]` | Yes (new list) | No |
+| `[T; N]` (`arr`) | `arr.view(x, y)` / `arr.as_slice()` | — | Not allowed (box with `Ref::new` first) | — |
+| `Ref[[T; N]]` (`buf`) | `buf[x..y]` | `[T]` | Yes (new list) | No |
+| `Ref[[T; N]]` (`buf`) | `buf.view(x, y)` / `buf.as_slice()` | `Slice[T]` | No (zero-copy view) | Yes |
+| `Slice[T]` (`s`) | `s[a..b]` / `s.view(a, b)` | `Slice[T]` | No (sub-view) | Yes |
+| `Slice[T]` (`s`) | `s.to_list()` | `[T]` | Yes (new list) | No |
+
+Bare stack-allocated `[T; N]` arrays cannot produce a `Slice[T]` directly because a `Slice[T]` is GC-tracked and may outlive the stack frame; wrap the array in `Ref::new(...)` when a zero-copy view is needed.
 
 ```she
 import "std/list.she";

@@ -1,4 +1,4 @@
-import "std/sys.she";
+import "std/gc.she";
 import "std/str.she";
 for i in 0..5000 {
     s := "tmp_" + String::from_int(i);

@@ -31,6 +31,7 @@ DocModule :: struct {
     rel_path: String,
     mod_name: String,
     overview: String,
+    header_doc: String,
     items: [DocItem],
 }
 
@@ -125,6 +126,7 @@ fn parse_module(rel_path: String, src: String) DocModule {
     }
 
     overview := "";
+    header_doc_lines: [String] = [];
     items: [DocItem] = [];
     pending: [String] = [];
     in_header := true;
@@ -167,7 +169,7 @@ fn parse_module(rel_path: String, src: String) DocModule {
             if in_header and overview == "" and items.length() == 0 {
                 overview = doc_txt;
             } else if in_header and overview != "" and items.length() == 0 and pending.length() == 0 {
-                overview = overview + " " + doc_txt;
+                header_doc_lines.append(doc_txt);
             } else {
                 pending.append(doc_txt);
             }
@@ -291,6 +293,7 @@ fn parse_module(rel_path: String, src: String) DocModule {
         .rel_path = rel_path,
         .mod_name = mod_name,
         .overview = overview,
+        .header_doc = header_doc_lines.join("\n").trim(),
         .items = items,
     };
     return m;
@@ -303,6 +306,10 @@ fn render_module_md(m: DocModule) String {
     out.append("");
     if m.overview != "" {
         out.append(m.overview);
+        out.append("");
+    }
+    if m.header_doc != "" {
+        out.append(m.header_doc);
         out.append("");
     }
     out.append("```she");
@@ -428,6 +435,7 @@ fn modules_to_json(mods: [DocModule]) String {
         mm.set("mod_name", Json::Str(m.mod_name));
         mm.set("rel_path", Json::Str(m.rel_path));
         mm.set("overview", Json::Str(m.overview));
+        mm.set("header_doc", Json::Str(m.header_doc));
         iarr: [Json] = [];
         for it in m.items {
             im := Map::new[String, Json]();
@@ -494,6 +502,8 @@ fn render_index_html(mods: [DocModule], chapters: [BookChapter]) String {
     safe_json := data_json.replace("</", "<\\/");
     book_json := book_to_json(chapters);
     safe_book_json := book_json.replace("</", "<\\/");
+    roadmap_md := Fs::read_file("docs/roadmap.md") catch "";
+    safe_roadmap_json := Json::stringify(Json::Str(roadmap_md)).replace("</", "<\\/");
     return """<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
@@ -639,6 +649,7 @@ fn render_index_html(mods: [DocModule], chapters: [BookChapter]) String {
 <script>
 const MODS = """ + safe_json + """;
 const BOOK = """ + safe_book_json + """;
+const ROADMAP_MD = """ + safe_roadmap_json + """;
 const TYPE_MAP = {};
 for (const m of MODS) {
   for (const it of m.items) {
@@ -676,17 +687,37 @@ function toggleTheme() {
 const KW = new Set(["fn","macro","struct","cstruct","enum","union","distinct","interface","const","private","public","import","extern","return","if","else","for","in","while","match","try","catch","defer","break","continue","and","or","true","false","null","self","using","as"]);
 
 function highlightShe(code) {
-  const re = /\/\/.*$|"(?:\\.|[^"\\])*"|\b[A-Za-z_][A-Za-z0-9_]*\b|\b\d+(?:\.\d+)?\b/gm;
+  const re = /\/\/.*$|"(?:\\.|[^"\\])*"|\b[A-Za-z_][A-Za-z0-9_]*\b|\b\d+(?:\.\d+)?\b|[{}]/gm;
   let out = "", last = 0, m;
+  let sawEnum = false;
+  let enumDepth = 0;
   while ((m = re.exec(code)) !== null) {
     out += esc(code.slice(last, m.index));
     const tok = m[0];
-    if (tok.startsWith("//")) out += `<span class="tok-cmt">${esc(tok)}</span>`;
-    else if (tok.startsWith('"')) out += `<span class="tok-str">${esc(tok)}</span>`;
-    else if (/^\d/.test(tok)) out += `<span class="tok-num">${esc(tok)}</span>`;
-    else if (KW.has(tok)) out += `<span class="tok-kw">${esc(tok)}</span>`;
-    else if (TYPE_MAP[tok]) out += `<a class="type-link" href="#${esc(TYPE_MAP[tok])}">${esc(tok)}</a>`;
-    else out += esc(tok);
+    if (tok === "{") {
+      if (sawEnum) { enumDepth = 1; sawEnum = false; }
+      else if (enumDepth > 0) { enumDepth++; }
+      out += "{";
+    } else if (tok === "}") {
+      if (enumDepth > 0) enumDepth--;
+      out += "}";
+    } else if (tok.startsWith("//")) {
+      out += `<span class="tok-cmt">${esc(tok)}</span>`;
+    } else if (tok.startsWith('"')) {
+      out += `<span class="tok-str">${esc(tok)}</span>`;
+    } else if (/^\d/.test(tok)) {
+      out += `<span class="tok-num">${esc(tok)}</span>`;
+    } else if (KW.has(tok)) {
+      if (tok === "enum") sawEnum = true;
+      else sawEnum = false;
+      out += `<span class="tok-kw">${esc(tok)}</span>`;
+    } else if (enumDepth === 0 && TYPE_MAP[tok]) {
+      sawEnum = false;
+      out += `<a class="type-link" href="#${esc(TYPE_MAP[tok])}">${esc(tok)}</a>`;
+    } else {
+      sawEnum = false;
+      out += esc(tok);
+    }
     last = re.lastIndex;
   }
   return out + esc(code.slice(last));
@@ -1022,10 +1053,15 @@ function renderHome(totalSyms) {
         <p>Generics, structural interfaces, memory &amp; slices, fibers &amp; threads, macros &amp; reflection, C FFI, raw pointers, and tooling.</p>
         <a href="#book/${esc((BOOK.find(c=>c.part==='Advanced Features')||BOOK[0]).slug)}" style="font-size:13px;color:var(--accent);text-decoration:none;">Explore advanced chapters &rarr;</a>
       </div>
+      <div class="concept-card" style="cursor:pointer;" onclick="openMod('roadmap')">
+        <h3>Roadmap to 1.0</h3>
+        <p>Completed foundations and planned milestones on the path to 1.0 (CI, fuzzing, package management, WebAssembly/Emscripten, and release binaries).</p>
+        <a href="#roadmap" style="font-size:13px;color:var(--accent);text-decoration:none;">View roadmap &rarr;</a>
+      </div>
     </div>` : "";
   const builtins = `
     <h3>Global Builtins</h3>
-    <p style="color:var(--muted);font-size:13px;margin:0 0 12px;">Only three functions are globally available without an <code>import</code> (see <code>std/fmt.she</code> for <code>Fmt::printf</code> / <code>Fmt::sprintf</code>, <code>std/os.she</code> for <code>Os::input</code>, and <code>std/str.she</code> for <code>Int::parse</code> / <code>Double::parse</code>):</p>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px;">Only four functions are globally available without an <code>import</code> (see <code>std/fmt.she</code> for <code>Fmt::printf</code> / <code>Fmt::sprintf</code>, <code>std/os.she</code> for <code>Os::input</code>, and <code>std/str.she</code> for <code>Int::parse</code> / <code>Double::parse</code>):</p>
     <div class="sym">
       <div class="sym-head"><div class="sym-name">print</div><div class="sym-meta"><span class="badge b-fn">builtin</span></div></div>
       ${codeBlock("fn print(vals: Any...)")}
@@ -1040,6 +1076,11 @@ function renderHome(totalSyms) {
       <div class="sym-head"><div class="sym-name">exit</div><div class="sym-meta"><span class="badge b-fn">builtin</span></div></div>
       ${codeBlock("fn exit(code: Int)")}
       <div class="doc"><p>Terminates the process immediately with exit status <code>code</code>.</p></div>
+    </div>
+    <div class="sym">
+      <div class="sym-head"><div class="sym-name">assert</div><div class="sym-meta"><span class="badge b-fn">builtin</span></div></div>
+      ${codeBlock("fn assert(cond: Bool, msg?: String)")}
+      <div class="doc"><p>Checks <code>cond</code> at runtime; writes <code>file:line</code> and optional <code>msg</code> to stderr and exits with code 1 on failure.</p></div>
     </div>`;
   const cards = MODS.map(m => `
     <div class="mod-card" onclick="openMod('${esc(m.mod_name)}')">
@@ -1051,34 +1092,86 @@ function renderHome(totalSyms) {
     MODS.map(m => `<a class="toc-link" href="#${esc(m.mod_name)}">${esc(m.mod_name)}</a>`).join("");
 }
 
+function parseRoadmapCards(md) {
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  let heroTitle = "Roadmap to 1.0";
+  let heroIntro = "";
+  const sections = [];
+  let curSec = null;
+  let curItem = null;
+  for (const raw of lines) {
+    const t = raw.trim();
+    if (!t || t === "---") continue;
+    if (t.startsWith("# ") && !curSec) {
+      heroTitle = t.slice(2).trim();
+      continue;
+    }
+    if (t.startsWith("## ")) {
+      const heading = t.slice(3).trim();
+      curSec = { id: "rm-" + slugifyHeading(heading), title: heading, items: [] };
+      sections.push(curSec);
+      curItem = null;
+      continue;
+    }
+    if (!curSec) {
+      heroIntro += (heroIntro ? " " : "") + t;
+      continue;
+    }
+    const subMatch = raw.match(/^\s{2,}-\s+(.*)$/);
+    if (subMatch && curItem) {
+      curItem.bullets.push(subMatch[1].trim());
+      continue;
+    }
+    const itemMatch = t.match(/^-\s+(?:\[([ xX])\]\s+)?(.*)$/);
+    if (itemMatch) {
+      const check = itemMatch[1] || "";
+      let body = itemMatch[2].trim();
+      let title = "";
+      let desc = "";
+      const boldSplit = body.match(/^\*\*(.+?)\*\*\s*:\s*(.*)$/);
+      if (boldSplit) {
+        title = boldSplit[1].trim();
+        desc = boldSplit[2].trim();
+      } else {
+        title = body;
+      }
+      curItem = { status: check === "x" || check === "X" ? "done" : (check === " " ? "todo" : ""), title, desc, bullets: [] };
+      curSec.items.push(curItem);
+    }
+  }
+  return { heroTitle, heroIntro, sections };
+}
+
+function roadmapSectionBadge(title) {
+  const low = title.toLowerCase();
+  if (low.includes("completed")) return `<span class="badge st-done">Shipped</span>`;
+  if (low.includes("1.0") || low.includes("planned")) return `<span class="badge st-goal">1.0</span>`;
+  return `<span class="badge st-next">Milestone</span>`;
+}
+
 function renderRoadmap() {
+  const parsed = parseRoadmapCards(ROADMAP_MD);
+  const secsHtml = parsed.sections.map(sec => {
+    const itemsHtml = sec.items.map(it => {
+      const pill = it.status === "done"
+        ? `<span class="badge st-done" style="margin-left:8px;">Done</span>`
+        : (it.status === "todo" ? `<span class="badge st-goal" style="margin-left:8px;">Planned</span>` : "");
+      const descHtml = it.desc ? `<p>${renderInlineMd(it.desc)}</p>` : "";
+      const subHtml = it.bullets.length
+        ? `<ul style="margin:6px 0 0 18px;padding:0;color:var(--muted);font-size:13px;">${it.bullets.map(b => `<li style="margin:3px 0;">${renderInlineMd(b)}</li>`).join("")}</ul>`
+        : "";
+      return `<div class="roadmap-item"><strong>${renderInlineMd(it.title)}${pill}</strong>${descHtml}${subHtml}</div>`;
+    }).join("");
+    return `<div class="roadmap-sec" id="${esc(sec.id)}"><h3>${roadmapSectionBadge(sec.title)} ${renderInlineMd(sec.title)}</h3>${itemsHtml}</div>`;
+  }).join("");
   document.getElementById("content").innerHTML = `
     <div class="hero">
-      <h2>Roadmap to 1.0</h2>
-      <p>Milestones from the current self-hosted compiler to a stable 1.0 release.</p>
+      <h2>${renderInlineMd(parsed.heroTitle)}</h2>
+      <p>${renderInlineMd(parsed.heroIntro || "Milestones from the current self-hosted compiler to a stable 1.0 release.")}</p>
     </div>
-    <div class="roadmap-sec" id="rm-done">
-      <h3><span class="badge st-done">Shipped</span> Completed Foundations</h3>
-      <div class="roadmap-item"><strong>Self-Hosted Compiler &amp; Fixed-Point Bootstrap</strong><p>Lexer, parser, typechecker, comptime/macros, and LLVM IR codegen in <code>selfhost/*.she</code> with verified stage-2 == stage-3 IR.</p></div>
-      <div class="roadmap-item"><strong>Core Type System</strong><p>Fixed-size value arrays <code>[T; N]</code>, <code>Ref[T]</code>, <code>Slice[T]</code>, <code>Ptr[T]</code> (with <code>@[unsafe]</code> raw-pointer warnings), generics with interface bounds, <code>union</code>/<code>enum</code>/<code>struct</code>/<code>cstruct</code>, tuples, closures, <code>defer</code>, <code>?T</code> optionals, <code>T ! Error</code> error propagation, <code>@[inline]</code>/<code>@[link_name]</code>, and module-private functions (<code>private fn</code>).</p></div>
-      <div class="roadmap-item"><strong>Fast Parallel Builds &amp; Tooling</strong><p>8-way parallel LLVM compilation (<code>posix_spawn</code> / <code>CreateProcess</code>), incremental <code>.o</code> build cache, pure-<code>she</code> build system (<code>std/build.she</code>), canonical formatter (<code>shec fmt</code>), <code>she-lsp</code> (in-process diagnostics, formatting, auto-imports, workspace rename, hover docs) + VS Code extension, and searchable API docs &amp; language book.</p></div>
-      <div class="roadmap-item"><strong>Standard Library &amp; Test Suite</strong><p>30 stdlib modules (fibers, channels, OS threads, HTTP/TLS/WebSockets, Pulse, async logging, opt-in JSON/Serde, regex, vectors &amp; matrices, reflection, Raylib) backed by 277+ tests + security/malformed-input fuzzers.</p></div>
-    </div>
-    <div class="roadmap-sec" id="rm-09">
-      <h3><span class="badge st-next">0.9</span> Polish, Tooling &amp; Portability</h3>
-      <div class="roadmap-item"><strong>Cross-Platform CI Matrix</strong><p>Automated bootstrap &amp; test runs across macOS (arm64), Linux (x64/arm64, glibc + optional <code>--static</code> musl), and Windows (x64).</p></div>
-      <div class="roadmap-item"><strong>Expanded Fuzzing &amp; Stress Testing</strong><p>Multi-threaded GC stress tests and deeper generics/slice/optional fuzzing.</p></div>
-    </div>
-    <div class="roadmap-sec" id="rm-10">
-      <h3><span class="badge st-goal">1.0</span> Stability &amp; Ecosystem</h3>
-      <div class="roadmap-item"><strong>Language &amp; Stdlib Freeze</strong><p>Documented stability guarantees for core syntax, C FFI ABI, and <code>std/*</code> APIs.</p></div>
-      <div class="roadmap-item"><strong>Package Management</strong><p>Lightweight path/git dependency resolution integrated directly into <code>std/build.she</code>.</p></div>
-      <div class="roadmap-item"><strong>Release Binaries &amp; Language Guide</strong><p>Prebuilt <code>shec</code>, <code>she-lsp</code>, and runtime archives for macOS, Linux, and Windows alongside a full Language Tour.</p></div>
-    </div>`;
-  document.getElementById("toc").innerHTML = `<div class="toc-title">Milestones</div>
-    <a class="toc-link" href="#roadmap" onclick="document.getElementById('rm-done')?.scrollIntoView()">Completed Foundations</a>
-    <a class="toc-link" href="#roadmap" onclick="document.getElementById('rm-09')?.scrollIntoView()">0.9 Polish &amp; Portability</a>
-    <a class="toc-link" href="#roadmap" onclick="document.getElementById('rm-10')?.scrollIntoView()">1.0 Stability</a>`;
+    ${secsHtml}`;
+  document.getElementById("toc").innerHTML = `<div class="toc-title">Milestones</div>` +
+    parsed.sections.map(sec => `<a class="toc-link" href="#roadmap" onclick="document.getElementById('${esc(sec.id)}')?.scrollIntoView()">${esc(sec.title)}</a>`).join("");
 }
 
 function render() {
@@ -1134,7 +1227,8 @@ function render() {
       <div><h2><a class="mod-src-link" href="https://github.com/jeromew21/she/blob/main/${esc(m.rel_path)}" target="_blank" rel="noopener">${esc(m.rel_path)}</a></h2>${m.overview ? `<p class="doc">${esc(m.overview)}</p>` : ""}</div>
       <div class="import-pill"><span>${esc(imp)}</span><button class="theme-btn" onclick="copyCode(this,'${b64}')">Copy</button></div>
     </div>`;
-  document.getElementById("content").innerHTML = header + m.items.map(it => renderSymCard(m, it, false, false)).join("");
+  const headerDoc = m.header_doc ? `<div class="sym">${renderDoc(m.header_doc)}</div>` : "";
+  document.getElementById("content").innerHTML = header + headerDoc + m.items.map(it => renderSymCard(m, it, false, false)).join("");
   document.getElementById("toc").innerHTML = `<div class="toc-title">On this page</div>` +
     m.items.map(it => `<a class="toc-link" href="#${esc(m.mod_name)}/${esc(it.name)}">${esc(it.name)}</a>`).join("");
 }

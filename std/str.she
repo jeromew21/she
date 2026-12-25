@@ -357,3 +357,108 @@ fn Double::parse(s: String) Double ! Error {
     }
     return __builtin_parse_double(t);
 }
+
+/// Growable O(n) string builder for efficient string construction in loops.
+///
+/// Accumulates chunks in O(1) per append and materializes the final `String`
+/// with a single exact-size allocation in `.to_string()`.
+///
+/// ```she
+/// import "std/str.she";
+///
+/// sb := StringBuilder::new();
+/// sb.push("items: ");
+/// sb.push_int(3);
+/// sb.push_line(" ok");
+/// println(sb.to_string());
+/// ```
+StringBuilder :: struct {
+    parts: [String],
+    total_len: Int,
+}
+
+/// Creates a new empty `StringBuilder`.
+fn StringBuilder::new() StringBuilder {
+    sb: StringBuilder = { .parts = [], .total_len = 0 };
+    return sb;
+}
+
+/// Appends string `s` to the builder in O(1) amortized time.
+fn StringBuilder::push(self: StringBuilder, s: String) {
+    n := s.length();
+    if n > 0 {
+        self.parts.append(s);
+        self.total_len += n;
+    }
+}
+
+/// Appends string `s` followed by a newline (`"\n"`).
+fn StringBuilder::push_line(self: StringBuilder, s: String) {
+    if s.length() > 0 {
+        self.parts.append(s);
+        self.total_len += s.length();
+    }
+    self.parts.append("\n");
+    self.total_len += 1;
+}
+
+/// Appends a single Unicode `Char` `c`.
+fn StringBuilder::push_char(self: StringBuilder, c: Char) {
+    s := String::from_char(c);
+    self.parts.append(s);
+    self.total_len += s.length();
+}
+
+/// Appends a single byte `b` as a 1-byte string.
+fn StringBuilder::push_byte(self: StringBuilder, b: u8) {
+    self.parts.append(String::from_char_code(b as Int));
+    self.total_len += 1;
+}
+
+/// Appends the decimal representation of `n`.
+fn StringBuilder::push_int(self: StringBuilder, n: Int) {
+    self.push(String::from_int(n));
+}
+
+/// Appends the string representation of `v`.
+fn StringBuilder::push_double(self: StringBuilder, v: Double) {
+    self.push(String::from_double(v));
+}
+
+/// Appends `"true"` or `"false"`.
+fn StringBuilder::push_bool(self: StringBuilder, b: Bool) {
+    self.push(String::from_bool(b));
+}
+
+/// Appends `s` repeated `count` times.
+fn StringBuilder::push_repeat(self: StringBuilder, s: String, count: Int) {
+    if count <= 0 or s.length() == 0 { return; }
+    i := 0;
+    while i < count {
+        self.parts.append(s);
+        i += 1;
+    }
+    self.total_len += s.length() * count;
+}
+
+/// Returns the current accumulated byte length in O(1).
+fn StringBuilder::len(self: StringBuilder) Int {
+    return self.total_len;
+}
+
+/// Returns `true` if no bytes have been appended.
+fn StringBuilder::is_empty(self: StringBuilder) Bool {
+    return self.total_len == 0;
+}
+
+/// Resets the builder to empty.
+fn StringBuilder::clear(self: StringBuilder) {
+    self.parts = [];
+    self.total_len = 0;
+}
+
+/// Materializes all appended chunks into a single `String` in O(n).
+fn StringBuilder::to_string(self: StringBuilder) String {
+    if self.total_len == 0 { return ""; }
+    return String::join(self.parts, "");
+}

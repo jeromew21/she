@@ -1,0 +1,18 @@
+/// std/gc.she - Garbage collector control and diagnostics
+
+/// Triggers an immediate mark-and-sweep garbage collection cycle.
+///
+/// ```she
+/// import "std/gc.she";
+///
+/// Gc::collect();
+/// println(Gc::count());
+/// ```
+fn Gc::collect() {
+    __builtin_gc_collect();
+}
+
+/// Returns the number of live GC-managed allocations.
+fn Gc::count() Int {
+    return __builtin_gc_count();
+}

@@ -6,6 +6,34 @@ std/str.she - String manipulation utilities (supports UFCS via `String::*`)
 import "std/str.she";
 ```
 
+## Types
+
+### `StringBuilder` (Struct)
+
+Growable O(n) string builder for efficient string construction in loops.
+
+Accumulates chunks in O(1) per append and materializes the final `String`
+with a single exact-size allocation in `.to_string()`.
+
+```she
+import "std/str.she";
+
+sb := StringBuilder::new();
+sb.push("items: ");
+sb.push_int(3);
+sb.push_line(" ok");
+println(sb.to_string());
+```
+
+```she
+StringBuilder :: struct {
+    parts: [String],
+    total_len: Int,
+}
+```
+
+_Defined at [`std/str.she:375`](https://github.com/jeromew21/she/blob/main/std/str.she#L375)_
+
 ## Functions
 
 ### `String::length`
@@ -316,3 +344,133 @@ fn Double::parse(s: String) Double ! Error
 ```
 
 _Defined at [`std/str.she:300`](https://github.com/jeromew21/she/blob/main/std/str.she#L300)_
+
+### `StringBuilder::new`
+
+Creates a new empty `StringBuilder`.
+
+```she
+fn StringBuilder::new() StringBuilder
+```
+
+_Defined at [`std/str.she:381`](https://github.com/jeromew21/she/blob/main/std/str.she#L381)_
+
+### `StringBuilder::push`
+
+Appends string `s` to the builder in O(1) amortized time.
+
+```she
+fn StringBuilder::push(self: StringBuilder, s: String)
+```
+
+_Defined at [`std/str.she:387`](https://github.com/jeromew21/she/blob/main/std/str.she#L387)_
+
+### `StringBuilder::push_line`
+
+Appends string `s` followed by a newline (`"\n"`).
+
+```she
+fn StringBuilder::push_line(self: StringBuilder, s: String)
+```
+
+_Defined at [`std/str.she:396`](https://github.com/jeromew21/she/blob/main/std/str.she#L396)_
+
+### `StringBuilder::push_char`
+
+Appends a single Unicode `Char` `c`.
+
+```she
+fn StringBuilder::push_char(self: StringBuilder, c: Char)
+```
+
+_Defined at [`std/str.she:406`](https://github.com/jeromew21/she/blob/main/std/str.she#L406)_
+
+### `StringBuilder::push_byte`
+
+Appends a single byte `b` as a 1-byte string.
+
+```she
+fn StringBuilder::push_byte(self: StringBuilder, b: u8)
+```
+
+_Defined at [`std/str.she:413`](https://github.com/jeromew21/she/blob/main/std/str.she#L413)_
+
+### `StringBuilder::push_int`
+
+Appends the decimal representation of `n`.
+
+```she
+fn StringBuilder::push_int(self: StringBuilder, n: Int)
+```
+
+_Defined at [`std/str.she:419`](https://github.com/jeromew21/she/blob/main/std/str.she#L419)_
+
+### `StringBuilder::push_double`
+
+Appends the string representation of `v`.
+
+```she
+fn StringBuilder::push_double(self: StringBuilder, v: Double)
+```
+
+_Defined at [`std/str.she:424`](https://github.com/jeromew21/she/blob/main/std/str.she#L424)_
+
+### `StringBuilder::push_bool`
+
+Appends `"true"` or `"false"`.
+
+```she
+fn StringBuilder::push_bool(self: StringBuilder, b: Bool)
+```
+
+_Defined at [`std/str.she:429`](https://github.com/jeromew21/she/blob/main/std/str.she#L429)_
+
+### `StringBuilder::push_repeat`
+
+Appends `s` repeated `count` times.
+
+```she
+fn StringBuilder::push_repeat(self: StringBuilder, s: String, count: Int)
+```
+
+_Defined at [`std/str.she:434`](https://github.com/jeromew21/she/blob/main/std/str.she#L434)_
+
+### `StringBuilder::len`
+
+Returns the current accumulated byte length in O(1).
+
+```she
+fn StringBuilder::len(self: StringBuilder) Int
+```
+
+_Defined at [`std/str.she:445`](https://github.com/jeromew21/she/blob/main/std/str.she#L445)_
+
+### `StringBuilder::is_empty`
+
+Returns `true` if no bytes have been appended.
+
+```she
+fn StringBuilder::is_empty(self: StringBuilder) Bool
+```
+
+_Defined at [`std/str.she:450`](https://github.com/jeromew21/she/blob/main/std/str.she#L450)_
+
+### `StringBuilder::clear`
+
+Resets the builder to empty.
+
+```she
+fn StringBuilder::clear(self: StringBuilder)
+```
+
+_Defined at [`std/str.she:455`](https://github.com/jeromew21/she/blob/main/std/str.she#L455)_
+
+### `StringBuilder::to_string`
+
+Materializes all appended chunks into a single `String` in O(n).
+
+```she
+fn StringBuilder::to_string(self: StringBuilder) String
+```
+
+_Defined at [`std/str.she:461`](https://github.com/jeromew21/she/blob/main/std/str.she#L461)_

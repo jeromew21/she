@@ -1,4 +1,26 @@
 /// std/pulse.she - Flagship fiber-native Pulse web framework with routing, middleware, `Error` handling, and `@[...]` reflection binding
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/pulse.she";
+///
+/// fn hello(ctx: RequestContext) HttpResponse ! Error {
+///     return ctx.text(200, "Hello, Pulse!");
+/// }
+///
+/// fn get_user(ctx: RequestContext) HttpResponse ! Error {
+///     id := ctx.param("id");
+///     return ctx.json(200, "{\"id\":\"" + id + "\"}");
+/// }
+///
+/// fn main() {
+///     app := Pulse::new();
+///     app.get("/", hello);
+///     app.get("/users/:id", get_user);
+///     app.listen(8080);
+/// }
+/// ```
 import "std/str.she";
 import "std/fmt.she";
 import "std/list.she";

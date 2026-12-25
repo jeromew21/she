@@ -1,6 +1,6 @@
 /// std/map.she - Generic open-addressing HashMap `Map[K, V]` (supports UFCS via `Map::*`)
 import "std/list.she";
-import "std/sys.she";
+import "std/hash.she";
 
 Map[K, V] :: struct {
     keys: [K],

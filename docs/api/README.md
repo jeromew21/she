@@ -23,10 +23,12 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/error.she`](error.md) | 6 | std/error.she - Standard error interface and reusable base error types |
 | [`std/fmt.she`](fmt.md) | 4 | std/fmt.she - Type-checked formatted printing and string formatting |
 | [`std/fs.she`](fs.md) | 8 | std/fs.she - Filesystem read, write, existence, and mtime helpers |
+| [`std/gc.she`](gc.md) | 2 | std/gc.she - Garbage collector control and diagnostics |
+| [`std/hash.she`](hash.md) | 2 | std/hash.she - Structural hashing utilities |
 | [`std/http.she`](http.md) | 42 | std/http.she - Fiber-aware HTTP/1.1 Keep-Alive client and server |
 | [`std/json.she`](json.md) | 19 | std/json.she - JSON parser & serializer using `Map[String, Json]` (supports UFCS via `Json::*`) |
 | [`std/list.she`](list.md) | 30 | std/list.she - Generic and numeric list utilities (supports UFCS via `List::*`) |
-| [`std/log.she`](log.md) | 41 | std/log.she - High-throughput async logger inspired by `spdlog` Supports background worker thread batching, bounded queues with overflow policies, colored console sinks, rotating file sinks, custom sinks, and flush-on-level triggers. |
+| [`std/log.she`](log.md) | 41 | std/log.she - High-throughput async logger inspired by `spdlog` |
 | [`std/map.she`](map.md) | 8 | std/map.she - Generic open-addressing HashMap `Map[K, V]` (supports UFCS via `Map::*`) |
 | [`std/mat.she`](mat.md) | 63 | std/mat.she - Row-major 2x2, 3x3, and 4x4 value matrices (`cstruct`) for 2D/3D transforms and linear algebra |
 | [`std/math.she`](math.md) | 33 | std/math.she - Mathematical constants, integer/float helpers, and trig bindings |
@@ -38,10 +40,9 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/raylib.she`](raylib.md) | 169 | std/raylib.she - Raylib graphics, 3D, audio, and input bindings (link with `std/she_raylib.c` and `-lraylib`) |
 | [`std/reflect.she`](reflect.md) | 48 | std/reflect.she - Compile-time struct reflection metadata and `@[...]` attribute helpers |
 | [`std/regex.she`](regex.md) | 10 | std/regex.she - Regular expression engine and glob matching |
-| [`std/serde.she`](serde.md) | 20 | std/serde.she - Standalone reflection-based binary serialization (`Codec` & `Serde`) Completely decoupled from JSON (`std/json.she`). |
+| [`std/serde.she`](serde.md) | 20 | std/serde.she - Standalone reflection-based binary serialization (`Codec` & `Serde`) |
 | [`std/set.she`](set.md) | 13 | std/set.she - Generic hash set `Set[T]` backed by `Map[T, Bool]` (supports UFCS via `Set::*`) |
-| [`std/str.she`](str.md) | 32 | std/str.she - String manipulation utilities (supports UFCS via `String::*`) |
-| [`std/sys.she`](sys.md) | 3 | std/sys.she - Garbage collector and structural hashing utilities |
+| [`std/str.she`](str.md) | 46 | std/str.she - String manipulation utilities (supports UFCS via `String::*`) |
 | [`std/task.she`](task.md) | 39 | std/task.she - Structured concurrency (`Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`) and OS `Thread`s |
 | [`std/template.she`](template.md) | 14 | std/template.she - HTML/text template engine with auto-escaping, conditionals, and loops |
 | [`std/time.she`](time.md) | 9 | std/time.she - Monotonic / wall-clock time, sleep, and UTC calendar DateTime helpers |

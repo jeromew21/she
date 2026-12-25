@@ -1,6 +1,6 @@
 import "std/task.she";
 import "std/time.she";
-import "std/sys.she";
+import "std/gc.she";
 
 fn main() {
     // 1. Scope::run + fork + join (Int and String)

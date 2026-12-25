@@ -1,0 +1,9 @@
+Comparable :: interface {
+    fn cmp(self, other: Self) Int;
+}
+
+fn bad(a: Comparable, b: Comparable) Int {
+    return a.cmp(b);
+}
+
+fn main() {}

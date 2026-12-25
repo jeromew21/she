@@ -1,0 +1,19 @@
+/// std/hash.she - Structural hashing utilities
+
+/// Computes a structural 64-bit hash for any value `val`.
+///
+/// ```she
+/// import "std/hash.she";
+///
+/// Point :: struct { x: Int, y: Int }
+/// p: Point = { .x = 1, .y = 2 };
+/// h := Hash::of(p);
+/// ```
+fn Hash::of[T](val: T) Int {
+    return __builtin_hash_of(val);
+}
+
+/// Combines two 64-bit hash values into a single mixed hash.
+fn Hash::combine(h1: Int, h2: Int) Int {
+    return h1 ^ (h2 + 2654435769 + (h1 << 6) + (h1 >> 2));
+}

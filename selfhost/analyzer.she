@@ -84,6 +84,7 @@ InterfaceInfo :: struct {
     method_param_types: [[Int]],
     method_ret_types: [Int],
     method_nodes: [Int],
+    def_node: Int,
 }
 
 SymInfo :: struct {
@@ -882,6 +883,74 @@ fn type_for_interface(iid: Int) Int {
     t: TypeInfo = { .kind = TKIND_INTERFACE, .elem_ty = -1, .ref_id = iid, .name = interfaces[iid].name, .parts = [], .elem_const = false, .part_consts = [] };
     types.append(t);
     return id;
+}
+
+fn type_contains_self(tid: Int) Bool {
+    if tid < 0 or tid >= types.length() { return false; }
+    t := types[tid];
+    k := t.kind;
+    if k == TKIND_SELF { return true; }
+    if k == TKIND_OPT or k == TKIND_LIST or k == TKIND_ARRAY or k == TKIND_REF or k == TKIND_SLICE or k == TKIND_PTR {
+        return type_contains_self(t.elem_ty);
+    }
+    if k == TKIND_RESULT {
+        return type_contains_self(t.elem_ty) or type_contains_self(t.ref_id);
+    }
+    if k == TKIND_TUPLE {
+        for pt in t.parts {
+            if type_contains_self(pt) { return true; }
+        }
+        return false;
+    }
+    if k == TKIND_FN {
+        if type_contains_self(t.elem_ty) { return true; }
+        for pt in t.parts {
+            if type_contains_self(pt) { return true; }
+        }
+        return false;
+    }
+    return false;
+}
+
+fn type_node_contains_self(nid: Int) Bool {
+    if nid < 0 or nid >= ast_nodes.length() { return false; }
+    n := ast_nodes[nid];
+    if n.text_val == "Self" { return true; }
+    if n.a >= 0 and type_node_contains_self(n.a) { return true; }
+    if n.b >= 0 and type_node_contains_self(n.b) { return true; }
+    if n.c >= 0 and type_node_contains_self(n.c) { return true; }
+    for ch in n.children {
+        if type_node_contains_self(ch) { return true; }
+    }
+    for ta in n.type_args {
+        if type_node_contains_self(ta) { return true; }
+    }
+    return false;
+}
+
+fn iface_uses_self(iid: Int) String {
+    if iid < 0 or iid >= interfaces.length() { return ""; }
+    ifc := interfaces[iid];
+    if ifc.method_names.length() > 0 {
+        for mi, mname in ifc.method_names {
+            if type_contains_self(ifc.method_ret_types[mi]) { return mname; }
+            for pt in ifc.method_param_types[mi] {
+                if type_contains_self(pt) { return mname; }
+            }
+        }
+        return "";
+    }
+    if ifc.def_node >= 0 and ifc.def_node < ast_nodes.length() {
+        dn := ast_nodes[ifc.def_node];
+        for i, mname in dn.field_names {
+            mnode := ast_nodes[dn.children[i]];
+            if mnode.a >= 0 and type_node_contains_self(mnode.a) { return mname; }
+            for pty_nid in mnode.children {
+                if type_node_contains_self(pty_nid) { return mname; }
+            }
+        }
+    }
+    return "";
 }
 
 g_iface_fail_label := "";
@@ -2018,7 +2087,13 @@ fn resolve_type_node(nid: Int) Int {
                             } else {
                             iid := find_interface(nm);
                             if iid >= 0 {
-                                base = type_for_interface(iid);
+                                self_m := iface_uses_self(iid);
+                                if self_m != "" {
+                                    an_error_2(nid, "interface `" + nm + "` cannot be used as a dynamic value type because method `" + self_m + "` uses `Self`", "not object-safe", "defined here:", interfaces[iid].def_node, "use `" + nm + "` as a generic bound instead, e.g. `fn f[T: " + nm + "](x: T)`");
+                                    base = TY_ERROR;
+                                } else {
+                                    base = type_for_interface(iid);
+                                }
                             } else if nm == "Ast" or nm == "Expr" or nm == "Stmt" {
                                 base = TY_INT;
                             } else {
@@ -5657,7 +5732,7 @@ fn analyze_modules(progs: [Int]) {
                     an_error_node(nid, "redefinition of type `" + n.text_val + "`", "redefined here", "");
                 } else {
                     iid := interfaces.length();
-                    ifc: InterfaceInfo = { .name = n.text_val, .method_names = [], .method_param_types = [], .method_ret_types = [], .method_nodes = [] };
+                    ifc: InterfaceInfo = { .name = n.text_val, .method_names = [], .method_param_types = [], .method_ret_types = [], .method_nodes = [], .def_node = nid };
                     interfaces.append(ifc);
                     interface_map.set(n.text_val, iid);
                 }

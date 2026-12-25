@@ -118,7 +118,7 @@ private fn ws_sha1_bytes(msg: String) [Int] {
 
 private fn ws_base64(bytes: [Int]) String {
     alpha := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    out := "";
+    sb := StringBuilder::new();
     i := 0;
     n := bytes.length();
     while i < n {
@@ -130,21 +130,21 @@ private fn ws_base64(bytes: [Int]) String {
         if has1 { b1 = bytes[i + 1]; }
         if has2 { b2 = bytes[i + 2]; }
         trip := (b0 << 16) | (b1 << 8) | b2;
-        out = out + alpha[(trip >> 18) & 63];
-        out = out + alpha[(trip >> 12) & 63];
+        sb.push(alpha[(trip >> 18) & 63]);
+        sb.push(alpha[(trip >> 12) & 63]);
         if has1 {
-            out = out + alpha[(trip >> 6) & 63];
+            sb.push(alpha[(trip >> 6) & 63]);
         } else {
-            out = out + "=";
+            sb.push("=");
         }
         if has2 {
-            out += alpha[trip & 63];
+            sb.push(alpha[trip & 63]);
         } else {
-            out = out + "=";
+            sb.push("=");
         }
         i += 3;
     }
-    return out;
+    return sb.to_string();
 }
 
 private fn ws_accept_key(client_key: String) String {

@@ -1,6 +1,9 @@
 # `std/log.she`
 
-std/log.she - High-throughput async logger inspired by `spdlog` Supports background worker thread batching, bounded queues with overflow policies, colored console sinks, rotating file sinks, custom sinks, and flush-on-level triggers.
+std/log.she - High-throughput async logger inspired by `spdlog`
+
+Supports background worker thread batching, bounded queues with overflow policies,
+colored console sinks, rotating file sinks, custom sinks, and flush-on-level triggers.
 
 ```she
 import "std/log.she";

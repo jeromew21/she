@@ -6427,6 +6427,7 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
     seen_ext.set("malloc", true);
     seen_ext.set("free", true);
     seen_ext.set("strlen", true);
+    ext_sb := StringBuilder::new();
     for sym in syms {
         if sym.is_extern {
             if seen_ext.has(sym.ir_name) { continue; }
@@ -6443,23 +6444,27 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
                 if ps != "" { ps = ps + ", "; }
                 ps = ps + cstruct_abi_type(pty);
             }
-            out = out + "declare " + ret_ll + " @" + sym.ir_name + "(" + ps + ")" + nl;
+            ext_sb.push("declare " + ret_ll + " @" + sym.ir_name + "(" + ps + ")" + nl);
         }
     }
+    out = out + ext_sb.to_string();
 
     // Global variable declarations
-    g_int := "";
-    g_pub := "";
-    g_ext := "";
+    g_int_sb := StringBuilder::new();
+    g_pub_sb := StringBuilder::new();
+    g_ext_sb := StringBuilder::new();
     for sym in syms {
         if sym.is_global and !sym.is_fn and !sym.is_extern and !sym.is_builtin {
             gty := ll_type(sym.type_id);
             gz := ll_zero(sym.type_id);
-            g_int = g_int + "@" + sym.ir_name + " = internal global " + gty + " " + gz + nl;
-            g_pub = g_pub + "@" + sym.ir_name + " = global " + gty + " " + gz + nl;
-            g_ext = g_ext + "@" + sym.ir_name + " = external global " + gty + nl;
+            g_int_sb.push("@" + sym.ir_name + " = internal global " + gty + " " + gz + nl);
+            g_pub_sb.push("@" + sym.ir_name + " = global " + gty + " " + gz + nl);
+            g_ext_sb.push("@" + sym.ir_name + " = external global " + gty + nl);
         }
     }
+    g_int := g_int_sb.to_string();
+    g_pub := g_pub_sb.to_string();
+    g_ext := g_ext_sb.to_string();
 
     // Emit user functions
     for prog in progs {

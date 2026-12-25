@@ -493,13 +493,15 @@ fn Regex::replace(re: Regex, s: String, repl: String) String {
 fn Regex::replace_all(re: Regex, s: String, repl: String) String {
     matches := re.find_all(s);
     if matches.length() == 0 { return s; }
-    out := "";
+    sb := StringBuilder::new();
     last := 0;
     for mv in matches {
-        out = out + s[last..mv.start] + repl;
+        sb.push(s[last..mv.start]);
+        sb.push(repl);
         last = mv.end;
     }
-    return out + s[last..];
+    sb.push(s[last..]);
+    return sb.to_string();
 }
 
 /// Matches `text` against a shell-style glob pattern (`*`, `?`, `[abc]`, `[a-z]`, `[!...]`).

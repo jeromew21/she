@@ -1,0 +1,33 @@
+import "std/str.she";
+
+fn main() {
+    sb := StringBuilder::new();
+    assert(sb.is_empty());
+    assert(sb.len() == 0);
+    assert(sb.to_string() == "");
+
+    sb.push("hello");
+    sb.push_char(' ');
+    sb.push("world");
+    sb.push_byte(b'!');
+    assert(!sb.is_empty());
+    assert(sb.len() == 12);
+    println(sb.to_string());
+
+    sb.clear();
+    assert(sb.is_empty());
+    sb.push("n=");
+    sb.push_int(42);
+    sb.push(" d=");
+    sb.push_double(3.5);
+    sb.push(" ok=");
+    sb.push_bool(true);
+    sb.push_repeat("!", 3);
+    println(sb.to_string());
+
+    lines := StringBuilder::new();
+    lines.push_line("a");
+    lines.push_line("b");
+    assert(lines.to_string() == "a\nb\n");
+    println("len=" + String::from_int(lines.len()));
+}

@@ -1,5 +1,5 @@
 // Verify GC collects unreachable objects while preserving live roots
-import "std/sys.she";
+import "std/gc.she";
 Item :: struct {
     id: Int,
     label: String

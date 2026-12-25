@@ -1,5 +1,5 @@
 import "std/task.she";
-import "std/sys.she";
+import "std/gc.she";
 import "std/str.she";
 import "std/fmt.she";
 a := AtomicInt::new(0);

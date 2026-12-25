@@ -249,25 +249,25 @@ fn diag_c(code: String, text: String, use_c: Bool) String {
 }
 
 fn diag_json_escape(s: String) String {
-    out := "";
+    sb := StringBuilder::new();
     n := String::length(s);
     for i in 0..n {
         b := s.byte_at(i);
         if b == 34 {
-            out = out + "\\\"";
+            sb.push("\\\"");
         } else if b == 92 {
-            out = out + "\\\\";
+            sb.push("\\\\");
         } else if b == 10 {
-            out = out + "\\n";
+            sb.push("\\n");
         } else if b == 13 {
-            out = out + "\\r";
+            sb.push("\\r");
         } else if b == 9 {
-            out = out + "\\t";
+            sb.push("\\t");
         } else {
-            out = out + s.slice(i, i + 1);
+            sb.push(s.slice(i, i + 1));
         }
     }
-    return out;
+    return sb.to_string();
 }
 
 fn diag_print_span(file: String, line: Int, col: Int, span_len: Int, label: String, gw: Int, is_note: Bool) {

@@ -1,6 +1,8 @@
 # `std/serde.she`
 
-std/serde.she - Standalone reflection-based binary serialization (`Codec` & `Serde`) Completely decoupled from JSON (`std/json.she`).
+std/serde.she - Standalone reflection-based binary serialization (`Codec` & `Serde`)
+
+Completely decoupled from JSON (`std/json.she`).
 
 ```she
 import "std/serde.she";

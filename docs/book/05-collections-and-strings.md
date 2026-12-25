@@ -32,6 +32,27 @@ fn main() {
 
 `Fmt::printf` and `Fmt::sprintf` (`std/fmt.she`) are verified at compile time against the format specifiers (`%d`, `%f`, `%s`, `%c`, `%b`, `%v`).
 
+### Building Strings Efficiently (`StringBuilder`)
+
+Repeated `+` concatenation in a loop allocates a new string on every iteration (O(n²)). Use `StringBuilder` from `std/str.she` to accumulate chunks in O(1) per append and materialize the result with a single exact-size allocation in `.to_string()`:
+
+```she
+import "std/str.she";
+
+fn main() {
+    sb := StringBuilder::new();
+    for i in 1..4 {
+        if !sb.is_empty() { sb.push(", "); }
+        sb.push("item=");
+        sb.push_int(i);
+    }
+    sb.push_line("");
+    println(sb.len(), sb.to_string());
+}
+```
+
+`StringBuilder` provides `push`, `push_line`, `push_char`, `push_byte`, `push_int`, `push_double`, `push_bool`, `push_repeat`, `len`, `is_empty`, `clear`, and `to_string`.
+
 ## 5.2 Dynamic Lists (`[T]`)
 
 A dynamic list `[T]` is a heap-allocated, growable sequence of elements of type `T`. Lists have **reference semantics**: assigning a list to another variable aliases the same underlying list.

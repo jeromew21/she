@@ -67,6 +67,8 @@ fn log_both[T: Describable](a: T, b: T) {
 
 Unlike an interface parameter (`fn f(x: Describable)`), a bounded generic function (`fn f[T: Describable](x: T)`) is monomorphized per concrete `T` and calls `T::describe` directly.
 
+**Object safety:** Interfaces whose methods reference `Self` in parameter or return types (such as `Comparable` above or `Ordered` in `std/list.she`) may only be used as generic bounds (`[T: Comparable]`). Using them as dynamic fat-pointer value types (`x: Comparable`) is rejected at compile time because two dynamic values could hold different concrete types at runtime.
+
 ## 8.4 Struct Embedding (`using`)
 
 Prefixing a struct field with `using` promotes all fields and methods of the embedded struct onto the enclosing struct, including for interface satisfaction and UFCS calls. If the enclosing struct defines a method with the same name as a promoted method, the enclosing struct's definition takes precedence.
