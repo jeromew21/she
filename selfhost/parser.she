@@ -614,13 +614,16 @@ fn parse_postfix() Int {
                     expr = n;
                 }
             }
-        } else if p_match(TK_DOT) {
+        } else if p_check(TK_DOT) or p_check(TK_QUESTION_DOT) {
+            is_opt_chain := p_cur().kind == TK_QUESTION_DOT;
+            p_advance();
             mem := p_cur();
             if mem.kind == TK_IDENT or mem.kind == TK_INT {
                 p_advance();
                 n := p_node(NK_MEMBER, mem);
                 ast_nodes[n].a = expr;
                 ast_nodes[n].text_val = mem.lexeme;
+                ast_nodes[n].flag = is_opt_chain;
                 p_merge_span_tok(n, expr, mem);
                 expr = n;
             } else if mem.kind == TK_FLOAT {
@@ -638,12 +641,17 @@ fn parse_postfix() Int {
                 n1 := p_node(NK_MEMBER, mem);
                 ast_nodes[n1].a = expr;
                 ast_nodes[n1].text_val = p1;
+                ast_nodes[n1].flag = is_opt_chain;
                 n2 := p_node(NK_MEMBER, mem);
                 ast_nodes[n2].a = n1;
                 ast_nodes[n2].text_val = p2;
                 expr = n2;
             } else {
-                p_error("Expected member name after '.'.");
+                if is_opt_chain {
+                    p_error("Expected member name after '?.'.");
+                } else {
+                    p_error("Expected member name after '.'.");
+                }
                 cont = false;
             }
         } else {
@@ -1408,10 +1416,7 @@ fn parse_decl_or_stmt() Int {
         return un;
     }
     if p_check(TK_PUB) {
-        pub_tok := p_advance();
-        if pub_tok.lexeme == "pub" {
-            diag_emit("warning", "`pub` is deprecated; use `public` instead", p_file, pub_tok.line, pub_tok.col, pub_tok.span_len, "deprecated keyword", "replace `pub` with `public`");
-        }
+        p_advance();
         if p_check(TK_FN) {
             p_error_help("functions are public by default and do not use `public`", "remove `public` before `fn`");
             p_synchronize();

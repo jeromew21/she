@@ -87,6 +87,7 @@ public TK_QUESTION_QUESTION: const = 80;
 public TK_CHAR: const = 81;
 public TK_BYTE: const = 82;
 public TK_PRIV: const = 83;
+public TK_QUESTION_DOT: const = 84;
 
 Tok :: struct {
     kind: Int,
@@ -155,7 +156,6 @@ fn keyword_kind(s: String) Int {
     if slen == 3 {
         if s == "for" { return TK_FOR; }
         if s == "and" { return TK_AND; }
-        if s == "pub" { return TK_PUB; }
         if s == "try" { return TK_TRY; }
         return TK_IDENT;
     }
@@ -708,6 +708,9 @@ fn tokenize(src: String) [Tok] {
                     if i < n and char_code_at(src, i) == 63 {
                         i = i + 1;
                         tokens.append(make_tok(TK_QUESTION_QUESTION, "??", line));
+                    } else if i < n and char_code_at(src, i) == 46 {
+                        i = i + 1;
+                        tokens.append(make_tok(TK_QUESTION_DOT, "?.", line));
                     } else {
                         tokens.append(make_tok(TK_QUESTION, "?", line));
                     }

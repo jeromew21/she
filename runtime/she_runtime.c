@@ -90,7 +90,6 @@ static void *she_xrealloc(void *ptr, size_t sz) {
 typedef enum GCObjectKind {
     GC_RAW = 0,
     GC_STRING = 1,
-    GC_LIST = 2,
 } GCObjectKind;
 
 typedef struct GCObject {
@@ -1250,13 +1249,6 @@ static void gc_mark_object(GCObject *obj) {
     if (obj->kind == GC_STRING) {
         return;
     }
-    if (obj->kind == GC_LIST) {
-        SheList *list = (SheList *)obj->ptr;
-        if (list && list->data && list->elem_size >= (int64_t)sizeof(void *)) {
-            gc_mark_push(list->data, (size_t)list->count * (size_t)list->elem_size);
-        }
-        return;
-    }
     gc_mark_push((const uint8_t *)obj->ptr, obj->size);
 }
 
@@ -1329,17 +1321,7 @@ static void gc_free_object(GCObject *obj) {
     if (!obj) {
         return;
     }
-    if (obj->kind == GC_STRING) {
-        free(obj->ptr);
-    } else if (obj->kind == GC_LIST) {
-        SheList *l = (SheList *)obj->ptr;
-        if (l) {
-            free(l->data);
-            free(l);
-        }
-    } else {
-        free(obj->ptr);
-    }
+    free(obj->ptr);
     obj->ptr = NULL;
     obj->next = g_gc.free_nodes;
     g_gc.free_nodes = obj;
@@ -1803,17 +1785,7 @@ void she_gc_shutdown(void) {
     GCObject *cur = g_gc.head;
     while (cur != NULL) {
         GCObject *next = cur->next;
-        if (cur->kind == GC_STRING) {
-            free(cur->ptr);
-        } else if (cur->kind == GC_LIST) {
-            SheList *l = (SheList *)cur->ptr;
-            if (l) {
-                free(l->data);
-                free(l);
-            }
-        } else {
-            free(cur->ptr);
-        }
+        free(cur->ptr);
         cur = next;
     }
     g_gc.head = NULL;

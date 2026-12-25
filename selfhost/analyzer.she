@@ -583,6 +583,9 @@ fn resolve_using_method(sid: Int, mname: String, depth: Int, out_names: [String]
                 pref := sub_st.name;
                 if sub_st.gen_base != "" { pref = sub_st.gen_base; }
                 cand := lookup_sym(pref + "::" + mname);
+                if cand < 0 and sub_st.gen_base != "" {
+                    cand = resolve_gen_iface_method(fty, pref + "::" + mname);
+                }
                 if cand >= 0 {
                     out_names.append(fnm);
                     out_tys.append(fty);
@@ -1441,10 +1444,6 @@ fn register_all_builtins() {
     register_builtin("__builtin_list_append", [any_list, TY_ANY], TY_VOID);
     register_builtin("__builtin_list_delete", [any_list, TY_INT], TY_VOID);
     register_builtin("__builtin_list_length", [any_list], TY_INT);
-    register_builtin("__builtin_fs_read_file", [TY_STRING], make_opt_type(TY_STRING));
-    register_builtin("__builtin_fs_write_file", [TY_STRING, TY_STRING], TY_BOOL);
-    register_builtin("__builtin_fs_read_bytes", [TY_STRING], make_opt_type(make_list_type(TY_INT)));
-    register_builtin("__builtin_fs_write_bytes", [TY_STRING, make_list_type(TY_INT)], TY_BOOL);
     register_builtin("__builtin_fs_exists", [TY_STRING], TY_BOOL);
     register_builtin("__builtin_fs_mtime", [TY_STRING], TY_INT);
     register_builtin("__builtin_double_to_bits", [TY_DOUBLE], TY_INT);
@@ -1453,9 +1452,6 @@ fn register_all_builtins() {
     register_builtin("__builtin_time_sleep_ms", [TY_INT], TY_VOID);
     register_builtin("__builtin_stderr_isatty", [], TY_BOOL);
     register_builtin("__builtin_eprint", [TY_STRING], TY_VOID);
-    register_builtin("__builtin_progress_start", [TY_STRING], TY_VOID);
-    register_builtin("__builtin_progress_update", [TY_STRING], TY_VOID);
-    register_builtin("__builtin_progress_stop", [], TY_VOID);
     register_builtin("__builtin_fiber_spawn", [make_fn_type([], TY_VOID)], TY_INT);
     register_builtin("__builtin_fiber_join", [TY_INT], TY_VOID);
     register_builtin("__builtin_fiber_yield", [], TY_VOID);
@@ -1477,10 +1473,6 @@ fn register_all_builtins() {
     register_builtin("__builtin_net_listen_port", [TY_INT], TY_INT);
     register_builtin("__builtin_net_accept", [TY_INT], TY_INT);
     register_builtin("__builtin_net_connect", [TY_STRING, TY_INT], TY_INT);
-    register_builtin("__builtin_tls_connect", [TY_STRING, TY_INT], TY_INT);
-    register_builtin("__builtin_tls_read", [TY_INT, TY_INT], TY_STRING);
-    register_builtin("__builtin_tls_write", [TY_INT, TY_STRING], TY_INT);
-    register_builtin("__builtin_tls_close", [TY_INT], TY_VOID);
     register_builtin("__builtin_net_read", [TY_INT, TY_INT], TY_STRING);
     register_builtin("__builtin_net_write", [TY_INT, TY_STRING], TY_INT);
     register_builtin("__builtin_net_close", [TY_INT], TY_VOID);
@@ -1488,13 +1480,10 @@ fn register_all_builtins() {
     register_builtin("__builtin_udp_open", [], TY_INT);
     register_builtin("__builtin_udp_send", [TY_INT, TY_STRING, TY_INT, TY_STRING], TY_INT);
     register_builtin("__builtin_udp_recv", [TY_INT, TY_INT], make_list_type(TY_STRING));
-    register_builtin("__builtin_os_getenv", [TY_STRING], make_opt_type(TY_STRING));
     register_builtin("__builtin_os_setenv", [TY_STRING, TY_STRING], TY_BOOL);
     register_builtin("__builtin_os_cwd", [], TY_STRING);
     register_builtin("__builtin_os_chdir", [TY_STRING], TY_BOOL);
     register_builtin("__builtin_os_mkdir", [TY_STRING], TY_BOOL);
-    register_builtin("__builtin_os_remove", [TY_STRING], TY_BOOL);
-    register_builtin("__builtin_os_rename", [TY_STRING, TY_STRING], TY_BOOL);
     register_builtin("__builtin_os_listdir", [TY_STRING], make_list_type(TY_STRING));
     register_builtin("__builtin_os_is_dir", [TY_STRING], TY_BOOL);
     register_builtin("__builtin_os_is_file", [TY_STRING], TY_BOOL);
@@ -1573,7 +1562,7 @@ fn eval_const_array_len(nid: Int, out_len: [Int], depth: Int) Bool {
     if n.kind == NK_UNARY {
         sub: [Int] = [];
         if !eval_const_array_len(n.a, sub, depth + 1) { return false; }
-        if n.op == OP_SUB {
+        if n.op == OP_NEG {
             out_len.append(0 - sub[0]);
             return true;
         }
@@ -2044,7 +2033,7 @@ fn unify_type_pattern(pat_nid: Int, actual_ty: Int, tparams: [String], inferred:
         return;
     }
     if pat.type_args.length() > 0 {
-        if (pat.text_val == "Ref" and types[actual_ty].kind == TKIND_REF) or (pat.text_val == "Slice" and types[actual_ty].kind == TKIND_SLICE) {
+        if (pat.text_val == "Ref" and types[actual_ty].kind == TKIND_REF) or (pat.text_val == "Slice" and types[actual_ty].kind == TKIND_SLICE) or (pat.text_val == "Ptr" and types[actual_ty].kind == TKIND_PTR) {
             if pat.type_args.length() == 1 {
                 unify_type_pattern(pat.type_args[0], types[actual_ty].elem_ty, tparams, inferred);
             }
@@ -2161,7 +2150,10 @@ fn instantiate_generic_fn(def_nid: Int, targs: [Int], call_nid: Int) Int {
 
     saved_ret := an_cur_ret_ty;
     saved_loop := an_loop_depth;
+    saved_defer := an_defer_depth;
+    saved_file := an_cur_file;
     an_loop_depth = 0;
+    an_defer_depth = 0;
     prev_mod := cur_mod_idx;
     if !is_priv_gen {
         gmod_opt := gen_fn_mods.get(ast_nodes[def_nid].text_val);
@@ -2173,6 +2165,8 @@ fn instantiate_generic_fn(def_nid: Int, targs: [Int], call_nid: Int) Int {
     }
     analyze_stmt(cloned_nid);
     cur_mod_idx = prev_mod;
+    an_cur_file = saved_file;
+    an_defer_depth = saved_defer;
     an_loop_depth = saved_loop;
     an_cur_ret_ty = saved_ret;
     scopes = saved_scopes;
@@ -2255,8 +2249,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
         if src_ty == dst_ty { ok = true; }
         if types[src_ty].kind == TKIND_ENUM and dst_ty == TY_INT { ok = true; }
         if is_int_like_ty(src_ty) and is_int_like_ty(dst_ty) { ok = true; }
-        if is_int_like_ty(src_ty) and dst_ty == TY_DOUBLE { ok = true; }
-        if src_ty == TY_DOUBLE and is_int_like_ty(dst_ty) { ok = true; }
+        if is_int_like_ty(src_ty) and is_float_like_ty(dst_ty) { ok = true; }
+        if is_float_like_ty(src_ty) and is_int_like_ty(dst_ty) { ok = true; }
+        if is_float_like_ty(src_ty) and is_float_like_ty(dst_ty) { ok = true; }
         if src_ty == TY_BOOL and dst_ty == TY_INT { ok = true; }
         if src_ty == TY_CHAR and is_int_like_ty(dst_ty) { ok = true; }
         if is_int_like_ty(src_ty) and dst_ty == TY_CHAR { ok = true; }
@@ -2917,6 +2912,15 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
     }
     if k == NK_MEMBER {
         ot := analyze_expr(node.a, -1);
+        is_opt_m := node.flag;
+        if ot != TY_ERROR and is_opt_m {
+            if types[ot].kind != TKIND_OPT {
+                an_error_node(node.a, "optional chaining `?.` requires a nullable receiver (`?T`)", "found `" + types[ot].name + "`", "use `.` instead of `?.`");
+                is_opt_m = false;
+            } else {
+                ot = types[ot].elem_ty;
+            }
+        }
         if ot == TY_ERROR {
             ty = TY_ERROR;
         } else if types[ot].kind == TKIND_STRUCT {
@@ -2979,6 +2983,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
         } else {
             an_error_node(nid, "cannot access member `" + node.text_val + "` on type `" + types[ot].name + "`", "no fields on `" + types[ot].name + "`", "");
             ty = TY_ERROR;
+        }
+        if is_opt_m and ty != TY_ERROR and ty >= 0 and types[ty].kind != TKIND_OPT {
+            ty = make_opt_type(ty);
         }
     }
     if k == NK_SLICE {
@@ -3055,10 +3062,13 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 ast_nodes[nid].type_id = TY_ERROR;
                 return TY_ERROR;
             }
-            if node.flag and obj_ty >= 0 and types[obj_ty].kind != TKIND_OPT {
-                an_error_node(cnode.a, "optional method call `.?` requires a nullable receiver (`?T`)", "found `" + types[obj_ty].name + "`", "use `.` instead of `.?`");
+            if node.flag {
+                an_error_node(nid, "optional method call `.method?(...)` is not allowed", "use `?.` on the receiver instead of `?(` on the method", "write `receiver?.method(...)`");
             }
-            if node.flag and types[obj_ty].kind == TKIND_OPT {
+            if cnode.flag and obj_ty >= 0 and types[obj_ty].kind != TKIND_OPT {
+                an_error_node(cnode.a, "optional chaining `?.` requires a nullable receiver (`?T`)", "found `" + types[obj_ty].name + "`", "use `.` instead of `?.`");
+            }
+            if cnode.flag and types[obj_ty].kind == TKIND_OPT {
                 obj_ty = types[obj_ty].elem_ty;
             }
             mname := cnode.text_val;
@@ -3091,8 +3101,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     }
                     ret_inner := iface.method_ret_types[slot_idx];
                     if ret_inner == TY_SELF { ret_inner = obj_ty; }
-                    if node.flag {
-                        if ret_inner == TY_VOID { ty = TY_VOID; } else { ty = make_opt_type(ret_inner); }
+                    if cnode.flag {
+                        if ret_inner == TY_VOID { ty = TY_VOID; } else if types[ret_inner].kind == TKIND_OPT { ty = ret_inner; } else { ty = make_opt_type(ret_inner); }
                     } else {
                         ty = ret_inner;
                     }
@@ -3106,7 +3116,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     for arg in node.children { analyze_expr(arg, -1); }
                 }
                 ty = TY_INT;
-                if node.flag { ty = make_opt_type(TY_INT); }
+                if cnode.flag { ty = make_opt_type(TY_INT); }
                 ast_nodes[nid].type_id = ty;
                 return ty;
             }
@@ -3122,7 +3132,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     for arg in node.children { analyze_expr(arg, -1); }
                 }
                 ty = TY_INT;
-                if node.flag { ty = make_opt_type(TY_INT); }
+                if cnode.flag { ty = make_opt_type(TY_INT); }
                 ast_nodes[nid].type_id = ty;
                 return ty;
             }
@@ -3144,7 +3154,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     }
                 }
                 ty = make_slice_type(types[obj_ty].elem_ty);
-                if node.flag { ty = make_opt_type(ty); }
+                if cnode.flag { ty = make_opt_type(ty); }
                 ast_nodes[nid].type_id = ty;
                 return ty;
             }
@@ -3155,7 +3165,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         for arg in node.children { analyze_expr(arg, -1); }
                     }
                     ty = TY_INT;
-                    if node.flag { ty = make_opt_type(ty); }
+                    if cnode.flag { ty = make_opt_type(ty); }
                     ast_nodes[nid].type_id = ty;
                     return ty;
                 }
@@ -3170,7 +3180,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         }
                     }
                     ty = obj_ty;
-                    if node.flag { ty = make_opt_type(ty); }
+                    if cnode.flag { ty = make_opt_type(ty); }
                     ast_nodes[nid].type_id = ty;
                     return ty;
                 }
@@ -3180,7 +3190,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         for arg in node.children { analyze_expr(arg, -1); }
                     }
                     ty = make_list_type(types[obj_ty].elem_ty);
-                    if node.flag { ty = make_opt_type(ty); }
+                    if cnode.flag { ty = make_opt_type(ty); }
                     ast_nodes[nid].type_id = ty;
                     return ty;
                 }
@@ -3195,7 +3205,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     }
                     ty = TY_BOOL;
                     if mname == "to_int" { ty = TY_INT; }
-                    if node.flag { ty = make_opt_type(ty); }
+                    if cnode.flag { ty = make_opt_type(ty); }
                     ast_nodes[nid].type_id = ty;
                     return ty;
                 }
@@ -3210,7 +3220,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         }
                     }
                     ty = obj_ty;
-                    if node.flag { ty = make_opt_type(ty); }
+                    if cnode.flag { ty = make_opt_type(ty); }
                     ast_nodes[nid].type_id = ty;
                     return ty;
                 }
@@ -3224,7 +3234,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         ty = TY_ERROR;
                     } else {
                         ty = pe;
-                        if node.flag { ty = make_opt_type(ty); }
+                        if cnode.flag {
+                            if types[ty].kind != TKIND_OPT { ty = make_opt_type(ty); }
+                        }
                     }
                     ast_nodes[nid].type_id = ty;
                     return ty;
@@ -3274,7 +3286,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                             for arg in node.children { analyze_expr(arg, -1); }
                         }
                         ty = TY_INT;
-                        if node.flag { ty = make_opt_type(ty); }
+                        if cnode.flag { ty = make_opt_type(ty); }
                         ast_nodes[nid].type_id = ty;
                         return ty;
                     }
@@ -3296,7 +3308,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                             }
                         }
                         ty = make_slice_type(types[inner_ref].elem_ty);
-                        if node.flag { ty = make_opt_type(ty); }
+                        if cnode.flag { ty = make_opt_type(ty); }
                         ast_nodes[nid].type_id = ty;
                         return ty;
                     }
@@ -3369,7 +3381,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                 an_error_2(nid, "wrong number of arguments in call to `" + mname + "`", "expected " + String::from_int(types[fty].parts.length() - 1) + " argument(s), found " + String::from_int(node.children.length()), "defined here:", syms[gsid].fn_node, "");
                             } else {
                                 recv_ty := ast_nodes[ast_nodes[callee_id].a].type_id;
-                                if node.flag and types[recv_ty].kind == TKIND_OPT {
+                                if cnode.flag and types[recv_ty].kind == TKIND_OPT {
                                     recv_ty = types[recv_ty].elem_ty;
                                 }
                                 if types[fty].parts.length() > 0 and !types_compatible(types[fty].parts[0], recv_ty) {
@@ -3381,9 +3393,11 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                     }
                                 }
                             }
-                            if node.flag {
+                            if cnode.flag {
                                 if types[fty].elem_ty == TY_VOID {
                                     ty = TY_VOID;
+                                } else if types[types[fty].elem_ty].kind == TKIND_OPT {
+                                    ty = types[fty].elem_ty;
                                 } else {
                                     ty = make_opt_type(types[fty].elem_ty);
                                 }
@@ -3408,7 +3422,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     an_error_2(nid, "wrong number of arguments in call to `" + mname + "`", "expected " + String::from_int(types[fty].parts.length() - 1) + " argument(s), found " + String::from_int(node.children.length()), "defined here:", syms[sid].fn_node, "");
                 } else {
                     recv_ty := ast_nodes[ast_nodes[callee_id].a].type_id;
-                    if node.flag and types[recv_ty].kind == TKIND_OPT {
+                    if cnode.flag and types[recv_ty].kind == TKIND_OPT {
                         recv_ty = types[recv_ty].elem_ty;
                     }
                     if types[fty].parts.length() > 0 and !types_compatible(types[fty].parts[0], recv_ty) {
@@ -3427,9 +3441,11 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         an_type_mismatch_err_2(arg, "argument " + String::from_int(i + 1) + " type mismatch in call to `" + mname + "`", exp_a, aty, "method `" + mname + "` defined here:", syms[sid].fn_node, "");
                     }
                 }
-                if node.flag {
+                if cnode.flag {
                     if types[fty].elem_ty == TY_VOID {
                         ty = TY_VOID;
+                    } else if types[types[fty].elem_ty].kind == TKIND_OPT {
+                        ty = types[fty].elem_ty;
                     } else {
                         ty = make_opt_type(types[fty].elem_ty);
                     }
@@ -4031,8 +4047,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 ty = TY_ERROR;
             } else if node.op != 0 {
                 ok_comp := false;
-                if lt == TY_INT and rt == TY_INT { ok_comp = true; }
-                if lt == TY_DOUBLE and rt == TY_DOUBLE { ok_comp = true; }
+                if is_int_like_ty(lt) and types_compatible(lt, rt) { ok_comp = true; }
+                if is_float_like_ty(lt) and is_float_like_ty(rt) and node.op != OP_MOD { ok_comp = true; }
                 if lt == TY_STRING and rt == TY_STRING and node.op == OP_ADD { ok_comp = true; }
                 if !ok_comp and lt >= 0 and types[lt].kind == TKIND_STRUCT {
                     mname := op_method_name(node.op);
@@ -4561,7 +4577,7 @@ fn analyze_stmt(nid: Int) {
                 return;
             }
             if node.d == 1 and scopes.length() > 1 {
-                an_error_node(nid, "`pub` is only allowed on top-level globals", "invalid `pub` in local scope", "");
+                an_error_node(nid, "`public` is only allowed on top-level globals", "invalid `public` in local scope", "");
             }
             for i, bname in node.binding_names {
                 if bname == "_" {
@@ -4624,7 +4640,7 @@ fn analyze_stmt(nid: Int) {
             }
         }
         if node.d == 1 and scopes.length() > 1 {
-            an_error_node(nid, "`pub` is only allowed on top-level globals", "invalid `pub` in local scope", "remove `pub` or move this declaration to the top level of the file");
+            an_error_node(nid, "`public` is only allowed on top-level globals", "invalid `public` in local scope", "remove `public` or move this declaration to the top level of the file");
         }
         next_decl_pub = (node.d == 1);
         sid := add_sym(node.text_val, decl_ty, is_c, false, false, false, nid);
