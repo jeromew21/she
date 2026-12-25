@@ -1,0 +1,63 @@
+Point { .x = 3, .y = 4 }
+p=Point { .x = 3, .y = 4 }
+Point { .x = 3, .y = 4 }
+Point { .x = 3, .y = 4 }
+Empty {}
+User { .name = "Ada", .password = <redacted>, .active = true }
+Point {
+  .x = 3,
+  .y = 4
+}
+User {
+  .name = "Ada",
+  .password = <redacted>,
+  .active = true
+}
+CPoint { .cx = 10, .cy = 20 }
+Role::Admin
+role=Role::Guest
+Node::Leaf(42)
+Node::Text("hi\n\"she\"")
+Node::Empty
+Node::Pair([Node::Leaf(42), Node::Text("hi\n\"she\""), Node::Empty])
+(10, "ok", true)
+tup=(10, "ok", true)
+[1, 2, 3]
+["a", "b\"c"]
+[7, 8, 9]
+[1, 2]
+Ref(Point { .x = 1, .y = 2 })
+Point { .x = 5, .y = 6 }
+null
+UserId(42)
+uid=UserId(42)
+Ptr(null)
+true
+kind Point=struct
+kind CPoint=cstruct
+kind Role=enum
+kind Node=union
+kind tuple=tuple
+kind list=list
+kind array=array
+kind slice=slice
+kind ref=ref
+kind ptr=ptr
+kind opt=optional
+kind distinct=distinct
+kind iface=interface
+kind fn=fn
+kind int=primitive
+kind str=primitive
+kind u8=primitive
+elem list=Int
+elem array=u8
+elem slice=String
+elem ref=Point
+elem ptr=u8
+elem opt=Int
+elem distinct=Int
+array_len 5=5
+array_len non=0
+tup fields=3 0:Int 1:String 2:Bool
+cstruct fields=2 cx:i32 cy:i32

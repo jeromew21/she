@@ -1,0 +1,346 @@
+/// std/crypto.she - Cryptographic hashing (SHA-256, SHA-512, HMAC-SHA256), OS CSPRNG, UUID v4, and constant-time compare
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/crypto.she";
+///
+/// digest := Sha256::hash_hex("hello");
+/// mac := HmacSha256::sign_hex("secret", "payload");
+/// id := try Crypto::uuid_v4();
+/// ```
+import "std/str.she";
+import "std/encoding.she";
+import "std/error.she";
+
+@[link_name = "she_crypto_random_bytes"]
+extern fn crypto_random_bytes_raw(buf: Ptr[u8], len: Int) Int;
+
+private fn u32_mask(x: Int) Int {
+    return x & 0xFFFF_FFFF;
+}
+
+private fn rotr32(x: Int, n: Int) Int {
+    ux := x & 0xFFFF_FFFF;
+    return ((ux >> n) | (ux << (32 - n))) & 0xFFFF_FFFF;
+}
+
+private fn sha256_k() [Int] {
+    return [
+        1116352408, 1899447441, 3049323471, 3921009573,
+        961987163, 1508970993, 2453635748, 2870763221,
+        3624381080, 310598401, 607225278, 1426881987,
+        1925078388, 2162078206, 2614888103, 3248222580,
+        3835390401, 4022224774, 264347078, 604807628,
+        770255983, 1249150122, 1555081692, 1996064986,
+        2554220882, 2821834349, 2952996808, 3210313671,
+        3336571891, 3584528711, 113926993, 338241895,
+        666307205, 773529912, 1294757372, 1396182291,
+        1695183700, 1986661051, 2177026350, 2456956037,
+        2730485921, 2820302411, 3259730800, 3345764771,
+        3516065817, 3600352804, 4094571909, 275423344,
+        430227734, 506948616, 659060556, 883997877,
+        958139571, 1322822218, 1537002063, 1747873779,
+        1955562222, 2024104815, 2227730452, 2361852424,
+        2428436474, 2756734187, 3204031479, 3329325298,
+    ];
+}
+
+/// Computes the 32-byte SHA-256 digest of a byte list (`0..255`).
+fn Sha256::hash_bytes(data: [Int]) [Int] {
+    k := sha256_k();
+    h0 := 1779033703;
+    h1 := 3144134277;
+    h2 := 1013904242;
+    h3 := 2773480762;
+    h4 := 1359893119;
+    h5 := 2600822924;
+    h6 := 528734635;
+    h7 := 1541459225;
+
+    msg: [Int] = [];
+    for b in data { msg.append(b & 255); }
+    bit_len := data.length() * 8;
+    msg.append(128);
+    while (msg.length() % 64) != 56 {
+        msg.append(0);
+    }
+    for s in 0..8 {
+        shift := (7 - s) * 8;
+        msg.append((bit_len >> shift) & 255);
+    }
+
+    w: [Int; 64];
+    off := 0;
+    while off < msg.length() {
+        for i in 0..16 {
+            j := off + i * 4;
+            w[i] = (((msg[j] & 255) << 24) | ((msg[j + 1] & 255) << 16) | ((msg[j + 2] & 255) << 8) | (msg[j + 3] & 255)) & 4294967295;
+        }
+        for i in 16..64 {
+            s0 := rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            s1 := rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            w[i] = u32_mask(w[i - 16] + s0 + w[i - 7] + s1);
+        }
+        a := h0;
+        b := h1;
+        c := h2;
+        d := h3;
+        e := h4;
+        f := h5;
+        g := h6;
+        h := h7;
+        for i in 0..64 {
+            S1 := rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+            ch := (e & f) ^ ((~e & 4294967295) & g);
+            temp1 := u32_mask(h + S1 + ch + k[i] + w[i]);
+            S0 := rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+            maj := (a & b) ^ (a & c) ^ (b & c);
+            temp2 := u32_mask(S0 + maj);
+            h = g;
+            g = f;
+            f = e;
+            e = u32_mask(d + temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = u32_mask(temp1 + temp2);
+        }
+        h0 = u32_mask(h0 + a);
+        h1 = u32_mask(h1 + b);
+        h2 = u32_mask(h2 + c);
+        h3 = u32_mask(h3 + d);
+        h4 = u32_mask(h4 + e);
+        h5 = u32_mask(h5 + f);
+        h6 = u32_mask(h6 + g);
+        h7 = u32_mask(h7 + h);
+        off += 64;
+    }
+
+    hs := [h0, h1, h2, h3, h4, h5, h6, h7];
+    out: [Int] = [];
+    for iv in hs {
+        out.append((iv >> 24) & 255);
+        out.append((iv >> 16) & 255);
+        out.append((iv >> 8) & 255);
+        out.append(iv & 255);
+    }
+    return out;
+}
+
+/// Computes the 32-byte SHA-256 digest of a `String`.
+fn Sha256::hash(s: String) [Int] {
+    bytes: [Int] = [];
+    for i in 0..s.length() { bytes.append(s.byte_at(i)); }
+    return Sha256::hash_bytes(bytes);
+}
+
+/// Computes the 64-character lowercase hexadecimal SHA-256 digest of a `String`.
+fn Sha256::hash_hex(s: String) String {
+    return Hex::encode_bytes(Sha256::hash(s));
+}
+
+private fn shr64(x: Int, n: Int) Int {
+    if n == 0 { return x; }
+    mask := (1 << (64 - n)) - 1;
+    return (x >> n) & mask;
+}
+
+private fn rotr64(x: Int, n: Int) Int {
+    return shr64(x, n) | (x << (64 - n));
+}
+
+private fn sha512_k() [Int] {
+    return [
+        4794697086780616226, 8158064640168781261, -5349999486874862801, -1606136188198331460,
+        4131703408338449720, 6480981068601479193, -7908458776815382629, -6116909921290321640,
+        -2880145864133508542, 1334009975649890238, 2608012711638119052, 6128411473006802146,
+        8268148722764581231, -9160688886553864527, -7215885187991268811, -4495734319001033068,
+        -1973867731355612462, -1171420211273849373, 1135362057144423861, 2597628984639134821,
+        3308224258029322869, 5365058923640841347, 6679025012923562964, 8573033837759648693,
+        -7476448914759557205, -6327057829258317296, -5763719355590565569, -4658551843659510044,
+        -4116276920077217854, -3051310485924567259, 489312712824947311, 1452737877330783856,
+        2861767655752347644, 3322285676063803686, 5560940570517711597, 5996557281743188959,
+        7280758554555802590, 8532644243296465576, -9096487096722542874, -7894198246740708037,
+        -6719396339535248540, -6333637450476146687, -4446306890439682159, -4076793802049405392,
+        -3345356375505022440, -2983346525034927856, -860691631967231958, 1182934255886127544,
+        1847814050463011016, 2177327727835720531, 2830643537854262169, 3796741975233480872,
+        4115178125766777443, 5681478168544905931, 6601373596472566643, 7507060721942968483,
+        8399075790359081724, 8693463985226723168, -8878714635349349518, -8302665154208450068,
+        -8016688836872298968, -6606660893046293015, -4685533653050689259, -4147400797238176981,
+        -3880063495543823972, -3348786107499101689, -1523767162380948706, -757361751448694408,
+        500013540394364858, 748580250866718886, 1242879168328830382, 1977374033974150939,
+        2944078676154940804, 3659926193048069267, 4368137639120453308, 4836135668995329356,
+        5532061633213252278, 6448918945643986474, 6902733635092675308, 7801388544844847127,
+    ];
+}
+
+/// Computes the 64-byte SHA-512 digest of a byte list (`0..255`).
+fn Sha512::hash_bytes(data: [Int]) [Int] {
+    k := sha512_k();
+    h0 := 7640891576956012808;
+    h1 := -4942790177534073029;
+    h2 := 4354685564936845355;
+    h3 := -6534734903238641935;
+    h4 := 5840696475078001361;
+    h5 := -7276294671716946913;
+    h6 := 2270897969802886507;
+    h7 := 6620516959819538809;
+
+    msg: [Int] = [];
+    for b in data { msg.append(b & 255); }
+    bit_len := data.length() * 8;
+    msg.append(128);
+    while (msg.length() % 128) != 112 {
+        msg.append(0);
+    }
+    // 128-bit big-endian bit length (upper 64 bits = 0)
+    for _ in 0..8 { msg.append(0); }
+    for s in 0..8 {
+        shift := (7 - s) * 8;
+        msg.append(shr64(bit_len, shift) & 255);
+    }
+
+    w: [Int; 80];
+    off := 0;
+    while off < msg.length() {
+        for i in 0..16 {
+            j := off + i * 8;
+            word := ((msg[j] & 255) << 56) | ((msg[j + 1] & 255) << 48) | ((msg[j + 2] & 255) << 40) | ((msg[j + 3] & 255) << 32) | ((msg[j + 4] & 255) << 24) | ((msg[j + 5] & 255) << 16) | ((msg[j + 6] & 255) << 8) | (msg[j + 7] & 255);
+            w[i] = word;
+        }
+        for i in 16..80 {
+            s0 := rotr64(w[i - 15], 1) ^ rotr64(w[i - 15], 8) ^ shr64(w[i - 15], 7);
+            s1 := rotr64(w[i - 2], 19) ^ rotr64(w[i - 2], 61) ^ shr64(w[i - 2], 6);
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+        }
+        a := h0;
+        b := h1;
+        c := h2;
+        d := h3;
+        e := h4;
+        f := h5;
+        g := h6;
+        h := h7;
+        for i in 0..80 {
+            S1 := rotr64(e, 14) ^ rotr64(e, 18) ^ rotr64(e, 41);
+            ch := (e & f) ^ ((~e) & g);
+            temp1 := h + S1 + ch + k[i] + w[i];
+            S0 := rotr64(a, 28) ^ rotr64(a, 34) ^ rotr64(a, 39);
+            maj := (a & b) ^ (a & c) ^ (b & c);
+            temp2 := S0 + maj;
+            h = g;
+            g = f;
+            f = e;
+            e = d + temp1;
+            d = c;
+            c = b;
+            b = a;
+            a = temp1 + temp2;
+        }
+        h0 = h0 + a;
+        h1 = h1 + b;
+        h2 = h2 + c;
+        h3 = h3 + d;
+        h4 = h4 + e;
+        h5 = h5 + f;
+        h6 = h6 + g;
+        h7 = h7 + h;
+        off += 128;
+    }
+
+    hs := [h0, h1, h2, h3, h4, h5, h6, h7];
+    out: [Int] = [];
+    for v in hs {
+        for s in 0..8 {
+            out.append(shr64(v, (7 - s) * 8) & 255);
+        }
+    }
+    return out;
+}
+
+/// Computes the 64-byte SHA-512 digest of a `String`.
+fn Sha512::hash(s: String) [Int] {
+    bytes: [Int] = [];
+    for i in 0..s.length() { bytes.append(s.byte_at(i)); }
+    return Sha512::hash_bytes(bytes);
+}
+
+/// Computes the 128-character lowercase hexadecimal SHA-512 digest of a `String`.
+fn Sha512::hash_hex(s: String) String {
+    return Hex::encode_bytes(Sha512::hash(s));
+}
+
+/// Computes the 32-byte HMAC-SHA256 authentication code for `key` and `msg` byte lists.
+fn HmacSha256::sign_bytes(key: [Int], msg: [Int]) [Int] {
+    k := key;
+    if k.length() > 64 {
+        k = Sha256::hash_bytes(k);
+    }
+    kpad: [Int] = [];
+    for i in 0..64 {
+        if i < k.length() { kpad.append(k[i] & 255); }
+        else { kpad.append(0); }
+    }
+    inner: [Int] = [];
+    for i in 0..64 { inner.append(kpad[i] ^ 54); }
+    for b in msg { inner.append(b & 255); }
+    ihash := Sha256::hash_bytes(inner);
+
+    outer: [Int] = [];
+    for i in 0..64 { outer.append(kpad[i] ^ 92); }
+    for b in ihash { outer.append(b); }
+    return Sha256::hash_bytes(outer);
+}
+
+/// Computes the lowercase hexadecimal HMAC-SHA256 digest of `msg` with `key`.
+fn HmacSha256::sign_hex(key: String, msg: String) String {
+    kb: [Int] = [];
+    for i in 0..key.length() { kb.append(key.byte_at(i)); }
+    mb: [Int] = [];
+    for i in 0..msg.length() { mb.append(msg.byte_at(i)); }
+    return Hex::encode_bytes(HmacSha256::sign_bytes(kb, mb));
+}
+
+/// Generates `n` cryptographically secure random bytes (`0..255`) from the OS CSPRNG.
+@[unsafe]
+fn Crypto::random_bytes(n: Int) [Int] ! Error {
+    if n < 0 {
+        return Error::new("random_bytes length must be non-negative");
+    }
+    out: [Int] = [];
+    if n == 0 { return out; }
+    buf := Ptr::alloc[u8](n);
+    if buf.is_null() {
+        return Error::new("out of memory allocating random buffer");
+    }
+    rc := crypto_random_bytes_raw(buf, n);
+    if rc != 0 {
+        Ptr::free(buf);
+        return Error::new("OS CSPRNG failed");
+    }
+    for i in 0..n {
+        out.append(buf.offset(i).read() as Int);
+    }
+    Ptr::free(buf);
+    return out;
+}
+
+/// Generates a random RFC 4122 version 4 UUID string (`xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx`).
+fn Crypto::uuid_v4() String ! Error {
+    b := try Crypto::random_bytes(16);
+    b[6] = (b[6] & 0x0F) | 0x40;
+    b[8] = (b[8] & 0x3F) | 0x80;
+    h := Hex::encode_bytes(b);
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20, 32);
+}
+
+/// Compares two strings in constant time with respect to their contents (safe against timing attacks).
+fn Crypto::constant_time_eq(a: String, b: String) Bool {
+    if a.length() != b.length() { return false; }
+    diff := 0;
+    for i in 0..a.length() {
+        diff |= a.byte_at(i) ^ b.byte_at(i);
+    }
+    return diff == 0;
+}

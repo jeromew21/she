@@ -6,6 +6,9 @@
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#directives" },
+    { "include": "#enum-block" },
+    { "include": "#union-block" },
+    { "include": "#qualified-variant" },
     { "include": "#keywords" },
     { "include": "#types" },
     { "include": "#numbers" },
@@ -69,6 +72,62 @@
         }
       ]
     },
+    "enum-block": {
+      "begin": "\\b(enum)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.she" }
+      },
+      "end": "\\}",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#numbers" },
+        { "include": "#operators" },
+        {
+          "name": "variable.other.enummember.she",
+          "match": "\\b[A-Za-z_][a-zA-Z0-9_]*\\b"
+        }
+      ]
+    },
+    "union-payload": {
+      "begin": "\\(",
+      "end": "\\)",
+      "patterns": [
+        { "include": "#union-payload" },
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#directives" },
+        { "include": "#keywords" },
+        { "include": "#types" },
+        { "include": "#numbers" },
+        { "include": "#operators" }
+      ]
+    },
+    "union-block": {
+      "begin": "\\b(union)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.she" }
+      },
+      "end": "\\}",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#directives" },
+        { "include": "#union-payload" },
+        { "include": "#numbers" },
+        { "include": "#operators" },
+        {
+          "name": "variable.other.enummember.she",
+          "match": "\\b[A-Za-z_][a-zA-Z0-9_]*\\b"
+        }
+      ]
+    },
+    "qualified-variant": {
+      "match": "(?<=[A-Za-z0-9_\\]])(::)([A-Z][a-zA-Z0-9_]*)\\b",
+      "captures": {
+        "1": { "name": "keyword.operator.she" },
+        "2": { "name": "variable.other.enummember.she" }
+      }
+    },
     "keywords": {
       "patterns": [
         {
@@ -77,7 +136,14 @@
         },
         {
           "name": "keyword.declaration.she",
-          "match": "\\b(fn|macro|struct|cstruct|union|enum|interface|using|extern|private|public|const)\\b"
+          "match": "\\b(fn|macro|struct|cstruct|union|enum|distinct|interface|using|extern|private|public|const)\\b"
+        },
+        {
+          "match": "(::)\\s*(type)\\b",
+          "captures": {
+            "1": { "name": "keyword.operator.she" },
+            "2": { "name": "keyword.declaration.she" }
+          }
         },
         {
           "name": "keyword.operator.word.she",
@@ -104,12 +170,24 @@
     "numbers": {
       "patterns": [
         {
+          "name": "constant.numeric.hex.she",
+          "match": "\\b0[xX][0-9a-fA-F][0-9a-fA-F_]*\\b"
+        },
+        {
+          "name": "constant.numeric.binary.she",
+          "match": "\\b0[bB][01][01_]*\\b"
+        },
+        {
+          "name": "constant.numeric.octal.she",
+          "match": "\\b0[oO][0-7][0-7_]*\\b"
+        },
+        {
           "name": "constant.numeric.float.she",
-          "match": "\\b[0-9]+\\.[0-9]+\\b"
+          "match": "\\b[0-9][0-9_]*\\.[0-9][0-9_]*\\b"
         },
         {
           "name": "constant.numeric.integer.she",
-          "match": "\\b[0-9]+\\b"
+          "match": "\\b[0-9][0-9_]*\\b"
         }
       ]
     },
@@ -125,7 +203,7 @@
       "patterns": [
         {
           "name": "keyword.operator.she",
-          "match": "::|:=|=>|==|!=|<=|>=|<<|>>|[+\\-*/%<>=!&|^~]"
+          "match": "\\.\\.=|\\.\\.|<<=|>>=|&=|\\|=|\\^=|::|:=|=>|==|!=|<=|>=|<<|>>|[+\\-*/%<>=!&|^~]"
         }
       ]
     }

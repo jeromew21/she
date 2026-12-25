@@ -1,49 +1,108 @@
-import "std/set.she";
-import "std/regex.she";
-import "std/time.she";
+import "std/cli.she";
+import "std/testing.she";
+import "std/deque.she";
+import "std/heap.she";
+import "std/toml.she";
+import "std/csv.she";
+import "std/compress.she";
+
+AppFlags :: struct {
+    @[flag = "port", short = "p", help = "Port number"]
+    port: Int = 8080,
+    @[flag = "host", help = "Host address"]
+    host: String = "127.0.0.1",
+    @[flag = "verbose", short = "v", help = "Verbose output"]
+    verbose: Bool = false,
+    @[arg, required]
+    input: String = "",
+}
+
+fn run_all() Bool ! Error {
+    // 1. CLI FlagSet & Cli::bind
+    fs := FlagSet::new("demo", "Demo CLI");
+    fs.int_flag("port", "p", 8080, "Port");
+    fs.bool_flag("debug", "d", false, "Debug mode");
+    try fs.parse(["-p", "9090", "--debug", "file.txt"]);
+    assert(fs.get_int("port") == 9090, "fs port");
+    assert(fs.get_bool("debug"), "fs debug");
+    assert(fs.args().length() == 1 and fs.args()[0] == "file.txt", "fs pos");
+
+    cfg: AppFlags = {};
+    cfg = try Cli::bind(["-p", "3000", "--host=0.0.0.0", "-v", "main.she"], cfg);
+    assert(cfg.port == 3000, "bind port");
+    assert(cfg.host == "0.0.0.0", "bind host");
+    assert(cfg.verbose, "bind verbose");
+    assert(cfg.input == "main.she", "bind pos");
+
+    // 2. Testing & Bench
+    ts := Test::new("stdlib");
+    ts.run("assertions", fn(c: TestContext) {
+        c.eq(2 + 2, 4, "add");
+        c.ne(2 + 2, 5, "ne");
+        c.approx(0.1 + 0.2, 0.3, 0.00001, "approx");
+        c.is_true(true, "t");
+        c.is_false(false, "f");
+    });
+    assert(ts.ok(), "suite ok");
+    ts.finish();
+    br := Bench::run("noop", 5, 100, fn() {});
+    assert(br.iterations == 100, "bench iters");
+
+    // 3. Deque[T]
+    dq := Deque::new[Int]();
+    for i in 0..20 {
+        dq.push_back(i);
+    }
+    dq.push_front(-1);
+    assert(dq.length() == 21, "dq len");
+    assert((dq.pop_front() ?? 0) == -1, "dq front");
+    assert((dq.pop_back() ?? 0) == 19, "dq back");
+    assert((dq.get(0) ?? -99) == 0, "dq get");
+
+    // 4. Heap[T: Ordered]
+    h := Heap::from_list[Int]([50, 10, 40, 20, 30]);
+    h.push(5);
+    assert((h.peek() ?? 0) == 5, "heap peek");
+    sorted := h.drain_sorted();
+    assert(sorted.length() == 6 and sorted[0] == 5 and sorted[5] == 50, "heap sorted");
+
+    // 5. TOML
+    toml_src := "title = \"she\"\n[server]\nhost = \"127.0.0.1\"\nport = 8080\ntags = [\"fast\", \"safe\"]\n[[items]]\nname = \"a\"\n[[items]]\nname = \"b\"\n";
+    doc := try Toml::parse(toml_src);
+    assert(doc.get("title").as_str() == "she", "toml title");
+    assert(doc.get("server").get("port").as_int() == 8080, "toml port");
+    assert(doc.get("server").get("tags").as_arr().length() == 2, "toml tags");
+    items := doc.get("items").as_arr();
+    assert(items.length() == 2 and items[1].get("name").as_str() == "b", "toml aot");
+
+    // 6. CSV
+    csv_src := "name,note\nAda,\"hello, \"\"world\"\"\"\nGrace,compiler\n";
+    rows := try Csv::parse(csv_src);
+    assert(rows.length() == 3, "csv rows");
+    assert(rows[1][1] == "hello, \"world\"", "csv unescape");
+    recs := try Csv::parse_with_headers(csv_src);
+    assert(recs.length() == 2 and (recs[1].get("name") ?? "") == "Grace", "csv headers");
+    rt := try Csv::parse(Csv::stringify(rows));
+    assert(rt.length() == 3 and rt[1][1] == "hello, \"world\"", "csv roundtrip");
+
+    // 7. Compress (CRC-32, Adler-32, Deflate, GZIP, ZLIB)
+    assert(Crc32::checksum("123456789") == (3421780262 as u32), "crc32");
+    assert(Adler32::checksum("Wikipedia") == (300286872 as u32), "adler32");
+    sample := "hello hello hello world! she compression test: hello hello hello world!";
+    gz := Gzip::compress(sample);
+    assert(gz.length() < sample.length() + 18, "gzip actually compressed");
+    assert((try Gzip::decompress(gz)) == sample, "gzip roundtrip");
+    zl := Zlib::compress(sample);
+    assert((try Zlib::decompress(zl)) == sample, "zlib roundtrip");
+    return true;
+}
 
 fn main() {
-    // 1. Set[T]
-    s1 := Set::from_list([1, 2, 3, 2, 1]);
-    s2 := Set::from_list([3, 4, 5]);
-    println(s1.len(), s1.has(2), s1.has(9));
-    u := s1.unite(s2);
-    inter := s1.intersect(s2);
-    df := s1.diff(s2);
-    println(u.len(), inter.len(), inter.has(3), df.len(), df.has(1), df.has(3));
-    println(s1.remove(2), s1.len(), s1.has(2));
-
-    // 2. Regex & glob
-    re := Regex::compile("[a-z]+-[0-9]{2,3}") catch {
-        println("REGEX_ERR");
-        return;
-    };
-    println(re.is_match("item-42"), re.is_match("item-1"));
-    m := re.find("pre abc-123 post");
-    mv := m ?? { .start = -1, .end = -1, .text = "" };
-    println(mv.start, mv.end, mv.text);
-    all := re.find_all("a-10 b-200 c-3");
-    println(all.length(), all[0].text, all[1].text);
-    println(re.replace_all("x-11 and y-222", "TAG"));
-
-    re_alt := Regex::compile("^(foo|bar)+$") catch {
-        println("ALT_ERR");
-        return;
-    };
-    println(re_alt.is_match("foobarfoo"), re_alt.is_match("foobaz"));
-
-    println(glob_match("*.she", "main.she"), glob_match("*.she", "main.c"));
-    println(glob_match("test_[0-9]?.txt", "test_4a.txt"), glob_match("test_[0-9]?.txt", "test_ab.txt"));
-
-    // 3. Time DateTime & ISO-8601
-    dt := Time::from_unix_ms(0);
-    println(Time::format_iso(dt));
-    dt2 := Time::parse_iso("2024-02-29T13:45:09.125Z") catch {
-        println("TIME_ERR");
-        return;
-    };
-    println(Time::format_iso_ms(dt2));
-    ms := Time::to_unix_ms(dt2);
-    dt3 := Time::from_unix_ms(ms);
-    println(Time::format_iso_ms(dt3));
+    if ok := run_all() {
+        assert(ok, "all");
+    } else e {
+        println("ERR: " + e.message());
+        exit(1);
+    }
+    println("OK");
 }

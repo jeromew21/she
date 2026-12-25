@@ -1,0 +1,8 @@
+import "std/json.she";
+import "std/map.she";
+
+fn main() {
+    m := Map::new[Int, String]();
+    m.set(1, "one");
+    println(Json::encode(m));
+}

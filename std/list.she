@@ -84,8 +84,8 @@ fn List::reverse[T](xs: [T]) [T] {
     return out;
 }
 
-/// Returns a sub-list of `xs` from `start` (inclusive) to `end` (exclusive).
-fn List::slice[T](xs: [T], start: Int, end: Int) [T] {
+/// Returns a copied sub-list of `xs` from `start` (inclusive) to `end` (exclusive).
+fn List::sub_list[T](xs: [T], start: Int, end: Int) [T] {
     out: [T] = [];
     n := xs.length();
     lo := start;

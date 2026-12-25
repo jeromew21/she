@@ -1,0 +1,562 @@
+/// std/compress.she - Pure-she RFC 1951 DEFLATE, RFC 1952 GZIP, RFC 1950 ZLIB, CRC-32, and Adler-32
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/compress.she";
+///
+/// gz := Gzip::compress("hello hello hello world");
+/// raw := try Gzip::decompress(gz);
+/// crc := Crc32::checksum("hello");
+/// ```
+import "std/str.she";
+import "std/list.she";
+import "std/error.she";
+
+/// Namespace for IEEE 802.3 CRC-32 checksums.
+Crc32 :: struct {}
+
+/// Namespace for Adler-32 checksums (used by ZLIB).
+Adler32 :: struct {}
+
+/// Namespace for RFC 1951 raw DEFLATE compression/decompression.
+Deflate :: struct {}
+
+/// Namespace for RFC 1952 GZIP compression/decompression.
+Gzip :: struct {}
+
+/// Namespace for RFC 1950 ZLIB compression/decompression.
+Zlib :: struct {}
+
+/// Computes the IEEE 802.3 CRC-32 checksum of a byte list (`0..255`).
+fn Crc32::checksum_bytes(data: [Int]) u32 {
+    crc: u32 = 0xFFFF_FFFF;
+    poly: u32 = 0xEDB8_8320;
+    for b in data {
+        crc ^= (b & 0xFF) as u32;
+        for _ in 0..8 {
+            if (crc & 1) != 0 {
+                crc = (crc >> 1) ^ poly;
+            } else {
+                crc >>= 1;
+            }
+        }
+    }
+    return crc ^ 0xFFFF_FFFF;
+}
+
+/// Computes the IEEE 802.3 CRC-32 checksum of a `String`.
+fn Crc32::checksum(s: String) u32 {
+    bytes: [Int] = [];
+    for i in 0..s.length() { bytes.append(s.byte_at(i)); }
+    return Crc32::checksum_bytes(bytes);
+}
+
+/// Computes the Adler-32 checksum of a byte list (`0..255`).
+fn Adler32::checksum_bytes(data: [Int]) u32 {
+    a := 1;
+    b := 0;
+    for byte in data {
+        a = (a + (byte & 255)) % 65521;
+        b = (b + a) % 65521;
+    }
+    return ((b << 16) | a) as u32;
+}
+
+/// Computes the Adler-32 checksum of a `String`.
+fn Adler32::checksum(s: String) u32 {
+    bytes: [Int] = [];
+    for i in 0..s.length() { bytes.append(s.byte_at(i)); }
+    return Adler32::checksum_bytes(bytes);
+}
+
+private fn str_to_bytes(s: String) [Int] {
+    out: [Int] = [];
+    for i in 0..s.length() { out.append(s.byte_at(i)); }
+    return out;
+}
+
+private fn bytes_to_str(bs: [Int]) String {
+    sb := StringBuilder::new();
+    for b in bs { sb.push_byte((b & 255) as u8); }
+    return sb.to_string();
+}
+
+// --- Bit writer (LSB-first, per RFC 1951) ---
+BitWriter :: struct {
+    out: [Int],
+    buf: Int,
+    nbits: Int,
+}
+
+private fn bw_new() BitWriter {
+    bw: BitWriter = { .out = [], .buf = 0, .nbits = 0 };
+    return bw;
+}
+
+private fn bw_put(bw: BitWriter, val: Int, count: Int) {
+    bw.buf |= (val & ((1 << count) - 1)) << bw.nbits;
+    bw.nbits += count;
+    while bw.nbits >= 8 {
+        bw.out.append(bw.buf & 0xFF);
+        bw.buf >>= 8;
+        bw.nbits -= 8;
+    }
+}
+
+private fn bw_put_rev(bw: BitWriter, code: Int, count: Int) {
+    rev := 0;
+    for i in 0..count {
+        if ((code >> (count - 1 - i)) & 1) != 0 {
+            rev |= 1 << i;
+        }
+    }
+    bw_put(bw, rev, count);
+}
+
+private fn bw_flush(bw: BitWriter) {
+    if bw.nbits > 0 {
+        bw.out.append(bw.buf & 0xFF);
+        bw.buf = 0;
+        bw.nbits = 0;
+    }
+}
+
+// --- Bit reader (LSB-first, per RFC 1951) ---
+BitReader :: struct {
+    data: [Int],
+    pos: Int,
+    buf: Int,
+    nbits: Int,
+}
+
+private fn br_new(data: [Int]) BitReader {
+    br: BitReader = { .data = data, .pos = 0, .buf = 0, .nbits = 0 };
+    return br;
+}
+
+private fn br_read(br: BitReader, count: Int) Int ! Error {
+    while br.nbits < count {
+        if br.pos >= br.data.length() {
+            return Error::new("unexpected end of deflate stream");
+        }
+        br.buf |= (br.data[br.pos] & 0xFF) << br.nbits;
+        br.pos += 1;
+        br.nbits += 8;
+    }
+    val := br.buf & ((1 << count) - 1);
+    br.buf >>= count;
+    br.nbits -= count;
+    return val;
+}
+
+private fn br_align_byte(br: BitReader) {
+    br.buf = 0;
+    br.nbits = 0;
+}
+
+private fn br_read_byte(br: BitReader) Int ! Error {
+    if br.pos >= br.data.length() {
+        return Error::new("unexpected end of deflate stored block");
+    }
+    b := br.data[br.pos] & 255;
+    br.pos += 1;
+    return b;
+}
+
+// --- Canonical Huffman table ---
+HuffTable :: struct {
+    counts: [Int],
+    symbols: [Int],
+    max_bits: Int,
+}
+
+private fn huff_build(lengths: [Int]) HuffTable {
+    max_b := 15;
+    counts: [Int] = [];
+    for _ in 0..=max_b { counts.append(0); }
+    for l in lengths {
+        if l > 0 and l <= max_b {
+            counts[l] = counts[l] + 1;
+        }
+    }
+    offs: [Int] = [];
+    for _ in 0..=max_b { offs.append(0); }
+    total := 0;
+    for bits in 1..=max_b {
+        offs[bits] = total;
+        total += counts[bits];
+    }
+    syms: [Int] = [];
+    for _ in 0..total { syms.append(0); }
+    for sym, l in lengths {
+        if l > 0 and l <= max_b {
+            syms[offs[l]] = sym;
+            offs[l] = offs[l] + 1;
+        }
+    }
+    ht: HuffTable = { .counts = counts, .symbols = syms, .max_bits = max_b };
+    return ht;
+}
+
+private fn huff_decode(br: BitReader, ht: HuffTable) Int ! Error {
+    code := 0;
+    first := 0;
+    index := 0;
+    for len in 1..=ht.max_bits {
+        bit := try br_read(br, 1);
+        code = (code << 1) | bit;
+        cnt := ht.counts[len];
+        if code - cnt < first {
+            return ht.symbols[index + (code - first)];
+        }
+        index += cnt;
+        first = (first + cnt) << 1;
+    }
+    return Error::new("invalid Huffman code in deflate stream");
+}
+
+private fn fixed_lit_table() HuffTable {
+    lens: [Int] = [];
+    for i in 0..288 {
+        if i <= 143 { lens.append(8); }
+        else if i <= 255 { lens.append(9); }
+        else if i <= 279 { lens.append(7); }
+        else { lens.append(8); }
+    }
+    return huff_build(lens);
+}
+
+private fn fixed_dist_table() HuffTable {
+    lens: [Int] = [];
+    for _ in 0..32 { lens.append(5); }
+    return huff_build(lens);
+}
+
+private fn len_base_table() [Int] {
+    return [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+}
+
+private fn len_extra_table() [Int] {
+    return [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+}
+
+private fn dist_base_table() [Int] {
+    return [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+}
+
+private fn dist_extra_table() [Int] {
+    return [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+}
+
+private fn emit_fixed_lit(bw: BitWriter, sym: Int) {
+    if sym <= 143 {
+        bw_put_rev(bw, 48 + sym, 8);
+    } else if sym <= 255 {
+        bw_put_rev(bw, 400 + (sym - 144), 9);
+    } else if sym <= 279 {
+        bw_put_rev(bw, sym - 256, 7);
+    } else {
+        bw_put_rev(bw, 192 + (sym - 280), 8);
+    }
+}
+
+/// Compresses a byte list (`0..255`) using RFC 1951 raw DEFLATE (LZ77 + fixed Huffman coding).
+fn Deflate::compress_bytes(data: [Int]) [Int] {
+    bw := bw_new();
+    // BFINAL = 1, BTYPE = 01 (fixed Huffman)
+    bw_put(bw, 1, 1);
+    bw_put(bw, 1, 2);
+
+    lbase := len_base_table();
+    lextra := len_extra_table();
+    dbase := dist_base_table();
+    dextra := dist_extra_table();
+
+    n := data.length();
+    i := 0;
+    while i < n {
+        best_len := 0;
+        best_dist := 0;
+        if i + 2 < n {
+            win_start := i - 1024;
+            if win_start < 0 { win_start = 0; }
+            max_l := n - i;
+            if max_l > 258 { max_l = 258; }
+            j := i - 1;
+            while j >= win_start {
+                if data[j] == data[i] and data[j + 1] == data[i + 1] and data[j + 2] == data[i + 2] {
+                    ml := 3;
+                    while ml < max_l and data[j + ml] == data[i + ml] {
+                        ml += 1;
+                    }
+                    if ml > best_len {
+                        best_len = ml;
+                        best_dist = i - j;
+                        if best_len >= 64 { break; }
+                    }
+                }
+                j -= 1;
+            }
+        }
+
+        if best_len >= 3 {
+            // Find length code
+            lcode := 28;
+            for k in 0..29 {
+                if k == 28 or best_len < lbase[k + 1] {
+                    lcode = k;
+                    break;
+                }
+            }
+            emit_fixed_lit(bw, 257 + lcode);
+            if lextra[lcode] > 0 {
+                bw_put(bw, best_len - lbase[lcode], lextra[lcode]);
+            }
+            // Find distance code
+            dcode := 29;
+            for k in 0..30 {
+                if k == 29 or best_dist < dbase[k + 1] {
+                    dcode = k;
+                    break;
+                }
+            }
+            bw_put_rev(bw, dcode, 5);
+            if dextra[dcode] > 0 {
+                bw_put(bw, best_dist - dbase[dcode], dextra[dcode]);
+            }
+            i += best_len;
+        } else {
+            emit_fixed_lit(bw, data[i] & 255);
+            i += 1;
+        }
+    }
+
+    // End-of-block symbol 256
+    emit_fixed_lit(bw, 256);
+    bw_flush(bw);
+    return bw.out;
+}
+
+/// Decompresses an RFC 1951 raw DEFLATE byte list (supports stored, fixed Huffman, and dynamic Huffman blocks).
+fn Deflate::decompress_bytes(data: [Int]) [Int] ! Error {
+    br := br_new(data);
+    out: [Int] = [];
+    lbase := len_base_table();
+    lextra := len_extra_table();
+    dbase := dist_base_table();
+    dextra := dist_extra_table();
+    cl_order := [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+    bfinal := 0;
+    while bfinal == 0 {
+        bfinal = try br_read(br, 1);
+        btype := try br_read(br, 2);
+        if btype == 0 {
+            br_align_byte(br);
+            lo := try br_read_byte(br);
+            hi := try br_read_byte(br);
+            len := lo | (hi << 8);
+            _nlen1 := try br_read_byte(br);
+            _nlen2 := try br_read_byte(br);
+            for _ in 0..len {
+                out.append(try br_read_byte(br));
+            }
+        } else if btype == 1 or btype == 2 {
+            lit_ht := fixed_lit_table();
+            dist_ht := fixed_dist_table();
+            if btype == 2 {
+                hlit := (try br_read(br, 5)) + 257;
+                hdist := (try br_read(br, 5)) + 1;
+                hclen := (try br_read(br, 4)) + 4;
+                cl_lens: [Int] = [];
+                for _ in 0..19 { cl_lens.append(0); }
+                for k in 0..hclen {
+                    cl_lens[cl_order[k]] = try br_read(br, 3);
+                }
+                cl_ht := huff_build(cl_lens);
+                all_lens: [Int] = [];
+                total_codes := hlit + hdist;
+                while all_lens.length() < total_codes {
+                    sym := try huff_decode(br, cl_ht);
+                    if sym < 16 {
+                        all_lens.append(sym);
+                    } else if sym == 16 {
+                        if all_lens.length() == 0 {
+                            return Error::new("invalid repeat code in dynamic Huffman header");
+                        }
+                        prev := all_lens[all_lens.length() - 1];
+                        rep := (try br_read(br, 2)) + 3;
+                        for _ in 0..rep { all_lens.append(prev); }
+                    } else if sym == 17 {
+                        rep := (try br_read(br, 3)) + 3;
+                        for _ in 0..rep { all_lens.append(0); }
+                    } else if sym == 18 {
+                        rep := (try br_read(br, 7)) + 11;
+                        for _ in 0..rep { all_lens.append(0); }
+                    } else {
+                        return Error::new("invalid code-length symbol in deflate header");
+                    }
+                }
+                lit_lens: [Int] = [];
+                for k in 0..hlit { lit_lens.append(all_lens[k]); }
+                dist_lens: [Int] = [];
+                for k in hlit..(hlit + hdist) { dist_lens.append(all_lens[k]); }
+                lit_ht = huff_build(lit_lens);
+                dist_ht = huff_build(dist_lens);
+            }
+
+            while true {
+                sym := try huff_decode(br, lit_ht);
+                if sym < 256 {
+                    out.append(sym);
+                } else if sym == 256 {
+                    break;
+                } else {
+                    lidx := sym - 257;
+                    if lidx < 0 or lidx >= 29 {
+                        return Error::new("invalid length symbol in deflate stream");
+                    }
+                    length := lbase[lidx];
+                    if lextra[lidx] > 0 {
+                        length += try br_read(br, lextra[lidx]);
+                    }
+                    dsym := try huff_decode(br, dist_ht);
+                    if dsym < 0 or dsym >= 30 {
+                        return Error::new("invalid distance symbol in deflate stream");
+                    }
+                    dist := dbase[dsym];
+                    if dextra[dsym] > 0 {
+                        dist += try br_read(br, dextra[dsym]);
+                    }
+                    if dist <= 0 or dist > out.length() {
+                        return Error::new("invalid back-reference distance in deflate stream");
+                    }
+                    for _ in 0..length {
+                        out.append(out[out.length() - dist]);
+                    }
+                }
+            }
+        } else {
+            return Error::new("invalid deflate block type 3");
+        }
+    }
+    return out;
+}
+
+/// Compresses a byte list into an RFC 1952 GZIP container.
+fn Gzip::compress_bytes(data: [Int]) [Int] {
+    out: [Int] = [31, 139, 8, 0, 0, 0, 0, 0, 0, 255];
+    deflated := Deflate::compress_bytes(data);
+    for b in deflated { out.append(b); }
+    crc := Crc32::checksum_bytes(data) as Int;
+    out.append(crc & 255);
+    out.append((crc >> 8) & 255);
+    out.append((crc >> 16) & 255);
+    out.append((crc >> 24) & 255);
+    isize := data.length();
+    out.append(isize & 255);
+    out.append((isize >> 8) & 255);
+    out.append((isize >> 16) & 255);
+    out.append((isize >> 24) & 255);
+    return out;
+}
+
+/// Compresses a `String` into an RFC 1952 GZIP byte string.
+fn Gzip::compress(s: String) String {
+    return bytes_to_str(Gzip::compress_bytes(str_to_bytes(s)));
+}
+
+/// Decompresses an RFC 1952 GZIP byte list and verifies its CRC-32 checksum.
+fn Gzip::decompress_bytes(data: [Int]) [Int] ! Error {
+    if data.length() < 18 or data[0] != 31 or data[1] != 139 or data[2] != 8 {
+        return Error::new("invalid GZIP header");
+    }
+    flg := data[3];
+    pos := 10;
+    if (flg & 4) != 0 { // FEXTRA
+        if pos + 2 > data.length() { return Error::new("truncated GZIP FEXTRA"); }
+        xlen := (data[pos] & 255) | ((data[pos + 1] & 255) << 8);
+        pos += 2 + xlen;
+    }
+    if (flg & 8) != 0 { // FNAME
+        while pos < data.length() and data[pos] != 0 { pos += 1; }
+        pos += 1;
+    }
+    if (flg & 16) != 0 { // FCOMMENT
+        while pos < data.length() and data[pos] != 0 { pos += 1; }
+        pos += 1;
+    }
+    if (flg & 2) != 0 { // FHCRC
+        pos += 2;
+    }
+    if pos + 8 > data.length() {
+        return Error::new("truncated GZIP stream");
+    }
+    payload: [Int] = [];
+    for i in pos..(data.length() - 8) {
+        payload.append(data[i]);
+    }
+    out := try Deflate::decompress_bytes(payload);
+    t := data.length() - 8;
+    expected_crc := ((data[t] & 255) | ((data[t + 1] & 255) << 8) | ((data[t + 2] & 255) << 16) | ((data[t + 3] & 255) << 24)) as u32;
+    actual_crc := Crc32::checksum_bytes(out);
+    if actual_crc != expected_crc {
+        return Error::new("GZIP CRC-32 mismatch");
+    }
+    return out;
+}
+
+/// Decompresses an RFC 1952 GZIP byte string into a `String`.
+fn Gzip::decompress(gz: String) String ! Error {
+    out := try Gzip::decompress_bytes(str_to_bytes(gz));
+    return bytes_to_str(out);
+}
+
+/// Compresses a byte list into an RFC 1950 ZLIB container.
+fn Zlib::compress_bytes(data: [Int]) [Int] {
+    out: [Int] = [120, 156];
+    deflated := Deflate::compress_bytes(data);
+    for b in deflated { out.append(b); }
+    adler := Adler32::checksum_bytes(data) as Int;
+    out.append((adler >> 24) & 255);
+    out.append((adler >> 16) & 255);
+    out.append((adler >> 8) & 255);
+    out.append(adler & 255);
+    return out;
+}
+
+/// Compresses a `String` into an RFC 1950 ZLIB byte string.
+fn Zlib::compress(s: String) String {
+    return bytes_to_str(Zlib::compress_bytes(str_to_bytes(s)));
+}
+
+/// Decompresses an RFC 1950 ZLIB byte list and verifies its Adler-32 checksum.
+fn Zlib::decompress_bytes(data: [Int]) [Int] ! Error {
+    if data.length() < 6 {
+        return Error::new("truncated ZLIB stream");
+    }
+    cmf := data[0] & 255;
+    flg := data[1] & 255;
+    if (cmf & 15) != 8 or (((cmf << 8) | flg) % 31) != 0 {
+        return Error::new("invalid ZLIB header");
+    }
+    payload: [Int] = [];
+    for i in 2..(data.length() - 4) {
+        payload.append(data[i]);
+    }
+    out := try Deflate::decompress_bytes(payload);
+    t := data.length() - 4;
+    expected := (((data[t] & 255) << 24) | ((data[t + 1] & 255) << 16) | ((data[t + 2] & 255) << 8) | (data[t + 3] & 255)) as u32;
+    actual := Adler32::checksum_bytes(out);
+    if actual != expected {
+        return Error::new("ZLIB Adler-32 mismatch");
+    }
+    return out;
+}
+
+/// Decompresses an RFC 1950 ZLIB byte string into a `String`.
+fn Zlib::decompress(z: String) String ! Error {
+    out := try Zlib::decompress_bytes(str_to_bytes(z));
+    return bytes_to_str(out);
+}

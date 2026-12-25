@@ -90,6 +90,12 @@ public TK_BYTE: const = 82;
 public TK_PRIV: const = 83;
 public TK_QUESTION_DOT: const = 84;
 public TK_DISTINCT: const = 85;
+public TK_DOT_DOT_EQUAL: const = 87;
+public TK_AMP_EQUAL: const = 88;
+public TK_PIPE_EQUAL: const = 89;
+public TK_CARET_EQUAL: const = 90;
+public TK_SHL_EQUAL: const = 91;
+public TK_SHR_EQUAL: const = 92;
 
 Tok :: struct {
     kind: Int,
@@ -106,21 +112,21 @@ lexer_tables_ready := false;
 fn ensure_lexer_tables() {
     if lexer_tables_ready { return; }
     lexer_tables_ready = true;
-    for c in (b'a' as Int)..(b'z' as Int + 1) {
+    for c in (b'a' as Int)..=(b'z' as Int) {
         LEX_CHAR_CLASS[c] = 1 as u8;
     }
-    for c in (b'A' as Int)..(b'Z' as Int + 1) {
+    for c in (b'A' as Int)..=(b'Z' as Int) {
         LEX_CHAR_CLASS[c] = 1 as u8;
     }
     LEX_CHAR_CLASS[b'_' as Int] = 1 as u8;
-    for c in (b'0' as Int)..(b'9' as Int + 1) {
+    for c in (b'0' as Int)..=(b'9' as Int) {
         LEX_CHAR_CLASS[c] = 2 as u8;
         LEX_HEX_VAL[c] = c - (b'0' as Int);
     }
-    for c in (b'a' as Int)..(b'f' as Int + 1) {
+    for c in (b'a' as Int)..=(b'f' as Int) {
         LEX_HEX_VAL[c] = c - (b'a' as Int) + 10;
     }
-    for c in (b'A' as Int)..(b'F' as Int + 1) {
+    for c in (b'A' as Int)..=(b'F' as Int) {
         LEX_HEX_VAL[c] = c - (b'A' as Int) + 10;
     }
 }
@@ -401,32 +407,123 @@ fn tokenize(src: String) [Tok] {
                     tokens.append(make_tok(keyword_kind(lex), lex, line));
                 }
             } else if is_digit_code(c) {
-                cont := true;
-                while cont and i < n {
-                    if is_digit_code(char_code_at(src, i)) {
+                is_prefixed := false;
+                if c == 48 and i < n {
+                    nc := char_code_at(src, i);
+                    if nc == 120 or nc == 88 {
+                        // Hex literal: 0x...
+                        is_prefixed = true;
                         i = i + 1;
-                    } else {
-                        cont = false;
-                    }
-                }
-                is_float := false;
-                if i + 1 < n and char_code_at(src, i) == 46 and is_digit_code(char_code_at(src, i + 1)) {
-                    is_float = true;
-                    i = i + 1;
-                    cont2 := true;
-                    while cont2 and i < n {
-                        if is_digit_code(char_code_at(src, i)) {
-                            i = i + 1;
+                        val := 0;
+                        digits := 0;
+                        while i < n {
+                            ch := char_code_at(src, i);
+                            if ch == 95 {
+                                i = i + 1;
+                            } else {
+                                hv := hex_val_code(ch);
+                                if hv >= 0 {
+                                    val = (val << 4) | hv;
+                                    digits = digits + 1;
+                                    i = i + 1;
+                                } else {
+                                    break;
+                                }
+                            }
+                        }
+                        if digits == 0 {
+                            tokens.append(make_tok(TK_ERROR, "Invalid hex literal: expected at least one hex digit after '0x'.", line));
                         } else {
-                            cont2 = false;
+                            tokens.append(make_tok(TK_INT, String::from_int(val), line));
+                        }
+                    } else if nc == 98 or nc == 66 {
+                        // Binary literal: 0b...
+                        is_prefixed = true;
+                        i = i + 1;
+                        val := 0;
+                        digits := 0;
+                        while i < n {
+                            ch := char_code_at(src, i);
+                            if ch == 95 {
+                                i = i + 1;
+                            } else if ch == 48 or ch == 49 {
+                                val = (val << 1) | (ch - 48);
+                                digits = digits + 1;
+                                i = i + 1;
+                            } else {
+                                break;
+                            }
+                        }
+                        if digits == 0 {
+                            tokens.append(make_tok(TK_ERROR, "Invalid binary literal: expected at least one binary digit after '0b'.", line));
+                        } else {
+                            tokens.append(make_tok(TK_INT, String::from_int(val), line));
+                        }
+                    } else if nc == 111 or nc == 79 {
+                        // Octal literal: 0o...
+                        is_prefixed = true;
+                        i = i + 1;
+                        val := 0;
+                        digits := 0;
+                        while i < n {
+                            ch := char_code_at(src, i);
+                            if ch == 95 {
+                                i = i + 1;
+                            } else if ch >= 48 and ch <= 55 {
+                                val = (val << 3) | (ch - 48);
+                                digits = digits + 1;
+                                i = i + 1;
+                            } else {
+                                break;
+                            }
+                        }
+                        if digits == 0 {
+                            tokens.append(make_tok(TK_ERROR, "Invalid octal literal: expected at least one octal digit after '0o'.", line));
+                        } else {
+                            tokens.append(make_tok(TK_INT, String::from_int(val), line));
                         }
                     }
                 }
-                lex := src.slice(start, i);
-                if is_float {
-                    tokens.append(make_tok(TK_FLOAT, lex, line));
-                } else {
-                    tokens.append(make_tok(TK_INT, lex, line));
+                if !is_prefixed {
+                    has_us := false;
+                    cont := true;
+                    while cont and i < n {
+                        nc := char_code_at(src, i);
+                        if is_digit_code(nc) {
+                            i = i + 1;
+                        } else if nc == 95 {
+                            has_us = true;
+                            i = i + 1;
+                        } else {
+                            cont = false;
+                        }
+                    }
+                    is_float := false;
+                    if i + 1 < n and char_code_at(src, i) == 46 and is_digit_code(char_code_at(src, i + 1)) {
+                        is_float = true;
+                        i = i + 1;
+                        cont2 := true;
+                        while cont2 and i < n {
+                            nc := char_code_at(src, i);
+                            if is_digit_code(nc) {
+                                i = i + 1;
+                            } else if nc == 95 {
+                                has_us = true;
+                                i = i + 1;
+                            } else {
+                                cont2 = false;
+                            }
+                        }
+                    }
+                    lex := src.slice(start, i);
+                    if has_us {
+                        lex = lex.replace("_", "");
+                    }
+                    if is_float {
+                        tokens.append(make_tok(TK_FLOAT, lex, line));
+                    } else {
+                        tokens.append(make_tok(TK_INT, lex, line));
+                    }
                 }
             } else if c == 39 {
                 cline := line;
@@ -725,16 +822,42 @@ fn tokenize(src: String) [Tok] {
                         tokens.append(make_tok(TK_QUESTION, "?", line));
                     }
                 }
-                if c == 38 { tokens.append(make_tok(TK_AMP, "&", line)); }
-                if c == 124 { tokens.append(make_tok(TK_PIPE, "|", line)); }
-                if c == 94 { tokens.append(make_tok(TK_CARET, "^", line)); }
+                if c == 38 {
+                    if i < n and char_code_at(src, i) == 61 {
+                        i = i + 1;
+                        tokens.append(make_tok(TK_AMP_EQUAL, "&=", line));
+                    } else {
+                        tokens.append(make_tok(TK_AMP, "&", line));
+                    }
+                }
+                if c == 124 {
+                    if i < n and char_code_at(src, i) == 61 {
+                        i = i + 1;
+                        tokens.append(make_tok(TK_PIPE_EQUAL, "|=", line));
+                    } else {
+                        tokens.append(make_tok(TK_PIPE, "|", line));
+                    }
+                }
+                if c == 94 {
+                    if i < n and char_code_at(src, i) == 61 {
+                        i = i + 1;
+                        tokens.append(make_tok(TK_CARET_EQUAL, "^=", line));
+                    } else {
+                        tokens.append(make_tok(TK_CARET, "^", line));
+                    }
+                }
                 if c == 126 { tokens.append(make_tok(TK_TILDE, "~", line)); }
                 if c == 35 { tokens.append(make_tok(TK_HASH, "#", line)); }
 
                 if c == 46 {
                     if i < n and char_code_at(src, i) == 46 {
                         i = i + 1;
-                        tokens.append(make_tok(TK_DOT_DOT, "..", line));
+                        if i < n and char_code_at(src, i) == 61 {
+                            i = i + 1;
+                            tokens.append(make_tok(TK_DOT_DOT_EQUAL, "..=", line));
+                        } else {
+                            tokens.append(make_tok(TK_DOT_DOT, "..", line));
+                        }
                     } else {
                         tokens.append(make_tok(TK_DOT, ".", line));
                     }
@@ -772,7 +895,12 @@ fn tokenize(src: String) [Tok] {
                         tokens.append(make_tok(TK_GREATER_EQUAL, ">=", line));
                     } else if i < n and char_code_at(src, i) == 62 {
                         i = i + 1;
-                        tokens.append(make_tok(TK_SHR, ">>", line));
+                        if i < n and char_code_at(src, i) == 61 {
+                            i = i + 1;
+                            tokens.append(make_tok(TK_SHR_EQUAL, ">>=", line));
+                        } else {
+                            tokens.append(make_tok(TK_SHR, ">>", line));
+                        }
                     } else {
                         tokens.append(make_tok(TK_GREATER, ">", line));
                     }
@@ -783,7 +911,12 @@ fn tokenize(src: String) [Tok] {
                         tokens.append(make_tok(TK_LESS_EQUAL, "<=", line));
                     } else if i < n and char_code_at(src, i) == 60 {
                         i = i + 1;
-                        tokens.append(make_tok(TK_SHL, "<<", line));
+                        if i < n and char_code_at(src, i) == 61 {
+                            i = i + 1;
+                            tokens.append(make_tok(TK_SHL_EQUAL, "<<=", line));
+                        } else {
+                            tokens.append(make_tok(TK_SHL, "<<", line));
+                        }
                     } else {
                         tokens.append(make_tok(TK_LESS, "<", line));
                     }

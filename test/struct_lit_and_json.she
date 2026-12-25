@@ -1,0 +1,123 @@
+import "std/json.she";
+import "std/map.she";
+
+@[json]
+UserResult :: struct {
+    Success: Int,
+    Failure: Int,
+}
+
+@[json]
+Point :: struct {
+    x: Int,
+    y: Int,
+}
+
+Empty :: struct {
+}
+
+@[json]
+Box[T] :: struct {
+    val: T,
+}
+
+@[json]
+CPoint :: cstruct {
+    cx: i32,
+    cy: i32,
+}
+
+Role :: enum {
+    Admin,
+    Guest,
+}
+
+Node :: union {
+    Empty,
+    Leaf: Int,
+    Pair: [Node],
+}
+
+UserId :: distinct Int;
+
+@[json]
+Config :: struct {
+    name: String,
+    port: u16,
+    ratio: f32,
+    tag: Char,
+    id: UserId,
+    role: Role,
+    coords: (Int, String),
+    fixed: [Int; 3],
+    cpoint: CPoint,
+    @[json_skip]
+    callback: fn(Int) Int,
+}
+
+fn double_it(x: Int) Int {
+    return x * 2;
+}
+
+fn main() {
+    // 1. Typed struct literals
+    res := UserResult{.Success = 1, .Failure = 0};
+    println(res);
+    println(Json::encode(res));
+
+    p := Point { .x = 3, .y = 4 };
+    println(p);
+    println(Point{.x = 10, .y = 20}.x);
+
+    b := Box[Int]{.val = 42};
+    println(b);
+    println(Json::encode(b));
+
+    e := Empty{};
+    println(e);
+
+    // Control flow `if flag {}` must still parse as an empty block
+    flag := true;
+    if flag {}
+
+    // Inline typed struct literal as function argument
+    println(Json::encode(UserResult{.Success = 5, .Failure = 2}));
+
+    // 2. Full JSON serialization across all representable types
+    cfg := Config{
+        .name = "she",
+        .port = 8080 as u16,
+        .ratio = 1.5 as f32,
+        .tag = 'Z',
+        .id = 99 as UserId,
+        .role = Role::Admin,
+        .coords = (10, "ok"),
+        .fixed = [7, 8, 9],
+        .cpoint = CPoint{.cx = 1 as i32, .cy = 2 as i32},
+        .callback = double_it,
+    };
+    println(Json::encode(cfg));
+
+    // Union (unit + payload + recursive)
+    println(Json::encode(Node::Empty));
+    println(Json::encode(Node::Leaf(42)));
+    println(Json::encode(Node::Pair([Node::Leaf(1), Node::Empty])));
+
+    // Slice, Ref, Map[String, V], Optional
+    nums := [1, 2, 3];
+    sl := nums[0..2];
+    println(Json::encode(sl));
+
+    rp := Ref::new(Point{.x = 7, .y = 8});
+    println(Json::encode(rp));
+
+    m := Map::new[String, Int]();
+    m.set("a", 1);
+    m.set("b", 2);
+    println(Json::encode(m));
+
+    opt_some: ?Point = Point{.x = 9, .y = 10};
+    opt_none: ?Point = null;
+    println(Json::encode(opt_some));
+    println(Json::encode(opt_none));
+}

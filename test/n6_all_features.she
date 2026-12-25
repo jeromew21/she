@@ -43,7 +43,7 @@ fn AuditError::message(e: AuditError) String {
 
 Kind :: enum { Fast, Safe }
 
-@[json]
+@[json, serde]
 Metric :: struct {
     @[json = "metric_name"]
     name: String = "default",

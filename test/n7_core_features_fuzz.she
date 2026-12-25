@@ -1,0 +1,108 @@
+import "std/map.she";
+import "std/json.she";
+import "std/str.she";
+
+// N^2 interaction fuzz test combining all 8 core features with generics, closures,
+// match, defer, distinct @[arithmetic], structs, and JSON.
+
+@[arithmetic]
+Mask :: distinct u16;
+
+OpFn :: type fn(Int) Int;
+Table[V] :: type Map[String, V];
+NestedTable :: type Table[Table[Int]];
+
+Packet :: struct {
+    flags: u8,
+    port: u16,
+    tag: i32,
+}
+
+fn transform[T](items: [T], f: fn(T) T) [T] {
+    out: [T] = [];
+    for x in items {
+        out.append(f(x));
+    }
+    return out;
+}
+
+// Interaction 1: hex/bin/oct + sized-int bitwise + compound assign on struct fields & distinct
+pkt := Packet{ .flags = 0b0000_1111, .port = 0x1F_90, .tag = -0x10 };
+pkt.flags <<= 2;
+pkt.flags |= 0b0000_0011;
+pkt.flags &= 0x3F;
+pkt.port >>= 4;
+pkt.tag >>= 1;
+println("pkt:", pkt.flags as Int, pkt.port as Int, pkt.tag as Int);
+
+m_a := (0x0F0F as u16) as Mask;
+m_b := (0x00FF as u16) as Mask;
+m_c := (m_a & m_b) | ((0xF000 as u16) as Mask);
+m_c ^= (0x000F as u16) as Mask;
+println("mask:", m_c as u16 as Int);
+
+// Interaction 2: if-expr inside Map literal, match arms, closures, and for ..= bounds
+flag := true;
+cfg: Table[Int] = Map{
+    "alpha": if flag { 0x10 } else { 0x20 },
+    "beta": match '7' {
+        '0'..='9' => if !flag { 1 } else { 0b111 },
+        _ => 0,
+    },
+    "gamma": 0o100,
+};
+println("cfg:", cfg.get("alpha") ?? -1, cfg.get("beta") ?? -1, cfg.get("gamma") ?? -1);
+
+// Interaction 3: Map of function type aliases + generic transform + if-expr in closure
+ops: Table[OpFn] = Map{
+    "inc": fn(n: Int) Int { return if n < 10 { n + 1 } else { n }; },
+    "dbl": fn(n: Int) Int { return n << 1; },
+};
+vals := [1, 5, 12];
+if inc_fn := ops.get("inc") {
+    res := transform[Int](vals, inc_fn);
+    println("xform:", res[0], res[1], res[2]);
+}
+
+// Interaction 4: Nested Map literals + Json::encode
+nested: NestedTable = Map{
+    "grp": Map{ "a": 1_000, "b": 0x2A },
+};
+println("json:", Json::encode(nested));
+
+// Interaction 5: Labeled break/continue from inside match + if-expr + for ..= + defer
+fn complex_search() (Int, String) {
+    trace := "";
+    ans := 0;
+    grid: for r in 0..=if flag { 3 } else { 1 } {
+        defer { trace = trace + "R" + String::from_int(r); }
+        inner: for c in 0..=4 {
+            step := match c {
+                0..=1 => 1,
+                2..=3 => 2,
+                _ => 9,
+            };
+            if r == 1 and c == 2 {
+                continue grid;
+            }
+            if r == 2 and c == 3 {
+                ans = r * 100 + c * 10 + step;
+                break grid;
+            }
+        }
+    }
+    return (ans, trace);
+}
+ans, trace := complex_search();
+println("search:", ans, trace);
+
+// Interaction 6: Multi-pattern range + single value in match on u8 and Char
+fn char_bucket(c: Char) Int {
+    return match c {
+        'a'..='f' | 'A'..='F' => 1,
+        'g'..='z' | 'G'..='Z' => 2,
+        '0'..='9' => 3,
+        _ => 0,
+    };
+}
+println("buckets:", char_bucket('c'), char_bucket('F'), char_bucket('q'), char_bucket('8'), char_bucket('#'));

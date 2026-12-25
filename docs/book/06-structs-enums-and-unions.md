@@ -4,7 +4,7 @@
 
 A `struct` defines a named product type with typed fields and optional default values. Structs are heap-allocated reference types (for C-ABI value structs, see `cstruct` in [Chapter 12](12-ffi-unsafe-and-tooling.md)).
 
-Struct literals use designated field initializers `{ .field = value, ... }`. Any field with a default value may be omitted.
+Struct literals use designated field initializers, either typed (`Point{.x = 3, .y = 4}`, `Point{}`, `Box[Int]{.val = 42}`) or anonymous when the target type is known (`p: Point = { .x = 3, .y = 4 }`). Any field with a default value may be omitted.
 
 ```she
 Point :: struct {
@@ -17,9 +17,10 @@ fn Point::norm_sq(p: Point) Int {
 }
 
 fn main() {
-    origin: Point = {};
-    p: Point = { .x = 3, .y = 4 };
-    println(origin.x, p.norm_sq()); // 0 25
+    origin := Point{};
+    p := Point{.x = 3, .y = 4};
+    q: Point = { .x = 1, .y = 2 };
+    println(origin.x, p.norm_sq(), q); // 0 25 Point { .x = 1, .y = 2 }
 }
 ```
 
@@ -72,6 +73,7 @@ c: Shape = Shape::Empty;
 
 - Union and enum variants may be written either qualified (`Shape::Circle(r)`) or unqualified (`Circle(r)`).
 - Multiple patterns may be combined with `|`.
+- Integer (`Int`, `i32`, `u8`, `u16`, `u32`) and `Char` arms support inclusive (`..=`) and half-open (`..`) range patterns such as `'a'..='z'`, `0..60`, or `0x00..=0x7F`.
 - Arms may attach a boolean guard with `if <cond>`.
 - `_` matches any remaining value.
 
@@ -85,10 +87,18 @@ fn area(s: Shape) Int {
     };
 }
 
+fn classify_char(c: Char) String {
+    return match c {
+        'a'..='z' | 'A'..='Z' => "letter",
+        '0'..='9'             => "digit",
+        _                     => "other",
+    };
+}
+
 fn classify_code(n: Int) String {
     return match n {
         0           => "none",
-        1 | 2 | 3   => "low",
+        1..=3       => "low",
         x if x > 10 => "high",
         _           => "medium",
     };
@@ -156,6 +166,22 @@ fn Kilometers::to_miles(k: Kilometers) Miles {
 - **Conversions**: Implicit conversions between a distinct type and its underlying type (or between two distinct types) are rejected. Explicit conversion between a distinct type and its immediate underlying type uses `as` (`10.0 as Kilometers`, `k as Double`) and compiles to a no-op.
 - **Equality, Methods, and Interfaces**: `==` and `!=` work automatically on values of the same distinct type. Distinct types support namespaced methods (`Kilometers::to_miles`), UFCS, structural interfaces, optionals (`?UserId`), and hashing (`Map[UserId, V]`).
 - **Explicit Arithmetic Opt-In (`@[arithmetic]`)**: By default, arithmetic, ordering, and bitwise operators are disabled so identifier types such as `UserId` cannot be accidentally added or compared with `<`. Annotating a numeric distinct type with `@[arithmetic]` enables same-type `+`, `-`, `*`, `/`, `%`, compound assignments, unary `-`, `<`/`<=`/`>`/`>=`, and (for integer underlying types) bitwise operators. Mixing distinct types (`Kilometers + Miles` or `Kilometers + Double`) remains a compile-time error.
+
+## 6.7 Type Aliases (`type`)
+
+Unlike `distinct`, a transparent type alias (`Name :: type TargetType;`) introduces a shorthand name that is completely interchangeable with its target type — no `as` cast is required. Type aliases also support generic type parameters:
+
+```she
+Handler :: type fn(Int) Int;
+Pair[T] :: type (T, T);
+StrMap[V] :: type Map[String, V];
+
+fn apply(h: Handler, p: Pair[Int]) Int {
+    return h(p.0) + h(p.1);
+}
+```
+
+Cyclic type aliases (`A :: type B; B :: type A;`) are rejected at compile time.
 
 ---
 

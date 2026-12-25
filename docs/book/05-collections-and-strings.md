@@ -30,7 +30,14 @@ fn main() {
 
 `std/str.she` provides parsing (`Int::parse`, `Double::parse`), searching (`index_of`, `contains`, `starts_with`, `ends_with`), case conversion (`to_upper`, `to_lower`), trimming (`trim`), character access (`char_at` returning `Char`, `byte_at` returning `Int`, and `s[i]` returning a 1-byte `String`), and `String::from_int` / `String::from_double` / `String::from_bool` / `String::from_char`.
 
-`Fmt::printf` and `Fmt::sprintf` (`std/fmt.she`) are verified at compile time against the format specifiers (`%d`, `%f`, `%s`, `%c`, `%b`, `%v`).
+`Fmt::printf` and `Fmt::sprintf` (`std/fmt.she`) are verified at compile time against format specifiers of the form `%[flags][width][.precision]verb`:
+
+| Feature | Examples | Supported Verbs |
+|---|---|---|
+| Strings & chars | `%s`, `%10s` (right-align), `%-10s` (left-align), `%c` | `%s`, `%c` |
+| Integers | `%d`, `%i`, `%u`, `%x`, `%X`, `%o`, `%05d` (zero-pad), `%-6d` (left-align), `%+d` (sign), `%#x` (`0x` prefix) | `%d`, `%i`, `%u`, `%x`, `%X`, `%o` |
+| Floats & decimal places | `%.2f`, `%8.2f` (width + precision), `%-8.2f`, `%08.2f`, `%+.2f`, `%.4e`, `%.3g` | `%f`, `%F`, `%g`, `%G`, `%e`, `%E` |
+| Booleans & universal debug | `%b`, `%v` (any type in `she` syntax), `%#v` (pretty multi-line), `%%` (literal `%`) | `%b`, `%v`, `%%` |
 
 ### Building Strings Efficiently (`StringBuilder`)
 
@@ -77,7 +84,7 @@ fn main() {
 }
 ```
 
-Lists perform runtime bounds checks on indexing (`xs[i]`). `std/list.she` provides `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `map`, `filter`, `reduce`, `any`, `all`, `sort`, `sort_by`, `min`, `max`, and `sum`.
+Lists perform runtime bounds checks on indexing (`xs[i]`). `std/list.she` provides `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `sub_list`, `map`, `filter`, `reduce`, `any`, `all`, `sort`, `sort_by`, `min`, `max`, and `sum`.
 
 ## 5.3 Fixed-Size Arrays (`[T; N]`)
 
@@ -106,21 +113,21 @@ Fixed-size arrays can be nested (`[[Int; 2]; 2]`) and embedded inline inside `st
 
 ## 5.4 Hash Maps (`Map[K, V]`)
 
-`std/map.she` implements an open-addressing hash map `Map[K, V]`. Lookup (`m.get(key)`) returns an optional `?V`.
+`std/map.she` implements an open-addressing hash map `Map[K, V]`. Maps can be constructed with `Map{ ... }` literals (with key/value types inferred from entries or expected type, or written explicitly as `Map[K, V]{ ... }`) or `Map::new[K, V]()`. Lookup (`m.get(key)`) returns an optional `?V`.
 
 ```she
 import "std/map.she";
 
 fn main() {
-    ages := Map::new[String, Int]();
-    ages.set("ada", 36);
-    ages.set("grace", 85);
+    ages := Map{ "ada": 36, "grace": 85 };
+    empty := Map[String, Int]{};
+    ages.set("alan", 41);
 
     if age := ages.get("ada") {
         println(age); // 36
     }
 
-    println(ages.has("alan")); // false
+    println(empty.len(), ages.has("alan")); // 0 true
     for k in ages.keys() {
         println(k, ages.get(k) ?? 0);
     }

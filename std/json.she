@@ -518,12 +518,18 @@ private fn json_field_key(f: FieldMeta) String {
     return key;
 }
 
+private fn json_field_skipped(f: FieldMeta) Bool {
+    if f.has_attr("json_skip") { return true; }
+    if f.attr("json") == "-" { return true; }
+    return false;
+}
+
 fn Json::to_obj[T](obj: T) Json {
     m := Map::new[String, Json]();
     meta := Reflect::of[T]();
     include_all := meta.has_attr("json");
     for i, f in meta.fields {
-        if include_all or f.has_attr("json") {
+        if (include_all or f.has_attr("json")) and !json_field_skipped(f) {
             key := json_field_key(f);
             if f.type_name == "Int" {
                 m.set(key, Json::Int(Reflect::get_int(obj, i)));
@@ -547,8 +553,14 @@ fn Json::to_obj[T](obj: T) Json {
     return Json::Obj(m);
 }
 
-/// Serializes a struct `obj` into a JSON string using opt-in reflection
-/// (`@[json]` or `@[json = "alias"]` on fields, or `@[json]` on the struct).
+/// Serializes a value `obj` into a JSON string using reflection.
+///
+/// Struct serialization is **opt-in by default**: annotate individual fields with `@[json]`
+/// or `@[json = "alias"]`, or place `@[json]` on the struct for opt-out mode and exclude
+/// fields with `@[json_skip]`. Supports all JSON-representable `she` types (primitives,
+/// structs, cstructs, enums, unions, tuples, lists, arrays, slices, optionals, `Ref`,
+/// `distinct`, and `Map[String, V]`); non-JSON types (`Ptr`, `fn`, `interface`, non-`String`
+/// maps, concurrency primitives) emit a compile-time error.
 ///
 /// ```she
 /// json_str := Json::encode(cfg);
@@ -569,7 +581,7 @@ fn Json::decode[T](src: String, obj: T) T {
     meta := Reflect::of[T]();
     include_all := meta.has_attr("json");
     for i, f in meta.fields {
-        if include_all or f.has_attr("json") {
+        if (include_all or f.has_attr("json")) and !json_field_skipped(f) {
             key := json_field_key(f);
             jv := root.get(key);
             if f.type_name == "Int" {

@@ -48,6 +48,9 @@ public NK_MATCH_ARM: const = 41;
 public NK_CHAR: const = 42;
 public NK_BYTE: const = 43;
 public NK_DISTINCT_DEF: const = 44;
+public NK_TYPE_ALIAS: const = 45;
+public NK_MAP_LIT: const = 46;
+public NK_RANGE_PAT: const = 47;
 
 // Binary & Unary ops
 public OP_ADD: const = 1;

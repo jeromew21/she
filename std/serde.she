@@ -1,5 +1,45 @@
-/// std/serde.she - Standalone reflection-based binary serialization (`Codec` & `Serde`)
-/// Completely decoupled from JSON (`std/json.she`).
+/// std/serde.she - Reflection-based binary struct serialization (`Serde`) and manual binary streams (`Codec`)
+///
+/// `Serde` encodes and decodes structs directly to compact binary bytes, hex strings, or files using
+/// reflection. Like `std/json.she`, serialization is **opt-in by default**: annotate individual fields
+/// with `@[serde]`, or place `@[serde]` on the struct for opt-out mode and exclude fields with `@[serde_skip]`.
+/// It recursively handles `Int`, `Double`, `Bool`, `String`, enums, nested structs, and lists `[T]`.
+/// Use `Codec` when you need explicit packet-level control or want to stream multiple values in sequence.
+///
+/// Automatic struct serialization (opt-out mode with `@[serde]`):
+///
+/// ```she
+/// import "std/serde.she";
+///
+/// @[serde]
+/// Player :: struct {
+///     name: String,
+///     score: Int,
+///     @[serde_skip]
+///     session_token: String,
+/// }
+///
+/// p := Player{.name = "Ada", .score = 9900, .session_token = "tmp"};
+/// bytes := Serde::to_bytes(p);
+/// restored := Player{.name = "", .score = 0, .session_token = ""};
+/// restored = Serde::from_bytes(bytes, restored);
+/// ```
+///
+/// Manual streaming with `Codec`:
+///
+/// ```she
+/// import "std/serde.she";
+///
+/// w := Codec::writer();
+/// w.int(42);
+/// w.str("hello");
+/// w.bool(true);
+///
+/// r := Codec::reader(w.to_bytes());
+/// id := r.int(0);
+/// msg := r.str("");
+/// flag := r.bool(false);
+/// ```
 import "std/str.she";
 import "std/list.she";
 import "std/fs.she";
@@ -10,11 +50,11 @@ import "std/reflect.she";
 ///
 /// ```she
 /// w := Codec::writer();
-/// w.i64(42);
+/// w.int(42);
 /// w.str("hello");
 /// r := Codec::reader(w.to_bytes());
-/// n := r.i64();
-/// s := r.str();
+/// n := r.int(0);
+/// s := r.str("");
 /// ```
 Codec :: struct {
     is_read: Bool,
@@ -222,7 +262,7 @@ fn Codec::to_hex(c: Codec) String {
 
 // --- Recursive Reflection-Based Automatic Binary Struct Serialization ---
 // Automatically handles Int, Double, Bool, String, Enum, nested Structs, and Lists [T]
-// (including lists of structs), while skipping `@[serde_skip]` / `@[serde = "-"]` fields.
+// (including lists of structs), while skipping `@[serde_skip]` fields.
 
 fn Codec::write_struct[T](c: Codec, obj: T) {
     __builtin_reflect_bin_write(obj, c.bytes);
@@ -235,7 +275,8 @@ fn Codec::read_struct[T](c: Codec, obj: T) T {
     return obj;
 }
 
-/// Serializes a struct `obj` into a byte list using reflection (skips `@[serde_skip]` / `@[serde = "-"]` fields).
+/// Serializes a struct `obj` into a byte list using opt-in reflection
+/// (`@[serde]` on fields, or `@[serde]` on the struct with `@[serde_skip]` to exclude fields).
 ///
 /// ```she
 /// bytes := Serde::to_bytes(player);

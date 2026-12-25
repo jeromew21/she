@@ -1,4 +1,25 @@
-/// std/http.she - Fiber-aware HTTP/1.1 Keep-Alive client and server
+/// std/http.she - Fiber-aware HTTP/1.1 & HTTPS/TLS Keep-Alive client and server
+///
+/// Simple `wget`-style HTTP GET request:
+///
+/// ```she
+/// import "std/http.she";
+/// import "std/fs.she";
+/// import "std/fmt.she";
+///
+/// fn main() {
+///     res := Http::get("https://example.com");
+///     if res.error != "" {
+///         Fmt::printf("Request failed: %s\n", res.error);
+///         exit(1);
+///     }
+///     Fmt::printf("HTTP %d (%d bytes)\n", res.status, res.body.length());
+///     Fs::write_file("index.html", res.body) catch err {
+///         Fmt::printf("Failed to save file: %s\n", err.message());
+///         exit(1);
+///     };
+/// }
+/// ```
 import "std/str.she";
 import "std/map.she";
 import "std/list.she";
@@ -816,14 +837,23 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
 /// res := Http::get("http://127.0.0.1:8080/health");
 /// if res.is_ok() { println(res.body); }
 /// ```
+/// Performs an HTTP/HTTPS `GET` request to `url` and returns an `HttpResponse`
+/// (`status`, `headers`, `body`, and `error`).
+///
+/// ```she
+/// import "std/http.she";
+///
+/// res := Http::get("https://example.com");
+/// if res.error == "" {
+///     println(res.status, res.body);
+/// }
+/// ```
 fn Http::get(url: String) HttpResponse {
-    return Http::request("GET", url, Map::new[String, String](), "");
+    return Http::request("GET", url, Map[String, String]{}, "");
 }
 
 fn Http::post(url: String, content_type: String, body: String) HttpResponse {
-    hdrs := Map::new[String, String]();
-    hdrs.set("Content-Type", content_type);
-    return Http::request("POST", url, hdrs, body);
+    return Http::request("POST", url, Map{ "Content-Type": content_type }, body);
 }
 
 fn HttpServer::listen_addr(host: String, port: Int) HttpServer {
@@ -1021,11 +1051,9 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
 }
 
 fn HttpClient::get(c: HttpClient, path: String) HttpResponse {
-    return c.request("GET", path, Map::new[String, String](), "");
+    return c.request("GET", path, Map[String, String]{}, "");
 }
 
 fn HttpClient::post(c: HttpClient, path: String, content_type: String, body: String) HttpResponse {
-    hdrs := Map::new[String, String]();
-    hdrs.set("Content-Type", content_type);
-    return c.request("POST", path, hdrs, body);
+    return c.request("POST", path, Map{ "Content-Type": content_type }, body);
 }

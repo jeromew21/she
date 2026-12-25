@@ -1,0 +1,165 @@
+/// std/csv.she - RFC 4180 CSV / TSV parser and serializer
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/csv.she";
+///
+/// rows := try Csv::parse("name,score\nAda,99\nGrace,100\n");
+/// records := try Csv::parse_with_headers("name,score\nAda,99\n");
+/// text := Csv::stringify(rows);
+/// ```
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+import "std/error.she";
+
+/// Namespace for CSV parsing and serialization.
+Csv :: struct {}
+
+/// Parses CSV text using custom single-byte delimiter `delim` (e.g. `","` or `"\t"`).
+fn Csv::parse_delim(src: String, delim: String) [[String]] ! Error {
+    delim_b := 44; // ','
+    if delim.length() > 0 { delim_b = delim.byte_at(0); }
+
+    rows: [[String]] = [];
+    cur_row: [String] = [];
+    field := StringBuilder::new();
+    in_quotes := false;
+    at_field_start := true;
+    has_content := false;
+
+    i := 0;
+    n := src.length();
+    while i < n {
+        c := src.byte_at(i);
+        if in_quotes {
+            if c == 34 { // '"'
+                if i + 1 < n and src.byte_at(i + 1) == 34 {
+                    field.push_byte(34 as u8);
+                    i += 2;
+                    continue;
+                }
+                in_quotes = false;
+                i += 1;
+                continue;
+            }
+            field.push_byte(c as u8);
+            i += 1;
+            continue;
+        }
+
+        if at_field_start and c == 34 {
+            in_quotes = true;
+            at_field_start = false;
+            has_content = true;
+            i += 1;
+            continue;
+        }
+        if c == delim_b {
+            cur_row.append(field.to_string());
+            field.clear();
+            at_field_start = true;
+            has_content = true;
+            i += 1;
+            continue;
+        }
+        if c == 13 or c == 10 {
+            if c == 13 and i + 1 < n and src.byte_at(i + 1) == 10 {
+                i += 1;
+            }
+            if has_content or cur_row.length() > 0 or field.len() > 0 {
+                cur_row.append(field.to_string());
+                rows.append(cur_row);
+                cur_row = [];
+                field.clear();
+            }
+            at_field_start = true;
+            has_content = false;
+            i += 1;
+            continue;
+        }
+        field.push_byte(c as u8);
+        at_field_start = false;
+        has_content = true;
+        i += 1;
+    }
+
+    if in_quotes {
+        return Error::new("unterminated quoted field in CSV");
+    }
+    if has_content or cur_row.length() > 0 or field.len() > 0 {
+        cur_row.append(field.to_string());
+        rows.append(cur_row);
+    }
+    return rows;
+}
+
+/// Parses comma-separated RFC 4180 CSV text into rows of string fields.
+fn Csv::parse(src: String) [[String]] ! Error {
+    return try Csv::parse_delim(src, ",");
+}
+
+/// Parses CSV text using the first row as column headers, returning a list of `Map[String, String]` records.
+fn Csv::parse_with_headers(src: String) [Map[String, String]] ! Error {
+    rows := try Csv::parse(src);
+    out: [Map[String, String]] = [];
+    if rows.length() < 2 { return out; }
+    headers := rows[0];
+    for r in 1..rows.length() {
+        row := rows[r];
+        m := Map::new[String, String]();
+        for c in 0..headers.length() {
+            val := "";
+            if c < row.length() { val = row[c]; }
+            m.set(headers[c], val);
+        }
+        out.append(m);
+    }
+    return out;
+}
+
+private fn csv_escape_field(f: String, delim_b: Int) String {
+    needs_quote := false;
+    for i in 0..f.length() {
+        c := f.byte_at(i);
+        if c == delim_b or c == 34 or c == 10 or c == 13 {
+            needs_quote = true;
+            break;
+        }
+    }
+    if !needs_quote { return f; }
+    sb := StringBuilder::new();
+    sb.push_byte(34 as u8);
+    for i in 0..f.length() {
+        c := f.byte_at(i);
+        if c == 34 {
+            sb.push_byte(34 as u8);
+            sb.push_byte(34 as u8);
+        } else {
+            sb.push_byte(c as u8);
+        }
+    }
+    sb.push_byte(34 as u8);
+    return sb.to_string();
+}
+
+/// Serializes rows of strings into CSV text using a custom delimiter.
+fn Csv::stringify_delim(rows: [[String]], delim: String) String {
+    delim_b := 44;
+    if delim.length() > 0 { delim_b = delim.byte_at(0); }
+    sb := StringBuilder::new();
+    for r_i, row in rows {
+        if r_i > 0 { sb.push("\n"); }
+        for c_i, cell in row {
+            if c_i > 0 { sb.push_byte(delim_b as u8); }
+            sb.push(csv_escape_field(cell, delim_b));
+        }
+    }
+    return sb.to_string();
+}
+
+/// Serializes rows of strings into standard comma-separated RFC 4180 CSV text.
+fn Csv::stringify(rows: [[String]]) String {
+    return Csv::stringify_delim(rows, ",");
+}

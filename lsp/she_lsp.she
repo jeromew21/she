@@ -135,42 +135,35 @@ fn find_shec() String {
 }
 
 fn send_response(id_json: Json, result: Json) {
-    m := Map::new[String, Json]();
-    m.set("jsonrpc", Json::Str("2.0"));
-    m.set("id", id_json);
-    m.set("result", result);
-    she_lsp_write_msg(Json::stringify(Json::Obj(m)));
+    she_lsp_write_msg(Json::stringify(Json::Obj(Map{
+        "jsonrpc": Json::Str("2.0"),
+        "id": id_json,
+        "result": result,
+    })));
 }
 
 fn send_notification(method: String, params: Json) {
-    m := Map::new[String, Json]();
-    m.set("jsonrpc", Json::Str("2.0"));
-    m.set("method", Json::Str(method));
-    m.set("params", params);
-    she_lsp_write_msg(Json::stringify(Json::Obj(m)));
+    she_lsp_write_msg(Json::stringify(Json::Obj(Map{
+        "jsonrpc": Json::Str("2.0"),
+        "method": Json::Str(method),
+        "params": params,
+    })));
 }
 
 fn make_pos(line: Int, ch: Int) Json {
-    m := Map::new[String, Json]();
-    m.set("line", Json::Int(line));
-    m.set("character", Json::Int(ch));
-    return Json::Obj(m);
+    return Json::Obj(Map{ "line": Json::Int(line), "character": Json::Int(ch) });
 }
 
 fn make_range(sl: Int, sc: Int, el: Int, ec: Int) Json {
-    m := Map::new[String, Json]();
-    m.set("start", make_pos(sl, sc));
-    m.set("end", make_pos(el, ec));
-    return Json::Obj(m);
+    return Json::Obj(Map{ "start": make_pos(sl, sc), "end": make_pos(el, ec) });
 }
 
 fn is_ident_char(ch: String) Bool {
     if ch.length() == 0 { return false; }
-    c := ch.byte_at(0);
-    if c >= 97 and c <= 122 { return true; }
-    if c >= 65 and c <= 90 { return true; }
-    if c >= 48 and c <= 57 { return true; }
-    return c == 95 or c == 58; // _ or :
+    return match ch.byte_at(0) {
+        97..=122 | 65..=90 | 48..=57 | 95 | 58 => true,
+        _ => false,
+    };
 }
 
 fn word_at(text: String, line: Int, col: Int) String {
@@ -301,6 +294,8 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
                 vnm := tr;
                 comma_v := vnm.index_of(",");
                 if comma_v >= 0 { vnm = vnm.slice(0, comma_v).trim(); }
+                eq_v := vnm.index_of("=");
+                if eq_v >= 0 { vnm = vnm.slice(0, eq_v).trim(); }
                 par_v := vnm.index_of("(");
                 if par_v >= 0 { vnm = vnm.slice(0, par_v).trim(); }
                 if vnm != "" and !vnm.contains(" ") and !vnm.starts_with("//") {
@@ -371,6 +366,12 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
                 syms.append(s);
             }
         } else if work.contains(":: distinct") {
+            nm := strip_generics(extract_name_before(work, "::"));
+            if nm != "" {
+                s: LspSym = { .name = nm, .kind = 23, .comp_kind = 22, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
+                syms.append(s);
+            }
+        } else if work.contains(":: type ") {
             nm := strip_generics(extract_name_before(work, "::"));
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 23, .comp_kind = 22, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
@@ -800,12 +801,12 @@ fn get_doc_syms(uri: String) [LspSym] {
 }
 
 fn builtin_hover(word: String) String {
-    if word == "print" { return "`fn print(vals: Any...)` — Prints one or more values to stdout without a trailing newline."; }
-    if word == "println" { return "`fn println(vals: Any...)` — Prints one or more values to stdout followed by a newline."; }
+    if word == "print" { return "`fn print(vals: Any...)` — Prints one or more values to stdout without a trailing newline (supports universal debug formatting for all types)."; }
+    if word == "println" { return "`fn println(vals: Any...)` — Prints one or more values to stdout followed by a newline (supports universal debug formatting for all types)."; }
     if word == "exit" { return "`fn exit(code: Int)` — Terminates the process immediately with exit status `code`."; }
     if word == "assert" { return "`fn assert(cond: Bool, msg?: String)` — Checks `cond` at runtime; prints `file:line` and `msg` to stderr and exits with code 1 if `false`."; }
-    if word == "Fmt::printf" { return "`fn Fmt::printf(fmt: String, ...)` — Type-checked formatted print to stdout (`std/fmt.she`)."; }
-    if word == "Fmt::sprintf" { return "`fn Fmt::sprintf(fmt: String, ...) String` — Type-checked string formatting (`std/fmt.she`)."; }
+    if word == "Fmt::printf" { return "`fn Fmt::printf(fmt: String, ...)` — Type-checked formatted print to stdout (`std/fmt.she`). Supports `%v` (any type) and `%#v` (pretty multi-line)."; }
+    if word == "Fmt::sprintf" { return "`fn Fmt::sprintf(fmt: String, ...) String` — Type-checked string formatting (`std/fmt.she`). Supports `%v` (any type) and `%#v` (pretty multi-line)."; }
     if word == "#embed" { return "`#embed(path: String) String` — Embeds the UTF-8 text contents of a file at compile time."; }
     if word == "#embed_bytes" { return "`#embed_bytes(path: String) [u8]` — Embeds the raw bytes of a file at compile time."; }
     if word == "#file" { return "`#file String` — Current source file path at compile time."; }
@@ -828,6 +829,7 @@ fn builtin_hover(word: String) String {
     if word == "macro" { return "`macro fn name(args...) Ret` — Compile-time AST macro function."; }
     if word == "enum" { return "`Name :: enum { Variant, ... }` — Type-safe nominal enum."; }
     if word == "distinct" { return "`Name :: distinct BaseType;` — Zero-overhead nominal distinct type (add `@[arithmetic]` to opt in to numeric/ordering/bitwise operators)."; }
+    if word == "type" { return "`Name :: type TargetType;` — Transparent type alias (also supports generics: `Pair[T] :: type (T, T);`)."; }
     if word == "cstruct" { return "`Name :: cstruct { field: Type, ... }` — C-ABI value struct."; }
     if word == "interface" { return "`Name :: interface { fn method(self, ...) Ret; }` — Structural interface (usable in inline bounds `[T: A + B]`)."; }
     if word == "using" { return "`using field: BaseStruct` — Embeds `BaseStruct` and promotes its fields & methods."; }
@@ -928,9 +930,45 @@ fn dot_receiver_at(text: String, line: Int, col: Int) String {
             e = e - 1;
         }
         rs := e;
-        while rs > 0 and is_ident_char(ln[rs - 1]) { rs = rs - 1; }
+        pdepth := 0;
+        bdepth := 0;
+        in_str := false;
+        while rs > 0 {
+            ch := ln[rs - 1];
+            if in_str {
+                rs = rs - 1;
+                if ch == "\"" and (rs == 0 or ln[rs - 1] != "\\") {
+                    in_str = false;
+                }
+                continue;
+            }
+            if ch == "\"" {
+                in_str = true;
+                rs = rs - 1;
+                continue;
+            }
+            if ch == ")" { pdepth += 1; rs = rs - 1; continue; }
+            if ch == "(" {
+                if pdepth > 0 { pdepth -= 1; rs = rs - 1; continue; }
+                break;
+            }
+            if ch == "]" { bdepth += 1; rs = rs - 1; continue; }
+            if ch == "[" {
+                if bdepth > 0 { bdepth -= 1; rs = rs - 1; continue; }
+                break;
+            }
+            if pdepth > 0 or bdepth > 0 {
+                rs = rs - 1;
+                continue;
+            }
+            if is_ident_char(ch) or ch == "." or ch == "?" {
+                rs = rs - 1;
+                continue;
+            }
+            break;
+        }
         if rs < e {
-            return ln.slice(rs, e);
+            return ln.slice(rs, e).trim();
         }
         return ".";
     }
@@ -1040,8 +1078,253 @@ fn unwrap_pat_result_ty_(raw_ty: String) String {
     return clean_return_type(t);
 }
 
-fn find_local_type(uri: String, text: String, line: Int, var_name: String) String {
-    if var_name == "" or var_name == "." { return ""; }
+fn extract_fn_return_type(detail: String) String {
+    op := detail.index_of("(");
+    if op < 0 { return ""; }
+    depth := 0;
+    rp := -1;
+    for i in op..detail.length() {
+        ch := detail[i];
+        if ch == "(" { depth += 1; }
+        else if ch == ")" {
+            depth -= 1;
+            if depth == 0 {
+                rp = i;
+                break;
+            }
+        }
+    }
+    if rp < 0 or rp + 1 >= detail.length() { return ""; }
+    ret := detail.slice(rp + 1, detail.length()).trim();
+    ob := ret.index_of("{");
+    if ob >= 0 { ret = ret.slice(0, ob).trim(); }
+    return ret;
+}
+
+fn elem_type_of(raw_ty: String) String {
+    t := raw_ty.trim();
+    if t.starts_with("?") { t = t.slice(1, t.length()).trim(); }
+    bang := t.index_of("!");
+    if bang > 0 { t = t.slice(0, bang).trim(); }
+    if t == "String" { return "String"; }
+    if t.starts_with("[") and t.ends_with("]") {
+        inner := t.slice(1, t.length() - 1).trim();
+        semi := inner.index_of(";");
+        if semi > 0 { inner = inner.slice(0, semi).trim(); }
+        return inner;
+    }
+    if t.starts_with("Slice[") and t.ends_with("]") {
+        return t.slice(6, t.length() - 1).trim();
+    }
+    return "";
+}
+
+fn find_top_level_str(s: String, needle: String, from_right: Bool) Int {
+    n := s.length();
+    nl := needle.length();
+    if nl == 0 or nl > n { return -1; }
+    pdepth := 0;
+    bdepth := 0;
+    in_str := false;
+    res := -1;
+    i := 0;
+    while i <= n - nl {
+        ch := s[i];
+        if in_str {
+            if ch == "\\" and i + 1 < n { i = i + 2; continue; }
+            if ch == "\"" { in_str = false; }
+            i = i + 1;
+            continue;
+        }
+        if ch == "\"" { in_str = true; i = i + 1; continue; }
+        if ch == "(" { pdepth += 1; i = i + 1; continue; }
+        if ch == ")" { if pdepth > 0 { pdepth -= 1; } i = i + 1; continue; }
+        if ch == "[" { bdepth += 1; i = i + 1; continue; }
+        if ch == "]" { if bdepth > 0 { bdepth -= 1; } i = i + 1; continue; }
+        if pdepth == 0 and bdepth == 0 {
+            if s.slice(i, i + nl) == needle {
+                res = i;
+                if !from_right { return res; }
+            }
+        }
+        i = i + 1;
+    }
+    return res;
+}
+
+fn infer_expr_raw_type(uri: String, text: String, line: Int, raw_expr: String, depth: Int) String {
+    if depth > 6 { return ""; }
+    e := raw_expr.trim();
+    while e.ends_with(";") { e = e.slice(0, e.length() - 1).trim(); }
+    if e.starts_with("try ") { e = e.slice(4, e.length()).trim(); }
+    if e == "" or e == "." { return ""; }
+
+    // Null-coalescing: lhs ?? rhs
+    qq := find_top_level_str(e, " ?? ", false);
+    if qq > 0 {
+        lhs := e.slice(0, qq).trim();
+        rhs := e.slice(qq + 4, e.length()).trim();
+        lty := infer_expr_raw_type(uri, text, line, lhs, depth + 1);
+        if lty != "" {
+            if lty.starts_with("?") { lty = lty.slice(1, lty.length()).trim(); }
+            return lty;
+        }
+        return infer_expr_raw_type(uri, text, line, rhs, depth + 1);
+    }
+
+    // String concatenation: a + b
+    plus := find_top_level_str(e, " + ", false);
+    if plus > 0 {
+        lhs := e.slice(0, plus).trim();
+        rhs := e.slice(plus + 3, e.length()).trim();
+        lty := infer_expr_raw_type(uri, text, line, lhs, depth + 1);
+        if clean_return_type(lty) == "String" { return "String"; }
+        rty := infer_expr_raw_type(uri, text, line, rhs, depth + 1);
+        if clean_return_type(rty) == "String" { return "String"; }
+        if lty != "" { return lty; }
+        return rty;
+    }
+
+    // Literals
+    if e.starts_with("\"") and e.ends_with("\"") { return "String"; }
+    if e.starts_with("'") { return "Char"; }
+    if e.starts_with("b'") { return "u8"; }
+    if e == "true" or e == "false" { return "Bool"; }
+    if e.starts_with("0x") or e.starts_with("0X") or e.starts_with("0b") or e.starts_with("0B") or e.starts_with("0o") or e.starts_with("0O") { return "Int"; }
+    if e.starts_with("[") and !e.contains(";") { return "List"; }
+    if e.starts_with("Ref::new") { return "Ref"; }
+
+    // `if` expression: if cond { then_expr } else { else_expr }
+    if e.starts_with("if ") and e.contains("{") {
+        ob := -1;
+        cb := -1;
+        d := 0;
+        for ii in 0..e.length() {
+            ch := e[ii];
+            if ch == "{" {
+                if d == 0 and ob < 0 { ob = ii; }
+                d += 1;
+            } else if ch == "}" {
+                d -= 1;
+                if d == 0 and ob >= 0 {
+                    cb = ii;
+                    break;
+                }
+            }
+        }
+        if ob >= 0 and cb > ob {
+            inner := e.slice(ob + 1, cb).trim();
+            if inner != "" {
+                return infer_expr_raw_type(uri, text, line, inner, depth + 1);
+            }
+        }
+    }
+
+    // Typed struct literal: TypeName{ .field = val } or Box[T]{ .val = x }
+    if e.ends_with("}") {
+        cdepth := 0;
+        open_c := -1;
+        j := e.length() - 1;
+        while j >= 0 {
+            ch := e[j];
+            if ch == "}" { cdepth += 1; }
+            else if ch == "{" {
+                cdepth -= 1;
+                if cdepth == 0 {
+                    open_c = j;
+                    break;
+                }
+            }
+            j = j - 1;
+        }
+        if open_c > 0 {
+            base := strip_generics(e.slice(0, open_c).trim());
+            if base != "" and !base.contains(" ") and !base.contains("(") and !base.contains(".") {
+                return base;
+            }
+        }
+    }
+
+    // Postfix indexing / slicing: base[idx] or base[a..b]
+    if e.ends_with("]") {
+        bdepth := 0;
+        open_b := -1;
+        j := e.length() - 1;
+        while j >= 0 {
+            ch := e[j];
+            if ch == "]" { bdepth += 1; }
+            else if ch == "[" {
+                bdepth -= 1;
+                if bdepth == 0 {
+                    open_b = j;
+                    break;
+                }
+            }
+            j = j - 1;
+        }
+        if open_b > 0 {
+            base := e.slice(0, open_b).trim();
+            idx_expr := e.slice(open_b + 1, e.length() - 1);
+            base_ty := infer_expr_raw_type(uri, text, line, base, depth + 1);
+            if base_ty != "" {
+                if idx_expr.contains("..") { return base_ty; }
+                return elem_type_of(base_ty);
+            }
+        }
+    }
+
+    // Top-level member access / method call: lhs.member or lhs.method(...)
+    last_dot := find_top_level_str(e, ".", true);
+    if last_dot > 0 {
+        lhs := e.slice(0, last_dot).trim();
+        if lhs.ends_with("?") { lhs = lhs.slice(0, lhs.length() - 1).trim(); }
+        rhs := e.slice(last_dot + 1, e.length()).trim();
+        lhs_ty := clean_return_type(infer_expr_raw_type(uri, text, line, lhs, depth + 1));
+        op := rhs.index_of("(");
+        if op > 0 {
+            mname := strip_generics(rhs.slice(0, op).trim());
+            if mname == "as_slice" or mname == "view" { return "Slice"; }
+            if lhs_ty != "" {
+                msym_opt := find_symbol_method(uri, lhs_ty, mname);
+                if msym_opt != null {
+                    return extract_fn_return_type(unwrap_sym(msym_opt).detail);
+                }
+            }
+        } else if lhs_ty != "" {
+            flist: [LspSym] = [];
+            fvis := Map::new[String, Bool]();
+            collect_fields_recursive(lhs_ty, flist, fvis);
+            for f in flist {
+                if f.name == rhs {
+                    colon := f.detail.index_of(":");
+                    if colon >= 0 {
+                        return extract_type_after_colon(f.detail.slice(colon + 1, f.detail.length()));
+                    }
+                }
+            }
+        }
+    }
+
+    // Direct function / static call: callee(...)
+    op := find_top_level_str(e, "(", false);
+    if op > 0 {
+        callee := strip_generics(e.slice(0, op).trim());
+        csym_opt := find_symbol_exact(uri, callee);
+        if csym_opt != null {
+            return extract_fn_return_type(unwrap_sym(csym_opt).detail);
+        }
+        return "";
+    }
+
+    // Plain local variable / parameter
+    if !e.contains(" ") and !e.contains("(") and !e.contains("[") and !e.contains(".") {
+        return find_local_raw_type(uri, text, line, e, depth + 1);
+    }
+    return "";
+}
+
+fn find_local_raw_type(uri: String, text: String, line: Int, var_name: String, depth: Int) String {
+    if var_name == "" or var_name == "." or depth > 6 { return ""; }
     nl := String::from_char_code(10);
     lines := text.split(nl);
     i := line;
@@ -1050,11 +1333,30 @@ fn find_local_type(uri: String, text: String, line: Int, var_name: String) Strin
         tr := lines[i].trim();
         if tr.starts_with("private ") { tr = tr.slice(8, tr.length()).trim(); }
         else if tr.starts_with("public ") { tr = tr.slice(7, tr.length()).trim(); }
-        if tr.starts_with(var_name + ":") and !tr.starts_with(var_name + ":=") and !tr.starts_with(var_name + " :=") {
+        if (tr.starts_with(var_name + ":") or tr.starts_with(var_name + " :")) and !tr.starts_with(var_name + ":=") and !tr.starts_with(var_name + " :=") {
             colon := tr.index_of(":");
             if colon >= 0 {
-                ty := extract_type_after_colon(tr.slice(colon + 1, tr.length()));
-                return clean_return_type(ty);
+                return extract_type_after_colon(tr.slice(colon + 1, tr.length()));
+            }
+        }
+        // `for var_name in iter {` or `for idx, var_name in iter {`
+        if tr.starts_with("for ") and tr.contains(" in ") {
+            in_pos := tr.index_of(" in ");
+            lhs := tr.slice(4, in_pos).trim();
+            matched_for := lhs == var_name;
+            if !matched_for and lhs.contains(",") {
+                parts := lhs.split(",");
+                if parts.length() == 2 and parts[1].trim() == var_name {
+                    matched_for = true;
+                }
+            }
+            if matched_for {
+                iter_s := tr.slice(in_pos + 4, tr.length()).trim();
+                lb := iter_s.index_of("{");
+                if lb >= 0 { iter_s = iter_s.slice(0, lb).trim(); }
+                if iter_s.contains("..") { return "Int"; }
+                iter_ty := infer_expr_raw_type(uri, text, i - 1, iter_s, depth + 1);
+                return elem_type_of(iter_ty);
             }
         }
         pat_hdr := strip_pat_header_prefix_(tr);
@@ -1066,33 +1368,12 @@ fn find_local_type(uri: String, text: String, line: Int, var_name: String) Strin
                 if and_i > 0 { prhs = prhs.slice(0, and_i).trim(); }
                 lb_i := prhs.index_of("{");
                 if lb_i > 0 { prhs = prhs.slice(0, lb_i).trim(); }
-                op_i := prhs.index_of("(");
-                if op_i > 0 {
-                    callee := strip_generics(prhs.slice(0, op_i).trim());
-                    csym_opt := find_symbol_exact(uri, callee);
-                    if csym_opt == null and callee.contains(".") {
-                        dot_p := callee.index_of(".");
-                        if dot_p > 0 {
-                            r_part := callee.slice(0, dot_p).trim();
-                            m_part := callee.slice(dot_p + 1, callee.length()).trim();
-                            r_ty := find_local_type(uri, text, i - 1, r_part);
-                            if r_ty != "" {
-                                csym_opt = find_symbol_method(uri, r_ty, m_part);
-                            }
-                        }
-                    }
-                    if csym_opt != null {
-                        cs := unwrap_sym(csym_opt);
-                        rp := cs.detail.index_of(")");
-                        if rp > 0 and rp + 1 < cs.detail.length() {
-                            return unwrap_pat_result_ty_(cs.detail.slice(rp + 1, cs.detail.length()));
-                        }
-                    }
-                } else {
-                    inner_ty := find_local_type(uri, text, i - 1, prhs);
-                    if inner_ty != "" {
-                        return unwrap_pat_result_ty_(inner_ty);
-                    }
+                raw_t := infer_expr_raw_type(uri, text, i - 1, prhs, depth + 1);
+                if raw_t != "" {
+                    if raw_t.starts_with("?") { return raw_t.slice(1, raw_t.length()).trim(); }
+                    bang := raw_t.index_of("!");
+                    if bang > 0 { return raw_t.slice(0, bang).trim(); }
+                    return raw_t;
                 }
             }
         }
@@ -1100,56 +1381,39 @@ fn find_local_type(uri: String, text: String, line: Int, var_name: String) Strin
             eq := tr.index_of(":=");
             if eq >= 0 {
                 rhs := tr.slice(eq + 2, tr.length()).trim();
-                if rhs.starts_with("try ") { rhs = rhs.slice(4, rhs.length()).trim(); }
-                if rhs.starts_with("[") and !rhs.contains(";") { return "List"; }
-                if rhs.starts_with("\"") { return "String"; }
-                if rhs.starts_with("'") { return "Char"; }
-                if rhs.starts_with("b'") { return "u8"; }
-                if rhs == "true" or rhs == "false" or rhs.starts_with("true;") or rhs.starts_with("false;") { return "Bool"; }
-                if rhs.starts_with("Ref::new") { return "Ref"; }
-                if rhs.contains(".as_slice(") or rhs.contains(".view(") { return "Slice"; }
-                op := rhs.index_of("(");
-                if op > 0 {
-                    callee := strip_generics(rhs.slice(0, op).trim());
-                    csym_opt := find_symbol_exact(uri, callee);
-                    if csym_opt == null and callee.contains(".") {
-                        dot_p := callee.index_of(".");
-                        if dot_p > 0 {
-                            r_part := callee.slice(0, dot_p).trim();
-                            if r_part.ends_with("?") {
-                                r_part = r_part.slice(0, r_part.length() - 1).trim();
-                            }
-                            m_part := callee.slice(dot_p + 1, callee.length()).trim();
-                            r_ty := find_local_type(uri, text, i - 1, r_part);
-                            if r_ty != "" {
-                                csym_opt = find_symbol_method(uri, r_ty, m_part);
-                            }
-                        }
-                    }
-                    if csym_opt != null {
-                        cs := unwrap_sym(csym_opt);
-                        rp := cs.detail.index_of(")");
-                        if rp > 0 and rp + 1 < cs.detail.length() {
-                            return clean_return_type(cs.detail.slice(rp + 1, cs.detail.length()));
-                        }
-                    }
-                }
+                return infer_expr_raw_type(uri, text, i - 1, rhs, depth + 1);
             }
         }
         if tr.starts_with("fn ") or tr.starts_with("private fn ") or tr.starts_with("public fn ") or tr.starts_with("macro fn ") {
+            if var_name == "self" {
+                fn_pos := tr.index_of("fn ");
+                if fn_pos >= 0 {
+                    after_fn := tr.slice(fn_pos + 3, tr.length()).trim();
+                    cc := after_fn.index_of("::");
+                    op := after_fn.index_of("(");
+                    if cc > 0 and (op < 0 or cc < op) {
+                        return strip_generics(after_fn.slice(0, cc).trim());
+                    }
+                }
+            }
             p1 := tr.index_of("(" + var_name + ":");
             if p1 >= 0 {
-                return clean_return_type(extract_type_after_colon(tr.slice(p1 + var_name.length() + 2, tr.length())));
+                return extract_type_after_colon(tr.slice(p1 + var_name.length() + 2, tr.length()));
             }
             p2 := tr.index_of(", " + var_name + ":");
             if p2 >= 0 {
-                return clean_return_type(extract_type_after_colon(tr.slice(p2 + var_name.length() + 3, tr.length())));
+                return extract_type_after_colon(tr.slice(p2 + var_name.length() + 3, tr.length()));
             }
             break;
         }
         i = i - 1;
     }
     return "";
+}
+
+fn find_local_type(uri: String, text: String, line: Int, var_name: String) String {
+    if var_name == "" or var_name == "." { return ""; }
+    return clean_return_type(infer_expr_raw_type(uri, text, line, var_name, 0));
 }
 
 fn collect_fields_recursive(ty: String, out: [LspSym], visited_tys: Map[String, Bool]) {
@@ -1358,12 +1622,13 @@ fn handle_completion(id: Json, params: Json) {
             }
         }
 
-        // 2. Dot completion: `receiver.prefix`
+        // 2. Dot completion: `receiver.prefix` or struct literal `.field`
         if ws >= 1 and ln.byte_at(ws - 1) == 46 { // '.'
             re := ws - 1;
             rs := re;
             while rs > 0 and is_word_byte(ln.byte_at(rs - 1)) { rs -= 1; }
             recv_ty := "";
+            is_struct_lit_field := false;
             if rs < re {
                 recv_name := ln.slice(rs, re);
                 recv_ty = find_local_type(uri, text, line, recv_name);
@@ -1371,6 +1636,53 @@ fn handle_completion(id: Json, params: Json) {
                 recv_ty = "String";
             } else if re > 0 and ln.byte_at(re - 1) == 93 {
                 recv_ty = "List";
+            } else {
+                // Check enclosing typed struct literal: `TypeName{ .field` or `TypeName[T]{ .a = 1, .`
+                scan := re - 1;
+                brace_d := 0;
+                open_b := -1;
+                while scan >= 0 {
+                    cb := ln.byte_at(scan);
+                    if cb == 125 { brace_d += 1; } // '}'
+                    else if cb == 123 { // '{'
+                        if brace_d == 0 { open_b = scan; break; }
+                        brace_d -= 1;
+                    }
+                    scan -= 1;
+                }
+                if open_b > 0 {
+                    before_b := ln.slice(0, open_b).trim();
+                    // Strip trailing `[TypeArgs]` if generic
+                    if before_b.ends_with("]") {
+                        bd := 0;
+                        ob := -1;
+                        bj := before_b.length() - 1;
+                        while bj >= 0 {
+                            if before_b.byte_at(bj) == 93 { bd += 1; }
+                            else if before_b.byte_at(bj) == 91 {
+                                bd -= 1;
+                                if bd == 0 { ob = bj; break; }
+                            }
+                            bj -= 1;
+                        }
+                        if ob > 0 { before_b = before_b.slice(0, ob).trim(); }
+                    }
+                    ts := before_b.length();
+                    while ts > 0 and is_word_byte(before_b.byte_at(ts - 1)) { ts -= 1; }
+                    if ts < before_b.length() {
+                        cand := before_b.slice(ts, before_b.length());
+                        if g_type_fields.has(cand) {
+                            recv_ty = cand;
+                            is_struct_lit_field = true;
+                        }
+                    }
+                }
+                if recv_ty == "" {
+                    dr := dot_receiver_at(text, line, ws);
+                    if dr != "" {
+                        recv_ty = clean_return_type(infer_expr_raw_type(uri, text, line, dr, 0));
+                    }
+                }
             }
 
             if recv_ty != "" {
@@ -1383,6 +1695,10 @@ fn handle_completion(id: Json, params: Json) {
                         items.append(make_comp_item_doc(f.name, 5, f.detail, f.doc));
                         seen.set(f.name, true);
                     }
+                }
+                if is_struct_lit_field {
+                    send_response(id, Json::Arr(items));
+                    return;
                 }
                 // Methods: `RecvType::method`
                 mprefix := recv_ty + "::";
@@ -1484,6 +1800,96 @@ fn handle_doc_symbols(id: Json, params: Json) {
     send_response(id, Json::Arr(out));
 }
 
+fn enclosing_variant_decl_at(text: String, line: Int, col: Int, w: String) String {
+    if w == "" or w.contains("::") { return ""; }
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    if line < 0 or line >= lines.length() { return ""; }
+
+    cur_block_kind := "";
+    cur_block_name := "";
+    block_depth := 0;
+    for i in 0..line {
+        raw := lines[i];
+        tr := raw.trim();
+        if tr == "" or tr.starts_with("//") { continue; }
+        if cur_block_kind != "" {
+            for j in 0..raw.length() {
+                c := raw[j];
+                if c == "{" { block_depth += 1; }
+                else if c == "}" { block_depth -= 1; }
+            }
+            if block_depth <= 0 {
+                cur_block_kind = "";
+                cur_block_name = "";
+                block_depth = 0;
+            }
+            continue;
+        }
+        work := tr;
+        if work.starts_with("private ") { work = work.slice(8, work.length()).trim(); }
+        else if work.starts_with("public ") { work = work.slice(7, work.length()).trim(); }
+        if work.contains(":: enum") {
+            nm := strip_generics(extract_name_before(work, "::"));
+            if nm != "" and work.contains("{") {
+                cur_block_kind = "enum";
+                cur_block_name = nm;
+                block_depth = 0;
+                for j in 0..raw.length() {
+                    if raw[j] == "{" { block_depth += 1; }
+                    else if raw[j] == "}" { block_depth -= 1; }
+                }
+                if block_depth <= 0 {
+                    cur_block_kind = "";
+                    cur_block_name = "";
+                    block_depth = 0;
+                }
+            }
+        } else if work.contains(":: union") {
+            nm := strip_generics(extract_name_before(work, "::"));
+            if nm != "" and work.contains("{") {
+                cur_block_kind = "union";
+                cur_block_name = nm;
+                block_depth = 0;
+                for j in 0..raw.length() {
+                    if raw[j] == "{" { block_depth += 1; }
+                    else if raw[j] == "}" { block_depth -= 1; }
+                }
+                if block_depth <= 0 {
+                    cur_block_kind = "";
+                    cur_block_name = "";
+                    block_depth = 0;
+                }
+            }
+        }
+    }
+
+    if cur_block_kind == "" or cur_block_name == "" or block_depth <= 0 {
+        return "";
+    }
+    raw_ln := lines[line];
+    tr := raw_ln.trim();
+    if tr == "" or tr.starts_with("//") or tr.starts_with("}") { return ""; }
+
+    // Ensure cursor is on the variant tag itself, not inside payload `(...)` or after `=`
+    par_pos := raw_ln.index_of("(");
+    if par_pos >= 0 and col >= par_pos { return ""; }
+    eq_pos := raw_ln.index_of("=");
+    if eq_pos >= 0 and col >= eq_pos { return ""; }
+
+    vnm := tr;
+    comma_v := vnm.index_of(",");
+    if comma_v >= 0 { vnm = vnm.slice(0, comma_v).trim(); }
+    eq_v := vnm.index_of("=");
+    if eq_v >= 0 { vnm = vnm.slice(0, eq_v).trim(); }
+    par_v := vnm.index_of("(");
+    if par_v >= 0 { vnm = vnm.slice(0, par_v).trim(); }
+    if vnm == w {
+        return cur_block_name + "::" + vnm;
+    }
+    return "";
+}
+
 fn handle_hover(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
@@ -1495,8 +1901,17 @@ fn handle_hover(id: Json, params: Json) {
         return;
     }
 
-    doc := builtin_hover(w);
-    if doc == "" {
+    doc := "";
+    decl_var := enclosing_variant_decl_at(text, line, ch, w);
+    if decl_var != "" {
+        vsym_opt := find_symbol_exact(uri, decl_var);
+        if vsym_opt != null {
+            doc = format_sym_hover(unwrap_sym(vsym_opt));
+        }
+    } else {
+        doc = builtin_hover(w);
+    }
+    if doc == "" and decl_var == "" {
         recv := dot_receiver_at(text, line, ch);
         if recv != "" {
             recv_ty := find_local_type(uri, text, line, recv);
@@ -1519,13 +1934,13 @@ fn handle_hover(id: Json, params: Json) {
             }
         }
     }
-    if doc == "" {
+    if doc == "" and decl_var == "" {
         sym_opt := find_symbol_any(uri, w);
         if sym_opt != null {
             doc = format_sym_hover(unwrap_sym(sym_opt));
         }
     }
-    if doc == "" {
+    if doc == "" and decl_var == "" {
         for lv in collect_local_vars(text, line) {
             if lv.name == w {
                 doc = "```she\n" + lv.detail + "\n```\n\n" + lv.doc;
@@ -1825,6 +2240,21 @@ fn handle_definition(id: Json, params: Json) {
 
     w := word_at(text, line, ch);
     if w == "" {
+        send_response(id, Json::Null);
+        return;
+    }
+
+    decl_var := enclosing_variant_decl_at(text, line, ch, w);
+    if decl_var != "" {
+        vsym_opt := find_symbol_exact(uri, decl_var);
+        if vsym_opt != null {
+            s := unwrap_sym(vsym_opt);
+            lm := Map::new[String, Json]();
+            lm.set("uri", Json::Str(s.uri));
+            lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+            send_response(id, Json::Obj(lm));
+            return;
+        }
         send_response(id, Json::Null);
         return;
     }

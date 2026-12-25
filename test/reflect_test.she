@@ -36,6 +36,7 @@ Shape :: union {
     Label: String,
 }
 
+@[serde]
 User :: struct {
     @[json = "user_id", db = "pk_id"]
     id: Int,

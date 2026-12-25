@@ -132,12 +132,12 @@ fn List::reverse[T](xs: [T]) [T]
 
 _Defined at [`std/list.she:77`](https://github.com/jeromew21/she/blob/main/std/list.she#L77)_
 
-### `List::slice[T]`
+### `List::sub_list[T]`
 
-Returns a sub-list of `xs` from `start` (inclusive) to `end` (exclusive).
+Returns a copied sub-list of `xs` from `start` (inclusive) to `end` (exclusive).
 
 ```she
-fn List::slice[T](xs: [T], start: Int, end: Int) [T]
+fn List::sub_list[T](xs: [T], start: Int, end: Int) [T]
 ```
 
 _Defined at [`std/list.she:88`](https://github.com/jeromew21/she/blob/main/std/list.she#L88)_

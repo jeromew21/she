@@ -26,3 +26,15 @@ if unwrapped := b {
         println(pair.0 + pair.1);
     }
 }
+
+// Range patterns (`..=` inclusive, `..` half-open) on integers and Char:
+fn classify_char(c: Char) String {
+    return match c {
+        'a'..='z' => "lower",
+        'A'..='Z' => "upper",
+        '0'..='9' => "digit",
+        _         => "other",
+    };
+}
+
+println(classify_char('k'), classify_char('7'), classify_char('!'));

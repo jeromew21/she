@@ -63,7 +63,7 @@ println(buf.length(), buf[0] + buf[1]); // 4 30
 
 | Receiver | Expression | Return Type | Copies? | Mutations affect original? |
 | --- | --- | --- | --- | --- |
-| `[T]` (`list`) | `list[x..y]` | `[T]` | Yes (new list) | No |
+| `[T]` (`list`) | `list[x..y]` / `list.sub_list(x, y)` | `[T]` | Yes (new list) | No |
 | `[T]` (`list`) | `list.view(x, y)` / `list.as_slice()` | `Slice[T]` | No (zero-copy view) | Yes |
 | `[T; N]` (`arr`) | `arr[x..y]` | `[T]` | Yes (new list) | No |
 | `[T; N]` (`arr`) | `arr.view(x, y)` / `arr.as_slice()` | — | Not allowed (box with `Ref::new` first) | — |

@@ -9,7 +9,7 @@ rand_state := 88172645463325252;
 private fn rand_lshr(x: Int, k: Int) Int {
     if k <= 0 { return x; }
     if k >= 64 { return 0; }
-    mask := 9223372036854775807 >> (k - 1);
+    mask := 0x7FFF_FFFF_FFFF_FFFF >> (k - 1);
     return (x >> k) & mask;
 }
 
@@ -19,7 +19,7 @@ fn Rand::seed(s: Int) {
     z := s + -7046029254386353131;
     z = (z ^ rand_lshr(z, 30)) * -4658895280553007687;
     z = (z ^ rand_lshr(z, 27)) * -7723592293110705685;
-    z = z ^ rand_lshr(z, 31);
+    z ^= rand_lshr(z, 31);
     if z == 0 {
         z = 88172645463325252;
     }
@@ -36,9 +36,9 @@ fn Rand::next_int() Int {
     // xorshift64* returning non-negative 63-bit integer
     x := rand_state;
     if x == 0 { x = 88172645463325252; }
-    x = x ^ rand_lshr(x, 12);
-    x = x ^ (x << 25);
-    x = x ^ rand_lshr(x, 27);
+    x ^= rand_lshr(x, 12);
+    x ^= x << 25;
+    x ^= rand_lshr(x, 27);
     rand_state = x;
     res := x * 2685821657736338717;
     return rand_lshr(res, 1);
@@ -56,7 +56,7 @@ fn Rand::next_int() Int {
 fn Rand::range(lo: Int, hi: Int) Int {
     if hi <= lo { return lo; }
     span := hi - lo;
-    max_v: const = 9223372036854775807;
+    max_v: const = 0x7FFF_FFFF_FFFF_FFFF;
     rem := max_v - (max_v / span) * span;
     limit := max_v - rem;
     r := Rand::next_int();

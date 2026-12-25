@@ -4,6 +4,7 @@ import "std/list.she";
 import "std/str.she";
 import "std/fs.she";
 
+@[serde]
 Vec2 :: struct {
     x: Double,
     y: Double,
@@ -20,6 +21,7 @@ Mode :: enum {
     Done,
 }
 
+@[serde]
 Item :: struct {
     name: String,
     qty: Int,
@@ -28,6 +30,7 @@ Item :: struct {
     cached_label: String = "keep-me",
 }
 
+@[serde]
 SaveState :: struct {
     turn: Int,
     ratio: Double,

@@ -122,6 +122,8 @@ union_map := Map::new[String, Int]();
 enum_map := Map::new[String, Int]();
 distinct_map := Map::new[String, Int]();
 interface_map := Map::new[String, Int]();
+type_alias_map := Map::new[String, Int]();
+alias_resolving_stack: [String] = [];
 global_sym_map := Map::new[String, Int]();
 gen_struct_map := Map::new[String, Int]();
 gen_union_map := Map::new[String, Int]();
@@ -148,6 +150,7 @@ an_err_count := 0;
 an_cur_file := "";
 an_cur_ret_ty := 0;
 an_loop_depth := 0;
+an_loop_labels: [String] = [];
 an_defer_depth := 0;
 an_gen_depth := 0;
 
@@ -248,15 +251,14 @@ fn edit_distance(a: String, b: String) Int {
     if lb == 0 { return la; }
     if la > 32 or lb > 32 { return 999; }
     prev: [Int] = [];
-    for j in 0..(lb + 1) {
+    for j in 0..=lb {
         prev.append(j);
     }
-    for i in 1..(la + 1) {
+    for i in 1..=la {
         cur: [Int] = [i];
         ca := a.byte_at(i - 1);
-        for j in 1..(lb + 1) {
-            cost := 1;
-            if ca == b.byte_at(j - 1) { cost = 0; }
+        for j in 1..=lb {
+            cost := if ca == b.byte_at(j - 1) { 0 } else { 1 };
             d1 := prev[j] + 1;
             d2 := cur[j - 1] + 1;
             d3 := prev[j - 1] + cost;
@@ -680,6 +682,21 @@ fn find_gen_union(name: String) Int {
     g_lookup_tmp = -1;
     set_lookup_tmp?(opt);
     return g_lookup_tmp;
+}
+
+fn find_type_alias(name: String) Int {
+    opt := type_alias_map.get(name);
+    if opt == null { return -1; }
+    g_lookup_tmp = -1;
+    set_lookup_tmp?(opt);
+    return g_lookup_tmp;
+}
+
+fn is_resolving_alias(name: String) Bool {
+    for rn in alias_resolving_stack {
+        if rn == name { return true; }
+    }
+    return false;
 }
 
 fn find_gen_fn(name: String) Int {
@@ -1109,6 +1126,116 @@ fn an_type_mismatch_err(rhs_nid: Int, msg: String, expected: Int, actual: Int, f
     an_type_mismatch_err_2(rhs_nid, msg, expected, actual, "", -1, fallback_help);
 }
 
+fn an_has_json_attr(tag_raw: String) Bool {
+    if tag_raw.length() == 0 { return false; }
+    for entry in tag_raw.split("\n") {
+        tab := entry.index_of("\t");
+        if tab > 0 and entry.slice(0, tab) == "json" {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn an_is_json_skip(tag_raw: String) Bool {
+    if tag_raw.length() == 0 { return false; }
+    for entry in tag_raw.split("\n") {
+        tab := entry.index_of("\t");
+        if tab > 0 {
+            k := entry.slice(0, tab);
+            v := entry.slice(tab + 1, entry.length());
+            if k == "json_skip" or (k == "json" and v == "-") { return true; }
+        }
+    }
+    return false;
+}
+
+fn validate_json_serializable(nid: Int, tid: Int, opt_in_only: Bool, path: String, visited: Map[Int, Bool]) Bool {
+    if tid < 0 or tid == TY_ERROR or tid == TY_ANY { return true; }
+    if visited.has(tid) { return true; }
+    t := types[tid];
+    tk := t.kind;
+    if tk == TKIND_INT or tk == TKIND_DOUBLE or tk == TKIND_BOOL or tk == TKIND_STRING or tk == TKIND_CHAR or tk == TKIND_F32 or tk == TKIND_U8 or tk == TKIND_U16 or tk == TKIND_U32 or tk == TKIND_I32 or tk == TKIND_ENUM {
+        return true;
+    }
+    if tk == TKIND_OPT or tk == TKIND_LIST or tk == TKIND_ARRAY or tk == TKIND_SLICE or tk == TKIND_REF or tk == TKIND_DISTINCT {
+        visited.set(tid, true);
+        return validate_json_serializable(nid, t.elem_ty, opt_in_only, path, visited);
+    }
+    if tk == TKIND_TUPLE {
+        visited.set(tid, true);
+        ok := true;
+        for i, pt in t.parts {
+            sub := String::from_int(i);
+            if path != "" { sub = path + "." + sub; }
+            if !validate_json_serializable(nid, pt, opt_in_only, sub, visited) {
+                ok = false;
+            }
+        }
+        return ok;
+    }
+    if tk == TKIND_UNION {
+        visited.set(tid, true);
+        un := unions[t.ref_id];
+        ok := true;
+        for vi, vt in un.variant_types {
+            if vt >= 0 and vt != TY_VOID {
+                sub := un.name + "::" + un.variant_names[vi];
+                if path != "" { sub = path + "." + sub; }
+                if !validate_json_serializable(nid, vt, opt_in_only, sub, visited) {
+                    ok = false;
+                }
+            }
+        }
+        return ok;
+    }
+    if tk == TKIND_STRUCT {
+        visited.set(tid, true);
+        st := structs[t.ref_id];
+        if st.gen_base == "Map" and st.type_args.length() == 2 {
+            if st.type_args[0] != TY_STRING {
+                msg := "cannot serialize `" + t.name + "` to JSON: JSON object keys must be `String`";
+                if path != "" {
+                    msg = "cannot serialize field `" + path + "` of type `" + t.name + "` to JSON: JSON object keys must be `String`";
+                }
+                an_error_node(nid, msg, "non-String map key", "use `Map[String, V]` for JSON objects, or exclude the field with `@[json_skip]`");
+                return false;
+            }
+            return validate_json_serializable(nid, st.type_args[1], opt_in_only, path, visited);
+        }
+        if st.gen_base == "Channel" or st.gen_base == "Mutex" or st.gen_base == "RwLock" or st.gen_base == "Task" or st.name == "AtomicInt" or st.name == "WaitGroup" {
+            msg := "cannot serialize type `" + t.name + "` to JSON";
+            if path != "" {
+                msg = "cannot serialize field `" + path + "` of type `" + t.name + "` to JSON";
+            }
+            an_error_node(nid, msg, "unsupported JSON type", "concurrency primitives cannot be serialized to JSON; exclude with `@[json_skip]`");
+            return false;
+        }
+        include_all := !opt_in_only or an_has_json_attr(st.attrs);
+        ok := true;
+        for i, ft in st.field_types {
+            ftag := "";
+            if i < st.field_tags.length() { ftag = st.field_tags[i]; }
+            if (include_all or an_has_json_attr(ftag)) and !an_is_json_skip(ftag) {
+                sub := st.field_names[i];
+                if path != "" { sub = path + "." + sub; }
+                if !validate_json_serializable(nid, ft, opt_in_only, sub, visited) {
+                    ok = false;
+                }
+            }
+        }
+        return ok;
+    }
+    msg := "cannot serialize type `" + t.name + "` to JSON";
+    help := "JSON only supports data types (primitives, structs, enums, unions, tuples, lists, arrays, slices, optionals, distinct types, Ref, and Map[String, V])";
+    if path != "" {
+        msg = "cannot serialize field `" + path + "` of type `" + t.name + "` to JSON";
+        help = "remove `@[json]` or exclude this field with `@[json_skip]`";
+    }
+    an_error_node(nid, msg, "unsupported JSON type", help);
+    return false;
+}
+
 fn validate_fmt_call(nid: Int, fmt_nid: Int, children: [Int]) {
     fmt := ast_nodes[fmt_nid].text_val;
     n := fmt.length();
@@ -1198,8 +1325,8 @@ fn validate_fmt_call(nid: Int, fmt_nid: Int, children: [Int]) {
             continue;
         }
         if is_v {
-            if aty != TY_INT and aty != TY_DOUBLE and aty != TY_BOOL and aty != TY_STRING and aty != TY_CHAR {
-                an_error_2(arg_nid, "unsupported argument type for `%v`", "found `" + types[aty].name + "`", "format string here:", fmt_nid, "`%v` supports `Int`, `Double`, `Bool`, `Char`, and `String`");
+            if aty == TY_VOID {
+                an_error_2(arg_nid, "unsupported argument type for `%v`", "found `Void`", "format string here:", fmt_nid, "`%v` requires a non-`Void` value");
             }
         } else if exp_ty == TY_CHAR {
             if aty != TY_CHAR and aty != TY_U8 {
@@ -1687,6 +1814,10 @@ fn register_all_builtins() {
     register_builtin("__builtin_gc_count", [], TY_INT);
     register_builtin("__builtin_hash_of", [TY_ANY], TY_INT);
     register_builtin("__builtin_reflect_type_name", [], TY_STRING);
+    register_builtin("__builtin_reflect_type_kind", [], TY_STRING);
+    register_builtin("__builtin_reflect_elem_type", [], TY_STRING);
+    register_builtin("__builtin_reflect_array_len", [], TY_INT);
+    register_builtin("__builtin_reflect_debug_str", [TY_ANY, TY_BOOL], TY_STRING);
     register_builtin("__builtin_reflect_type_attrs", [], TY_STRING);
     register_builtin("__builtin_reflect_enum_count", [], TY_INT);
     register_builtin("__builtin_reflect_enum_variant_name", [TY_INT], TY_STRING);
@@ -2059,12 +2190,34 @@ fn resolve_type_node(nid: Int) Int {
                             base = type_for_union(uid);
                         }
                     } else {
-                        if find_struct(nm) >= 0 or find_union(nm) >= 0 or find_enum(nm) >= 0 or find_distinct(nm) >= 0 or find_interface(nm) >= 0 {
-                            an_error_node(nid, "type `" + nm + "` is not generic", "unexpected type arguments", "remove `[...]`");
+                        taid := find_type_alias(nm);
+                        if taid >= 0 {
+                            adef := ast_nodes[taid];
+                            if adef.type_params.length() == 0 {
+                                an_error_2(nid, "type alias `" + nm + "` is not generic", "unexpected type arguments", "defined here:", taid, "remove `[...]`");
+                                return TY_ERROR;
+                            }
+                            if targs.length() != adef.type_params.length() {
+                                an_error_2(nid, "wrong number of type arguments for `" + nm + "`", "expected " + String::from_int(adef.type_params.length()) + " type argument(s), found " + String::from_int(targs.length()), "defined here:", taid, "");
+                                return TY_ERROR;
+                            }
+                            if is_resolving_alias(nm) {
+                                an_error_node(nid, "cyclic type alias `" + nm + "`", "type alias refers to itself", "");
+                                return TY_ERROR;
+                            }
+                            alias_resolving_stack.append(nm);
+                            push_type_params(adef.type_params, targs);
+                            base = resolve_type_node(adef.a);
+                            pop_type_params();
+                            List::delete(alias_resolving_stack, alias_resolving_stack.length() - 1);
                         } else {
-                            an_error_node(nid, "unknown generic type `" + nm + "`", "type not found", suggest_type_name(nm));
+                            if find_struct(nm) >= 0 or find_union(nm) >= 0 or find_enum(nm) >= 0 or find_distinct(nm) >= 0 or find_interface(nm) >= 0 {
+                                an_error_node(nid, "type `" + nm + "` is not generic", "unexpected type arguments", "remove `[...]`");
+                            } else {
+                                an_error_node(nid, "unknown generic type `" + nm + "`", "type not found", suggest_type_name(nm));
+                            }
+                            return TY_ERROR;
                         }
-                        return TY_ERROR;
                     }
                 }
                 }
@@ -2097,18 +2250,34 @@ fn resolve_type_node(nid: Int) Int {
                             } else if nm == "Ast" or nm == "Expr" or nm == "Stmt" {
                                 base = TY_INT;
                             } else {
-                                gsid := find_gen_struct(nm);
-                                guid := find_gen_union(nm);
-                                if gsid >= 0 {
-                                    gdef := ast_nodes[gsid];
-                                    an_error_2(nid, "generic type `" + nm + "` requires " + String::from_int(gdef.type_params.length()) + " type argument(s)", "missing type arguments", "defined here:", gsid, "add type arguments, e.g. `" + nm + "[...]`");
-                                } else if guid >= 0 {
-                                    gdef := ast_nodes[guid];
-                                    an_error_2(nid, "generic type `" + nm + "` requires " + String::from_int(gdef.type_params.length()) + " type argument(s)", "missing type arguments", "defined here:", guid, "add type arguments, e.g. `" + nm + "[...]`");
+                                taid := find_type_alias(nm);
+                                if taid >= 0 {
+                                    adef := ast_nodes[taid];
+                                    if adef.type_params.length() > 0 {
+                                        an_error_2(nid, "generic type alias `" + nm + "` requires " + String::from_int(adef.type_params.length()) + " type argument(s)", "missing type arguments", "defined here:", taid, "add type arguments, e.g. `" + nm + "[...]`");
+                                        return TY_ERROR;
+                                    }
+                                    if is_resolving_alias(nm) {
+                                        an_error_node(nid, "cyclic type alias `" + nm + "`", "type alias refers to itself", "");
+                                        return TY_ERROR;
+                                    }
+                                    alias_resolving_stack.append(nm);
+                                    base = resolve_type_node(adef.a);
+                                    List::delete(alias_resolving_stack, alias_resolving_stack.length() - 1);
                                 } else {
-                                    an_error_node(nid, "unknown type `" + nm + "`", "type not found", suggest_type_name(nm));
+                                    gsid := find_gen_struct(nm);
+                                    guid := find_gen_union(nm);
+                                    if gsid >= 0 {
+                                        gdef := ast_nodes[gsid];
+                                        an_error_2(nid, "generic type `" + nm + "` requires " + String::from_int(gdef.type_params.length()) + " type argument(s)", "missing type arguments", "defined here:", gsid, "add type arguments, e.g. `" + nm + "[...]`");
+                                    } else if guid >= 0 {
+                                        gdef := ast_nodes[guid];
+                                        an_error_2(nid, "generic type `" + nm + "` requires " + String::from_int(gdef.type_params.length()) + " type argument(s)", "missing type arguments", "defined here:", guid, "add type arguments, e.g. `" + nm + "[...]`");
+                                    } else {
+                                        an_error_node(nid, "unknown type `" + nm + "`", "type not found", suggest_type_name(nm));
+                                    }
+                                    return TY_ERROR;
                                 }
-                                return TY_ERROR;
                             }
                             }
                         }
@@ -2384,9 +2553,11 @@ fn instantiate_generic_fn(def_nid: Int, targs: [Int], call_nid: Int) Int {
 
     saved_ret := an_cur_ret_ty;
     saved_loop := an_loop_depth;
+    saved_labels := an_loop_labels;
     saved_defer := an_defer_depth;
     saved_file := an_cur_file;
     an_loop_depth = 0;
+    an_loop_labels = [];
     an_defer_depth = 0;
     prev_mod := cur_mod_idx;
     if !is_priv_gen {
@@ -2401,6 +2572,7 @@ fn instantiate_generic_fn(def_nid: Int, targs: [Int], call_nid: Int) Int {
     cur_mod_idx = prev_mod;
     an_cur_file = saved_file;
     an_defer_depth = saved_defer;
+    an_loop_labels = saved_labels;
     an_loop_depth = saved_loop;
     an_cur_ret_ty = saved_ret;
     scopes = saved_scopes;
@@ -3058,6 +3230,14 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
     }
     if k == NK_STRUCT_LIT {
         st_ty := expected_ty;
+        if node.a >= 0 {
+            tn := expr_to_type_node(node.a);
+            st_ty = resolve_type_node(tn);
+            if st_ty >= 0 and st_ty != TY_ERROR and types[st_ty].kind != TKIND_STRUCT {
+                an_error_node(node.a, "cannot construct struct literal for non-struct type `" + types[st_ty].name + "`", "expected a struct or cstruct type", "");
+                st_ty = TY_ERROR;
+            }
+        }
         if st_ty >= 0 and types[st_ty].kind == TKIND_OPT {
             st_ty = types[st_ty].elem_ty;
         }
@@ -3194,10 +3374,12 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     ty = TY_ERROR;
                 }
             } else {
-                if rt != TY_INT and rt != TY_ERROR {
-                    an_error_node(node.a, "`~` requires `Int` operand", "found `" + types[rt].name + "`", "");
+                if !is_int_like_ty(rt) and rt != TY_ERROR {
+                    an_error_node(node.a, "`~` requires an integer operand", "found `" + types[rt].name + "`", "");
+                    ty = TY_ERROR;
+                } else {
+                    ty = rt;
                 }
-                ty = TY_INT;
             }
         } else if node.op == OP_NEG and rt >= 0 and (types[rt].kind == TKIND_STRUCT or types[rt].kind == TKIND_DISTINCT) {
             op_sym := resolve_struct_op_sym(rt, "op_neg", -1, nid);
@@ -3311,15 +3493,21 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
             } else if node.op == OP_BIT_AND or node.op == OP_BIT_OR or node.op == OP_BIT_XOR or node.op == OP_SHL or node.op == OP_SHR {
                 if lt == rt and types[lt].kind == TKIND_DISTINCT and distincts[types[lt].ref_id].allow_arith and is_int_like_ty(distinct_root_ty(lt)) {
                     ty = lt;
-                } else {
-                    if (lt != TY_INT and lt != TY_ERROR) or (rt != TY_INT and rt != TY_ERROR) {
-                        bit_help := "";
-                        if lt == rt and types[lt].kind == TKIND_DISTINCT and !distincts[types[lt].ref_id].allow_arith {
-                            bit_help = "annotate `" + types[lt].name + "` with `@[arithmetic]` to enable bitwise operators";
-                        }
-                        an_error_node(nid, "bitwise operators require `Int` operands", "found `" + types[lt].name + "` and `" + types[rt].name + "`", bit_help);
+                } else if is_int_like_ty(lt) and is_int_like_ty(rt) {
+                    if node.op == OP_SHL or node.op == OP_SHR {
+                        ty = lt;
+                    } else if lt == TY_INT or rt == TY_INT {
+                        ty = TY_INT;
+                    } else {
+                        ty = lt;
                     }
-                    ty = TY_INT;
+                } else {
+                    bit_help := "";
+                    if lt == rt and types[lt].kind == TKIND_DISTINCT and !distincts[types[lt].ref_id].allow_arith {
+                        bit_help = "annotate `" + types[lt].name + "` with `@[arithmetic]` to enable bitwise operators";
+                    }
+                    an_error_node(nid, "bitwise operators require integer operands", "found `" + types[lt].name + "` and `" + types[rt].name + "`", bit_help);
+                    ty = TY_ERROR;
                 }
             } else if node.op == OP_ADD and (lt == TY_STRING or rt == TY_STRING) {
                 if (lt != TY_STRING and lt != TY_ERROR) or (rt != TY_STRING and rt != TY_ERROR) {
@@ -4482,6 +4670,13 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         csid := ast_nodes[callee_id].sym_id;
                         if csid >= 0 and syms[csid].is_builtin and syms[csid].name.starts_with("__builtin_reflect_") and node.children.length() > 0 {
                             ast_nodes[nid].d = ast_nodes[node.children[0]].type_id;
+                            if syms[csid].name == "__builtin_reflect_to_json" {
+                                jv_vis := Map::new[Int, Bool]();
+                                validate_json_serializable(nid, ast_nodes[nid].d, true, "", jv_vis);
+                            } else if syms[csid].name == "__builtin_reflect_to_json_all" {
+                                jv_vis := Map::new[Int, Bool]();
+                                validate_json_serializable(nid, ast_nodes[nid].d, false, "", jv_vis);
+                            }
                         }
                         if node.flag {
                             if node.children.length() == 0 {
@@ -4578,8 +4773,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 ty = TY_ERROR;
             } else if node.op != 0 {
                 ok_comp := false;
-                if is_int_like_ty(lt) and types_compatible(lt, rt) { ok_comp = true; }
-                if is_float_like_ty(lt) and is_float_like_ty(rt) and node.op != OP_MOD { ok_comp = true; }
+                is_bit_op := node.op == OP_BIT_AND or node.op == OP_BIT_OR or node.op == OP_BIT_XOR or node.op == OP_SHL or node.op == OP_SHR;
+                if is_int_like_ty(lt) and (types_compatible(lt, rt) or ((node.op == OP_SHL or node.op == OP_SHR) and is_int_like_ty(rt))) { ok_comp = true; }
+                if is_float_like_ty(lt) and is_float_like_ty(rt) and node.op != OP_MOD and !is_bit_op { ok_comp = true; }
                 if lt == TY_STRING and rt == TY_STRING and node.op == OP_ADD { ok_comp = true; }
                 if !ok_comp and lt >= 0 and (types[lt].kind == TKIND_STRUCT or types[lt].kind == TKIND_DISTINCT) {
                     mname := op_method_name(node.op);
@@ -4595,7 +4791,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     }
                     if !ok_comp and types[lt].kind == TKIND_DISTINCT and lt == rt and distincts[types[lt].ref_id].allow_arith {
                         dr := distinct_root_ty(lt);
-                        if is_int_like_ty(dr) or is_float_like_ty(dr) {
+                        if is_int_like_ty(dr) or (is_float_like_ty(dr) and !is_bit_op and node.op != OP_MOD) {
                             ok_comp = true;
                         }
                     }
@@ -4613,6 +4809,90 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     an_type_mismatch_err_2(node.b, "cannot assign `" + types[rt].name + "` to `" + types[lt].name + "`", lt, rt, "variable declared with type `" + types[lt].name + "` here:", lhs_decl, "");
                 }
                 ty = lt;
+            }
+        }
+    }
+
+    if k == NK_IF {
+        ty = analyze_if_expr(nid, expected_ty);
+    }
+    if k == NK_MAP_LIT {
+        gm_struct := find_gen_struct("Map");
+        gm_new := find_gen_fn("Map::new");
+        gm_set := find_gen_fn("Map::set");
+        if gm_struct < 0 or gm_new < 0 or gm_set < 0 {
+            an_error_node(nid, "`Map` literal requires `std/map`", "`Map` is not imported", "add `import \"std/map\";` at the top of the file");
+            ty = TY_ERROR;
+        } else {
+            kt := -1;
+            vt := -1;
+            map_err := false;
+            target_n := ast_nodes[node.a];
+            if target_n.kind == NK_SUBSCRIPT or target_n.type_args.length() > 0 {
+                mtn := expr_to_type_node(node.a);
+                mtargs := ast_nodes[mtn].type_args;
+                if mtargs.length() != 2 {
+                    an_error_node(node.a, "`Map` takes exactly 2 type arguments", "expected `Map[K, V]`", "");
+                    map_err = true;
+                } else {
+                    kt = resolve_type_node(mtargs[0]);
+                    vt = resolve_type_node(mtargs[1]);
+                    if kt == TY_ERROR or vt == TY_ERROR { map_err = true; }
+                }
+            } else if expected_ty >= 0 and types[expected_ty].kind == TKIND_STRUCT {
+                mst := structs[types[expected_ty].ref_id];
+                if mst.gen_base == "Map" and mst.type_args.length() == 2 {
+                    kt = mst.type_args[0];
+                    vt = mst.type_args[1];
+                }
+            }
+            npairs := node.children.length() / 2;
+            if npairs == 0 and (kt < 0 or vt < 0) and !map_err {
+                an_error_node(nid, "cannot infer key and value types for empty `Map{}` literal", "type arguments required", "specify types explicitly, e.g. `Map[String, Int]{}`");
+                map_err = true;
+            }
+            for pi in 0..npairs {
+                knid := node.children[pi * 2];
+                vnid := node.children[pi * 2 + 1];
+                kty := analyze_expr(knid, kt);
+                vty := analyze_expr(vnid, vt);
+                if kty == TY_ERROR or vty == TY_ERROR {
+                    map_err = true;
+                } else {
+                    if kt < 0 {
+                        if kty == TY_VOID or kty == TY_NULL {
+                            an_error_node(knid, "cannot infer `Map` key type from `" + types[kty].name + "`", "invalid key type", "specify `Map[K, V]{ ... }` explicitly");
+                            map_err = true;
+                        } else {
+                            kt = kty;
+                        }
+                    } else if !types_compatible(kt, kty) {
+                        an_type_mismatch_err(knid, "`Map` literal key type mismatch", kt, kty, "");
+                    }
+                    if vt < 0 {
+                        if vty == TY_VOID or vty == TY_NULL {
+                            an_error_node(vnid, "cannot infer `Map` value type from `" + types[vty].name + "`", "invalid value type", "specify `Map[K, V]{ ... }` explicitly");
+                            map_err = true;
+                        } else {
+                            vt = vty;
+                        }
+                    } else if !types_compatible(vt, vty) {
+                        an_type_mismatch_err(vnid, "`Map` literal value type mismatch", vt, vty, "");
+                    }
+                }
+            }
+            if map_err or kt < 0 or vt < 0 {
+                ty = TY_ERROR;
+            } else {
+                new_sid := instantiate_generic_fn(gm_new, [kt, vt], nid);
+                set_sid := instantiate_generic_fn(gm_set, [kt, vt], nid);
+                if new_sid < 0 or set_sid < 0 {
+                    ty = TY_ERROR;
+                } else {
+                    ast_nodes[nid].sym_id = new_sid;
+                    ast_nodes[nid].d = set_sid;
+                    ty = types[syms[new_sid].type_id].elem_ty;
+                }
             }
         }
     }
@@ -4938,6 +5218,26 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                         }
                         seen_lits.set(lk, true);
                     }
+                } else if pat.kind == NK_RANGE_PAT {
+                    lo_n := ast_nodes[pat.a];
+                    hi_n := ast_nodes[pat.b];
+                    if subj_ty == TY_CHAR {
+                        if lo_n.kind != NK_CHAR or hi_n.kind != NK_CHAR {
+                            an_error_node(pat_id, "range pattern on `Char` requires character bounds", "expected `'a'..='z'`", "");
+                        } else if (pat.flag and lo_n.int_val > hi_n.int_val) or (!pat.flag and lo_n.int_val >= hi_n.int_val) {
+                            an_error_node(pat_id, "empty character range pattern", "lower bound exceeds upper bound", "");
+                        }
+                    } else if is_int_like_ty(subj_ty) {
+                        lo_ok := lo_n.kind == NK_INT or lo_n.kind == NK_BYTE;
+                        hi_ok := hi_n.kind == NK_INT or hi_n.kind == NK_BYTE;
+                        if !lo_ok or !hi_ok {
+                            an_error_node(pat_id, "range pattern on `" + types[subj_ty].name + "` requires integer bounds", "expected integer literals", "");
+                        } else if (pat.flag and lo_n.int_val > hi_n.int_val) or (!pat.flag and lo_n.int_val >= hi_n.int_val) {
+                            an_error_node(pat_id, "empty integer range pattern", "lower bound exceeds upper bound", "");
+                        }
+                    } else {
+                        an_error_node(pat_id, "range pattern is only supported on integer types and `Char`", "found `" + types[subj_ty].name + "`", "");
+                    }
                 } else if pat.kind == NK_BOOL {
                     if !is_bool {
                         an_error_node(pat_id, "boolean pattern in `match` on `" + types[subj_ty].name + "`", "type mismatch", "");
@@ -4996,7 +5296,105 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
     return TY_VOID;
 }
 
+fn analyze_block_as_expr(blk_id: Int, expected_ty: Int) Int {
+    if blk_id < 0 { return TY_VOID; }
+    bk := ast_nodes[blk_id].kind;
+    if bk == NK_IF {
+        ast_nodes[blk_id].flag2 = true;
+        return analyze_if_expr(blk_id, expected_ty);
+    }
+    if bk != NK_BLOCK {
+        if stmt_diverges(blk_id) {
+            analyze_stmt(blk_id);
+            return TY_VOID;
+        }
+        return analyze_expr(blk_id, expected_ty);
+    }
+    push_scope();
+    kids := ast_nodes[blk_id].children;
+    if kids.length() == 0 {
+        pop_scope();
+        ast_nodes[blk_id].type_id = TY_VOID;
+        return TY_VOID;
+    }
+    for i in 0..(kids.length() - 1) {
+        analyze_stmt(kids[i]);
+    }
+    last_id := kids[kids.length() - 1];
+    lk := ast_nodes[last_id].kind;
+    res := TY_VOID;
+    if stmt_diverges(last_id) or lk == NK_DECL or lk == NK_WHILE or lk == NK_FOR_EACH or lk == NK_DEFER or lk == NK_FN {
+        analyze_stmt(last_id);
+        res = TY_VOID;
+    } else {
+        if lk == NK_IF {
+            ast_nodes[last_id].flag2 = true;
+        }
+        res = analyze_expr(last_id, expected_ty);
+    }
+    pop_scope();
+    ast_nodes[blk_id].type_id = res;
+    return res;
+}
+
+fn reconcile_if_branch_types(then_id: Int, else_id: Int, t_ty: Int, e_ty: Int, expected_ty: Int) Int {
+    t_div := stmt_diverges(then_id);
+    e_div := stmt_diverges(else_id);
+    if t_div and e_div {
+        if expected_ty >= 0 { return expected_ty; }
+        return TY_VOID;
+    }
+    if t_div { return e_ty; }
+    if e_div { return t_ty; }
+    if t_ty == TY_ERROR or e_ty == TY_ERROR { return TY_ERROR; }
+    if types_compatible(t_ty, e_ty) { return t_ty; }
+    if types_compatible(e_ty, t_ty) { return e_ty; }
+    an_type_mismatch_err_2(else_id, "`if` expression branch type mismatch", t_ty, e_ty, "`then` branch has type `" + types[t_ty].name + "`:", then_id, "both branches of an `if` expression must have compatible types");
+    return TY_ERROR;
+}
+
+fn analyze_if_expr(nid: Int, expected_ty: Int) Int {
+    node := ast_nodes[nid];
+    if node.c < 0 {
+        an_error_node(nid, "`if` expression requires an `else` branch", "missing `else` branch", "add `else { ... }` so both branches produce a value");
+        if node.flag {
+            analyze_if_pat_impl(nid, false, false, -1);
+        } else {
+            analyze_expr(node.a, TY_BOOL);
+            analyze_stmt(node.b);
+        }
+        ast_nodes[nid].type_id = TY_ERROR;
+        return TY_ERROR;
+    }
+    if node.flag {
+        res := analyze_if_pat_impl(nid, false, true, expected_ty);
+        ast_nodes[nid].type_id = res;
+        return res;
+    }
+    ct := analyze_expr(node.a, TY_BOOL);
+    if ct != TY_BOOL and ct != TY_ERROR {
+        cond_h := "";
+        if types[ct].kind == TKIND_OPT { cond_h = "check for `null` explicitly (e.g. `x != null`) or unwrap with `if v := x`"; }
+        else if is_int_like_ty(ct) { cond_h = "compare explicitly (e.g. `x != 0`)"; }
+        else if ct == TY_STRING { cond_h = "compare explicitly (e.g. `s != \"\"` or `s.length() > 0`)"; }
+        an_type_mismatch_err(node.a, "`if` condition must be `Bool`", TY_BOOL, ct, cond_h);
+    }
+    t_ty := analyze_block_as_expr(node.b, expected_ty);
+    e_exp := expected_ty;
+    if e_exp < 0 and !stmt_diverges(node.b) and t_ty != TY_ERROR and t_ty != TY_NULL and t_ty != TY_VOID {
+        e_exp = t_ty;
+    }
+    e_ty := analyze_block_as_expr(node.c, e_exp);
+    res := reconcile_if_branch_types(node.b, node.c, t_ty, e_ty, expected_ty);
+    ast_nodes[nid].type_id = res;
+    return res;
+}
+
 fn analyze_if_pat(nid: Int, is_while: Bool) {
+    analyze_if_pat_impl(nid, is_while, false, -1);
+}
+
+fn analyze_if_pat_impl(nid: Int, is_while: Bool, is_expr: Bool, expected_ty: Int) Int {
     node := ast_nodes[nid];
     subj_ty := analyze_expr(node.a, -1);
     push_scope();
@@ -5160,27 +5558,49 @@ fn analyze_if_pat(nid: Int, is_while: Bool) {
             an_type_mismatch_err(node.d, "pattern guard must be `Bool`", TY_BOOL, gt, "");
         }
     }
+    t_ty := TY_VOID;
     if is_while {
         an_loop_depth = an_loop_depth + 1;
+        an_loop_labels.append(node.attrs);
         analyze_stmt(node.b);
+        List::delete(an_loop_labels, an_loop_labels.length() - 1);
         an_loop_depth = an_loop_depth - 1;
+    } else if is_expr {
+        t_ty = analyze_block_as_expr(node.b, expected_ty);
     } else {
         analyze_stmt(node.b);
     }
     pop_scope();
+    e_ty := TY_VOID;
     if !is_while and node.c >= 0 {
+        e_exp := expected_ty;
+        if is_expr and e_exp < 0 and !stmt_diverges(node.b) and t_ty != TY_ERROR and t_ty != TY_NULL and t_ty != TY_VOID {
+            e_exp = t_ty;
+        }
         if node.text_val2 != "" and subj_ty >= 0 and types[subj_ty].kind == TKIND_RESULT and node.d < 0 {
             push_scope();
             if node.text_val2 != "_" {
                 esid := add_sym(node.text_val2, types[subj_ty].ref_id, false, false, false, false, nid);
                 ast_nodes[nid].cap_outer.append(esid);
             }
-            analyze_stmt(node.c);
+            if is_expr {
+                e_ty = analyze_block_as_expr(node.c, e_exp);
+            } else {
+                analyze_stmt(node.c);
+            }
             pop_scope();
         } else {
-            analyze_stmt(node.c);
+            if is_expr {
+                e_ty = analyze_block_as_expr(node.c, e_exp);
+            } else {
+                analyze_stmt(node.c);
+            }
         }
     }
+    if is_expr {
+        return reconcile_if_branch_types(node.b, node.c, t_ty, e_ty, expected_ty);
+    }
+    return TY_VOID;
 }
 
 fn analyze_stmt(nid: Int) {
@@ -5191,7 +5611,7 @@ fn analyze_stmt(nid: Int) {
     node := ast_nodes[nid];
     k := node.kind;
 
-    if k == NK_IMPORT or k == NK_STRUCT_DEF or k == NK_UNION_DEF or k == NK_ENUM_DEF or k == NK_DISTINCT_DEF or k == NK_INTERFACE_DEF {
+    if k == NK_IMPORT or k == NK_STRUCT_DEF or k == NK_UNION_DEF or k == NK_ENUM_DEF or k == NK_DISTINCT_DEF or k == NK_INTERFACE_DEF or k == NK_TYPE_ALIAS {
         if cur_fn_stack.length() > 0 {
             an_error_node(nid, "top-level declaration is not allowed inside a function", "move this declaration to top level", "");
         }
@@ -5202,6 +5622,14 @@ fn analyze_stmt(nid: Int) {
             an_error_node(nid, "`break`/`continue` is not allowed inside `defer`", "control flow cannot exit `defer`", "remove `break`/`continue` from the deferred statement");
         } else if an_loop_depth <= 0 {
             an_error_node(nid, "`break`/`continue` used outside of a loop", "not inside a loop", "`break` and `continue` can only be used inside `for` or `while` loops");
+        } else if node.text_val != "" {
+            found_lbl := false;
+            for ll in an_loop_labels {
+                if ll == node.text_val { found_lbl = true; }
+            }
+            if !found_lbl {
+                an_error_node(nid, "unknown loop label `" + node.text_val + "`", "no enclosing loop with this label", "label an enclosing loop with `" + node.text_val + ": for ...` or `" + node.text_val + ": while ...`");
+            }
         }
         return;
     }
@@ -5242,6 +5670,7 @@ fn analyze_stmt(nid: Int) {
         }
         saved_ret := an_cur_ret_ty;
         saved_loop := an_loop_depth;
+        saved_labels := an_loop_labels;
         saved_defer := an_defer_depth;
         saved_fn_name := ct_cur_fn;
         ct_cur_fn = node.text_val;
@@ -5251,6 +5680,7 @@ fn analyze_stmt(nid: Int) {
             an_cur_ret_ty = TY_ERROR;
         }
         an_loop_depth = 0;
+        an_loop_labels = [];
         an_defer_depth = 0;
         cur_fn_stack.append(nid);
         cur_fn_scope_base.append(scopes.length());
@@ -5280,6 +5710,7 @@ fn analyze_stmt(nid: Int) {
         pop_scope();
         List::delete(cur_fn_stack, cur_fn_stack.length() - 1);
         List::delete(cur_fn_scope_base, cur_fn_scope_base.length() - 1);
+        an_loop_labels = saved_labels;
         an_loop_depth = saved_loop;
         an_defer_depth = saved_defer;
         an_cur_ret_ty = saved_ret;
@@ -5440,7 +5871,9 @@ fn analyze_stmt(nid: Int) {
             an_type_mismatch_err(node.a, "`while` condition must be `Bool`", TY_BOOL, ct, cond_h);
         }
         an_loop_depth = an_loop_depth + 1;
+        an_loop_labels.append(node.attrs);
         analyze_stmt(node.b);
+        List::delete(an_loop_labels, an_loop_labels.length() - 1);
         an_loop_depth = an_loop_depth - 1;
         return;
     }
@@ -5501,7 +5934,9 @@ fn analyze_stmt(nid: Int) {
         ast_nodes[nid].sym_id = vsym;
         ast_nodes[nid].type_id = val_ty;
         an_loop_depth = an_loop_depth + 1;
+        an_loop_labels.append(node.attrs);
         analyze_stmt(node.c);
+        List::delete(an_loop_labels, an_loop_labels.length() - 1);
         an_loop_depth = an_loop_depth - 1;
         pop_scope();
         return;
@@ -5647,6 +6082,8 @@ fn analyze_modules(progs: [Int]) {
     enum_map = Map::new[String, Int]();
     distinct_map = Map::new[String, Int]();
     interface_map = Map::new[String, Int]();
+    type_alias_map = Map::new[String, Int]();
+    alias_resolving_stack = [];
     global_sym_map = Map::new[String, Int]();
     gen_struct_map = Map::new[String, Int]();
     gen_union_map = Map::new[String, Int]();
@@ -5671,6 +6108,7 @@ fn analyze_modules(progs: [Int]) {
     ct_had_error = false;
     an_cur_ret_ty = TY_VOID;
     an_loop_depth = 0;
+    an_loop_labels = [];
     an_defer_depth = 0;
     an_gen_depth = 0;
 
@@ -5737,6 +6175,11 @@ fn analyze_modules(progs: [Int]) {
                     interface_map.set(n.text_val, iid);
                 }
             }
+            if n.kind == NK_TYPE_ALIAS and n.type_params.length() == 0 {
+                alias_resolving_stack.append(n.text_val);
+                resolve_type_node(n.a);
+                List::delete(alias_resolving_stack, alias_resolving_stack.length() - 1);
+            }
             if n.kind == NK_DISTINCT_DEF {
                 if find_struct(n.text_val) >= 0 or find_union(n.text_val) >= 0 or find_enum(n.text_val) >= 0 or find_distinct(n.text_val) >= 0 or find_interface(n.text_val) >= 0 or find_gen_struct(n.text_val) >= 0 or find_gen_union(n.text_val) >= 0 {
                     an_error_node(nid, "redefinition of type `" + n.text_val + "`", "redefined here", "");
@@ -5751,6 +6194,20 @@ fn analyze_modules(progs: [Int]) {
                     };
                     distincts.append(di);
                     distinct_map.set(n.text_val, did);
+                }
+            }
+            if n.kind == NK_TYPE_ALIAS {
+                if find_struct(n.text_val) >= 0 or find_union(n.text_val) >= 0 or find_enum(n.text_val) >= 0 or find_distinct(n.text_val) >= 0 or find_interface(n.text_val) >= 0 or find_gen_struct(n.text_val) >= 0 or find_gen_union(n.text_val) >= 0 or find_type_alias(n.text_val) >= 0 {
+                    an_error_node(nid, "redefinition of type `" + n.text_val + "`", "redefined here", "");
+                } else {
+                    for ti, tp in n.type_params {
+                        for pti in 0..ti {
+                            if n.type_params[pti] == tp {
+                                an_error_node(nid, "duplicate type parameter `" + tp + "` in type alias `" + n.text_val + "`", "duplicate type parameter", "");
+                            }
+                        }
+                    }
+                    type_alias_map.set(n.text_val, nid);
                 }
             }
             if n.kind == NK_ENUM_DEF {
@@ -5810,6 +6267,11 @@ fn analyze_modules(progs: [Int]) {
                         }
                     }
                 }
+            }
+            if n.kind == NK_TYPE_ALIAS and n.type_params.length() == 0 {
+                alias_resolving_stack.append(n.text_val);
+                resolve_type_node(n.a);
+                List::delete(alias_resolving_stack, alias_resolving_stack.length() - 1);
             }
             if n.kind == NK_DISTINCT_DEF {
                 did := find_distinct(n.text_val);

@@ -163,16 +163,18 @@ Declarations (structs, struct fields, functions) may carry compile-time metadata
 | `@[unsafe]` | `fn` | Suppresses raw-pointer (`Ptr[T]`) safety warnings inside the function body. |
 | `@[arithmetic]` | `distinct` | Opts a numeric `distinct` type into same-type arithmetic, ordering, and bitwise operators. |
 
-User-defined attributes (such as `@[json]`, `@[json = "alias"]`, `@[required]`, `@[env = "PORT"]`) are preserved in reflection metadata and inspected by libraries.
+User-defined attributes (such as `@[json]`, `@[json = "alias"]`, `@[json_skip]`, `@[serde]`, `@[serde_skip]`, `@[secret]`, `@[debug_skip]`, `@[required]`, `@[env = "PORT"]`) are preserved in reflection metadata and inspected by the compiler and standard library.
 
-## 11.4 Reflection (`std/reflect.she`)
+## 11.4 Reflection (`std/reflect.she`) and Universal Debug Formatting
 
-`std/reflect.she` exposes struct field metadata, attributes, and enum/union variant information:
+`std/reflect.she` exposes compile-time type metadata across all `she` types:
 
-- `Reflect::of[T]()` returns a `TypeMeta` containing `name`, `fields: [FieldMeta]`, and `.has_attr(k)` / `.attr(k)`.
-- Each `FieldMeta` provides `name`, `type_name`, `.has_attr(k)`, and `.attr(k)`.
+- `Reflect::of[T]()` returns a `TypeMeta` containing `name`, `fields: [FieldMeta]` (for `struct`, `cstruct`, and tuples), and `.has_attr(k)` / `.attr(k)`.
+- `Reflect::type_kind[T]()` returns the type's kind (`"struct"`, `"cstruct"`, `"enum"`, `"union"`, `"tuple"`, `"list"`, `"array"`, `"slice"`, `"ref"`, `"ptr"`, `"optional"`, `"distinct"`, `"interface"`, `"fn"`, `"primitive"`).
+- `Reflect::elem_type[T]()` returns the inner/element type name for container, wrapper, and `distinct` types; `Reflect::array_len[T]()` returns `N` for `[T; N]`.
 - `Reflect::get_*` and `Reflect::set_*` read and write typed struct fields by field index.
 - `Reflect::enum_name(e)` and `Reflect::enum_variants[E]()` inspect enum values and variant lists.
+- `Reflect::debug_str(val)` / `Reflect::pretty_str(val)` (also exposed as `Fmt::debug(val)` / `Fmt::pretty(val)`, `%v` / `%#v`, and `print` / `println`) format any value in `she` syntax with zero opt-in, redacting `@[secret]` fields to `<redacted>` and omitting `@[debug_skip]` fields.
 
 ```she
 import "std/reflect.she";
@@ -183,6 +185,7 @@ Config :: struct {
     port: Int = 8080,
     @[json]
     host: String = "localhost",
+    @[secret]
     secret: String = "hidden",
 }
 
@@ -195,21 +198,27 @@ fn main() {
     }
     println(Reflect::enum_name(Role::Admin)); // "Admin"
     println(Reflect::enum_variants[Role]());  // ["Admin", "Member", "Guest"]
+    println(Config{.port = 3000});            // Config { .port = 3000, .host = "localhost", .secret = <redacted> }
 }
 ```
 
 ## 11.5 Opt-In JSON and Binary Serialization
 
+Both `std/json.she` and `std/serde.she` follow the same **opt-in by default, opt-out with a struct attribute** convention:
+
+- **Opt-in (default):** Only fields annotated with `@[json]` / `@[json = "alias"]` (for JSON) or `@[serde]` (for binary Serde) are serialized.
+- **Opt-out:** Place `@[json]` or `@[serde]` on the struct itself to include all fields by default, and exclude individual fields with `@[json_skip]` or `@[serde_skip]`.
+
 ### JSON (`std/json.she`)
 
-`Json::encode` / `Json::encode_pretty` and `Json::decode` serialize and deserialize structs using reflection. Serialization is **opt-in**: only fields annotated with `@[json]` or `@[json = "alias"]` (or all fields of a struct annotated with `@[json]`) are serialized. Untagged fields such as `secret` above are excluded automatically.
+`Json::encode` / `Json::encode_pretty` serialize all JSON-representable `she` types (`Int`, `Double`, sized ints/floats, `Bool`, `String`, `Char`, `struct`, `cstruct`, `enum`, `union`, tuples, `[T]`, `[T; N]`, `Slice[T]`, `?T`, `Ref[T]`, `distinct`, and `Map[String, V]`). Attempting to serialize a non-JSON type (`Ptr[T]`, `fn`, `interface`, non-`String` `Map`, or concurrency primitives) emits a compile-time error unless the field is excluded with `@[json_skip]`.
 
 ```she
 import "std/json.she";
 
-c: Config = { .port = 3000 };
+c := Config{.port = 3000};
 encoded := Json::encode_pretty(c);
-restored: Config = {};
+restored := Config{};
 Json::decode(encoded, restored);
 ```
 
@@ -217,7 +226,24 @@ Dynamic JSON parsing is provided by `Json::parse(src)` (returning `Json`) and `J
 
 ### Binary Serde (`std/serde.she`)
 
-`std/serde.she` provides reflection-based recursive binary serialization (`Serde::to_bytes`, `Serde::to_hex`, `Serde::from_bytes`) as well as a manual streaming `Codec` reader/writer.
+`std/serde.she` provides reflection-based recursive binary serialization (`Serde::to_bytes`, `Serde::to_hex`, `Serde::from_bytes`, `Serde::to_file`, `Serde::from_file`) using the same `@[serde]` / `@[serde_skip]` rules, as well as a manual streaming `Codec` reader/writer.
+
+```she
+import "std/serde.she";
+
+@[serde]
+Player :: struct {
+    name: String,
+    score: Int,
+    @[serde_skip]
+    session_token: String = "",
+}
+
+p := Player{.name = "Ada", .score = 9900, .session_token = "tmp"};
+bytes := Serde::to_bytes(p);
+restored := Player{.name = "", .score = 0};
+Serde::from_bytes(bytes, restored);
+```
 
 ---
 

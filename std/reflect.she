@@ -1,4 +1,4 @@
-/// std/reflect.she - Compile-time struct reflection metadata and `@[...]` attribute helpers
+/// std/reflect.she - Compile-time reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting
 import "std/str.she";
 import "std/list.she";
 
@@ -25,6 +25,33 @@ TypeMeta :: struct {
 /// ```
 fn Reflect::type_name[T]() String {
     return __builtin_reflect_type_name[T]();
+}
+
+/// Returns the kind of type `T`: `"struct"`, `"cstruct"`, `"enum"`, `"union"`, `"tuple"`,
+/// `"list"`, `"array"`, `"slice"`, `"ref"`, `"ptr"`, `"optional"`, `"distinct"`, `"interface"`, `"fn"`, or `"primitive"`.
+fn Reflect::type_kind[T]() String {
+    return __builtin_reflect_type_kind[T]();
+}
+
+/// Returns the element or inner type name for container/wrapper types (`[T]`, `[T; N]`, `Slice[T]`, `Ref[T]`, `Ptr[T]`, `?T`, `distinct`), or `""`.
+fn Reflect::elem_type[T]() String {
+    return __builtin_reflect_elem_type[T]();
+}
+
+/// Returns the fixed length `N` for fixed-size array types `[T; N]`, or `0` for all other types.
+fn Reflect::array_len[T]() Int {
+    return __builtin_reflect_array_len[T]();
+}
+
+/// Formats any value `val` in compact `she` debug representation (e.g. `Point { .x = 3, .y = 4 }`).
+/// Respects `@[secret]` (redacts to `<redacted>`) and `@[debug_skip]` (omits field).
+fn Reflect::debug_str[T](val: T) String {
+    return __builtin_reflect_debug_str(val, false);
+}
+
+/// Formats any value `val` in indented multi-line `she` debug representation.
+fn Reflect::pretty_str[T](val: T) String {
+    return __builtin_reflect_debug_str(val, true);
 }
 
 fn Reflect::type_attrs[T]() String {

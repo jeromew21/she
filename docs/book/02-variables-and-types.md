@@ -52,12 +52,19 @@ public max_retries: const = 5;
 | `String` | Immutable UTF-8 byte sequence | String literal (`"text"`). |
 | `Void` | Zero-sized unit type | Absence of a value (omitted on void function signatures). |
 
-### Character and Byte Literals
+### Numeric, Character, and Byte Literals
 
+- Integer literals support decimal (`1_000_000`), hexadecimal (`0xFF`, `0X10_00`), binary (`0b1010_0101`), and octal (`0o755`) forms, with optional `_` digit separators.
+- Floating-point literals also support `_` digit separators (`3.141_592`, `1_000.50`).
 - Single-quoted literals (`'a'`, `'\n'`, `'\x41'`, `'\u{03BB}'`) have type `Char`.
 - Byte literals prefixed with `b` (`b'a'`, `b'\n'`, `b'\xFF'`) have type `u8`.
 
 ```she
+mask := 0xFF_00;
+flags: u8 = 0b1010_0101;
+perms := 0o755;
+million := 1_000_000;
+pi := 3.141_592;
 ch: Char = '\u{03BB}';
 code: Int = ch as Int;
 letter: Char = 65 as Char; // 'A'
@@ -89,11 +96,17 @@ Implicit conversions between distinct numeric widths (for example, `Int` to `Dou
 Logical conjunction, disjunction, and negation use `and`, `or`, and `!`. Both `and` and `or` short-circuit left-to-right and require `Bool` operands.
 
 ### Bitwise Operators
-`&` (AND), `|` (OR), `^` (XOR), `~` (bitwise NOT), `<<` (left shift), `>>` (right shift).
+`&` (AND), `|` (OR), `^` (XOR), `~` (bitwise NOT), `<<` (left shift), `>>` (right shift), and compound assignments `&=`, `|=`, `^=`, `<<=`, `>>=`.
+
+Bitwise operators work on `Int`, `i32`, `u8`, `u16`, and `u32`. Right shift (`>>`, `>>=`) is logical (zero-filling) on unsigned types (`u8`, `u16`, `u32`) and arithmetic (sign-extending) on signed types (`Int`, `i32`).
 
 ```she
 mask := (1 << 4) | (1 << 1);
-cleared := mask & ~2;
+mask &= ~2;
+
+b: u8 = 0x80;
+b >>= 1;        // 0x40 (logical shift on unsigned u8)
+b |= 0b0000_0011;
 ```
 
 ## 2.5 Tuples and Destructuring

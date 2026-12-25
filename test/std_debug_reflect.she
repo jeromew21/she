@@ -1,0 +1,178 @@
+import "std/fmt.she";
+import "std/reflect.she";
+
+Point :: struct {
+    x: Int,
+    y: Int,
+}
+
+Empty :: struct {
+}
+
+User :: struct {
+    name: String,
+    @[secret]
+    password: String,
+    @[debug_skip]
+    internal_id: Int,
+    active: Bool,
+}
+
+CPoint :: cstruct {
+    cx: i32,
+    cy: i32,
+}
+
+Role :: enum {
+    Admin,
+    Member,
+    Guest,
+}
+
+Node :: union {
+    Leaf: Int,
+    Text: String,
+    Empty,
+    Pair: [Node],
+}
+
+UserId :: distinct Int;
+
+Greeter :: interface {
+    fn greet(self) String;
+}
+
+CycleNode :: struct {
+    val: Int,
+    next: ?Ref[CycleNode],
+}
+
+fn add(a: Int, b: Int) Int {
+    return a + b;
+}
+
+fn kind_of[T](x: T) String {
+    return Reflect::type_kind[T]();
+}
+
+@[unsafe]
+fn debug_null_ptr() String {
+    np := Ptr::nil[u8]();
+    return Fmt::debug(np);
+}
+
+fn main() {
+    // 1. Structs: println, %v, Fmt::debug, Reflect::debug_str
+    p: Point = { .x = 3, .y = 4 };
+    println(p);
+    println(Fmt::sprintf("p=%v", p));
+    println(Fmt::debug(p));
+    println(Reflect::debug_str(p));
+    e: Empty = {};
+    println(e);
+
+    // 2. Attributes: @[secret] and @[debug_skip]
+    u: User = { .name = "Ada", .password = "hunter2", .internal_id = 999, .active = true };
+    println(u);
+
+    // 3. Pretty printing via Fmt::pretty and %#v
+    println(Fmt::pretty(p));
+    println(Fmt::sprintf("%#v", u));
+
+    // 4. cstruct
+    cp: CPoint = { .cx = 10 as i32, .cy = 20 as i32 };
+    println(cp);
+
+    // 5. Enum
+    r := Role::Admin;
+    println(r);
+    println(Fmt::sprintf("role=%v", Role::Guest));
+
+    // 6. Union (unit, payload, recursive)
+    n1 := Node::Leaf(42);
+    n2 := Node::Text("hi\n\"she\"");
+    n3 := Node::Empty;
+    n4 := Node::Pair([n1, n2, n3]);
+    println(n1);
+    println(n2);
+    println(n3);
+    println(n4);
+
+    // 7. Tuple
+    tup := (10, "ok", true);
+    println(tup);
+    println(Fmt::sprintf("tup=%v", tup));
+
+    // 8. Containers: List, Fixed Array, Slice, Ref, Opt, Distinct
+    nums := [1, 2, 3];
+    strs := ["a", "b\"c"];
+    println(Fmt::debug(nums));
+    println(Fmt::debug(strs));
+
+    arr: [Int; 3] = [7, 8, 9];
+    println(Fmt::debug(arr));
+
+    sl := nums[0..2];
+    println(Fmt::debug(sl));
+
+    p_ref_init: Point = { .x = 1, .y = 2 };
+    rp := Ref::new(p_ref_init);
+    println(Fmt::debug(rp));
+
+    p_opt_init: Point = { .x = 5, .y = 6 };
+    opt_some: ?Point = p_opt_init;
+    opt_none: ?Point = null;
+    println(Fmt::debug(opt_some));
+    println(Fmt::debug(opt_none));
+
+    uid := 42 as UserId;
+    println(Fmt::debug(uid));
+    println(Fmt::sprintf("uid=%v", uid));
+
+    // 9. Ptr (null)
+    println(debug_null_ptr());
+
+    // 10. Cyclic graph depth cap (must terminate with `...`)
+    c_init: CycleNode = { .val = 1, .next = null };
+    c1 := Ref::new(c_init);
+    c1.val.next = c1;
+    cyc_str := Fmt::debug(c1);
+    println(cyc_str.contains("..."));
+
+    // 11. Extended Reflection: type_kind
+    println("kind Point=", Reflect::type_kind[Point]());
+    println("kind CPoint=", Reflect::type_kind[CPoint]());
+    println("kind Role=", Reflect::type_kind[Role]());
+    println("kind Node=", Reflect::type_kind[Node]());
+    println("kind tuple=", Reflect::type_kind[(Int, String)]());
+    println("kind list=", Reflect::type_kind[[Int]]());
+    println("kind array=", Reflect::type_kind[[Int; 5]]());
+    println("kind slice=", Reflect::type_kind[Slice[String]]());
+    println("kind ref=", Reflect::type_kind[Ref[Point]]());
+    println("kind ptr=", Reflect::type_kind[Ptr[u8]]());
+    println("kind opt=", Reflect::type_kind[?Int]());
+    println("kind distinct=", Reflect::type_kind[UserId]());
+    println("kind iface=", Reflect::type_kind[Greeter]());
+    println("kind fn=", kind_of(add));
+    println("kind int=", Reflect::type_kind[Int]());
+    println("kind str=", Reflect::type_kind[String]());
+    println("kind u8=", Reflect::type_kind[u8]());
+
+    // 12. Extended Reflection: elem_type & array_len
+    println("elem list=", Reflect::elem_type[[Int]]());
+    println("elem array=", Reflect::elem_type[[u8; 4]]());
+    println("elem slice=", Reflect::elem_type[Slice[String]]());
+    println("elem ref=", Reflect::elem_type[Ref[Point]]());
+    println("elem ptr=", Reflect::elem_type[Ptr[u8]]());
+    println("elem opt=", Reflect::elem_type[?Int]());
+    println("elem distinct=", Reflect::elem_type[UserId]());
+    println("array_len 5=", Reflect::array_len[[Int; 5]]());
+    println("array_len non=", Reflect::array_len[[Int]]());
+
+    // 13. Extended Reflection: tuple & cstruct fields via Reflect::of
+    ti := Reflect::of[(Int, String, Bool)]();
+    println("tup fields=", ti.fields.length(), " ", ti.fields[0].name, ":", ti.fields[0].type_name, " ", ti.fields[1].name, ":", ti.fields[1].type_name, " ", ti.fields[2].name, ":", ti.fields[2].type_name);
+
+    ci := Reflect::of[CPoint]();
+    println("cstruct fields=", ci.fields.length(), " ", ci.fields[0].name, ":", ci.fields[0].type_name, " ", ci.fields[1].name, ":", ci.fields[1].type_name);
+}

@@ -1,7 +1,129 @@
-/// std/net.she - Fiber-cooperative non-blocking UDP sockets
+/// std/net.she - Fiber-cooperative non-blocking TCP (`TcpListener`, `TcpStream`) and UDP (`UdpSocket`) networking
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/net.she";
+///
+/// srv := try TcpListener::bind("127.0.0.1", 0);
+/// defer srv.close();
+/// cli := try TcpStream::connect("127.0.0.1", srv.port());
+/// defer cli.close();
+/// peer := try srv.accept();
+/// defer peer.close();
+/// try cli.write("hello");
+/// msg := try peer.read(64);
+/// ```
 import "std/list.she";
 import "std/error.she";
 import "std/str.she";
+
+/// Fiber-cooperative TCP listening socket.
+TcpListener :: struct {
+    fd: Int,
+    port_num: Int,
+    closed: Bool,
+}
+
+/// Fiber-cooperative TCP stream socket. Satisfies `io.Reader` and `io.Writer`.
+TcpStream :: struct {
+    fd: Int,
+    closed: Bool,
+}
+
+/// Binds a TCP listener to `host:port` (pass `0` for an ephemeral port).
+fn TcpListener::bind(host: String, port: Int) TcpListener ! Error {
+    fd := __builtin_net_listen(host, port);
+    if fd < 0 {
+        return Error::new("failed to bind TCP listener on " + host + ":" + String::from_int(port));
+    }
+    p := __builtin_net_listen_port(fd);
+    l: TcpListener = { .fd = fd, .port_num = p, .closed = false };
+    return l;
+}
+
+/// Returns the bound port number (useful when binding to port `0`).
+fn TcpListener::port(l: TcpListener) Int {
+    return l.port_num;
+}
+
+/// Accepts the next incoming TCP connection, yielding the current fiber while waiting.
+fn TcpListener::accept(l: TcpListener) TcpStream ! Error {
+    if l.closed or l.fd < 0 {
+        return Error::new("TCP listener is closed");
+    }
+    cfd := __builtin_net_accept(l.fd);
+    if cfd < 0 {
+        return Error::new("TCP accept failed");
+    }
+    s: TcpStream = { .fd = cfd, .closed = false };
+    return s;
+}
+
+/// Closes the TCP listener socket.
+fn TcpListener::close(l: TcpListener) {
+    if !l.closed and l.fd >= 0 {
+        l.closed = true;
+        __builtin_net_close(l.fd);
+        l.fd = -1;
+    }
+}
+
+/// Connects to a remote TCP server at `host:port`, yielding the current fiber while connecting.
+fn TcpStream::connect(host: String, port: Int) TcpStream ! Error {
+    fd := __builtin_net_connect(host, port);
+    if fd < 0 {
+        return Error::new("failed to connect TCP stream to " + host + ":" + String::from_int(port));
+    }
+    s: TcpStream = { .fd = fd, .closed = false };
+    return s;
+}
+
+/// Reads up to `max_bytes` from the TCP stream. Returns `""` on EOF.
+fn TcpStream::read(s: TcpStream, max_bytes: Int) String ! Error {
+    if s.closed or s.fd < 0 {
+        return Error::new("TCP stream is closed");
+    }
+    if max_bytes <= 0 { return ""; }
+    return __builtin_net_read(s.fd, max_bytes);
+}
+
+/// Reads exactly `n` bytes from the TCP stream, returning an error on premature EOF.
+fn TcpStream::read_exact(s: TcpStream, n: Int) String ! Error {
+    sb := StringBuilder::new();
+    rem := n;
+    while rem > 0 {
+        chunk := try s.read(rem);
+        if chunk.length() == 0 {
+            return Error::new("unexpected EOF reading from TCP stream");
+        }
+        sb.push(chunk);
+        rem -= chunk.length();
+    }
+    return sb.to_string();
+}
+
+/// Writes `data` to the TCP stream and returns the number of bytes written.
+fn TcpStream::write(s: TcpStream, data: String) Int ! Error {
+    if s.closed or s.fd < 0 {
+        return Error::new("TCP stream is closed");
+    }
+    if data.length() == 0 { return 0; }
+    wrote := __builtin_net_write(s.fd, data);
+    if wrote < 0 {
+        return Error::new("TCP write failed");
+    }
+    return wrote;
+}
+
+/// Closes the TCP stream socket.
+fn TcpStream::close(s: TcpStream) {
+    if !s.closed and s.fd >= 0 {
+        s.closed = true;
+        __builtin_net_close(s.fd);
+        s.fd = -1;
+    }
+}
 
 /// Received UDP datagram with payload and sender address.
 UdpPacket :: struct {
@@ -18,18 +140,6 @@ UdpSocket :: struct {
 }
 
 /// Binds a UDP socket to `host:port` (pass `0` for an ephemeral port).
-///
-/// ```she
-/// import "std/net.she";
-///
-/// srv := try UdpSocket::bind("127.0.0.1", 0);
-/// cli := try UdpSocket::open();
-/// try cli.send_to("ping", "127.0.0.1", srv.port());
-/// pkt := try srv.recv_from(1024);
-/// print(pkt.data); // "ping"
-/// srv.close();
-/// cli.close();
-/// ```
 fn UdpSocket::bind(host: String, port: Int) UdpSocket ! Error {
     fd := __builtin_udp_bind(host, port);
     if fd < 0 {

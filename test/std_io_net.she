@@ -1,0 +1,88 @@
+import "std/io.she";
+import "std/net.she";
+import "std/task.she";
+
+fn run_io_net() Bool ! Error {
+    // 1. MemoryReader / MemoryWriter / Io::copy / BufferedReader / BufferedWriter
+    mr := MemoryReader::new("line1\nline2\r\nline3");
+    br := BufferedReader::with_capacity(mr, 64);
+    l1 := try br.read_line();
+    l2 := try br.read_line();
+    l3 := try br.read_line();
+    l4 := try br.read_line();
+    assert((l1 ?? "") == "line1", "l1");
+    assert((l2 ?? "") == "line2", "l2");
+    assert((l3 ?? "") == "line3", "l3");
+    assert(l4 == null, "eof");
+
+    mw := MemoryWriter::new();
+    bw := BufferedWriter::with_capacity(mw, 64);
+    try bw.write_line("alpha");
+    try bw.write_line("beta");
+    try bw.flush();
+    assert(mw.to_string() == "alpha\nbeta\n", "buffered writer");
+
+    mr2 := MemoryReader::new("copied payload 12345");
+    mw2 := MemoryWriter::new();
+    n := try Io::copy(mw2, mr2);
+    assert(n == 20, "copy count");
+    assert(mw2.to_string() == "copied payload 12345", "copy data");
+
+    // 2. Streaming File create / write / open / read_line / append
+    path := "/tmp/she_std_io_test.txt";
+    wf := try File::create(path);
+    try wf.write("hello\nworld\n");
+    try wf.flush();
+    wf.close();
+
+    af := try File::append(path);
+    try af.write("again\n");
+    af.close();
+
+    rf := try File::open(path);
+    defer rf.close();
+    all := try Io::read_all(rf);
+    assert(all == "hello\nworld\nagain\n", "file io");
+
+    // 3. Fiber-cooperative TCP listener + stream
+    srv := try TcpListener::bind("127.0.0.1", 0);
+    defer srv.close();
+    port := srv.port();
+    assert(port > 0, "ephemeral tcp port");
+
+    ch := Channel::new[String]();
+    Scope::run(fn(sc: Scope) {
+        sc.spawn(fn() {
+            if peer := srv.accept() {
+                defer peer.close();
+                msg := peer.read_exact(5) catch "";
+                _ := peer.write("echo:" + msg) catch 0;
+                ch.send("OK");
+            } else _ {
+                ch.send("ERR");
+            }
+        });
+
+        if cli := TcpStream::connect("127.0.0.1", port) {
+            defer cli.close();
+            _ := cli.write("hello") catch 0;
+            reply := cli.read_exact(10) catch "";
+            assert(reply == "echo:hello", "tcp echo");
+        } else e {
+            println("connect err: " + e.message());
+            exit(1);
+        }
+        assert((ch.recv() ?? "") == "OK", "server ok");
+    });
+    return true;
+}
+
+fn main() {
+    if ok := run_io_net() {
+        assert(ok, "io_net");
+    } else e {
+        println("ERR: " + e.message());
+        exit(1);
+    }
+    println("OK");
+}

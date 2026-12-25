@@ -64,6 +64,34 @@ fn main() {
 
 Standard networking modules (`std/http.she`, `std/ws.she`, `std/net.she`, `std/pulse.she`) integrate with the fiber scheduler so blocking reads and writes yield cooperatively to other fibers.
 
+### Example: Simple `wget`-Style HTTP GET (`std/http.she`)
+
+```she
+import "std/http.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/fmt.she";
+
+fn main() {
+    args := Os::args();
+    url := "https://example.com";
+    out_path := "index.html";
+    if args.length() >= 2 { url = args[1]; }
+    if args.length() >= 3 { out_path = args[2]; }
+
+    res := Http::get(url);
+    if res.error != "" {
+        Fmt::printf("GET %s failed: %s\n", url, res.error);
+        exit(1);
+    }
+    Fmt::printf("HTTP %d (%d bytes) -> %s\n", res.status, res.body.length(), out_path);
+    Fs::write_file(out_path, res.body) catch err {
+        Fmt::printf("Failed to write %s: %s\n", out_path, err.message());
+        exit(1);
+    };
+}
+```
+
 ## 10.3 OS Threads, `SyncMutex[T]`, and `AtomicInt`
 
 For CPU-bound workloads that benefit from multiple hardware cores:

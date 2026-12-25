@@ -10,6 +10,15 @@ public p_had_error := false;
 p_err_count := 0;
 p_syncing := false;
 p_file := "";
+p_no_empty_struct_lit := false;
+
+fn parse_header_expr() Int {
+    prev := p_no_empty_struct_lit;
+    p_no_empty_struct_lit = true;
+    res := parse_expr();
+    p_no_empty_struct_lit = prev;
+    return res;
+}
 
 fn p_cur() Tok {
     if p_pos >= p_tokens.length() {
@@ -164,13 +173,13 @@ fn parse_type_params() [String] {
 fn parse_type() Int {
     t := p_cur();
     if p_match(TK_BANG) {
-        rn := new_node(NK_TYPE, t.line);
+        rn := p_node(NK_TYPE, t);
         ast_nodes[rn].op = 1;
         ast_nodes[rn].a = -1;
         ast_nodes[rn].b = parse_type();
         return rn;
     }
-    n := new_node(NK_TYPE, t.line);
+    n := p_node(NK_TYPE, t);
     is_c := false;
     is_opt := false;
 
@@ -260,6 +269,11 @@ fn parse_assign() Int {
     else if p_match(TK_STAR_EQUAL) { comp_op = OP_MUL; }
     else if p_match(TK_SLASH_EQUAL) { comp_op = OP_DIV; }
     else if p_match(TK_PERCENT_EQUAL) { comp_op = OP_MOD; }
+    else if p_match(TK_AMP_EQUAL) { comp_op = OP_BIT_AND; }
+    else if p_match(TK_PIPE_EQUAL) { comp_op = OP_BIT_OR; }
+    else if p_match(TK_CARET_EQUAL) { comp_op = OP_BIT_XOR; }
+    else if p_match(TK_SHL_EQUAL) { comp_op = OP_SHL; }
+    else if p_match(TK_SHR_EQUAL) { comp_op = OP_SHR; }
     if comp_op != 0 {
         t := p_tokens[p_pos - 1];
         rhs := parse_assign();
@@ -655,6 +669,47 @@ fn parse_postfix() Int {
                 }
                 cont = false;
             }
+        } else if p_check(TK_LBRACE) and ((ast_nodes[expr].kind == NK_IDENT and ast_nodes[expr].parts.length() == 1 and ast_nodes[expr].parts[0] == "Map") or (ast_nodes[expr].kind == NK_SUBSCRIPT and ast_nodes[expr].a >= 0 and ast_nodes[ast_nodes[expr].a].kind == NK_IDENT and ast_nodes[ast_nodes[expr].a].parts.length() == 1 and ast_nodes[ast_nodes[expr].a].parts[0] == "Map")) and !(p_peek(1).kind == TK_DOT and p_peek(2).kind == TK_IDENT and p_peek(3).kind == TK_EQUAL) and (p_peek(1).kind != TK_RBRACE or !p_no_empty_struct_lit) {
+            lbt := p_advance();
+            mn := p_node(NK_MAP_LIT, lbt);
+            ast_nodes[mn].a = expr;
+            if !p_check(TK_RBRACE) {
+                cont_mf := true;
+                while cont_mf and !p_check(TK_RBRACE) and !p_check(TK_EOF) {
+                    mk := parse_expr();
+                    p_expect(TK_COLON, "Expected ':' between map key and value.");
+                    mv := parse_expr();
+                    ast_nodes[mn].children.append(mk);
+                    ast_nodes[mn].children.append(mv);
+                    if !p_match(TK_COMMA) {
+                        cont_mf = false;
+                    }
+                }
+            }
+            rb := p_expect(TK_RBRACE, "Expected '}' after map literal.");
+            p_merge_span_tok(mn, expr, rb);
+            expr = mn;
+        } else if p_check(TK_LBRACE) and (ast_nodes[expr].kind == NK_IDENT or (ast_nodes[expr].kind == NK_SUBSCRIPT and ast_nodes[expr].a >= 0 and ast_nodes[ast_nodes[expr].a].kind == NK_IDENT)) and ((p_peek(1).kind == TK_DOT and p_peek(2).kind == TK_IDENT and p_peek(3).kind == TK_EQUAL) or (p_peek(1).kind == TK_RBRACE and !p_no_empty_struct_lit)) {
+            lbt := p_advance();
+            n := p_node(NK_STRUCT_LIT, lbt);
+            ast_nodes[n].a = expr;
+            if !p_check(TK_RBRACE) {
+                cont_sf := true;
+                while cont_sf and !p_check(TK_RBRACE) and !p_check(TK_EOF) {
+                    p_expect(TK_DOT, "Expected '.' before struct field initializer.");
+                    fname := p_expect(TK_IDENT, "Expected field name.");
+                    p_expect(TK_EQUAL, "Expected '=' after field name.");
+                    fval := parse_expr();
+                    ast_nodes[n].field_names.append(fname.lexeme);
+                    ast_nodes[n].children.append(fval);
+                    if !p_match(TK_COMMA) {
+                        cont_sf = false;
+                    }
+                }
+            }
+            rb := p_expect(TK_RBRACE, "Expected '}' after struct literal.");
+            p_merge_span_tok(n, expr, rb);
+            expr = n;
         } else {
             cont = false;
         }
@@ -713,6 +768,11 @@ fn parse_primary() Int {
     }
     if p_check(TK_MATCH) {
         return parse_match(true);
+    }
+    if p_check(TK_IF) {
+        in_n := parse_if_stmt();
+        ast_nodes[in_n].flag2 = true;
+        return in_n;
     }
     if p_match(TK_NULL) {
         return p_node(NK_NULL, t);
@@ -902,19 +962,31 @@ fn parse_attrs() String {
     out := "";
     sep := "\t";
     nl := "\n";
-    while p_match(TK_AT_LBRACK) {
+    while p_check(TK_AT_LBRACK) {
+        at_tok := p_advance();
         while !p_check(TK_RBRACKET) and !p_check(TK_EOF) and !p_had_error {
             ktok := p_expect(TK_IDENT, "Expected attribute key.");
             val := "true";
+            end_tok := ktok;
             if p_match(TK_EQUAL) {
                 if p_check(TK_STRING) or p_check(TK_INT) or p_check(TK_FLOAT) or p_check(TK_TRUE) or p_check(TK_FALSE) or p_check(TK_IDENT) {
-                    val = p_advance().lexeme;
+                    end_tok = p_advance();
+                    val = end_tok.lexeme;
                 } else if p_match(TK_MINUS) {
-                    ntok := p_advance();
-                    val = "-" + ntok.lexeme;
+                    end_tok = p_advance();
+                    val = "-" + end_tok.lexeme;
                 } else {
                     p_error("Expected attribute value.");
                 }
+            }
+            if (ktok.lexeme == "json" or ktok.lexeme == "serde") and val == "-" {
+                span := ktok.span_len;
+                if end_tok.line == ktok.line and end_tok.col >= ktok.col {
+                    span = (end_tok.col + end_tok.span_len) - ktok.col;
+                }
+                repl := "@[json_skip]";
+                if ktok.lexeme == "serde" { repl = "@[serde_skip]"; }
+                diag_emit("warning", "attribute `@[" + ktok.lexeme + " = \"-\"]` is deprecated", p_file, ktok.line, ktok.col, span, "deprecated attribute", "use `" + repl + "` instead");
             }
             if out != "" { out = out + nl; }
             out = out + ktok.lexeme + sep + val;
@@ -923,6 +995,7 @@ fn parse_attrs() String {
             }
         }
         p_expect(TK_RBRACKET, "Expected ']' after attribute list.");
+        _ := at_tok;
     }
     return out;
 }
@@ -1111,10 +1184,14 @@ fn parse_for_stmt() Int {
     if p_check(TK_IDENT) and p_peek(1).kind == TK_IN {
         vtok := p_advance();
         p_advance(); // in
-        it := parse_expr();
+        it := parse_header_expr();
         end_expr := -1;
+        is_incl := false;
         if p_match(TK_DOT_DOT) {
-            end_expr = parse_expr();
+            end_expr = parse_header_expr();
+        } else if p_match(TK_DOT_DOT_EQUAL) {
+            end_expr = parse_header_expr();
+            is_incl = true;
         }
         body := parse_block();
         n := new_node(NK_FOR_EACH, t.line);
@@ -1122,6 +1199,7 @@ fn parse_for_stmt() Int {
         ast_nodes[n].a = it;
         ast_nodes[n].b = end_expr;
         ast_nodes[n].c = body;
+        ast_nodes[n].flag = is_incl;
         return n;
     }
     if p_check(TK_IDENT) and p_peek(1).kind == TK_COMMA and p_peek(2).kind == TK_IDENT and p_peek(3).kind == TK_IN {
@@ -1129,10 +1207,14 @@ fn parse_for_stmt() Int {
         p_advance(); // ,
         vtok := p_advance();
         p_advance(); // in
-        it := parse_expr();
+        it := parse_header_expr();
         end_expr := -1;
+        is_incl := false;
         if p_match(TK_DOT_DOT) {
-            end_expr = parse_expr();
+            end_expr = parse_header_expr();
+        } else if p_match(TK_DOT_DOT_EQUAL) {
+            end_expr = parse_header_expr();
+            is_incl = true;
         }
         body := parse_block();
         n := new_node(NK_FOR_EACH, t.line);
@@ -1141,6 +1223,7 @@ fn parse_for_stmt() Int {
         ast_nodes[n].a = it;
         ast_nodes[n].b = end_expr;
         ast_nodes[n].c = body;
+        ast_nodes[n].flag = is_incl;
         return n;
     }
 
@@ -1149,7 +1232,7 @@ fn parse_for_stmt() Int {
     return new_node(NK_BLOCK, t.line);
 }
 
-fn parse_match_pattern() Int {
+fn parse_match_scalar_pat() Int {
     t := p_cur();
     if p_match(TK_INT) {
         pn := p_node(NK_INT, t);
@@ -1164,11 +1247,6 @@ fn parse_match_pattern() Int {
         ast_nodes[pn].text_val = "-" + nt.lexeme;
         return pn;
     }
-    if p_match(TK_STRING) {
-        pn := p_node(NK_STRING, t);
-        ast_nodes[pn].text_val = t.lexeme;
-        return pn;
-    }
     if p_match(TK_CHAR) {
         pn := p_node(NK_CHAR, t);
         ast_nodes[pn].int_val = __builtin_parse_int(t.lexeme);
@@ -1177,6 +1255,34 @@ fn parse_match_pattern() Int {
     if p_match(TK_BYTE) {
         pn := p_node(NK_BYTE, t);
         ast_nodes[pn].int_val = __builtin_parse_int(t.lexeme);
+        return pn;
+    }
+    return -1;
+}
+
+fn parse_match_pattern() Int {
+    t := p_cur();
+    sc := parse_match_scalar_pat();
+    if sc >= 0 {
+        if p_match(TK_DOT_DOT_EQUAL) or p_match(TK_DOT_DOT) {
+            is_incl := p_tokens[p_pos - 1].kind == TK_DOT_DOT_EQUAL;
+            hi := parse_match_scalar_pat();
+            if hi < 0 {
+                p_error("Expected integer, char, or byte literal for range pattern end.");
+                return sc;
+            }
+            rn := p_node(NK_RANGE_PAT, t);
+            ast_nodes[rn].a = sc;
+            ast_nodes[rn].b = hi;
+            ast_nodes[rn].flag = is_incl;
+            p_merge_span(rn, sc, hi);
+            return rn;
+        }
+        return sc;
+    }
+    if p_match(TK_STRING) {
+        pn := p_node(NK_STRING, t);
+        ast_nodes[pn].text_val = t.lexeme;
         return pn;
     }
     if p_match(TK_TRUE) {
@@ -1208,7 +1314,7 @@ fn parse_match_pattern() Int {
 
 fn parse_match(is_expr: Bool) Int {
     t := p_expect(TK_MATCH, "Expected 'match'.");
-    subj := parse_expr();
+    subj := parse_header_expr();
     p_expect(TK_LBRACE, "Expected '{' after match subject.");
     n := p_node(NK_MATCH, t);
     ast_nodes[n].a = subj;
@@ -1240,9 +1346,17 @@ fn parse_match(is_expr: Bool) Int {
             }
             body = rn;
         } else if p_match(TK_BREAK) {
-            body = p_node(NK_BREAK, p_tokens[p_pos - 1]);
+            bn := p_node(NK_BREAK, p_tokens[p_pos - 1]);
+            if p_check(TK_IDENT) {
+                ast_nodes[bn].text_val = p_advance().lexeme;
+            }
+            body = bn;
         } else if p_match(TK_CONTINUE) {
-            body = p_node(NK_CONTINUE, p_tokens[p_pos - 1]);
+            cn := p_node(NK_CONTINUE, p_tokens[p_pos - 1]);
+            if p_check(TK_IDENT) {
+                ast_nodes[cn].text_val = p_advance().lexeme;
+            }
+            body = cn;
         } else {
             body = parse_expr();
         }
@@ -1259,7 +1373,7 @@ fn is_struct_or_union_def() Bool {
     if !p_check(TK_IDENT) { return false; }
     if p_peek(1).kind == TK_DOUBLE_COLON {
         k2 := p_peek(2).kind;
-        return k2 == TK_STRUCT or k2 == TK_CSTRUCT or k2 == TK_UNION or k2 == TK_ENUM or k2 == TK_INTERFACE or k2 == TK_DISTINCT;
+        return k2 == TK_STRUCT or k2 == TK_CSTRUCT or k2 == TK_UNION or k2 == TK_ENUM or k2 == TK_INTERFACE or k2 == TK_DISTINCT or (k2 == TK_IDENT and p_peek(2).lexeme == "type");
     }
     if p_peek(1).kind == TK_LBRACKET {
         k := 2;
@@ -1272,7 +1386,7 @@ fn is_struct_or_union_def() Bool {
         }
         if p_peek(k).kind == TK_DOUBLE_COLON {
             kk := p_peek(k + 1).kind;
-            return kk == TK_STRUCT or kk == TK_CSTRUCT or kk == TK_UNION or kk == TK_ENUM or kk == TK_INTERFACE or kk == TK_DISTINCT;
+            return kk == TK_STRUCT or kk == TK_CSTRUCT or kk == TK_UNION or kk == TK_ENUM or kk == TK_INTERFACE or kk == TK_DISTINCT or (kk == TK_IDENT and p_peek(k + 1).lexeme == "type");
         }
     }
     return false;
@@ -1380,7 +1494,7 @@ fn parse_if_stmt() Int {
     if is_if_pat_start() {
         parse_if_pat_header(n);
     } else {
-        ast_nodes[n].a = parse_expr();
+        ast_nodes[n].a = parse_header_expr();
     }
     then_b := parse_block();
     else_b := -1;
@@ -1527,6 +1641,18 @@ fn parse_decl_or_stmt() Int {
             ast_nodes[dn].attrs = attrs;
             return dn;
         }
+        if p_check(TK_IDENT) and p_cur().lexeme == "type" {
+            p_advance();
+            target_ty := parse_type();
+            p_match(TK_SEMICOLON);
+            ta := p_node(NK_TYPE_ALIAS, name_tok);
+            ast_nodes[ta].text_val = name_tok.lexeme;
+            ast_nodes[ta].a = target_ty;
+            ast_nodes[ta].type_params = tps;
+            ast_nodes[ta].type_bounds = tbs;
+            ast_nodes[ta].attrs = attrs;
+            return ta;
+        }
         if p_check(TK_ENUM) {
             en := parse_enum_def(name_tok);
             ast_nodes[en].attrs = attrs;
@@ -1556,7 +1682,27 @@ fn parse_decl_or_stmt() Int {
             ast_nodes[vn].attrs = attrs;
             return vn;
         }
-        if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON {
+        if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON and (p_peek(2).kind == TK_FOR or p_peek(2).kind == TK_WHILE) {
+        if attrs != "" { p_error("Attributes cannot be applied to loop labels."); }
+        lbl_tok := p_advance();
+        p_advance(); // :
+        lnode := -1;
+        if p_check(TK_FOR) {
+            lnode = parse_for_stmt();
+        } else {
+            wt := p_advance();
+            lnode = p_node(NK_WHILE, wt);
+            if is_if_pat_start() {
+                parse_if_pat_header(lnode);
+            } else {
+                ast_nodes[lnode].a = parse_header_expr();
+            }
+            ast_nodes[lnode].b = parse_block();
+        }
+        ast_nodes[lnode].attrs = lbl_tok.lexeme;
+        return lnode;
+    }
+    if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON {
             name_tok := p_advance();
             vn := parse_var_decl(name_tok);
             ast_nodes[vn].d = 1;
@@ -1578,7 +1724,27 @@ fn parse_decl_or_stmt() Int {
             ast_nodes[vn].attrs = attrs;
             return vn;
         }
-        if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON {
+        if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON and (p_peek(2).kind == TK_FOR or p_peek(2).kind == TK_WHILE) {
+        if attrs != "" { p_error("Attributes cannot be applied to loop labels."); }
+        lbl_tok := p_advance();
+        p_advance(); // :
+        lnode := -1;
+        if p_check(TK_FOR) {
+            lnode = parse_for_stmt();
+        } else {
+            wt := p_advance();
+            lnode = p_node(NK_WHILE, wt);
+            if is_if_pat_start() {
+                parse_if_pat_header(lnode);
+            } else {
+                ast_nodes[lnode].a = parse_header_expr();
+            }
+            ast_nodes[lnode].b = parse_block();
+        }
+        ast_nodes[lnode].attrs = lbl_tok.lexeme;
+        return lnode;
+    }
+    if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON {
             name_tok := p_advance();
             vn := parse_var_decl(name_tok);
             ast_nodes[vn].attrs = attrs;
@@ -1596,6 +1762,26 @@ fn parse_decl_or_stmt() Int {
     if bare_tup == 2 {
         if attrs != "" { p_error("Attributes can only be applied to declarations."); }
         return parse_bare_tuple_assign();
+    }
+    if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON and (p_peek(2).kind == TK_FOR or p_peek(2).kind == TK_WHILE) {
+        if attrs != "" { p_error("Attributes cannot be applied to loop labels."); }
+        lbl_tok := p_advance();
+        p_advance(); // :
+        lnode := -1;
+        if p_check(TK_FOR) {
+            lnode = parse_for_stmt();
+        } else {
+            wt := p_advance();
+            lnode = p_node(NK_WHILE, wt);
+            if is_if_pat_start() {
+                parse_if_pat_header(lnode);
+            } else {
+                ast_nodes[lnode].a = parse_header_expr();
+            }
+            ast_nodes[lnode].b = parse_block();
+        }
+        ast_nodes[lnode].attrs = lbl_tok.lexeme;
+        return lnode;
     }
     if p_check(TK_IDENT) and p_peek(1).kind == TK_COLON {
         name_tok := p_advance();
@@ -1618,7 +1804,7 @@ fn parse_decl_or_stmt() Int {
         if is_if_pat_start() {
             parse_if_pat_header(n);
         } else {
-            ast_nodes[n].a = parse_expr();
+            ast_nodes[n].a = parse_header_expr();
         }
         ast_nodes[n].b = parse_block();
         return n;
@@ -1650,13 +1836,21 @@ fn parse_decl_or_stmt() Int {
     }
     if p_match(TK_BREAK) {
         t := p_tokens[p_pos - 1];
+        bn := p_node(NK_BREAK, t);
+        if p_check(TK_IDENT) {
+            ast_nodes[bn].text_val = p_advance().lexeme;
+        }
         p_expect(TK_SEMICOLON, "Expected ';' after break.");
-        return p_node(NK_BREAK, t);
+        return bn;
     }
     if p_match(TK_CONTINUE) {
         t := p_tokens[p_pos - 1];
+        cn := p_node(NK_CONTINUE, t);
+        if p_check(TK_IDENT) {
+            ast_nodes[cn].text_val = p_advance().lexeme;
+        }
         p_expect(TK_SEMICOLON, "Expected ';' after continue.");
-        return p_node(NK_CONTINUE, t);
+        return cn;
     }
     if p_check(TK_LBRACE) {
         return parse_block();
@@ -1688,7 +1882,9 @@ fn parse_decl_or_stmt() Int {
     }
 
     e := parse_expr();
-    p_expect(TK_SEMICOLON, "Expected ';' after expression.");
+    if !p_check(TK_RBRACE) {
+        p_expect(TK_SEMICOLON, "Expected ';' after expression.");
+    }
     return e;
 }
 

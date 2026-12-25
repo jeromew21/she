@@ -442,7 +442,7 @@ fn Regex::find(re: Regex, s: String) ?RegexMatch {
     n := s.length();
     empty_cont: [Int] = [];
     steps := [0];
-    for i in 0..(n + 1) {
+    for i in 0..=n {
         if steps[0] > 200000 { return null; }
         end_pos := re_match_here(re.nodes, re.root, s, i, n, empty_cont, steps, 0);
         if end_pos >= 0 {

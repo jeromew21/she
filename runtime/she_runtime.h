@@ -151,6 +151,14 @@ int64_t she_dl_call_c2(int64_t fn_addr, int64_t a0, int64_t a1);
 int64_t she_dl_call_c3(int64_t fn_addr, int64_t a0, int64_t a1, int64_t a2);
 int64_t she_dl_call_c4(int64_t fn_addr, int64_t a0, int64_t a1, int64_t a2, int64_t a3);
 
+/* Streaming I/O & CSPRNG helpers */
+void *she_io_std_handle(int64_t which);
+int64_t she_crypto_random_bytes(uint8_t *buf, int64_t len);
+
+/* Debug formatting helpers */
+SheString *she_str_debug_quote(const SheString *s);
+SheString *she_str_indent(int64_t depth);
+
 #ifdef __cplusplus
 }
 #endif

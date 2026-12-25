@@ -172,11 +172,11 @@ private fn ws_rand_byte() Int {
         if g_ws_rng_state_ == 0 { g_ws_rng_state_ = 88172645463325252; }
     }
     x := g_ws_rng_state_;
-    x = x ^ (x << 13);
-    x = x ^ (x >> 7);
-    x = x ^ (x << 17);
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
     g_ws_rng_state_ = x;
-    return (x >> 8) & 255;
+    return (x >> 8) & 0xFF;
 }
 
 private fn ws_gen_key() String {

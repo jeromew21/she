@@ -1,0 +1,17 @@
+UserResult { .Success = 1, .Failure = 0 }
+{"Success":1,"Failure":0}
+Point { .x = 3, .y = 4 }
+10
+Box__Int { .val = 42 }
+{"val":42}
+Empty {}
+{"Success":5,"Failure":2}
+{"name":"she","port":8080,"ratio":1.5,"tag":"Z","id":99,"role":"Admin","coords":[10,"ok"],"fixed":[7,8,9],"cpoint":{"cx":1,"cy":2}}
+"Empty"
+{"Leaf":42}
+{"Pair":[{"Leaf":1},"Empty"]}
+[1,2]
+{"x":7,"y":8}
+{"a":1,"b":2}
+{"x":9,"y":10}
+null

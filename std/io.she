@@ -1,0 +1,372 @@
+/// std/io.she - Streaming I/O interfaces (`Reader`, `Writer`), files, buffered readers/writers, and standard streams
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/io.she";
+///
+/// f := try File::open("notes.txt");
+/// defer f.close();
+/// br := BufferedReader::new(f);
+/// while true {
+///     line := try br.read_line();
+///     if line == null { break; }
+///     println(line ?? "");
+/// }
+/// ```
+import "std/str.she";
+import "std/error.she";
+
+/// Structural interface for streaming byte/string readers.
+/// Returns an empty string (`""`) on EOF.
+Reader :: interface {
+    fn read(self, max_bytes: Int) String ! Error;
+}
+
+/// Structural interface for streaming byte/string writers.
+/// Returns the number of bytes written.
+Writer :: interface {
+    fn write(self, data: String) Int ! Error;
+}
+
+@[link_name = "fopen"]
+extern fn io_fopen(path: Ptr[u8], mode: Ptr[u8]) Ptr[u8];
+@[link_name = "fclose"]
+extern fn io_fclose(f: Ptr[u8]) i32;
+@[link_name = "fread"]
+extern fn io_fread(buf: Ptr[u8], size: Int, count: Int, f: Ptr[u8]) Int;
+@[link_name = "fwrite"]
+extern fn io_fwrite(buf: Ptr[u8], size: Int, count: Int, f: Ptr[u8]) Int;
+@[link_name = "fflush"]
+extern fn io_fflush(f: Ptr[u8]) i32;
+@[link_name = "she_io_std_handle"]
+extern fn io_std_handle(which: Int) Ptr[u8];
+
+/// Streaming file handle backed by C `FILE*`. Satisfies both `Reader` and `Writer`.
+File :: struct {
+    handle: Ptr[u8],
+    path: String,
+    closed: Bool,
+    owned: Bool,
+}
+
+/// Opens an existing file for binary/text reading.
+@[unsafe]
+fn File::open(path: String) File ! Error {
+    if path == "" {
+        return Error::new("cannot open empty path");
+    }
+    h := io_fopen(Ptr::from_cstr(path), Ptr::from_cstr("rb"));
+    if h.is_null() {
+        return Error::new("failed to open file for reading: " + path);
+    }
+    f: File = { .handle = h, .path = path, .closed = false, .owned = true };
+    return f;
+}
+
+/// Creates or truncates a file for writing.
+@[unsafe]
+fn File::create(path: String) File ! Error {
+    if path == "" {
+        return Error::new("cannot create empty path");
+    }
+    h := io_fopen(Ptr::from_cstr(path), Ptr::from_cstr("wb"));
+    if h.is_null() {
+        return Error::new("failed to create file for writing: " + path);
+    }
+    f: File = { .handle = h, .path = path, .closed = false, .owned = true };
+    return f;
+}
+
+/// Opens a file for appending (creating it if it does not exist).
+@[unsafe]
+fn File::append(path: String) File ! Error {
+    if path == "" {
+        return Error::new("cannot append to empty path");
+    }
+    h := io_fopen(Ptr::from_cstr(path), Ptr::from_cstr("ab"));
+    if h.is_null() {
+        return Error::new("failed to open file for appending: " + path);
+    }
+    f: File = { .handle = h, .path = path, .closed = false, .owned = true };
+    return f;
+}
+
+/// Reads up to `max_bytes` from the file. Returns `""` on EOF.
+@[unsafe]
+fn File::read(f: File, max_bytes: Int) String ! Error {
+    if f.closed or f.handle.is_null() {
+        return Error::new("cannot read from closed file");
+    }
+    if max_bytes <= 0 { return ""; }
+    buf := Ptr::alloc[u8](max_bytes + 1);
+    if buf.is_null() {
+        return Error::new("out of memory allocating read buffer");
+    }
+    got := io_fread(buf, 1, max_bytes, f.handle);
+    res := "";
+    if got > 0 {
+        res = String::from_ptr(buf, got);
+    }
+    Ptr::free(buf);
+    return res;
+}
+
+/// Writes `data` to the file and returns the number of bytes written.
+@[unsafe]
+fn File::write(f: File, data: String) Int ! Error {
+    if f.closed or f.handle.is_null() {
+        return Error::new("cannot write to closed file");
+    }
+    n := data.length();
+    if n == 0 { return 0; }
+    wrote := io_fwrite(Ptr::from_cstr(data), 1, n, f.handle);
+    if wrote < n {
+        return Error::new("short write to file: " + f.path);
+    }
+    return wrote;
+}
+
+/// Flushes any buffered output to the underlying OS stream.
+@[unsafe]
+fn File::flush(f: File) Bool ! Error {
+    if f.closed or f.handle.is_null() {
+        return Error::new("cannot flush closed file");
+    }
+    if io_fflush(f.handle) != 0 as i32 {
+        return Error::new("flush failed on file: " + f.path);
+    }
+    return true;
+}
+
+/// Closes the file if it is owned (standard streams are not closed).
+@[unsafe]
+fn File::close(f: File) {
+    if !f.closed and !f.handle.is_null() {
+        f.closed = true;
+        if f.owned {
+            io_fclose(f.handle);
+        }
+        f.handle = Ptr::nil[u8]();
+    }
+}
+
+/// Returns a `File` handle wrapping standard input (`stdin`).
+@[unsafe]
+fn Io::stdin() File {
+    f: File = { .handle = io_std_handle(0), .path = "<stdin>", .closed = false, .owned = false };
+    return f;
+}
+
+/// Returns a `File` handle wrapping standard output (`stdout`).
+@[unsafe]
+fn Io::stdout() File {
+    f: File = { .handle = io_std_handle(1), .path = "<stdout>", .closed = false, .owned = false };
+    return f;
+}
+
+/// Returns a `File` handle wrapping standard error (`stderr`).
+@[unsafe]
+fn Io::stderr() File {
+    f: File = { .handle = io_std_handle(2), .path = "<stderr>", .closed = false, .owned = false };
+    return f;
+}
+
+/// In-memory `Reader` over a `String`.
+MemoryReader :: struct {
+    data: String,
+    pos: Int,
+}
+
+/// Creates a new `MemoryReader` positioned at the start of `data`.
+fn MemoryReader::new(data: String) MemoryReader {
+    r: MemoryReader = { .data = data, .pos = 0 };
+    return r;
+}
+
+/// Reads up to `max_bytes` from the in-memory buffer.
+fn MemoryReader::read(r: MemoryReader, max_bytes: Int) String ! Error {
+    if max_bytes <= 0 or r.pos >= r.data.length() {
+        return "";
+    }
+    end := r.pos + max_bytes;
+    if end > r.data.length() {
+        end = r.data.length();
+    }
+    chunk := r.data.slice(r.pos, end);
+    r.pos = end;
+    return chunk;
+}
+
+/// In-memory `Writer` backed by a `StringBuilder`.
+MemoryWriter :: struct {
+    sb: StringBuilder,
+}
+
+/// Creates a new empty `MemoryWriter`.
+fn MemoryWriter::new() MemoryWriter {
+    w: MemoryWriter = { .sb = StringBuilder::new() };
+    return w;
+}
+
+/// Appends `data` to the in-memory buffer and returns `data.length()`.
+fn MemoryWriter::write(w: MemoryWriter, data: String) Int ! Error {
+    w.sb.push(data);
+    return data.length();
+}
+
+/// Returns all bytes written so far as a `String`.
+fn MemoryWriter::to_string(w: MemoryWriter) String {
+    return w.sb.to_string();
+}
+
+/// Buffered line-and-chunk reader wrapping any `Reader`.
+BufferedReader :: struct {
+    inner: Reader,
+    buf: String,
+    pos: Int,
+    chunk_size: Int,
+    eof: Bool,
+}
+
+/// Creates a `BufferedReader` with a 4 KiB read buffer.
+fn BufferedReader::new(r: Reader) BufferedReader {
+    br: BufferedReader = { .inner = r, .buf = "", .pos = 0, .chunk_size = 4096, .eof = false };
+    return br;
+}
+
+/// Creates a `BufferedReader` with a custom chunk size in bytes.
+fn BufferedReader::with_capacity(r: Reader, cap: Int) BufferedReader {
+    sz := cap;
+    if sz < 64 { sz = 64; }
+    br: BufferedReader = { .inner = r, .buf = "", .pos = 0, .chunk_size = sz, .eof = false };
+    return br;
+}
+
+/// Reads the next line (stripping trailing `\n` or `\r\n`). Returns `null` at EOF.
+fn BufferedReader::read_line(br: BufferedReader) ?String ! Error {
+    sb := StringBuilder::new();
+    saw_any := false;
+    while true {
+        if br.pos < br.buf.length() {
+            rem := br.buf.slice(br.pos, br.buf.length());
+            nl := rem.index_of("\n");
+            if nl >= 0 {
+                part := rem.slice(0, nl);
+                sb.push(part);
+                br.pos = br.pos + nl + 1;
+                line := sb.to_string();
+                if line.ends_with("\r") {
+                    line = line.slice(0, line.length() - 1);
+                }
+                return line;
+            }
+            sb.push(rem);
+            br.pos = br.buf.length();
+            saw_any = true;
+        }
+        if br.eof {
+            if saw_any {
+                line := sb.to_string();
+                if line.ends_with("\r") {
+                    line = line.slice(0, line.length() - 1);
+                }
+                return line;
+            }
+            return null;
+        }
+        chunk := try br.inner.read(br.chunk_size);
+        if chunk.length() == 0 {
+            br.eof = true;
+        } else {
+            br.buf = chunk;
+            br.pos = 0;
+            saw_any = true;
+        }
+    }
+    return null;
+}
+
+/// Reads all remaining data from the `BufferedReader` until EOF.
+fn BufferedReader::read_all(br: BufferedReader) String ! Error {
+    sb := StringBuilder::new();
+    if br.pos < br.buf.length() {
+        sb.push(br.buf.slice(br.pos, br.buf.length()));
+        br.pos = br.buf.length();
+    }
+    while !br.eof {
+        chunk := try br.inner.read(br.chunk_size);
+        if chunk.length() == 0 {
+            br.eof = true;
+            break;
+        }
+        sb.push(chunk);
+    }
+    return sb.to_string();
+}
+
+/// Buffered writer wrapping any `Writer`.
+BufferedWriter :: struct {
+    inner: Writer,
+    sb: StringBuilder,
+    cap: Int,
+}
+
+/// Creates a `BufferedWriter` with a 4 KiB flush threshold.
+fn BufferedWriter::new(w: Writer) BufferedWriter {
+    bw: BufferedWriter = { .inner = w, .sb = StringBuilder::new(), .cap = 4096 };
+    return bw;
+}
+
+/// Creates a `BufferedWriter` with a custom flush threshold in bytes.
+fn BufferedWriter::with_capacity(w: Writer, cap: Int) BufferedWriter {
+    sz := cap;
+    if sz < 64 { sz = 64; }
+    bw: BufferedWriter = { .inner = w, .sb = StringBuilder::new(), .cap = sz };
+    return bw;
+}
+
+/// Buffers `data` and flushes to the underlying `Writer` once the buffer threshold is reached.
+fn BufferedWriter::write(bw: BufferedWriter, data: String) Int ! Error {
+    bw.sb.push(data);
+    if bw.sb.len() >= bw.cap {
+        try bw.flush();
+    }
+    return data.length();
+}
+
+/// Buffers `line` followed by `"\n"`.
+fn BufferedWriter::write_line(bw: BufferedWriter, line: String) Int ! Error {
+    return try bw.write(line + "\n");
+}
+
+/// Flushes all buffered data to the underlying `Writer`.
+fn BufferedWriter::flush(bw: BufferedWriter) Int ! Error {
+    if bw.sb.len() == 0 { return 0; }
+    out := bw.sb.to_string();
+    bw.sb.clear();
+    return try bw.inner.write(out);
+}
+
+/// Copies all data from `src` to `dst` in 8 KiB chunks, returning total bytes copied.
+fn Io::copy(dst: Writer, src: Reader) Int ! Error {
+    total := 0;
+    while true {
+        chunk := try src.read(8192);
+        if chunk.length() == 0 { break; }
+        wrote := try dst.write(chunk);
+        total += wrote;
+    }
+    return total;
+}
+
+/// Reads all bytes from `src` into a `String` until EOF.
+fn Io::read_all(src: Reader) String ! Error {
+    sb := StringBuilder::new();
+    while true {
+        chunk := try src.read(8192);
+        if chunk.length() == 0 { break; }
+        sb.push(chunk);
+    }
+    return sb.to_string();
+}

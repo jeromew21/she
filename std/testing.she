@@ -1,0 +1,148 @@
+/// std/testing.she - Unit testing assertions, test runner, and micro-benchmarking harness
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/testing.she";
+///
+/// t := Test::new("math");
+/// t.run("addition", fn(c: TestContext) {
+///     c.eq(2 + 2, 4, "2 + 2 should equal 4");
+///     c.approx(0.1 + 0.2, 0.3, 0.000001, "float tolerance");
+/// });
+/// t.finish();
+/// ```
+import "std/str.she";
+import "std/list.she";
+import "std/math.she";
+import "std/time.she";
+
+/// Per-test context passed to each test callback.
+TestContext :: struct {
+    name: String,
+    failed: Bool,
+    failures: [String],
+}
+
+/// Test suite runner that tracks pass/fail counts across named test cases.
+TestSuite :: struct {
+    suite_name: String,
+    passed: Int,
+    failed: Int,
+}
+
+/// Result returned by `Bench::run`.
+BenchResult :: struct {
+    name: String,
+    iterations: Int,
+    total_ms: Int,
+    ns_per_op: Double,
+}
+
+/// Namespace for creating test suites.
+Test :: struct {}
+
+/// Namespace for running micro-benchmarks.
+Bench :: struct {}
+
+/// Creates a new `TestSuite` with the given name.
+fn Test::new(name: String) TestSuite {
+    s: TestSuite = { .suite_name = name, .passed = 0, .failed = 0 };
+    return s;
+}
+
+/// Records a failure message on `c`.
+fn TestContext::fail(c: TestContext, msg: String) {
+    c.failed = true;
+    c.failures.append(msg);
+}
+
+/// Asserts that `cond` is `true`.
+fn TestContext::is_true(c: TestContext, cond: Bool, msg: String) {
+    if !cond {
+        c.fail("expected true: " + msg);
+    }
+}
+
+/// Asserts that `cond` is `false`.
+fn TestContext::is_false(c: TestContext, cond: Bool, msg: String) {
+    if cond {
+        c.fail("expected false: " + msg);
+    }
+}
+
+/// Asserts that `actual == expected`.
+fn TestContext::eq[T](c: TestContext, actual: T, expected: T, msg: String) {
+    if actual != expected {
+        c.fail("equality failed: " + msg);
+    }
+}
+
+/// Asserts that `actual != unexpected`.
+fn TestContext::ne[T](c: TestContext, actual: T, unexpected: T, msg: String) {
+    if actual == unexpected {
+        c.fail("inequality failed: " + msg);
+    }
+}
+
+/// Asserts that `|actual - expected| <= eps`.
+fn TestContext::approx(c: TestContext, actual: Double, expected: Double, eps: Double, msg: String) {
+    diff := actual - expected;
+    if diff < 0.0 { diff = 0.0 - diff; }
+    if diff > eps {
+        c.fail("approx failed (" + String::from_double(actual) + " vs " + String::from_double(expected) + "): " + msg);
+    }
+}
+
+/// Runs a named test case inside the suite and records pass/fail status.
+fn TestSuite::run(s: TestSuite, name: String, body: fn(TestContext)) {
+    ctx: TestContext = { .name = name, .failed = false, .failures = [] };
+    body(ctx);
+    if ctx.failed {
+        s.failed += 1;
+        println("FAIL [" + s.suite_name + "::" + name + "]");
+        for f in ctx.failures {
+            println("  - " + f);
+        }
+    } else {
+        s.passed += 1;
+    }
+}
+
+/// Returns `true` if all tests in the suite passed.
+fn TestSuite::ok(s: TestSuite) Bool {
+    return s.failed == 0;
+}
+
+/// Exits with code 1 if any test failed; otherwise returns cleanly.
+fn TestSuite::finish(s: TestSuite) {
+    if s.failed > 0 {
+        println(s.suite_name + ": " + String::from_int(s.passed) + " passed, " + String::from_int(s.failed) + " failed");
+        exit(1);
+    }
+}
+
+/// Runs `warmup` unmeasured iterations followed by `iterations` measured iterations of `body`.
+fn Bench::run(name: String, warmup: Int, iterations: Int, body: fn()) BenchResult {
+    for _ in 0..warmup {
+        body();
+    }
+    t0 := Time::now_ms();
+    for _ in 0..iterations {
+        body();
+    }
+    t1 := Time::now_ms();
+    elapsed := t1 - t0;
+    if elapsed < 0 { elapsed = 0; }
+    ns_op := 0.0;
+    if iterations > 0 {
+        ns_op = ((elapsed as Double) * 1000000.0) / (iterations as Double);
+    }
+    res: BenchResult = {
+        .name = name,
+        .iterations = iterations,
+        .total_ms = elapsed,
+        .ns_per_op = ns_op,
+    };
+    return res;
+}

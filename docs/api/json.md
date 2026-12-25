@@ -163,12 +163,18 @@ _Defined at [`std/json.she:498`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::to_obj[T](obj: T) Json
 ```
 
-_Defined at [`std/json.she:521`](https://github.com/jeromew21/she/blob/main/std/json.she#L521)_
+_Defined at [`std/json.she:527`](https://github.com/jeromew21/she/blob/main/std/json.she#L527)_
 
 ### `Json::encode[T]`
 
-Serializes a struct `obj` into a JSON string using opt-in reflection
-(`@[json]` or `@[json = "alias"]` on fields, or `@[json]` on the struct).
+Serializes a value `obj` into a JSON string using reflection.
+
+Struct serialization is **opt-in by default**: annotate individual fields with `@[json]`
+or `@[json = "alias"]`, or place `@[json]` on the struct for opt-out mode and exclude
+fields with `@[json_skip]`. Supports all JSON-representable `she` types (primitives,
+structs, cstructs, enums, unions, tuples, lists, arrays, slices, optionals, `Ref`,
+`distinct`, and `Map[String, V]`); non-JSON types (`Ptr`, `fn`, `interface`, non-`String`
+maps, concurrency primitives) emit a compile-time error.
 
 ```she
 json_str := Json::encode(cfg);
@@ -179,7 +185,7 @@ restored := Json::decode(json_str, default_cfg);
 fn Json::encode[T](obj: T) String
 ```
 
-_Defined at [`std/json.she:557`](https://github.com/jeromew21/she/blob/main/std/json.she#L557)_
+_Defined at [`std/json.she:569`](https://github.com/jeromew21/she/blob/main/std/json.she#L569)_
 
 ### `Json::encode_pretty[T]`
 
@@ -187,7 +193,7 @@ _Defined at [`std/json.she:557`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::encode_pretty[T](obj: T) String
 ```
 
-_Defined at [`std/json.she:563`](https://github.com/jeromew21/she/blob/main/std/json.she#L563)_
+_Defined at [`std/json.she:575`](https://github.com/jeromew21/she/blob/main/std/json.she#L575)_
 
 ### `Json::decode[T]`
 
@@ -195,4 +201,4 @@ _Defined at [`std/json.she:563`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::decode[T](src: String, obj: T) T
 ```
 
-_Defined at [`std/json.she:567`](https://github.com/jeromew21/she/blob/main/std/json.she#L567)_
+_Defined at [`std/json.she:579`](https://github.com/jeromew21/she/blob/main/std/json.she#L579)_

@@ -1,0 +1,14 @@
+import "std/json.she";
+
+@[json]
+BadConfig :: struct {
+    name: String,
+    cb: fn(Int) Int,
+}
+
+fn id(x: Int) Int { return x; }
+
+fn main() {
+    c := BadConfig{.name = "x", .cb = id};
+    println(Json::encode(c));
+}

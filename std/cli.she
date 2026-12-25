@@ -1,0 +1,436 @@
+/// std/cli.she - Command-line flag, subcommand, and `@[flag]` / `@[arg]` reflection-based argument parser
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/cli.she";
+/// import "std/os.she";
+///
+/// ServerArgs :: struct {
+///     @[flag = "port", short = "p", help = "Port to listen on"]
+///     port: Int = 8080,
+///     @[flag = "verbose", short = "v", help = "Enable verbose logging"]
+///     verbose: Bool = false,
+/// }
+///
+/// cfg: ServerArgs = {};
+/// cfg = try Cli::bind(Os::args(), cfg);
+/// ```
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+import "std/error.she";
+import "std/reflect.she";
+
+/// Flag definition registered on a `FlagSet`.
+FlagDef :: struct {
+    name: String,
+    short_name: String,
+    kind: String, // "str", "int", "bool"
+    help: String,
+    default_val: String,
+    required: Bool,
+}
+
+/// Imperative CLI flag and positional argument parser.
+FlagSet :: struct {
+    prog_name: String,
+    description: String,
+    defs: [FlagDef],
+    values: Map[String, String],
+    positionals: [String],
+    seen: Map[String, Bool],
+}
+
+/// Creates a new `FlagSet` for a program or subcommand.
+fn FlagSet::new(prog_name: String, description: String) FlagSet {
+    fs: FlagSet = {
+        .prog_name = prog_name,
+        .description = description,
+        .defs = [],
+        .values = Map::new[String, String](),
+        .positionals = [],
+        .seen = Map::new[String, Bool](),
+    };
+    return fs;
+}
+
+/// Registers a string flag (e.g. `--host` / `-h`).
+fn FlagSet::str_flag(fs: FlagSet, name: String, short_name: String, default_val: String, help: String) {
+    d: FlagDef = { .name = name, .short_name = short_name, .kind = "str", .help = help, .default_val = default_val, .required = false };
+    fs.defs.append(d);
+    fs.values.set(name, default_val);
+}
+
+/// Registers an integer flag (e.g. `--port` / `-p`).
+fn FlagSet::int_flag(fs: FlagSet, name: String, short_name: String, default_val: Int, help: String) {
+    dv := String::from_int(default_val);
+    d: FlagDef = { .name = name, .short_name = short_name, .kind = "int", .help = help, .default_val = dv, .required = false };
+    fs.defs.append(d);
+    fs.values.set(name, dv);
+}
+
+/// Registers a boolean flag (e.g. `--verbose` / `-v`).
+fn FlagSet::bool_flag(fs: FlagSet, name: String, short_name: String, default_val: Bool, help: String) {
+    dv := "false";
+    if default_val { dv = "true"; }
+    d: FlagDef = { .name = name, .short_name = short_name, .kind = "bool", .help = help, .default_val = dv, .required = false };
+    fs.defs.append(d);
+    fs.values.set(name, dv);
+}
+
+private fn fs_find_flag(fs: FlagSet, key: String, is_short: Bool) ?FlagDef {
+    for d in fs.defs {
+        if is_short {
+            if d.short_name != "" and d.short_name == key { return d; }
+        } else {
+            if d.name == key { return d; }
+        }
+    }
+    return null;
+}
+
+/// Parses an argument list (typically `Os::args()` or a slice of arguments; skips `argv[0]` if it matches `prog_name` or doesn't start with `-` when `skip_first` is true).
+fn FlagSet::parse(fs: FlagSet, argv: [String]) Bool ! Error {
+    fs.positionals = [];
+    fs.seen = Map::new[String, Bool]();
+    i := 0;
+    n := argv.length();
+    end_flags := false;
+    while i < n {
+        arg := argv[i];
+        if end_flags {
+            fs.positionals.append(arg);
+            i += 1;
+            continue;
+        }
+        if arg == "--" {
+            end_flags = true;
+            i += 1;
+            continue;
+        }
+        if arg.starts_with("--") and arg.length() > 2 {
+            body := arg.slice(2, arg.length());
+            eq := body.index_of("=");
+            fname := body;
+            has_inline := false;
+            inline_val := "";
+            if eq >= 0 {
+                fname = body.slice(0, eq);
+                inline_val = body.slice(eq + 1, body.length());
+                has_inline = true;
+            }
+            def_opt := fs_find_flag(fs, fname, false);
+            if def_opt == null {
+                return Error::new("unknown flag: --" + fname);
+            }
+            def := def_opt ?? fs.defs[0];
+            if def.kind == "bool" {
+                val := "true";
+                if has_inline { val = inline_val; }
+                fs.values.set(def.name, val);
+                fs.seen.set(def.name, true);
+                i += 1;
+            } else {
+                val := inline_val;
+                if !has_inline {
+                    if i + 1 >= n {
+                        return Error::new("flag --" + fname + " requires a value");
+                    }
+                    i += 1;
+                    val = argv[i];
+                }
+                if def.kind == "int" {
+                    _ := try Int::parse(val);
+                }
+                fs.values.set(def.name, val);
+                fs.seen.set(def.name, true);
+                i += 1;
+            }
+        } else if arg.starts_with("-") and arg.length() > 1 {
+            sname := arg.slice(1, arg.length());
+            def_opt := fs_find_flag(fs, sname, true);
+            if def_opt == null {
+                return Error::new("unknown flag: -" + sname);
+            }
+            def := def_opt ?? fs.defs[0];
+            if def.kind == "bool" {
+                fs.values.set(def.name, "true");
+                fs.seen.set(def.name, true);
+                i += 1;
+            } else {
+                if i + 1 >= n {
+                    return Error::new("flag -" + sname + " requires a value");
+                }
+                i += 1;
+                val := argv[i];
+                if def.kind == "int" {
+                    _ := try Int::parse(val);
+                }
+                fs.values.set(def.name, val);
+                fs.seen.set(def.name, true);
+                i += 1;
+            }
+        } else {
+            fs.positionals.append(arg);
+            i += 1;
+        }
+    }
+    return true;
+}
+
+/// Returns the parsed string value of flag `name`.
+fn FlagSet::get_str(fs: FlagSet, name: String) String {
+    return fs.values.get(name) ?? "";
+}
+
+/// Returns the parsed integer value of flag `name`.
+fn FlagSet::get_int(fs: FlagSet, name: String) Int {
+    return Int::parse(fs.values.get(name) ?? "0") catch 0;
+}
+
+/// Returns the parsed boolean value of flag `name`.
+fn FlagSet::get_bool(fs: FlagSet, name: String) Bool {
+    v := (fs.values.get(name) ?? "false").to_lower();
+    return v == "true" or v == "1" or v == "yes";
+}
+
+/// Returns true if flag `name` was explicitly supplied on the command line.
+fn FlagSet::was_set(fs: FlagSet, name: String) Bool {
+    return fs.seen.get(name) ?? false;
+}
+
+/// Returns all positional arguments collected during `parse`.
+fn FlagSet::args(fs: FlagSet) [String] {
+    return fs.positionals;
+}
+
+/// Generates a formatted `--help` usage string for the `FlagSet`.
+fn FlagSet::usage(fs: FlagSet) String {
+    sb := StringBuilder::new();
+    sb.push("Usage: ");
+    sb.push(fs.prog_name);
+    if fs.defs.length() > 0 { sb.push(" [OPTIONS]"); }
+    sb.push("\n");
+    if fs.description != "" {
+        sb.push("\n");
+        sb.push(fs.description);
+        sb.push("\n");
+    }
+    if fs.defs.length() > 0 {
+        sb.push("\nOptions:\n");
+        for d in fs.defs {
+            sb.push("  ");
+            if d.short_name != "" {
+                sb.push("-");
+                sb.push(d.short_name);
+                sb.push(", ");
+            }
+            sb.push("--");
+            sb.push(d.name);
+            if d.kind != "bool" {
+                sb.push(" <");
+                sb.push(d.kind);
+                sb.push(">");
+            }
+            if d.help != "" {
+                sb.push("    ");
+                sb.push(d.help);
+            }
+            if d.default_val != "" and d.kind != "bool" {
+                sb.push(" (default: ");
+                sb.push(d.default_val);
+                sb.push(")");
+            }
+            sb.push("\n");
+        }
+    }
+    return sb.to_string();
+}
+
+/// Namespace for reflection-based CLI struct binding.
+Cli :: struct {}
+
+/// Binds CLI flags and positional arguments into struct `out` using `@[flag]`, `@[short]`, `@[arg]`, and `@[required]` attributes.
+/// Pass `argv` without the executable name (or slice `Os::args()[1..]`).
+fn Cli::bind[T](argv: [String], out: T) T ! Error {
+    meta := Reflect::of[T]();
+    long_map := Map::new[String, Int]();
+    short_map := Map::new[String, Int]();
+    pos_fields: [Int] = [];
+    seen := Map::new[Int, Bool]();
+
+    for idx, field in meta.fields {
+        if field.has_attr("arg") {
+            pos_fields.append(idx);
+        } else {
+            fname := field.attr("flag");
+            if fname == "" { fname = field.name; }
+            long_map.set(fname, idx);
+            sname := field.attr("short");
+            if sname != "" { short_map.set(sname, idx); }
+        }
+    }
+
+    pos_i := 0;
+    i := 0;
+    n := argv.length();
+    end_flags := false;
+    while i < n {
+        arg := argv[i];
+        if !end_flags and arg == "--" {
+            end_flags = true;
+            i += 1;
+            continue;
+        }
+        if !end_flags and arg.starts_with("--") and arg.length() > 2 {
+            body := arg.slice(2, arg.length());
+            eq := body.index_of("=");
+            fname := body;
+            has_inline := false;
+            inline_val := "";
+            if eq >= 0 {
+                fname = body.slice(0, eq);
+                inline_val = body.slice(eq + 1, body.length());
+                has_inline = true;
+            }
+            if !long_map.has(fname) {
+                return Error::new("unknown flag: --" + fname);
+            }
+            fidx := long_map.get(fname) ?? 0;
+            field := meta.fields[fidx];
+            if field.type_name == "Bool" {
+                bval := true;
+                if has_inline {
+                    lv := inline_val.to_lower();
+                    bval = lv == "true" or lv == "1" or lv == "yes";
+                }
+                Reflect::set_bool(out, fidx, bval);
+                seen.set(fidx, true);
+                i += 1;
+            } else {
+                val := inline_val;
+                if !has_inline {
+                    if i + 1 >= n {
+                        return Error::new("flag --" + fname + " requires a value");
+                    }
+                    i += 1;
+                    val = argv[i];
+                }
+                if field.type_name == "String" {
+                    Reflect::set_str(out, fidx, val);
+                } else if field.type_name == "Int" {
+                    iv := try Int::parse(val);
+                    Reflect::set_int(out, fidx, iv);
+                } else if field.type_name == "Double" {
+                    dv := try Double::parse(val);
+                    Reflect::set_double(out, fidx, dv);
+                }
+                seen.set(fidx, true);
+                i += 1;
+            }
+        } else if !end_flags and arg.starts_with("-") and arg.length() > 1 {
+            sname := arg.slice(1, arg.length());
+            if !short_map.has(sname) {
+                return Error::new("unknown flag: -" + sname);
+            }
+            fidx := short_map.get(sname) ?? 0;
+            field := meta.fields[fidx];
+            if field.type_name == "Bool" {
+                Reflect::set_bool(out, fidx, true);
+                seen.set(fidx, true);
+                i += 1;
+            } else {
+                if i + 1 >= n {
+                    return Error::new("flag -" + sname + " requires a value");
+                }
+                i += 1;
+                val := argv[i];
+                if field.type_name == "String" {
+                    Reflect::set_str(out, fidx, val);
+                } else if field.type_name == "Int" {
+                    iv := try Int::parse(val);
+                    Reflect::set_int(out, fidx, iv);
+                } else if field.type_name == "Double" {
+                    dv := try Double::parse(val);
+                    Reflect::set_double(out, fidx, dv);
+                }
+                seen.set(fidx, true);
+                i += 1;
+            }
+        } else {
+            if pos_i < pos_fields.length() {
+                fidx := pos_fields[pos_i];
+                field := meta.fields[fidx];
+                if field.type_name == "String" {
+                    Reflect::set_str(out, fidx, arg);
+                } else if field.type_name == "Int" {
+                    iv := try Int::parse(arg);
+                    Reflect::set_int(out, fidx, iv);
+                } else if field.type_name == "Double" {
+                    dv := try Double::parse(arg);
+                    Reflect::set_double(out, fidx, dv);
+                }
+                seen.set(fidx, true);
+                pos_i += 1;
+            }
+            i += 1;
+        }
+    }
+
+    for idx, field in meta.fields {
+        if field.has_attr("required") and !(seen.get(idx) ?? false) {
+            return Error::new("missing required argument: " + field.name);
+        }
+    }
+    return out;
+}
+
+/// Generates a `--help` usage string from a struct's `@[flag]`, `@[short]`, `@[arg]`, and `@[help]` attributes.
+fn Cli::usage[T](prog_name: String, description: String) String {
+    meta := Reflect::of[T]();
+    sb := StringBuilder::new();
+    sb.push("Usage: ");
+    sb.push(prog_name);
+    sb.push(" [OPTIONS]");
+    for field in meta.fields {
+        if field.has_attr("arg") {
+            sb.push(" <");
+            sb.push(field.name);
+            sb.push(">");
+        }
+    }
+    sb.push("\n");
+    if description != "" {
+        sb.push("\n");
+        sb.push(description);
+        sb.push("\n");
+    }
+    sb.push("\nOptions:\n");
+    for field in meta.fields {
+        if field.has_attr("arg") { continue; }
+        fname := field.attr("flag");
+        if fname == "" { fname = field.name; }
+        sname := field.attr("short");
+        help := field.attr("help");
+        sb.push("  ");
+        if sname != "" {
+            sb.push("-");
+            sb.push(sname);
+            sb.push(", ");
+        }
+        sb.push("--");
+        sb.push(fname);
+        if field.type_name != "Bool" {
+            sb.push(" <");
+            sb.push(field.type_name);
+            sb.push(">");
+        }
+        if help != "" {
+            sb.push("    ");
+            sb.push(help);
+        }
+        sb.push("\n");
+    }
+    return sb.to_string();
+}

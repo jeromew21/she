@@ -3552,3 +3552,65 @@ int64_t she_dl_call_c4(int64_t fn_addr, int64_t a0, int64_t a1, int64_t a2, int6
     typedef int64_t (*Fn)(int64_t, int64_t, int64_t, int64_t);
     return ((Fn)(uintptr_t)fn_addr)(a0, a1, a2, a3);
 }
+
+/* ---- Streaming I/O & CSPRNG helpers ---- */
+
+void *she_io_std_handle(int64_t which) {
+    if (which == 0) return (void *)stdin;
+    if (which == 1) return (void *)stdout;
+    if (which == 2) return (void *)stderr;
+    return NULL;
+}
+
+int64_t she_crypto_random_bytes(uint8_t *buf, int64_t len) {
+    if (!buf || len < 0) return -1;
+    if (len == 0) return 0;
+#if defined(_WIN32)
+    /* Fallback to rand_s if BCrypt is not linked */
+    for (int64_t i = 0; i < len; i += 4) {
+        unsigned int r = 0;
+        if (rand_s(&r) != 0) return -1;
+        for (int64_t j = 0; j < 4 && i + j < len; j++) {
+            buf[i + j] = (uint8_t)((r >> (j * 8)) & 0xFF);
+        }
+    }
+    return 0;
+#else
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (!f) return -1;
+    size_t got = fread(buf, 1, (size_t)len, f);
+    fclose(f);
+    return (int64_t)got == len ? 0 : -1;
+#endif
+}
+
+/* ---- Debug formatting helpers ---- */
+
+SheString *she_str_debug_quote(const SheString *s) {
+    if (!s || !s->data) return she_str_from_cstr("\"\"", 2);
+    FmtBuf b = {NULL, 0, 0};
+    fmt_buf_append(&b, "\"", 1);
+    for (int64_t i = 0; i < s->length; i++) {
+        unsigned char c = (unsigned char)s->data[i];
+        if (c == '\\') fmt_buf_append(&b, "\\\\", 2);
+        else if (c == '"') fmt_buf_append(&b, "\\\"", 2);
+        else if (c == '\n') fmt_buf_append(&b, "\\n", 2);
+        else if (c == '\r') fmt_buf_append(&b, "\\r", 2);
+        else if (c == '\t') fmt_buf_append(&b, "\\t", 2);
+        else fmt_buf_append(&b, (const char *)&c, 1);
+    }
+    fmt_buf_append(&b, "\"", 1);
+    SheString *res = she_str_from_cstr(b.data, (int64_t)b.len);
+    free(b.data);
+    return res;
+}
+
+SheString *she_str_indent(int64_t depth) {
+    if (depth < 0) depth = 0;
+    if (depth > 32) depth = 32;
+    int64_t n = 1 + depth * 2;
+    char buf[80];
+    buf[0] = '\n';
+    for (int64_t i = 1; i < n; i++) buf[i] = ' ';
+    return she_str_from_cstr(buf, n);
+}

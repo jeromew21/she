@@ -92,10 +92,10 @@ note: required by `I` here:
 
 ## Language Overview & Documentation
 
-For syntax, types, error handling, generics, concurrency, metaprogramming, C FFI, and the build system, see the **[Language Book](docs/book/README.md)**:
+For syntax, types, error handling, generics, memory semantics, concurrency, metaprogramming, C FFI, and tooling, see the **[Language Book](docs/book/README.md)** (also browsable inside [`docs/api/index.html`](docs/api/index.html)):
 
-- **Part I — Getting Started**: CLI & toolchain, variables & primitives, control flow & `defer`, functions & closures, structs/enums/unions/tuples, collections (`[T]`, `[T; N]`, `Ref[T]`, `Slice[T]`), optionals (`?T`) & error unions (`T ! E`).
-- **Part II — Advanced Features**: Generics, structural interfaces & `distinct` types, modules & visibility, structured concurrency (`Scope`, `Channel[T]`, `Mutex[T]`, OS threads), compile-time directives (`#if`, `#size_of`, `#assert`, `#embed_bytes`, `macro fn`) & reflection, C FFI (`cstruct`, `extern fn`, `Ptr[T]`, `--shared`), and `build.she`.
+- **Part I — Getting Started** *(Chapters 1–7)*: CLI & toolchain, variables, primitives (`0x`/`0b`/`0o` & `_` literals, sized-int bitwise ops) & tuples, control flow (`if`-expressions, `..=` ranges, labeled `break`/`continue`, `defer`), functions, closures & modules/visibility, strings (`StringBuilder`) & collections (`[T]`, `[T; N]`, `Map{...}` literals, `Set[T]`), structs/enums/unions, pattern matching (including range patterns), `distinct` types & `:: type` aliases, and error handling (`?T`, `T ! E`, `try`/`catch`, `Error`).
+- **Part II — Advanced Features** *(Chapters 8–12)*: Generics, structural interfaces, `using` embedding & operator overloading (`op_*`), memory model, GC, `Ref[T]` & `Slice[T]`, structured concurrency (`Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`, OS threads), compile-time directives (`#if`, `#size_of`, `#assert`, `#embed`, `macro fn`), attributes (`@[...]`) & reflection, and C FFI (`cstruct`, `extern fn`, `Ptr[T]`, `@[unsafe]`, `--shared`, `std/dl.she`), `build.she` & `she-lsp`.
 
 ---
 
@@ -116,7 +116,9 @@ See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/i
 | --- | --- |
 | `std/fmt.she` | Type-checked `Fmt::printf`, `Fmt::sprintf` |
 | `std/str.she` | `StringBuilder`, `Int::parse`, `Double::parse`, slicing, searching, splitting, trimming, case conversion, `join` |
-| `std/list.she` | `Ordered` trait, `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `slice`, `map`, `filter`, `reduce`, `any`, `all`, `sort`, `sort_by`, `min`, `max`, `sum` |
+| `std/list.she` | `Ordered` trait, `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `sub_list`, `map`, `filter`, `reduce`, `any`, `all`, `sort`, `sort_by`, `min`, `max`, `sum` |
+| `std/deque.she` | Generic O(1) ring-buffer double-ended queue (`Deque[T]`: `push_front`, `push_back`, `pop_front`, `pop_back`, `front`, `back`) |
+| `std/heap.she` | Generic binary min-heap / priority queue (`Heap[T: Ordered]`: `push`, `pop`, `peek`, `from_list`, `drain_sorted`) |
 | `std/map.she` | `Map[K, V]` open-addressing hash map with `Hash::of` |
 | `std/set.she` | `Set[T]` generic hash set (`add`, `has`, `remove`, `unite`, `intersect`, `diff`) |
 | `std/regex.she` | Regular expression engine (`Regex::compile`, `is_match`, `find`, `find_all`, `replace_all`) & `glob_match` |
@@ -126,22 +128,31 @@ See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/i
 | `std/rand.she` | SplitMix64 / xorshift64\* PRNG (`range`, `chance`, `float`, `range_f`) |
 | `std/time.she` | `Time::now_ms`, `Time::sleep_ms`, `DateTime`, ISO-8601 (`from_unix_ms`, `to_unix_ms`, `format_iso`, `parse_iso`) |
 | `std/error.she` | `Error` interface, `ErrorBase`, `SimpleError`, `Error::new`, `Error::with_code` |
+| `std/io.she` | Streaming `Reader`/`Writer` interfaces, `File`, `BufferedReader`/`BufferedWriter`, `MemoryReader`/`MemoryWriter`, `Io::stdin`/`stdout`/`stderr`, `Io::copy` |
 | `std/fs.she` | `Fs::read_file`, `write_file`, `read_bytes`, `write_bytes`, `exists`, `mtime` |
 | `std/path.she` | Cross-platform paths: `Path::sep`, `Path::is_abs`, `Path::join`, `Path::join_all`, `Path::normalize`, `Path::dir`/`base`/`ext` |
 | `std/os.she` | `Os::args`, `Os::input`, `exec`, `exec_output`, `exec_parallel`, `getenv`/`setenv`, `cwd`/`chdir`, `mkdir_all`, `listdir`, `platform`, `arch` |
+| `std/cli.she` | `FlagSet` CLI argument parser and `@[flag]` / `@[short]` / `@[arg]` / `@[required]` reflection-driven `Cli::bind[T]` & `Cli::usage[T]` |
 | `std/dl.she` | Dynamic shared library loading (`Dl::open`, `Dl::sym`, `Dl::call1`, `Dl::close`) for plugins and live hot reloading |
 | `std/gc.she` | `Gc::collect`, `Gc::count` |
 | `std/hash.she` | `Hash::of`, `Hash::combine` |
-| `std/json.she` | `Json` union, `Json::parse`, `Json::try_parse` (`Json ! Error`), `Json::stringify`, `Json::pretty`, opt-in `Json::encode`/`Json::decode` (`@[json]`) |
-| `std/reflect.she` | Struct, attribute (`@[...]`), enum, and union reflection |
-| `std/serde.she` | `Serde` (automatic binary struct serialization via reflection) and `Codec` (manual streaming byte/hex reader-writer) |
+| `std/encoding.she` | `Base64` (standard & URL-safe), `Hex`, and `Url` percent-encoding & query string parsing/building |
+| `std/crypto.she` | `Sha256`, `Sha512`, `HmacSha256`, OS CSPRNG (`Crypto::random_bytes`, `Crypto::uuid_v4`), and `Crypto::constant_time_eq` |
+| `std/compress.she` | Pure-`she` RFC 1951 `Deflate`, RFC 1952 `Gzip`, RFC 1950 `Zlib`, `Crc32`, and `Adler32` |
+| `std/json.she` | `Json` union, `Json::parse`, `Json::try_parse` (`Json ! Error`), `Json::stringify`, `Json::pretty`, `Json::encode`/`Json::decode` (`@[json]` / `@[json_skip]`) |
+| `std/toml.she` | Pure-`she` TOML configuration parser (`Toml::parse`, `TomlValue`, sections, nested tables, `[[array_of_tables]]`, inline tables) |
+| `std/csv.she` | RFC 4180 CSV/TSV parser and serializer (`Csv::parse`, `Csv::parse_delim`, `Csv::parse_with_headers`, `Csv::stringify`) |
+| `std/reflect.she` | Compile-time type reflection (`type_kind`, `elem_type`, `array_len`, `of[T]` for structs/cstructs/tuples/enums/unions) and universal debug formatting (`debug_str`, `pretty_str`, `@[secret]`, `@[debug_skip]`) |
+| `std/serde.she` | `Serde` (binary struct serialization via `@[serde]` / `@[serde_skip]`) and `Codec` (manual streaming byte/hex reader-writer) |
 | `std/template.she` | HTML-escaping template engine (`TemplateContext`, `Template::render`, `render_struct`, `render_json`, `{{#if}}`, `{{#each}}`, `{{{raw}}}`) |
+| `std/sqlite.she` | Thin SQLite3 FFI bindings (`Sqlite::open`, `SqliteDb::exec`/`query`/`prepare`, `SqliteStmt` parameter binding; link with `-lsqlite3`) |
 | `std/task.she` | `Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`, `Thread`, `SyncMutex[T]`, `AtomicInt` |
 | `std/log.she` | `spdlog`-style async `Logger` (`LogLevel`, `LogSink`, `AsyncOverflowPolicy`, rotating file & colored console sinks, `Log::default`) |
 | `std/http.she` | Fiber-aware HTTP/1.1 & HTTPS/TLS Keep-Alive client (`Http`, `HttpClient`) and server (`HttpServer`) |
 | `std/pulse.she` | `Pulse`, `PulseApp`, `RequestContext` (`using req: HttpRequest`), middleware, `PulseError`, `HttpError`, `RequestContext::bind` (`@[path]`, `@[query]`, `@[header]`, `@[json]`, `@[required]`) |
 | `std/ws.she` | RFC 6455 WebSocket server (`WsServer`) and `ws://` / `wss://` TLS client (`Ws::connect`, `WsConn`) |
-| `std/net.she` | Non-blocking UDP sockets (`UdpSocket::bind`, `open`, `send`, `recv`) |
+| `std/net.she` | Fiber-cooperative non-blocking TCP (`TcpListener`, `TcpStream`) and UDP (`UdpSocket`) sockets |
+| `std/testing.she` | Unit testing (`Test::new`, `TestSuite`, `TestContext::eq`/`ne`/`approx`/`is_true`/`is_false`) and micro-benchmarking (`Bench::run`) |
 | `std/raylib.she` | Raylib graphics/audio/input bindings (`Rl::*`, `RL_*`, paired with `std/she_raylib.c`) |
 | `std/tween.she` | `Tween` & `Ease` easing functions |
 | `std/build.she` | `Build`, `BuildTarget`, incremental rebuilds and parallel test runner |
@@ -202,7 +213,7 @@ std/         Standard library
 lsp/         Self-hosted LSP server (she_lsp.she + lsp_io.c)
 vscode-she/  VS Code / Antigravity extension
 tools/       docgen.she API documentation generator
-docs/        Generated API docs (docs/api/)
+docs/        Language Book (docs/book/), generated API docs (docs/api/), and roadmap.md
 examples/    Example programs
 test/        Compiler and stdlib test suite (run_tests.sh)
 ```

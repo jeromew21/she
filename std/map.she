@@ -14,9 +14,11 @@ Map[K, V] :: struct {
 
 /// Creates a new empty hash map `Map[K, V]`.
 ///
+/// Maps can also be constructed directly with `Map{ ... }` literals:
+///
 /// ```she
-/// m := Map::new[String, Int]();
-/// m.set("apples", 3);
+/// m := Map{ "apples": 3, "oranges": 5 };
+/// empty := Map[String, Int]{};
 /// count := m.get("apples") ?? 0;
 /// ```
 fn Map::new[K, V]() Map[K, V] {

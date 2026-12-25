@@ -1,0 +1,220 @@
+import "std/map.she";
+import "std/fmt.she";
+import "std/str.she";
+
+// 7. Transparent type aliases (plain & generic)
+Handler :: type fn(Int) Int;
+IntAlias :: type Int;
+AliasChain :: type IntAlias;
+Pair[T] :: type (T, T);
+StrMap[V] :: type Map[String, V];
+OptPair[A, B] :: type ?(A, B);
+
+fn apply_handler(h: Handler, x: AliasChain) Int {
+    return h(x);
+}
+
+fn swap_pair[T](p: Pair[T]) Pair[T] {
+    a, b := p;
+    return (b, a);
+}
+
+fn test_if_expr_diverge(x: Int) Int {
+    v := if x < 0 {
+        return -999;
+    } else {
+        x * 2
+    };
+    return v + 1;
+}
+
+fn classify_char(c: Char) String {
+    return match c {
+        'a'..='z' => "lower",
+        'A'..='Z' => "upper",
+        '0'..='9' => "digit",
+        _ => "other",
+    };
+}
+
+fn classify_score(s: Int) String {
+    return match s {
+        0..60 => "F",
+        60..=69 => "D",
+        70..=79 => "C",
+        80..=89 => "B",
+        90..=100 => "A",
+        _ => "invalid",
+    };
+}
+
+fn classify_byte(b: u8) String {
+    return match b {
+        0x00..=0x7F => "ascii",
+        0x80..=0xFF => "high",
+        _ => "other",
+    };
+}
+
+fn maybe_val(ok: Bool) ?Int {
+    if ok { return 42; }
+    return null;
+}
+
+fn fallible_val(ok: Bool) Int ! String {
+    if ok { return 100; }
+    return "boom";
+}
+
+// 1. Number literals: hex, binary, octal, underscores
+hex_v := 0xFF;
+hex_sep := 0X10_00;
+bin_v := 0b1010_0101;
+bin_u := 0B1111_0000;
+oct_v := 0o755;
+oct_u := 0O10_0;
+dec_sep := 1_000_000;
+flt_sep := 3.141_592;
+println("num:", hex_v, hex_sep, bin_v, bin_u, oct_v, oct_u, dec_sep);
+Fmt::printf("flt: %.6f\n", flt_sep);
+
+// 2. Bitwise compound assignments
+bits := 0b1100;
+bits |= 0b0011;
+bits &= 0b1010;
+bits ^= 0b1111;
+bits <<= 2;
+bits >>= 1;
+println("bits:", bits);
+
+arr_bits := [0x0F, 0xF0];
+arr_bits[0] |= 0x30;
+arr_bits[1] &= 0x3C;
+arr_bits[0] ^= 0x05;
+arr_bits[1] >>= 2;
+println("arr_bits:", arr_bits[0], arr_bits[1]);
+
+// 3. Bitwise ops on sized integers (u8, u16, u32, i32)
+b8: u8 = 0x80;
+b8_shr := b8 >> 1; // logical shift: 0x40 (64), NOT sign-extended
+b8_not := ~b8;     // 0x7F (127)
+b8_and := b8 & 0xF0;
+b8_or := b8 | 0x05;
+b8_xor := b8 ^ 0xFF;
+b8_shl := (0x01 as u8) << 7;
+println("u8:", b8_shr as Int, b8_not as Int, b8_and as Int, b8_or as Int, b8_xor as Int, b8_shl as Int);
+
+u16_v: u16 = 0x8000;
+u16_v >>= 4;
+u16_v |= 0x000F;
+println("u16:", u16_v as Int);
+
+u32_v: u32 = 0x8000_0000;
+u32_v >>= 1;
+println("u32:", u32_v as Int);
+
+i32_v: i32 = -8;
+i32_shr := i32_v >> 1; // arithmetic shift: -4
+i32_v >>= 2;           // -2
+println("i32:", i32_shr as Int, i32_v as Int);
+
+// 4. `if` as an expression
+x_if := if true { 10 } else { 20 };
+y_if := if false { 10 } else if true { 30 } else { 40 };
+z_if := if x_if == 10 {
+    tmp := x_if + y_if;
+    tmp * 2
+} else {
+    0
+};
+opt_if := if v := maybe_val(true) { v + 8 } else { -1 };
+opt_if2 := if v := maybe_val(false) { v + 8 } else { -1 };
+res_if := if v := fallible_val(true) { v + 1 } else _ { -1 };
+res_if2 := if v := fallible_val(false) { v + 1 } else err { err.length() };
+null_if: ?Int = if false { 10 } else { null };
+println("if:", x_if, y_if, z_if, opt_if, opt_if2, res_if, res_if2, null_if == null);
+println("if_div:", test_if_expr_diverge(-5), test_if_expr_diverge(10));
+
+// 5. Inclusive ranges (..=) in `for` and `match`
+sum_incl := 0;
+for i in 1..=5 {
+    sum_incl += i;
+}
+idx_sum := 0;
+val_sum := 0;
+for idx, v in 10..=12 {
+    idx_sum += idx;
+    val_sum += v;
+}
+empty_cnt := 0;
+for i in 5..=3 {
+    empty_cnt += 1;
+}
+neg_sum := 0;
+for i in -2..=2 {
+    neg_sum += i;
+}
+println("for_incl:", sum_incl, idx_sum, val_sum, empty_cnt, neg_sum);
+println("match_char:", classify_char('m'), classify_char('Z'), classify_char('5'), classify_char('!'));
+println("match_score:", classify_score(59), classify_score(60), classify_score(89), classify_score(100), classify_score(101));
+println("match_byte:", classify_byte(0x00), classify_byte(0x7F), classify_byte(0x80), classify_byte(0xFF));
+
+// 7. Type aliases
+dbl: Handler = fn(n: Int) Int { return n * 2; };
+println("alias_fn:", apply_handler(dbl, 21));
+p1: Pair[Int] = (1, 2);
+p2 := swap_pair[Int](p1);
+println("alias_pair:", p2.0, p2.1);
+sm: StrMap[Int] = Map{ "x": 7, "y": 8 };
+println("alias_map:", sm.get("x") ?? 0, sm.get("y") ?? 0);
+op: OptPair[Int, String] = (9, "ok");
+if tup := op {
+    println("alias_opt:", tup.0, tup.1);
+}
+
+// 8. Labeled break / continue (including defer unwinding)
+found_i := -1;
+found_j := -1;
+outer: for i in 1..=5 {
+    for j in 1..=5 {
+        if i * j == 12 {
+            found_i = i;
+            found_j = j;
+            break outer;
+        }
+    }
+}
+println("lbl_break:", found_i, found_j);
+
+cont_sum := 0;
+row_loop: for r in 1..=4 {
+    for c in 1..=4 {
+        if c == 3 { continue row_loop; }
+        cont_sum += r * 10 + c;
+    }
+}
+println("lbl_cont:", cont_sum);
+
+defer_log := "";
+fn test_labeled_defer() String {
+    log := "";
+    outer_w: while true {
+        defer { log = log + "O"; }
+        inner_w: for k in 0..=3 {
+            defer { log = log + "I" + String::from_int(k); }
+            if k == 1 {
+                break outer_w;
+            }
+        }
+    }
+    return log;
+}
+println("lbl_defer:", test_labeled_defer());
+
+// 10. Map literals
+m1 := Map{ "a": 1, "b": 2, "c": 3, };
+m2 := Map[String, Int]{};
+m3: Map[String, Int] = Map{};
+m3.set("k", 99);
+m4 := Map[Int, String]{ 10: "ten", 20: "twenty" };
+println("maps:", m1.len(), m1.get("b") ?? 0, m2.len(), m3.get("k") ?? 0, m4.get(20) ?? "");

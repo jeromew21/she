@@ -1,0 +1,350 @@
+/// std/toml.she - Pure-she TOML configuration file parser (`Toml::parse`, `TomlValue`)
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/toml.she";
+///
+/// cfg := try Toml::parse("[server]\nhost = \"127.0.0.1\"\nport = 8080\n");
+/// port := cfg.get("server").get("port").as_int(); // 8080
+/// ```
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+import "std/error.she";
+
+/// Tagged union representing any TOML value.
+TomlValue :: union {
+    Null,
+    TBool: Bool,
+    TInt: Int,
+    TFloat: Double,
+    TStr: String,
+    TArr: [TomlValue],
+    TTable: Map[String, TomlValue],
+}
+
+/// Namespace for TOML parsing functions.
+Toml :: struct {}
+
+/// Looks up `key` on a `TomlValue::TTable`, returning `TomlValue::Null` if absent or not a table.
+fn TomlValue::get(v: TomlValue, key: String) TomlValue {
+    match v {
+        TTable(m) => {
+            return m.get(key) ?? TomlValue::Null;
+        }
+        _ => return TomlValue::Null,
+    }
+}
+
+/// Extracts a `String` from `TomlValue::TStr` (or `""` otherwise).
+fn TomlValue::as_str(v: TomlValue) String {
+    match v {
+        TStr(s) => return s,
+        _ => return "",
+    }
+}
+
+/// Extracts an `Int` from `TomlValue::TInt` (or `0` otherwise).
+fn TomlValue::as_int(v: TomlValue) Int {
+    match v {
+        TInt(n) => return n,
+        _ => return 0,
+    }
+}
+
+/// Extracts a `Double` from `TomlValue::TFloat` or `TomlValue::TInt` (or `0.0` otherwise).
+fn TomlValue::as_float(v: TomlValue) Double {
+    match v {
+        TFloat(f) => return f,
+        TInt(n) => return n as Double,
+        _ => return 0.0,
+    }
+}
+
+/// Extracts a `Bool` from `TomlValue::TBool` (or `false` otherwise).
+fn TomlValue::as_bool(v: TomlValue) Bool {
+    match v {
+        TBool(b) => return b,
+        _ => return false,
+    }
+}
+
+/// Extracts a `[TomlValue]` from `TomlValue::TArr` (or `[]` otherwise).
+fn TomlValue::as_arr(v: TomlValue) [TomlValue] {
+    match v {
+        TArr(xs) => return xs,
+        _ => {
+            empty: [TomlValue] = [];
+            return empty;
+        }
+    }
+}
+
+private fn toml_strip_comment(line: String) String {
+    in_dq := false;
+    in_sq := false;
+    i := 0;
+    n := line.length();
+    while i < n {
+        c := line.byte_at(i);
+        if in_dq {
+            if c == 92 and i + 1 < n { i += 2; continue; }
+            if c == 34 { in_dq = false; }
+        } else if in_sq {
+            if c == 39 { in_sq = false; }
+        } else {
+            if c == 34 { in_dq = true; }
+            else if c == 39 { in_sq = true; }
+            else if c == 35 { return line.slice(0, i); } // '#'
+        }
+        i += 1;
+    }
+    return line;
+}
+
+private fn toml_unescape_basic(s: String) String ! Error {
+    sb := StringBuilder::new();
+    i := 0;
+    n := s.length();
+    while i < n {
+        c := s.byte_at(i);
+        if c == 92 and i + 1 < n {
+            nx := s.byte_at(i + 1);
+            if nx == 110 { sb.push_byte(10 as u8); }      // \n
+            else if nx == 114 { sb.push_byte(13 as u8); } // \r
+            else if nx == 116 { sb.push_byte(9 as u8); }  // \t
+            else if nx == 34 { sb.push_byte(34 as u8); }  // \"
+            else if nx == 92 { sb.push_byte(92 as u8); }  // \\
+            else { sb.push_byte(nx as u8); }
+            i += 2;
+        } else {
+            sb.push_byte(c as u8);
+            i += 1;
+        }
+    }
+    return sb.to_string();
+}
+
+private fn toml_split_top_level(s: String, sep_byte: Int) [String] {
+    out: [String] = [];
+    in_dq := false;
+    in_sq := false;
+    bdepth := 0;
+    cdepth := 0;
+    start := 0;
+    i := 0;
+    n := s.length();
+    while i < n {
+        c := s.byte_at(i);
+        if in_dq {
+            if c == 92 and i + 1 < n { i += 2; continue; }
+            if c == 34 { in_dq = false; }
+        } else if in_sq {
+            if c == 39 { in_sq = false; }
+        } else {
+            if c == 34 { in_dq = true; }
+            else if c == 39 { in_sq = true; }
+            else if c == 91 { bdepth += 1; }
+            else if c == 93 { if bdepth > 0 { bdepth -= 1; } }
+            else if c == 123 { cdepth += 1; }
+            else if c == 125 { if cdepth > 0 { cdepth -= 1; } }
+            else if c == sep_byte and bdepth == 0 and cdepth == 0 {
+                out.append(s.slice(start, i));
+                start = i + 1;
+            }
+        }
+        i += 1;
+    }
+    if start <= n {
+        out.append(s.slice(start, n));
+    }
+    return out;
+}
+
+private fn toml_unquote_key(k: String) String {
+    t := k.trim();
+    if t.length() >= 2 and ((t.starts_with("\"") and t.ends_with("\"")) or (t.starts_with("'") and t.ends_with("'"))) {
+        return t.slice(1, t.length() - 1);
+    }
+    return t;
+}
+
+private fn toml_parse_value(raw: String) TomlValue ! Error {
+    s := raw.trim();
+    if s == "" {
+        return Error::new("empty TOML value");
+    }
+    if s == "true" { return TomlValue::TBool(true); }
+    if s == "false" { return TomlValue::TBool(false); }
+
+    // Basic string "..."
+    if s.starts_with("\"") and s.ends_with("\"") and s.length() >= 2 {
+        inner := s.slice(1, s.length() - 1);
+        u := try toml_unescape_basic(inner);
+        return TomlValue::TStr(u);
+    }
+    // Literal string '...'
+    if s.starts_with("'") and s.ends_with("'") and s.length() >= 2 {
+        return TomlValue::TStr(s.slice(1, s.length() - 1));
+    }
+    // Array [...]
+    if s.starts_with("[") and s.ends_with("]") {
+        inner := s.slice(1, s.length() - 1).trim();
+        arr: [TomlValue] = [];
+        if inner != "" {
+            for item in toml_split_top_level(inner, 44) {
+                t := item.trim();
+                if t == "" { continue; }
+                v := try toml_parse_value(t);
+                arr.append(v);
+            }
+        }
+        return TomlValue::TArr(arr);
+    }
+    // Inline table { k = v, ... }
+    if s.starts_with("{") and s.ends_with("}") {
+        inner := s.slice(1, s.length() - 1).trim();
+        tbl := Map::new[String, TomlValue]();
+        if inner != "" {
+            for entry in toml_split_top_level(inner, 44) {
+                t := entry.trim();
+                if t == "" { continue; }
+                eq := t.index_of("=");
+                if eq < 0 {
+                    return Error::new("expected '=' in inline TOML table: " + t);
+                }
+                k := toml_unquote_key(t.slice(0, eq));
+                v := try toml_parse_value(t.slice(eq + 1, t.length()));
+                tbl.set(k, v);
+            }
+        }
+        return TomlValue::TTable(tbl);
+    }
+
+    // Number (Int or Float, allowing '_' separators)
+    clean := s.replace("_", "");
+    if clean.contains(".") or clean.contains("e") or clean.contains("E") {
+        fv := try Double::parse(clean);
+        return TomlValue::TFloat(fv);
+    }
+    iv := try Int::parse(clean);
+    return TomlValue::TInt(iv);
+}
+
+private fn toml_ensure_table_path(root: Map[String, TomlValue], path: [String]) Map[String, TomlValue] {
+    cur := root;
+    for seg in path {
+        k := toml_unquote_key(seg);
+        if cur.has(k) {
+            existing := cur.get(k) ?? TomlValue::Null;
+            match existing {
+                TTable(m) => { cur = m; }
+                TArr(xs) => {
+                    if xs.length() > 0 {
+                        last := xs[xs.length() - 1];
+                        match last {
+                            TTable(m) => { cur = m; }
+                            _ => {
+                                nm := Map::new[String, TomlValue]();
+                                cur.set(k, TomlValue::TTable(nm));
+                                cur = nm;
+                            }
+                        }
+                    } else {
+                        nm := Map::new[String, TomlValue]();
+                        cur.set(k, TomlValue::TTable(nm));
+                        cur = nm;
+                    }
+                }
+                _ => {
+                    nm := Map::new[String, TomlValue]();
+                    cur.set(k, TomlValue::TTable(nm));
+                    cur = nm;
+                }
+            }
+        } else {
+            nm := Map::new[String, TomlValue]();
+            cur.set(k, TomlValue::TTable(nm));
+            cur = nm;
+        }
+    }
+    return cur;
+}
+
+/// Parses a TOML document string into a root `TomlValue::TTable`.
+fn Toml::parse(src: String) TomlValue ! Error {
+    root := Map::new[String, TomlValue]();
+    cur := root;
+    lines := src.split("\n");
+    for raw_ln in lines {
+        ln := raw_ln;
+        if ln.ends_with("\r") { ln = ln.slice(0, ln.length() - 1); }
+        clean := toml_strip_comment(ln).trim();
+        if clean == "" { continue; }
+
+        // [[array_of_tables]]
+        if clean.starts_with("[[") and clean.ends_with("]]") {
+            hdr := clean.slice(2, clean.length() - 2).trim();
+            segs := toml_split_top_level(hdr, 46); // '.'
+            if segs.length() == 0 {
+                return Error::new("empty TOML array-of-tables header");
+            }
+            parent_segs: [String] = [];
+            for j in 0..(segs.length() - 1) {
+                parent_segs.append(segs[j]);
+            }
+            parent := toml_ensure_table_path(root, parent_segs);
+            last_k := toml_unquote_key(segs[segs.length() - 1]);
+            new_tbl := Map::new[String, TomlValue]();
+            if parent.has(last_k) {
+                ex := parent.get(last_k) ?? TomlValue::Null;
+                match ex {
+                    TArr(xs) => {
+                        xs.append(TomlValue::TTable(new_tbl));
+                        parent.set(last_k, TomlValue::TArr(xs));
+                    }
+                    _ => {
+                        arr: [TomlValue] = [TomlValue::TTable(new_tbl)];
+                        parent.set(last_k, TomlValue::TArr(arr));
+                    }
+                }
+            } else {
+                arr: [TomlValue] = [TomlValue::TTable(new_tbl)];
+                parent.set(last_k, TomlValue::TArr(arr));
+            }
+            cur = new_tbl;
+            continue;
+        }
+
+        // [table.section]
+        if clean.starts_with("[") and clean.ends_with("]") {
+            hdr := clean.slice(1, clean.length() - 1).trim();
+            segs := toml_split_top_level(hdr, 46);
+            cur = toml_ensure_table_path(root, segs);
+            continue;
+        }
+
+        // key = value
+        eq := clean.index_of("=");
+        if eq < 0 {
+            return Error::new("invalid TOML line (expected '='): " + clean);
+        }
+        key_part := clean.slice(0, eq).trim();
+        val_part := clean.slice(eq + 1, clean.length()).trim();
+        val := try toml_parse_value(val_part);
+
+        key_segs := toml_split_top_level(key_part, 46);
+        if key_segs.length() == 1 {
+            cur.set(toml_unquote_key(key_segs[0]), val);
+        } else {
+            parent_segs: [String] = [];
+            for j in 0..(key_segs.length() - 1) {
+                parent_segs.append(key_segs[j]);
+            }
+            target := toml_ensure_table_path(cur, parent_segs);
+            target.set(toml_unquote_key(key_segs[key_segs.length() - 1]), val);
+        }
+    }
+    return TomlValue::TTable(root);
+}

@@ -18,6 +18,21 @@ fn classify(n: Int) String {
 
 Non-boolean expressions such as `if n { ... }` or `if opt { ... }` are compile-time errors. Numeric values must be compared explicitly (`n != 0`), and optionals must be checked (`opt != null`) or unwrapped via pattern binding (`if v := opt`).
 
+### `if` as an Expression
+
+`if` may also be used as an expression when an `else` branch is provided and both branches produce compatible types (or diverge via `return`/`break`/`continue`/`exit`). The last expression in each block (without a trailing `;`) is its value:
+
+```she
+label := if n < 0 { "negative" } else if n == 0 { "zero" } else { "positive" };
+
+adjusted := if v := maybe_count {
+    doubled := v * 2;
+    doubled + 1
+} else {
+    0
+};
+```
+
 ## 3.2 Loops
 
 ### `while` Loops
@@ -34,11 +49,16 @@ while i < 5 {
 
 ### `for` Loops
 
-`for` iterates over half-open integer ranges (`start..end`, where `end` is exclusive), dynamic lists (`[T]`), fixed-size arrays (`[T; N]`), slices (`Slice[T]`), `Ref[[T; N]]`, and UTF-8 strings (`String`, yielding single-character strings):
+`for` iterates over half-open integer ranges (`start..end`, `end` exclusive), inclusive integer ranges (`start..=end`, `end` inclusive), dynamic lists (`[T]`), fixed-size arrays (`[T; N]`), slices (`Slice[T]`), `Ref[[T; N]]`, and UTF-8 strings (`String`, yielding single-character strings):
 
 ```she
 // Half-open range: 0, 1, 2, 3, 4
 for i in 0..5 {
+    println(i);
+}
+
+// Inclusive range: 1, 2, 3, 4, 5
+for i in 1..=5 {
     println(i);
 }
 
@@ -54,9 +74,18 @@ for idx, x in xs {
 }
 ```
 
-### `break` and `continue`
+### `break`, `continue`, and Loop Labels
 
-`break` exits the innermost enclosing loop; `continue` advances immediately to the next iteration. Using either outside a loop or inside a `defer` body is a compile-time error.
+`break` exits the innermost enclosing loop; `continue` advances immediately to the next iteration. Loops (`for` and `while`) may be prefixed with a label (`label:`) so inner loops can target an outer loop with `break label;` or `continue label;`. Any `defer` statements between the `break`/`continue` and the target loop execute in LIFO order before jumping. Using `break` or `continue` outside a loop or inside a `defer` body is a compile-time error.
+
+```she
+outer: for r in 0..=4 {
+    for c in 0..=4 {
+        if c == 2 { continue outer; }
+        if r * c == 6 { break outer; }
+    }
+}
+```
 
 ## 3.3 Lexical Scoping
 

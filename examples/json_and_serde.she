@@ -12,6 +12,7 @@ Role :: enum {
     Guest,
 }
 
+@[serde]
 User :: struct {
     @[json = "user_id", env = "USER_ID"]
     id: Int,
@@ -48,12 +49,7 @@ fn main() {
 
     decoded: User = { .id = 0, .name = "" };
     Json::decode(pretty, decoded);
-    r_str := "Unknown";
-    for r in [Role::Admin, Role::Member, Role::Guest] {
-        if (r as Int) == decoded.role {
-            r_str = Reflect::enum_name(r);
-        }
-    }
+    r_str := if r := Role::from_int(decoded.role) { Reflect::enum_name(r) } else { "Unknown" };
     Fmt::printf("JSON decoded -> id=%d name=%s role=%s score=%.1f tags=%d\n",
            decoded.id, decoded.name, r_str, decoded.score, decoded.tags.length());
 

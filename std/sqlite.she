@@ -1,0 +1,290 @@
+/// std/sqlite.she - Thin SQLite3 FFI bindings (link with `-lsqlite3`)
+///
+/// Quick start:
+///
+/// ```she
+/// import "std/sqlite.she";
+///
+/// // Build with: shec build app.she -o app -lsqlite3
+/// db := try Sqlite::open(":memory:");
+/// defer db.close();
+/// try db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);");
+/// try db.exec("INSERT INTO users (name) VALUES ('Ada'), ('Grace');");
+/// rows := try db.query("SELECT id, name FROM users ORDER BY id;");
+/// for row in rows {
+///     println(row.get("name") ?? "");
+/// }
+/// ```
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+import "std/error.she";
+
+@[link_name = "sqlite3_open"]
+extern fn c_sqlite3_open(filename: Ptr[u8], pp_db: Ptr[Ptr[u8]]) i32;
+@[link_name = "sqlite3_close"]
+extern fn c_sqlite3_close(db: Ptr[u8]) i32;
+@[link_name = "sqlite3_errmsg"]
+extern fn c_sqlite3_errmsg(db: Ptr[u8]) Ptr[u8];
+@[link_name = "sqlite3_exec"]
+extern fn c_sqlite3_exec(db: Ptr[u8], sql: Ptr[u8], cb: Ptr[u8], arg: Ptr[u8], errmsg: Ptr[Ptr[u8]]) i32;
+@[link_name = "sqlite3_free"]
+extern fn c_sqlite3_free(p: Ptr[u8]);
+@[link_name = "sqlite3_prepare_v2"]
+extern fn c_sqlite3_prepare_v2(db: Ptr[u8], sql: Ptr[u8], nbyte: i32, pp_stmt: Ptr[Ptr[u8]], pz_tail: Ptr[Ptr[u8]]) i32;
+@[link_name = "sqlite3_step"]
+extern fn c_sqlite3_step(stmt: Ptr[u8]) i32;
+@[link_name = "sqlite3_reset"]
+extern fn c_sqlite3_reset(stmt: Ptr[u8]) i32;
+@[link_name = "sqlite3_finalize"]
+extern fn c_sqlite3_finalize(stmt: Ptr[u8]) i32;
+@[link_name = "sqlite3_bind_int64"]
+extern fn c_sqlite3_bind_int64(stmt: Ptr[u8], idx: i32, val: Int) i32;
+@[link_name = "sqlite3_bind_double"]
+extern fn c_sqlite3_bind_double(stmt: Ptr[u8], idx: i32, val: Double) i32;
+@[link_name = "sqlite3_bind_text"]
+extern fn c_sqlite3_bind_text(stmt: Ptr[u8], idx: i32, text: Ptr[u8], n: i32, dtor: Int) i32;
+@[link_name = "sqlite3_bind_null"]
+extern fn c_sqlite3_bind_null(stmt: Ptr[u8], idx: i32) i32;
+@[link_name = "sqlite3_column_count"]
+extern fn c_sqlite3_column_count(stmt: Ptr[u8]) i32;
+@[link_name = "sqlite3_column_type"]
+extern fn c_sqlite3_column_type(stmt: Ptr[u8], col: i32) i32;
+@[link_name = "sqlite3_column_name"]
+extern fn c_sqlite3_column_name(stmt: Ptr[u8], col: i32) Ptr[u8];
+@[link_name = "sqlite3_column_int64"]
+extern fn c_sqlite3_column_int64(stmt: Ptr[u8], col: i32) Int;
+@[link_name = "sqlite3_column_double"]
+extern fn c_sqlite3_column_double(stmt: Ptr[u8], col: i32) Double;
+@[link_name = "sqlite3_column_text"]
+extern fn c_sqlite3_column_text(stmt: Ptr[u8], col: i32) Ptr[u8];
+@[link_name = "sqlite3_column_bytes"]
+extern fn c_sqlite3_column_bytes(stmt: Ptr[u8], col: i32) i32;
+@[link_name = "sqlite3_last_insert_rowid"]
+extern fn c_sqlite3_last_insert_rowid(db: Ptr[u8]) Int;
+@[link_name = "sqlite3_changes"]
+extern fn c_sqlite3_changes(db: Ptr[u8]) i32;
+@[link_name = "strlen"]
+extern fn sqlite_strlen(s: Ptr[u8]) Int;
+
+/// Namespace for opening SQLite databases.
+Sqlite :: struct {}
+
+/// Open SQLite3 database connection.
+SqliteDb :: struct {
+    handle: Ptr[u8],
+    closed: Bool,
+}
+
+/// Prepared SQLite3 statement supporting typed parameter binding and row iteration.
+SqliteStmt :: struct {
+    handle: Ptr[u8],
+    db_handle: Ptr[u8],
+    finalized: Bool,
+}
+
+@[unsafe]
+private fn cstr_to_she(p: Ptr[u8]) String {
+    if p.is_null() { return ""; }
+    return String::from_ptr(p, sqlite_strlen(p));
+}
+
+/// Opens a SQLite3 database file (or `":memory:"` for an in-memory database).
+@[unsafe]
+fn Sqlite::open(path: String) SqliteDb ! Error {
+    pp := Ptr::alloc[Ptr[u8]](1);
+    pp.write(Ptr::nil[u8]());
+    rc := c_sqlite3_open(Ptr::from_cstr(path), pp);
+    h := pp.read();
+    Ptr::free(pp);
+    if rc != 0 as i32 {
+        msg := "failed to open sqlite3 database: " + path;
+        if !h.is_null() {
+            msg = cstr_to_she(c_sqlite3_errmsg(h));
+            c_sqlite3_close(h);
+        }
+        return Error::new(msg);
+    }
+    db: SqliteDb = { .handle = h, .closed = false };
+    return db;
+}
+
+/// Executes one or more SQL statements that do not return rows.
+@[unsafe]
+fn SqliteDb::exec(db: SqliteDb, sql: String) Bool ! Error {
+    if db.closed or db.handle.is_null() {
+        return Error::new("sqlite3 database is closed");
+    }
+    err_pp := Ptr::alloc[Ptr[u8]](1);
+    err_pp.write(Ptr::nil[u8]());
+    rc := c_sqlite3_exec(db.handle, Ptr::from_cstr(sql), Ptr::nil[u8](), Ptr::nil[u8](), err_pp);
+    err_p := err_pp.read();
+    Ptr::free(err_pp);
+    if rc != 0 as i32 {
+        msg := "sqlite3 exec error";
+        if !err_p.is_null() {
+            msg = cstr_to_she(err_p);
+            c_sqlite3_free(err_p);
+        }
+        return Error::new(msg);
+    }
+    return true;
+}
+
+/// Prepares a parameterized SQL statement (`?` placeholders, 1-indexed).
+@[unsafe]
+fn SqliteDb::prepare(db: SqliteDb, sql: String) SqliteStmt ! Error {
+    if db.closed or db.handle.is_null() {
+        return Error::new("sqlite3 database is closed");
+    }
+    pp := Ptr::alloc[Ptr[u8]](1);
+    pp.write(Ptr::nil[u8]());
+    rc := c_sqlite3_prepare_v2(db.handle, Ptr::from_cstr(sql), -1 as i32, pp, Ptr::nil[Ptr[u8]]());
+    sh := pp.read();
+    Ptr::free(pp);
+    if rc != 0 as i32 or sh.is_null() {
+        return Error::new(cstr_to_she(c_sqlite3_errmsg(db.handle)));
+    }
+    st: SqliteStmt = { .handle = sh, .db_handle = db.handle, .finalized = false };
+    return st;
+}
+
+/// Executes a `SELECT` query and returns all rows as `Map[String, String]` (column name → text value).
+@[unsafe]
+fn SqliteDb::query(db: SqliteDb, sql: String) [Map[String, String]] ! Error {
+    st := try db.prepare(sql);
+    defer st.finalize();
+    out: [Map[String, String]] = [];
+    cols := st.col_count();
+    while try st.step() {
+        row := Map::new[String, String]();
+        for c in 0..cols {
+            row.set(st.col_name(c), st.col_text(c));
+        }
+        out.append(row);
+    }
+    return out;
+}
+
+/// Returns the rowid of the most recent successful `INSERT`.
+@[unsafe]
+fn SqliteDb::last_insert_rowid(db: SqliteDb) Int {
+    if db.closed or db.handle.is_null() { return 0; }
+    return c_sqlite3_last_insert_rowid(db.handle);
+}
+
+/// Returns the number of rows modified by the most recent `INSERT`, `UPDATE`, or `DELETE`.
+@[unsafe]
+fn SqliteDb::changes(db: SqliteDb) Int {
+    if db.closed or db.handle.is_null() { return 0; }
+    return c_sqlite3_changes(db.handle) as Int;
+}
+
+/// Closes the SQLite3 database connection.
+@[unsafe]
+fn SqliteDb::close(db: SqliteDb) {
+    if !db.closed and !db.handle.is_null() {
+        db.closed = true;
+        c_sqlite3_close(db.handle);
+        db.handle = Ptr::nil[u8]();
+    }
+}
+
+/// Binds a 64-bit integer to 1-based parameter `idx`.
+@[unsafe]
+fn SqliteStmt::bind_int(st: SqliteStmt, idx: Int, val: Int) Bool ! Error {
+    rc := c_sqlite3_bind_int64(st.handle, idx as i32, val);
+    if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
+    return true;
+}
+
+/// Binds a `Double` to 1-based parameter `idx`.
+@[unsafe]
+fn SqliteStmt::bind_double(st: SqliteStmt, idx: Int, val: Double) Bool ! Error {
+    rc := c_sqlite3_bind_double(st.handle, idx as i32, val);
+    if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
+    return true;
+}
+
+/// Binds a UTF-8 `String` to 1-based parameter `idx` (`SQLITE_TRANSIENT` copy).
+@[unsafe]
+fn SqliteStmt::bind_text(st: SqliteStmt, idx: Int, val: String) Bool ! Error {
+    // SQLITE_TRANSIENT = (sqlite3_destructor_type)-1
+    rc := c_sqlite3_bind_text(st.handle, idx as i32, Ptr::from_cstr(val), val.length() as i32, -1);
+    if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
+    return true;
+}
+
+/// Binds SQL `NULL` to 1-based parameter `idx`.
+@[unsafe]
+fn SqliteStmt::bind_null(st: SqliteStmt, idx: Int) Bool ! Error {
+    rc := c_sqlite3_bind_null(st.handle, idx as i32);
+    if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
+    return true;
+}
+
+/// Advances the prepared statement. Returns `true` if a row is available (`SQLITE_ROW`), `false` when done (`SQLITE_DONE`).
+@[unsafe]
+fn SqliteStmt::step(st: SqliteStmt) Bool ! Error {
+    rc := c_sqlite3_step(st.handle) as Int;
+    if rc == 100 { return true; }  // SQLITE_ROW
+    if rc == 101 { return false; } // SQLITE_DONE
+    return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle)));
+}
+
+/// Resets a prepared statement so it can be re-executed.
+@[unsafe]
+fn SqliteStmt::reset(st: SqliteStmt) {
+    if !st.finalized and !st.handle.is_null() {
+        c_sqlite3_reset(st.handle);
+    }
+}
+
+/// Returns the number of columns in the result set.
+@[unsafe]
+fn SqliteStmt::col_count(st: SqliteStmt) Int {
+    return c_sqlite3_column_count(st.handle) as Int;
+}
+
+/// Returns the name of 0-based column `col`.
+@[unsafe]
+fn SqliteStmt::col_name(st: SqliteStmt, col: Int) String {
+    return cstr_to_she(c_sqlite3_column_name(st.handle, col as i32));
+}
+
+/// Returns `true` if 0-based column `col` is SQL `NULL`.
+@[unsafe]
+fn SqliteStmt::col_is_null(st: SqliteStmt, col: Int) Bool {
+    return (c_sqlite3_column_type(st.handle, col as i32) as Int) == 5; // SQLITE_NULL
+}
+
+/// Returns the 64-bit integer value of 0-based column `col`.
+@[unsafe]
+fn SqliteStmt::col_int(st: SqliteStmt, col: Int) Int {
+    return c_sqlite3_column_int64(st.handle, col as i32);
+}
+
+/// Returns the `Double` value of 0-based column `col`.
+@[unsafe]
+fn SqliteStmt::col_double(st: SqliteStmt, col: Int) Double {
+    return c_sqlite3_column_double(st.handle, col as i32);
+}
+
+/// Returns the text value of 0-based column `col` (or `""` if `NULL`).
+@[unsafe]
+fn SqliteStmt::col_text(st: SqliteStmt, col: Int) String {
+    p := c_sqlite3_column_text(st.handle, col as i32);
+    if p.is_null() { return ""; }
+    n := c_sqlite3_column_bytes(st.handle, col as i32) as Int;
+    return String::from_ptr(p, n);
+}
+
+/// Finalizes and frees the prepared statement.
+@[unsafe]
+fn SqliteStmt::finalize(st: SqliteStmt) {
+    if !st.finalized and !st.handle.is_null() {
+        st.finalized = true;
+        c_sqlite3_finalize(st.handle);
+        st.handle = Ptr::nil[u8]();
+    }
+}
