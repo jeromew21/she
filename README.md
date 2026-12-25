@@ -603,19 +603,19 @@ Generated API docs are in [`docs/api/index.html`](docs/api/index.html) (searchab
 
 ## Benchmarks
 
-Measured on **Apple M5 (`Darwin arm64`)** — median of 3 runs after 1 warmup run, measuring full process wall-clock time:
-- **`she`**: `shec build -O2` (LLVM)
-- **C++**: `clang++ -O2` (Apple Clang 21.0.0)
+Measured on **Apple M5 (`Darwin arm64`)** — median of 5 runs after 1 warmup run, measuring full process wall-clock time at maximum release optimization:
+- **`she`**: `shec build -O3` (LLVM + ThinLTO)
+- **C++**: `clang++ -O3` (Apple Clang 21.0.0)
+- **Rust**: `rustc -C opt-level=3 -C lto=thin` (Rust 1.99.1)
 - **Go**: `go build` (Go 1.27.5)
 - **Java**: `javac` + `java` (OpenJDK 27.0.1.1 — includes JVM startup & JIT warmup)
-- **Python**: `python3` (CPython 3.15.3)
 
-| Workload | `she` (`-O2`) | C++ (`-O2`) | Go 1.27 | Java 27 | Python 3.15 |
+| Workload | `she` (`-O3`) | C++ (`-O3`) | Rust (`-O3`) | Go 1.27 | Java 27 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **`fib(44)`** *(recursive scalar compute)* | 1.05 s | 1.11 s | 1.58 s | **0.96 s** | 37.66 s |
-| **`sieve(10,000,000 × 100)`** *(Sieve of Eratosthenes)* | 2.75 s (`[Bool]`)<br>**0.87 s** (`Ptr[u8]`) | 0.92 s | 1.43 s | 1.56 s | 2.90 s |
-| **`tree(depth 14 × 500)`** *(~16.4M heap nodes)* | 0.15 s | 0.25 s | 0.13 s | **0.09 s** | 2.27 s |
-| **`log_agg(10,000,000)`** *(split, parse, `Map[String, Int]`)* | 0.62 s | 0.47 s | 0.49 s | **0.29 s** | 3.09 s |
+| **`fib(45)`** *(recursive scalar compute)* | 1.70 s | 1.54 s | 1.53 s | 2.29 s | **1.49 s** |
+| **`sieve(10,000,000 × 200)`** *(Sieve of Eratosthenes)* | 5.66 s (`[Bool]`)<br>**1.76 s** (`Ptr[u8]`) | 1.79 s | **1.76 s** | 2.75 s | 3.03 s |
+| **`tree(depth 15 × 2000)`** *(~131M heap nodes)* | 1.22 s | 1.82 s | 1.54 s | 1.06 s | **0.46 s** |
+| **`log_agg(30,000,000)`** *(split, parse, `Map[String, Int]`)* | 1.96 s | 1.37 s | 1.10 s | 1.35 s | **0.73 s** |
 
 ---
 
