@@ -1,0 +1,132 @@
+# 5. Strings and Collections
+
+## 5.1 Strings (`String`)
+
+A `String` is an immutable UTF-8 byte sequence. Strings support concatenation (`+`), structural equality (`==`, `!=`), byte length (`.length()`), slicing (`[start..end]`, `[..end]`, `[start..]`), and multiline dedented literals (`"""..."""`).
+
+```she
+import "std/str.she";
+import "std/fmt.she";
+
+fn main() {
+    doc := """
+        First line
+        Second line
+        """;
+
+    s := "abcdef";
+    println(s[1..4]); // "bcd"
+    println(s[..3]);  // "abc"
+    println(s[4..]);  // "ef"
+
+    tokens := "alpha,beta,gamma".split(",");
+    println(tokens.join(" / "));
+
+    // Type-checked formatting
+    summary := Fmt::sprintf("count=%d ratio=%.2f ok=%b", tokens.length(), 0.75, true);
+    Fmt::printf("%s\n%s\n", doc, summary);
+}
+```
+
+`std/str.she` provides parsing (`Int::parse`, `Double::parse`), searching (`index_of`, `contains`, `starts_with`, `ends_with`), case conversion (`to_upper`, `to_lower`), trimming (`trim`), character access (`char_at` returning `Char`, `byte_at` returning `Int`, and `s[i]` returning a 1-byte `String`), and `String::from_int` / `String::from_double` / `String::from_bool` / `String::from_char`.
+
+`Fmt::printf` and `Fmt::sprintf` (`std/fmt.she`) are verified at compile time against the format specifiers (`%d`, `%f`, `%s`, `%c`, `%b`, `%v`).
+
+## 5.2 Dynamic Lists (`[T]`)
+
+A dynamic list `[T]` is a heap-allocated, growable sequence of elements of type `T`. Lists have **reference semantics**: assigning a list to another variable aliases the same underlying list.
+
+```she
+import "std/list.she";
+
+fn main() {
+    xs: [Int] = [3, 1, 4];
+    xs.append(1);
+    xs.append(5);
+    println(xs.length()); // 5
+    println(xs[0]);       // 3
+
+    sub := xs[1..4];      // new list [1, 4, 1]
+    xs.sort();            // in-place sort via Ordered
+    println(xs);
+
+    doubled := xs.map(fn(x: Int) Int { return x * 2; });
+    evens := doubled.filter(fn(x: Int) Bool { return x % 4 == 0; });
+    println(evens);
+}
+```
+
+Lists perform runtime bounds checks on indexing (`xs[i]`). `std/list.she` provides `clone`, `first`, `last`, `pop`, `index_of`, `contains`, `reverse`, `map`, `filter`, `reduce`, `any`, `all`, `sort`, `sort_by`, `min`, `max`, and `sum`.
+
+## 5.3 Fixed-Size Arrays (`[T; N]`)
+
+A fixed-size array `[T; N]` stores `N` elements inline, where `N` is a compile-time constant integer expression. Unlike `[T]`, fixed-size arrays have **value semantics**: assignment and parameter passing copy all `N` elements.
+
+```she
+DIM: const = 3;
+
+fn main() {
+    a: [Int; 4] = [10, 20, 30, 40];
+    zeros := [0; 4];                // repeat initializer: [0, 0, 0, 0]
+    buf: [u8; 64];                  // zero-initialized
+    c: [Int; DIM + 1] = [1; DIM + 1];
+
+    b := a;
+    b[0] = 99;
+    println(a[0], b[0], a == b);    // 10 99 false
+
+    // Slicing produces a dynamic list [T]
+    sl: [Int] = a[1..3];            // [20, 30]
+    println(sl.length(), c.length());
+}
+```
+
+Fixed-size arrays can be nested (`[[Int; 2]; 2]`) and embedded inline inside `struct` and `cstruct` definitions without extra heap indirection.
+
+## 5.4 Hash Maps (`Map[K, V]`)
+
+`std/map.she` implements an open-addressing hash map `Map[K, V]`. Lookup (`m.get(key)`) returns an optional `?V`.
+
+```she
+import "std/map.she";
+
+fn main() {
+    ages := Map::new[String, Int]();
+    ages.set("ada", 36);
+    ages.set("grace", 85);
+
+    if age := ages.get("ada") {
+        println(age); // 36
+    }
+
+    println(ages.has("alan")); // false
+    for k in ages.keys() {
+        println(k, ages.get(k) ?? 0);
+    }
+}
+```
+
+## 5.5 Sets (`Set[T]`)
+
+`std/set.she` provides a generic hash set `Set[T]` supporting `add`, `has`, `remove`, `len`, `unite`, `intersect`, and `diff`.
+
+```she
+import "std/set.she";
+
+fn main() {
+    a := Set::new[Int]();
+    a.add(1);
+    a.add(2);
+
+    b := Set::new[Int]();
+    b.add(2);
+    b.add(3);
+
+    u := a.unite(b);
+    println(u.len(), u.has(3)); // 3 true
+}
+```
+
+---
+
+Previous: [Chapter 4 — Functions, Closures, and Modules](04-functions-and-modules.md) | Next: [Chapter 6 — Structs, Enums, Unions, and Pattern Matching](06-structs-enums-and-unions.md)

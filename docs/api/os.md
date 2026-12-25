@@ -19,7 +19,7 @@ OsOutput :: struct {
 }
 ```
 
-_Defined at [`std/os.she:6`](https://github.com/jeromew21/she/blob/main/std/os.she#L6)_
+_Defined at [`std/os.she:7`](https://github.com/jeromew21/she/blob/main/std/os.she#L7)_
 
 ## Functions
 
@@ -31,7 +31,7 @@ Returns the command-line arguments passed to the program.
 fn Os::args() [String]
 ```
 
-_Defined at [`std/os.she:12`](https://github.com/jeromew21/she/blob/main/std/os.she#L12)_
+_Defined at [`std/os.she:13`](https://github.com/jeromew21/she/blob/main/std/os.she#L13)_
 
 ### `Os::input`
 
@@ -48,7 +48,7 @@ line := Os::input() ?? "";
 fn Os::input() ?String
 ```
 
-_Defined at [`std/os.she:24`](https://github.com/jeromew21/she/blob/main/std/os.she#L24)_
+_Defined at [`std/os.she:25`](https://github.com/jeromew21/she/blob/main/std/os.she#L25)_
 
 ### `Os::exec`
 
@@ -58,7 +58,7 @@ Executes a shell command and returns its exit code.
 fn Os::exec(cmd: String) Int
 ```
 
-_Defined at [`std/os.she:29`](https://github.com/jeromew21/she/blob/main/std/os.she#L29)_
+_Defined at [`std/os.she:30`](https://github.com/jeromew21/she/blob/main/std/os.she#L30)_
 
 ### `Os::exec_parallel`
 
@@ -72,7 +72,7 @@ rc := Os::exec_parallel(["cc -c a.c -o a.o", "cc -c b.c -o b.o"]);
 fn Os::exec_parallel(cmds: [String]) Int
 ```
 
-_Defined at [`std/os.she:40`](https://github.com/jeromew21/she/blob/main/std/os.she#L40)_
+_Defined at [`std/os.she:39`](https://github.com/jeromew21/she/blob/main/std/os.she#L39)_
 
 ### `Os::exec_output`
 
@@ -87,17 +87,15 @@ if res.code == 0 { println(res.output); }
 fn Os::exec_output(cmd: String) OsOutput
 ```
 
-_Defined at [`std/os.she:50`](https://github.com/jeromew21/she/blob/main/std/os.she#L50)_
+_Defined at [`std/os.she:63`](https://github.com/jeromew21/she/blob/main/std/os.she#L63)_
 
 ### `Os::getenv`
-
-Returns the value of environment variable `name`, or `null` if unset.
 
 ```she
 fn Os::getenv(name: String) ?String
 ```
 
-_Defined at [`std/os.she:58`](https://github.com/jeromew21/she/blob/main/std/os.she#L58)_
+_Defined at [`std/os.she:79`](https://github.com/jeromew21/she/blob/main/std/os.she#L79)_
 
 ### `Os::setenv`
 
@@ -105,7 +103,7 @@ _Defined at [`std/os.she:58`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::setenv(name: String, val: String) Bool
 ```
 
-_Defined at [`std/os.she:62`](https://github.com/jeromew21/she/blob/main/std/os.she#L62)_
+_Defined at [`std/os.she:86`](https://github.com/jeromew21/she/blob/main/std/os.she#L86)_
 
 ### `Os::cwd`
 
@@ -113,7 +111,7 @@ _Defined at [`std/os.she:62`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::cwd() String
 ```
 
-_Defined at [`std/os.she:66`](https://github.com/jeromew21/she/blob/main/std/os.she#L66)_
+_Defined at [`std/os.she:90`](https://github.com/jeromew21/she/blob/main/std/os.she#L90)_
 
 ### `Os::chdir`
 
@@ -121,7 +119,7 @@ _Defined at [`std/os.she:66`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::chdir(path: String) ! Error
 ```
 
-_Defined at [`std/os.she:70`](https://github.com/jeromew21/she/blob/main/std/os.she#L70)_
+_Defined at [`std/os.she:94`](https://github.com/jeromew21/she/blob/main/std/os.she#L94)_
 
 ### `Os::mkdir`
 
@@ -129,7 +127,7 @@ _Defined at [`std/os.she:70`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::mkdir(path: String) ! Error
 ```
 
-_Defined at [`std/os.she:76`](https://github.com/jeromew21/she/blob/main/std/os.she#L76)_
+_Defined at [`std/os.she:100`](https://github.com/jeromew21/she/blob/main/std/os.she#L100)_
 
 ### `Os::mkdir_all`
 
@@ -137,7 +135,7 @@ _Defined at [`std/os.she:76`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::mkdir_all(path: String) ! Error
 ```
 
-_Defined at [`std/os.she:82`](https://github.com/jeromew21/she/blob/main/std/os.she#L82)_
+_Defined at [`std/os.she:106`](https://github.com/jeromew21/she/blob/main/std/os.she#L106)_
 
 ### `Os::remove`
 
@@ -145,7 +143,7 @@ _Defined at [`std/os.she:82`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::remove(path: String) ! Error
 ```
 
-_Defined at [`std/os.she:112`](https://github.com/jeromew21/she/blob/main/std/os.she#L112)_
+_Defined at [`std/os.she:137`](https://github.com/jeromew21/she/blob/main/std/os.she#L137)_
 
 ### `Os::rename`
 
@@ -153,7 +151,7 @@ _Defined at [`std/os.she:112`](https://github.com/jeromew21/she/blob/main/std/os
 fn Os::rename(old_path: String, new_path: String) ! Error
 ```
 
-_Defined at [`std/os.she:118`](https://github.com/jeromew21/she/blob/main/std/os.she#L118)_
+_Defined at [`std/os.she:144`](https://github.com/jeromew21/she/blob/main/std/os.she#L144)_
 
 ### `Os::listdir`
 
@@ -161,7 +159,7 @@ _Defined at [`std/os.she:118`](https://github.com/jeromew21/she/blob/main/std/os
 fn Os::listdir(path: String) [String]
 ```
 
-_Defined at [`std/os.she:124`](https://github.com/jeromew21/she/blob/main/std/os.she#L124)_
+_Defined at [`std/os.she:150`](https://github.com/jeromew21/she/blob/main/std/os.she#L150)_
 
 ### `Os::is_dir`
 
@@ -169,7 +167,7 @@ _Defined at [`std/os.she:124`](https://github.com/jeromew21/she/blob/main/std/os
 fn Os::is_dir(path: String) Bool
 ```
 
-_Defined at [`std/os.she:128`](https://github.com/jeromew21/she/blob/main/std/os.she#L128)_
+_Defined at [`std/os.she:154`](https://github.com/jeromew21/she/blob/main/std/os.she#L154)_
 
 ### `Os::is_file`
 
@@ -177,7 +175,7 @@ _Defined at [`std/os.she:128`](https://github.com/jeromew21/she/blob/main/std/os
 fn Os::is_file(path: String) Bool
 ```
 
-_Defined at [`std/os.she:132`](https://github.com/jeromew21/she/blob/main/std/os.she#L132)_
+_Defined at [`std/os.she:158`](https://github.com/jeromew21/she/blob/main/std/os.she#L158)_
 
 ### `Os::pid`
 
@@ -185,7 +183,7 @@ _Defined at [`std/os.she:132`](https://github.com/jeromew21/she/blob/main/std/os
 fn Os::pid() Int
 ```
 
-_Defined at [`std/os.she:136`](https://github.com/jeromew21/she/blob/main/std/os.she#L136)_
+_Defined at [`std/os.she:162`](https://github.com/jeromew21/she/blob/main/std/os.she#L162)_
 
 ### `Os::platform`
 
@@ -193,7 +191,7 @@ _Defined at [`std/os.she:136`](https://github.com/jeromew21/she/blob/main/std/os
 fn Os::platform() String
 ```
 
-_Defined at [`std/os.she:140`](https://github.com/jeromew21/she/blob/main/std/os.she#L140)_
+_Defined at [`std/os.she:166`](https://github.com/jeromew21/she/blob/main/std/os.she#L166)_
 
 ### `Os::arch`
 
@@ -201,7 +199,7 @@ _Defined at [`std/os.she:140`](https://github.com/jeromew21/she/blob/main/std/os
 fn Os::arch() String
 ```
 
-_Defined at [`std/os.she:144`](https://github.com/jeromew21/she/blob/main/std/os.she#L144)_
+_Defined at [`std/os.she:170`](https://github.com/jeromew21/she/blob/main/std/os.she#L170)_
 
 ### `Os::exit`
 
@@ -209,4 +207,4 @@ _Defined at [`std/os.she:144`](https://github.com/jeromew21/she/blob/main/std/os
 fn Os::exit(code: Int)
 ```
 
-_Defined at [`std/os.she:148`](https://github.com/jeromew21/she/blob/main/std/os.she#L148)_
+_Defined at [`std/os.she:174`](https://github.com/jeromew21/she/blob/main/std/os.she#L174)_

@@ -1,0 +1,3 @@
+#assert(42);
+
+fn main() {}

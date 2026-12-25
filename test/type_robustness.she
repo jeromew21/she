@@ -1,0 +1,23 @@
+Box[T] :: struct { val: T, count: Int = 0 }
+
+fn main() Int {
+    // Wildcard loop variables
+    xs := [10, 20, 30];
+    c := 0;
+    for _, _ in xs {
+        c += 1;
+    }
+    println("wild:", c);
+
+    // Explicit tuple destructuring annotation preserves ?Int
+    a, b: (Int, ?Int) = (1, 2);
+    if v := b {
+        println("destr:", a + v);
+    }
+
+    // Generic struct default field across multiple instantiations
+    bi: Box[Int] = { .val = 7 };
+    bd: Box[Double] = { .val = 2.5 };
+    println("gen_def:", bi.count, ":", bd.count);
+    return 0;
+}

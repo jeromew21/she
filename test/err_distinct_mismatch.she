@@ -1,0 +1,5 @@
+Kilometers :: distinct Double;
+fn main() {
+    k: Kilometers = 5.0;
+    println(k);
+}

@@ -1,0 +1,5 @@
+fn main() {
+    if v := 42 {
+        println(String::from_int(v));
+    }
+}

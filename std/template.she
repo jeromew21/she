@@ -4,6 +4,7 @@ import "std/fmt.she";
 import "std/map.she";
 import "std/list.she";
 import "std/json.she";
+import "std/reflect.she";
 
 /// Key-value template context backed by `Json` values.
 TemplateContext :: struct {
@@ -149,13 +150,14 @@ private fn tmpl_find_top_else(src: String, start: Int, end_pos: Int) Int {
 private fn tmpl_json_lookup_in(scope: Json, parts: [String]) ?Json {
     cur := scope;
     for p in parts {
-        match cur {
-            Obj(m) => {
-                v := m.get(p);
-                if v == null { return null; }
-                cur = v ?? Json::Null;
-            },
-            _ => return null,
+        if Obj(m) := cur {
+            if v := m.get(p) {
+                cur = v;
+            } else {
+                return null;
+            }
+        } else {
+            return null;
         }
     }
     return cur;
@@ -171,9 +173,8 @@ private fn tmpl_json_resolve(scopes: [Json], path: String) Json {
     parts := path.split(".");
     i := scopes.length() - 1;
     while i >= 0 {
-        found := tmpl_json_lookup_in(scopes[i], parts);
-        if found != null {
-            return found ?? Json::Null;
+        if found := tmpl_json_lookup_in(scopes[i], parts) {
+            return found;
         }
         i = i - 1;
     }

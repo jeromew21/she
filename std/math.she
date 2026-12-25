@@ -4,11 +4,11 @@
 Math :: struct {}
 
 /// Archimedes' constant pi (3.141592653589793).
-PI: const = 3.141592653589793;
+public PI: const = 3.141592653589793;
 /// Circle constant tau = 2 * pi (6.283185307179586).
-TAU: const = 6.283185307179586;
+public TAU: const = 6.283185307179586;
 /// Euler's number e (2.718281828459045).
-E: const = 2.718281828459045;
+public E: const = 2.718281828459045;
 
 /// Returns the absolute value of an integer.
 fn Math::abs(x: Int) Int {

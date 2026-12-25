@@ -2,6 +2,338 @@
 import "std/str.she";
 import "std/map.she";
 import "std/list.she";
+import "std/dl.she";
+import "std/task.she";
+
+extern fn she_net_wait_fd(fd: Int, want_write: Int);
+extern fn she_dl_call_c0(fn_addr: Int) Int;
+extern fn she_dl_call_c1(fn_addr: Int, a0: Int) Int;
+extern fn she_dl_call_c2(fn_addr: Int, a0: Int, a1: Int) Int;
+extern fn she_dl_call_c3(fn_addr: Int, a0: Int, a1: Int, a2: Int) Int;
+extern fn she_dl_call_c4(fn_addr: Int, a0: Int, a1: Int, a2: Int, a3: Int) Int;
+
+TlsSlot :: struct {
+    in_use: Bool,
+    closing: Bool,
+    refcount: Int,
+    ssl: Int,
+    ctx: Int,
+    fd: Int,
+}
+
+g_tls_mu := SyncMutex::new[Int](0);
+g_tls_tried := false;
+g_tls_ok := false;
+g_tls_lib_handle := 0;
+g_tls_slots: [TlsSlot] = [];
+
+g_ssl_client_method := 0;
+g_ssl_ctx_new := 0;
+g_ssl_ctx_free := 0;
+g_ssl_ctx_set_verify_paths := 0;
+g_ssl_ctx_set_verify := 0;
+g_ssl_new := 0;
+g_ssl_set_fd := 0;
+g_ssl_ctrl := 0;
+g_ssl_set1_host := 0;
+g_ssl_connect := 0;
+g_ssl_read := 0;
+g_ssl_write := 0;
+g_ssl_shutdown := 0;
+g_ssl_free := 0;
+g_ssl_get_error := 0;
+
+private fn tls_ensure_slots() {
+    if g_tls_slots.length() == 0 {
+        for i in 0..256 {
+            s: TlsSlot = { .in_use = false, .closing = false, .refcount = 0, .ssl = 0, .ctx = 0, .fd = -1 };
+            g_tls_slots.append(s);
+        }
+    }
+}
+
+private fn tls_ensure_loaded() Bool {
+    return g_tls_mu.with(fn(_v: Int) Int {
+        tls_ensure_slots();
+        if g_tls_tried {
+            if g_tls_ok { return 1; }
+            return 0;
+        }
+        g_tls_tried = true;
+        cands := [
+            "/opt/homebrew/opt/openssl@4/lib/libssl.dylib",
+            "/opt/homebrew/opt/openssl@3/lib/libssl.dylib",
+            "/opt/homebrew/opt/openssl@1.1/lib/libssl.dylib",
+            "/usr/local/opt/openssl@3/lib/libssl.dylib",
+            "/usr/local/opt/openssl@1.1/lib/libssl.dylib",
+            "libssl.4.dylib", "libssl.3.dylib",
+            "libssl.so.3", "libssl.so.1.1", "libssl.so",
+            "libssl.dylib",
+            "libssl-3-x64.dll", "libssl-1_1-x64.dll", "libssl.dll"
+        ];
+        h := 0;
+        for c in cands {
+            h = she_dl_open(c);
+            if h != 0 { break; }
+        }
+        if h == 0 { return 0; }
+        g_tls_lib_handle = h;
+        g_ssl_client_method = she_dl_sym(h, "TLS_client_method");
+        if g_ssl_client_method == 0 {
+            g_ssl_client_method = she_dl_sym(h, "SSLv23_client_method");
+        }
+        g_ssl_ctx_new = she_dl_sym(h, "SSL_CTX_new");
+        g_ssl_ctx_free = she_dl_sym(h, "SSL_CTX_free");
+        g_ssl_ctx_set_verify_paths = she_dl_sym(h, "SSL_CTX_set_default_verify_paths");
+        g_ssl_ctx_set_verify = she_dl_sym(h, "SSL_CTX_set_verify");
+        g_ssl_new = she_dl_sym(h, "SSL_new");
+        g_ssl_set_fd = she_dl_sym(h, "SSL_set_fd");
+        g_ssl_ctrl = she_dl_sym(h, "SSL_ctrl");
+        g_ssl_set1_host = she_dl_sym(h, "SSL_set1_host");
+        g_ssl_connect = she_dl_sym(h, "SSL_connect");
+        g_ssl_read = she_dl_sym(h, "SSL_read");
+        g_ssl_write = she_dl_sym(h, "SSL_write");
+        g_ssl_shutdown = she_dl_sym(h, "SSL_shutdown");
+        g_ssl_free = she_dl_sym(h, "SSL_free");
+        g_ssl_get_error = she_dl_sym(h, "SSL_get_error");
+        if g_ssl_client_method == 0 or g_ssl_ctx_new == 0 or g_ssl_new == 0 or
+           g_ssl_set_fd == 0 or g_ssl_connect == 0 or g_ssl_read == 0 or
+           g_ssl_write == 0 or g_ssl_free == 0 or g_ssl_ctx_free == 0 or
+           g_ssl_get_error == 0 {
+            she_dl_close(h);
+            g_tls_lib_handle = 0;
+            return 0;
+        }
+        g_tls_ok = true;
+        return 1;
+    }) != 0;
+}
+
+private fn tls_release_slot(handle: Int) {
+    close_ssl := 0;
+    close_ctx := 0;
+    close_fd := -1;
+    g_tls_mu.with(fn(_v: Int) Int {
+        if handle > 0 and handle < 256 {
+            if g_tls_slots[handle].refcount > 0 {
+                g_tls_slots[handle].refcount -= 1;
+            }
+            if g_tls_slots[handle].closing and g_tls_slots[handle].refcount == 0 and g_tls_slots[handle].in_use {
+                close_ssl = g_tls_slots[handle].ssl;
+                close_ctx = g_tls_slots[handle].ctx;
+                close_fd = g_tls_slots[handle].fd;
+                g_tls_slots[handle].in_use = false;
+                g_tls_slots[handle].closing = false;
+                g_tls_slots[handle].ssl = 0;
+                g_tls_slots[handle].ctx = 0;
+                g_tls_slots[handle].fd = -1;
+            }
+        }
+        return 0;
+    });
+    if close_ssl != 0 {
+        if g_ssl_shutdown != 0 {
+            she_dl_call_c1(g_ssl_shutdown, close_ssl);
+        }
+        she_dl_call_c1(g_ssl_free, close_ssl);
+        she_dl_call_c1(g_ssl_ctx_free, close_ctx);
+        __builtin_net_close(close_fd);
+    }
+}
+
+@[unsafe]
+fn tls_connect(host: String, port: Int) Int {
+    if !tls_ensure_loaded() or host == "" { return -1; }
+    fd := __builtin_net_connect(host, port);
+    if fd < 0 { return -1; }
+    meth := she_dl_call_c0(g_ssl_client_method);
+    ctx := 0;
+    if meth != 0 { ctx = she_dl_call_c1(g_ssl_ctx_new, meth); }
+    if ctx == 0 {
+        __builtin_net_close(fd);
+        return -1;
+    }
+    if g_ssl_ctx_set_verify_paths == 0 or
+       ((she_dl_call_c1(g_ssl_ctx_set_verify_paths, ctx) as i32) as Int) != 1 or
+       g_ssl_ctx_set_verify == 0 or
+       g_ssl_set1_host == 0 {
+        she_dl_call_c1(g_ssl_ctx_free, ctx);
+        __builtin_net_close(fd);
+        return -1;
+    }
+    she_dl_call_c3(g_ssl_ctx_set_verify, ctx, 1, 0);
+    ssl := she_dl_call_c1(g_ssl_new, ctx);
+    if ssl == 0 {
+        she_dl_call_c1(g_ssl_ctx_free, ctx);
+        __builtin_net_close(fd);
+        return -1;
+    }
+    she_dl_call_c2(g_ssl_set_fd, ssl, fd);
+    host_c := Ptr::from_cstr(host).to_int();
+    if g_ssl_ctrl != 0 {
+        she_dl_call_c4(g_ssl_ctrl, ssl, 55, 0, host_c);
+    }
+    if ((she_dl_call_c2(g_ssl_set1_host, ssl, host_c) as i32) as Int) != 1 {
+        she_dl_call_c1(g_ssl_free, ssl);
+        she_dl_call_c1(g_ssl_ctx_free, ctx);
+        __builtin_net_close(fd);
+        return -1;
+    }
+    while true {
+        rc := (she_dl_call_c1(g_ssl_connect, ssl) as i32) as Int;
+        if rc == 1 { break; }
+        err := (she_dl_call_c2(g_ssl_get_error, ssl, rc) as i32) as Int;
+        if err == 2 {
+            she_net_wait_fd(fd, 0);
+            continue;
+        }
+        if err == 3 {
+            she_net_wait_fd(fd, 1);
+            continue;
+        }
+        she_dl_call_c1(g_ssl_free, ssl);
+        she_dl_call_c1(g_ssl_ctx_free, ctx);
+        __builtin_net_close(fd);
+        return -1;
+    }
+    slot_id := g_tls_mu.with(fn(_v: Int) Int {
+        for i in 1..256 {
+            if !g_tls_slots[i].in_use {
+                g_tls_slots[i].in_use = true;
+                g_tls_slots[i].closing = false;
+                g_tls_slots[i].refcount = 0;
+                g_tls_slots[i].ssl = ssl;
+                g_tls_slots[i].ctx = ctx;
+                g_tls_slots[i].fd = fd;
+                return i;
+            }
+        }
+        return -1;
+    });
+    if slot_id > 0 { return slot_id; }
+    she_dl_call_c1(g_ssl_free, ssl);
+    she_dl_call_c1(g_ssl_ctx_free, ctx);
+    __builtin_net_close(fd);
+    return -1;
+}
+
+@[unsafe]
+fn tls_read(handle: Int, max_bytes: Int) String {
+    if handle <= 0 or handle >= 256 or max_bytes <= 0 { return ""; }
+    ssl := 0;
+    fd := -1;
+    ok := g_tls_mu.with(fn(_v: Int) Int {
+        if !g_tls_slots[handle].in_use or g_tls_slots[handle].closing { return 0; }
+        g_tls_slots[handle].refcount += 1;
+        ssl = g_tls_slots[handle].ssl;
+        fd = g_tls_slots[handle].fd;
+        return 1;
+    });
+    if ok == 0 { return ""; }
+    mb := max_bytes;
+    if mb > 67108864 { mb = 67108864; }
+    buf := Ptr::alloc[u8](mb);
+    if buf.is_null() {
+        tls_release_slot(handle);
+        return "";
+    }
+    while true {
+        n := (she_dl_call_c3(g_ssl_read, ssl, buf.to_int(), mb) as i32) as Int;
+        if n > 0 {
+            s := String::from_ptr(buf, n);
+            Ptr::free(buf);
+            tls_release_slot(handle);
+            return s;
+        }
+        err := (she_dl_call_c2(g_ssl_get_error, ssl, n) as i32) as Int;
+        if err == 2 {
+            she_net_wait_fd(fd, 0);
+            continue;
+        }
+        if err == 3 {
+            she_net_wait_fd(fd, 1);
+            continue;
+        }
+        Ptr::free(buf);
+        tls_release_slot(handle);
+        return "";
+    }
+    return "";
+}
+
+@[unsafe]
+fn tls_write(handle: Int, data: String) Int {
+    if handle <= 0 or handle >= 256 { return -1; }
+    dlen := data.length();
+    if dlen <= 0 { return 0; }
+    ssl := 0;
+    fd := -1;
+    ok := g_tls_mu.with(fn(_v: Int) Int {
+        if !g_tls_slots[handle].in_use or g_tls_slots[handle].closing { return 0; }
+        g_tls_slots[handle].refcount += 1;
+        ssl = g_tls_slots[handle].ssl;
+        fd = g_tls_slots[handle].fd;
+        return 1;
+    });
+    if ok == 0 { return -1; }
+    total := 0;
+    base := Ptr::from_cstr(data);
+    while total < dlen {
+        rem := dlen - total;
+        chunk := rem;
+        if chunk > 1073741824 { chunk = 1073741824; }
+        n := (she_dl_call_c3(g_ssl_write, ssl, base.offset(total).to_int(), chunk) as i32) as Int;
+        if n > 0 {
+            total += n;
+            continue;
+        }
+        err := (she_dl_call_c2(g_ssl_get_error, ssl, n) as i32) as Int;
+        if err == 2 {
+            she_net_wait_fd(fd, 0);
+            continue;
+        }
+        if err == 3 {
+            she_net_wait_fd(fd, 1);
+            continue;
+        }
+        tls_release_slot(handle);
+        return -1;
+    }
+    tls_release_slot(handle);
+    return total;
+}
+
+fn tls_close(handle: Int) {
+    close_ssl := 0;
+    close_ctx := 0;
+    close_fd := -1;
+    g_tls_mu.with(fn(_v: Int) Int {
+        if handle <= 0 or handle >= 256 or !g_tls_slots[handle].in_use or g_tls_slots[handle].closing {
+            return 0;
+        }
+        g_tls_slots[handle].closing = true;
+        if g_tls_slots[handle].refcount > 0 {
+            return 0;
+        }
+        close_ssl = g_tls_slots[handle].ssl;
+        close_ctx = g_tls_slots[handle].ctx;
+        close_fd = g_tls_slots[handle].fd;
+        g_tls_slots[handle].in_use = false;
+        g_tls_slots[handle].closing = false;
+        g_tls_slots[handle].ssl = 0;
+        g_tls_slots[handle].ctx = 0;
+        g_tls_slots[handle].fd = -1;
+        return 0;
+    });
+    if close_ssl != 0 {
+        if g_ssl_shutdown != 0 {
+            she_dl_call_c1(g_ssl_shutdown, close_ssl);
+        }
+        she_dl_call_c1(g_ssl_free, close_ssl);
+        she_dl_call_c1(g_ssl_ctx_free, close_ctx);
+        __builtin_net_close(close_fd);
+    }
+}
 
 HttpRequest :: struct {
     method: String,
@@ -100,18 +432,18 @@ fn http_crlf() String {
 }
 
 fn http_io_read(fd: Int, is_tls: Bool, n: Int) String {
-    if is_tls { return __builtin_tls_read(fd, n); }
+    if is_tls { return tls_read(fd, n); }
     return __builtin_net_read(fd, n);
 }
 
 fn http_io_write(fd: Int, is_tls: Bool, data: String) Int {
-    if is_tls { return __builtin_tls_write(fd, data); }
+    if is_tls { return tls_write(fd, data); }
     return __builtin_net_write(fd, data);
 }
 
 fn http_io_close(fd: Int, is_tls: Bool) {
     if is_tls {
-        __builtin_tls_close(fd);
+        tls_close(fd);
     } else {
         __builtin_net_close(fd);
     }
@@ -429,7 +761,7 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
     }
     fd := -1;
     if parsed.is_tls {
-        fd = __builtin_tls_connect(parsed.host, parsed.port);
+        fd = tls_connect(parsed.host, parsed.port);
     } else {
         fd = __builtin_net_connect(parsed.host, parsed.port);
     }
@@ -662,7 +994,7 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
     for attempt in 0..2 {
         if c.fd < 0 {
             if c.is_tls {
-                c.fd = __builtin_tls_connect(c.host, c.port);
+                c.fd = tls_connect(c.host, c.port);
             } else {
                 c.fd = __builtin_net_connect(c.host, c.port);
             }

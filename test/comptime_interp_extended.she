@@ -1,0 +1,117 @@
+import "std/vec.she";
+import "std/mat.she";
+import "std/str.she";
+
+Pair :: cstruct {
+    a: i32,
+    b: Double,
+}
+
+#assert(#size_of(Mat4) == 128, "Mat4 must be 128 bytes");
+#assert(#align_of(Mat4) == 8, "Mat4 align must be 8");
+#assert(#size_of(Pair) == 16, "Pair must be 16 bytes");
+#assert(#offset_of(Pair, b) == 8, "Pair.b offset must be 8");
+#assert(1.5 + 2.25 == 3.75, "comptime Double addition");
+#assert(7.5 / 2.5 == 3.0, "comptime Double division");
+#assert(2.5 < 3.0 and 3.0 >= 3.0, "comptime Double comparison");
+
+macro fn ct_float_math(x: Double) Double {
+    y := x * 2.0 + 1.5;
+    return -(-y);
+}
+
+macro fn ct_string_ops(raw: String) String {
+    t := raw.trim().to_lower().replace("world", "she");
+    if t.starts_with("hello") and t.ends_with("she") and t.contains(" ") {
+        parts := t.split(" ");
+        return parts.join("-").to_upper();
+    }
+    return "BAD";
+}
+
+macro fn ct_slice_and_loop(s: String) String {
+    sub := s[1..4];
+    out := "";
+    for ch in sub {
+        out = out + ch + ".";
+    }
+    xs := [10, 20, 30, 40];
+    mid := xs[1..3];
+    last := mid.pop();
+    if mid.contains(20) and last == 30 {
+        return out + String::from_int(mid.length());
+    }
+    return "BAD";
+}
+
+macro fn ct_match_test(k: Int) String {
+    label := match k {
+        1 | 2 => "small",
+        n if n > 10 => "big",
+        _ => "mid",
+    };
+    return label;
+}
+
+macro fn ct_bitnot_and_compound(x: Int) Int {
+    acc := x;
+    acc += 5;
+    acc *= 2;
+    return ~(~acc);
+}
+
+macro fn ct_add_range(target: Expr, limit: Int) Expr {
+    step := Ast::assign(target, Ast::binary("+", target, Ast::ident("__ct_i")));
+    return Ast::for_range("__ct_i", Ast::int(1), Ast::int(limit + 1), Ast::block([step]));
+}
+
+macro fn ct_get_field(obj: Expr, fname: String) Expr {
+    return Ast::member(obj, fname);
+}
+
+macro fn ct_get_elem(arr: Expr, idx: Int) Expr {
+    return Ast::subscript(arr, Ast::int(idx));
+}
+
+fn main() {
+    d := #ct_float_math(2.5);
+    assert(d == 6.5, "float math failed");
+    println("float=" + String::from_double(d));
+
+    s := #ct_string_ops("  Hello World  ");
+    assert(s == "HELLO-SHE", "string ops failed");
+    println("str=" + s);
+
+    sl := #ct_slice_and_loop("abcdef");
+    assert(sl == "b.c.d.1", "slice/loop failed");
+    println("slice=" + sl);
+
+    m1 := #ct_match_test(2);
+    m2 := #ct_match_test(5);
+    m3 := #ct_match_test(20);
+    assert(m1 == "small" and m2 == "mid" and m3 == "big");
+    println("match=" + m1 + "," + m2 + "," + m3);
+
+    bc := #ct_bitnot_and_compound(10);
+    assert(bc == 30);
+    println("bit=" + String::from_int(bc));
+
+    total := 0;
+    #ct_add_range(total, 5);
+    assert(total == 15);
+    println("for_range=" + String::from_int(total));
+
+    v := Vec4::new(1.0, 2.0, 3.0, 4.0);
+    vx := #ct_get_field(v, "z");
+    assert(vx == 3.0);
+
+    nums := [100, 200, 300];
+    n1 := #ct_get_elem(nums, 1);
+    assert(n1 == 200);
+
+    mat := Mat4::identity();
+    res := mat.mul_vec4(v);
+    assert(res.w == 4.0 and #type_name(Mat4) == "Mat4");
+
+    println("ALL_OK");
+}

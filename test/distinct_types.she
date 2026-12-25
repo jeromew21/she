@@ -1,0 +1,101 @@
+import "std/str.she";
+import "std/map.she";
+
+UserId :: distinct Int;
+Email  :: distinct String;
+
+@[arithmetic]
+Kilometers :: distinct Double;
+
+@[arithmetic]
+Miles :: distinct Double;
+
+@[arithmetic]
+Flags :: distinct Int;
+
+Offset :: distinct Int;
+
+fn Offset::op_add(a: Offset, b: Offset) Offset {
+    return ((a as Int) + (b as Int)) as Offset;
+}
+
+Describable :: interface {
+    fn describe(self) String;
+}
+
+fn UserId::describe(id: UserId) String {
+    return "uid#" + String::from_int(id as Int);
+}
+
+fn Kilometers::to_miles(k: Kilometers) Miles {
+    return ((k as Double) * 0.5) as Miles;
+}
+
+fn show_desc(d: Describable) {
+    println(d.describe());
+}
+
+fn km_or_mi(use_km: Bool) Kilometers ! Miles {
+    if use_km {
+        return 12.5 as Kilometers;
+    }
+    return 6.25 as Miles;
+}
+
+fn main() {
+    // 1. Strict distinct types: cast, eq, default, methods, interface, optionals, Map
+    u1 := 42 as UserId;
+    u2 := 42 as UserId;
+    u3 := 7 as UserId;
+    u0 := 0 as UserId;
+    e0 := "" as Email;
+    println("eq=", u1 == u2, u1 != u3, u0 as Int, (e0 as String).length());
+    println("ufcs=", u1.describe());
+    d: Describable = u1;
+    show_desc(d);
+
+    maybe_u: ?UserId = u1;
+    if id := maybe_u {
+        println("opt_u=", id as Int);
+    }
+    maybe_e: ?Email = "a@b.c" as Email;
+    if em := maybe_e {
+        println("opt_e=", em as String);
+    }
+
+    m := Map::new[UserId, Email]();
+    m.set(u1, "ada@she.dev" as Email);
+    if found := m.get(u2) {
+        println("map=", found as String);
+    }
+
+    // 2. @[arithmetic] distinct Double & Int
+    k1 := 10.0 as Kilometers;
+    k2 := 4.5 as Kilometers;
+    k3 := k1 + k2;
+    k3 -= 2.5 as Kilometers;
+    neg_k := -k2;
+    println("km=", k3 as Double, neg_k as Double, k2 < k1, k1 >= k2);
+    println("mi=", k1.to_miles() as Double);
+
+    f1 := 6 as Flags;
+    f2 := 3 as Flags;
+    println("flags=", (f1 & f2) as Int, (f1 | f2) as Int, (f1 ^ f2) as Int, ((1 as Flags) << (3 as Flags)) as Int);
+
+    // 3. Distinct error union (Kilometers ! Miles)
+    if km := km_or_mi(true) {
+        println("res_km=", km as Double);
+    } else mi {
+        println("unreachable", mi as Double);
+    }
+    if km := km_or_mi(false) {
+        println("unreachable", km as Double);
+    } else mi {
+        println("res_mi=", mi as Double);
+    }
+
+    // 4. Custom op_add on non-@[arithmetic] distinct type
+    o1 := 3 as Offset;
+    o2 := 9 as Offset;
+    println("off=", (o1 + o2) as Int);
+}

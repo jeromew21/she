@@ -1,0 +1,2 @@
+#assert(1 == 2, "math is broken");
+fn main() Int { return 0; }

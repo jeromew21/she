@@ -1,0 +1,205 @@
+import "std/str.she";
+
+Point :: struct {
+    x: Int,
+    y: Int,
+}
+
+CPoint :: cstruct {
+    x: Int,
+    y: Int,
+}
+
+BigBox :: struct {
+    a: Int,
+    b: Int,
+    c: Int,
+}
+
+Shape :: union {
+    Empty,
+    Circle: Int,
+    Rect: Point,
+    Big: BigBox,
+}
+
+Iter :: struct {
+    items: [Int],
+    idx: Int,
+}
+
+fn iter_next(it: Iter) ?Int {
+    if it.idx >= it.items.length() {
+        return null;
+    }
+    v := it.items[it.idx];
+    it.idx = it.idx + 1;
+    return v;
+}
+
+fn parse_pos(s: String) Int ! String {
+    if s == "42" { return 42; }
+    if s == "-5" { return -5; }
+    return "bad:" + s;
+}
+
+fn check_flag(ok: Bool) Void ! String {
+    if !ok { return "failed"; }
+}
+
+fn unwrap_or_zero[T](x: ?T, f: fn(T) Int) Int {
+    if v := x {
+        return f(v);
+    }
+    return 0;
+}
+
+fn main() {
+    // 1. Optional (?Int, ?String, ?Point)
+    oi: ?Int = 10;
+    on: ?Int = null;
+    if v := oi {
+        println("opt_int=" + String::from_int(v));
+    }
+    if v := on {
+        println("unreachable");
+    } else {
+        println("opt_none");
+    }
+    if v := oi and v > 5 {
+        println("opt_guard_ok=" + String::from_int(v));
+    }
+    if v := oi and v > 20 {
+        println("unreachable");
+    } else {
+        println("opt_guard_fail");
+    }
+    os: ?String = "hello";
+    if s := os {
+        println("opt_str=" + s);
+    }
+    op: ?Point = { .x = 3, .y = 4 };
+    if p := op {
+        println("opt_pt=" + String::from_int(p.x + p.y));
+    }
+    if _ := oi {
+        println("opt_discard_ok");
+    }
+
+    // 2. Error union (T ! E)
+    if n := parse_pos("42") {
+        println("res_ok=" + String::from_int(n));
+    } else err {
+        println("unreachable:" + err);
+    }
+    if n := parse_pos("nope") {
+        println("unreachable:" + String::from_int(n));
+    } else err {
+        println("res_err=" + err);
+    }
+    if n := parse_pos("-5") and n > 0 {
+        println("unreachable");
+    } else {
+        println("res_guard_fail");
+    }
+    if !e := parse_pos("bad") {
+        println("bang_err=" + e);
+    } else {
+        println("unreachable");
+    }
+    if !e := parse_pos("42") {
+        println("unreachable:" + e);
+    } else {
+        println("bang_ok");
+    }
+    if !e := check_flag(false) {
+        println("void_err=" + e);
+    }
+    if _ := check_flag(true) {
+        println("void_ok");
+    } else err {
+        println("unreachable:" + err);
+    }
+    if _ := check_flag(false) {
+        println("unreachable");
+    } else err {
+        read_err := fn() String { return err; };
+        println("void_else_err=" + read_err());
+    }
+
+    // 3. Union patterns (qualified, unqualified, unit, inline payload, boxed payload, discard, guard)
+    s1: Shape = Shape::Circle(7);
+    s2: Shape = Shape::Empty;
+    bb: BigBox = { .a = 1, .b = 2, .c = 3 };
+    s3: Shape = Shape::Big(bb);
+    if Circle(r) := s1 {
+        println("u_circle=" + String::from_int(r));
+    }
+    if Shape::Circle(r) := s1 and r == 7 {
+        println("u_qcircle=" + String::from_int(r));
+    }
+    if Circle(_) := s1 {
+        println("u_discard_ok");
+    }
+    if Empty := s2 {
+        println("u_empty");
+    }
+    if Shape::Empty := s2 {
+        println("u_qempty");
+    }
+    if Big(b) := s3 {
+        println("u_big=" + String::from_int(b.a + b.b + b.c));
+    }
+    if Circle(r) := s2 {
+        println("unreachable:" + String::from_int(r));
+    } else if Empty := s2 {
+        println("u_elseif_empty");
+    }
+
+    // 4. Struct patterns (heap struct + cstruct + expressions + guard)
+    pt: Point = { .x = 5, .y = 0 };
+    if { .x = x, .y = 0 } := pt {
+        println("st_match=" + String::from_int(x));
+    }
+    if { .x = x, .y = 1 } := pt {
+        println("unreachable:" + String::from_int(x));
+    } else {
+        println("st_miss");
+    }
+    target := 5;
+    if { .x = target, .y = y } := pt and y == 0 {
+        println("st_expr_guard=" + String::from_int(y));
+    }
+    cpt: CPoint = { .x = 9, .y = 10 };
+    if { .x = 9, .y = cy } := cpt {
+        println("cst_match=" + String::from_int(cy));
+    }
+
+    // 5. while pat := expr
+    it: Iter = { .items = [1, 2, 3, 4, 5], .idx = 0 };
+    sum := 0;
+    while v := iter_next(it) {
+        if v == 2 { continue; }
+        if v == 5 { break; }
+        sum = sum + v;
+    }
+    println("wh_sum=" + String::from_int(sum));
+
+    it2: Iter = { .items = [2, 4, 6, 1, 8], .idx = 0 };
+    gsum := 0;
+    while v := iter_next(it2) and v % 2 == 0 {
+        gsum = gsum + v;
+    }
+    println("wh_guard_sum=" + String::from_int(gsum));
+
+    // 6. Closures capturing pattern-bound variables
+    fns: [fn() Int] = [];
+    it3: Iter = { .items = [10, 20, 30], .idx = 0 };
+    while v := iter_next(it3) {
+        fns.append(fn() Int { return v; });
+    }
+    println("cap=" + String::from_int(fns[0]() + fns[1]() + fns[2]()));
+
+    // 7. Generic function with if pat := expr
+    println("gen=" + String::from_int(unwrap_or_zero(oi, fn(x: Int) Int { return x * 2; })));
+}

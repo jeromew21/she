@@ -289,7 +289,7 @@ private fn re_parse_atom(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
 /// ```she
 /// re := try Regex::compile("[0-9]+");
 /// m := re.find("order #42");
-/// if m != null { println((m ?? { .start = 0, .end = 0, .text = "" }).text); }
+/// if m := re.find("order #42") { println(m.text); }
 /// ```
 fn Regex::compile(pattern: String) Regex ! Error {
     nodes: [ReNode] = [];

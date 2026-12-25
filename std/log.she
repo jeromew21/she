@@ -9,8 +9,46 @@ import "std/os.she";
 import "std/path.she";
 import "std/task.she";
 
-extern fn she_fs_append_file(path: String, content: String) Int;
-extern fn she_fs_file_size(path: String) Int;
+@[link_name = "fopen"]
+extern fn log_fopen(path: String, mode: String) Ptr[u8];
+@[link_name = "fclose"]
+extern fn log_fclose(f: Ptr[u8]) i32;
+@[link_name = "fwrite"]
+extern fn log_fwrite(ptr: Ptr[u8], size: Int, nmemb: Int, f: Ptr[u8]) Int;
+@[link_name = "fseek"]
+extern fn log_fseek(f: Ptr[u8], offset: Int, whence: i32) i32;
+@[link_name = "ftell"]
+extern fn log_ftell(f: Ptr[u8]) Int;
+
+@[unsafe]
+private fn she_fs_append_file(path: String, content: String) Int {
+    f := log_fopen(path, "ab");
+    if f.is_null() { return 0; }
+    len := content.length();
+    ok := 1;
+    if len > 0 {
+        if log_fwrite(Ptr::from_cstr(content), 1, len, f) != len {
+            ok = 0;
+        }
+    }
+    if (log_fclose(f) as Int) != 0 {
+        ok = 0;
+    }
+    return ok;
+}
+
+@[unsafe]
+private fn she_fs_file_size(path: String) Int {
+    f := log_fopen(path, "rb");
+    if f.is_null() { return -1; }
+    if (log_fseek(f, 0, 2 as i32) as Int) != 0 {
+        log_fclose(f);
+        return -1;
+    }
+    sz := log_ftell(f);
+    log_fclose(f);
+    return sz;
+}
 
 /// Severity level for log filtering and auto-flush triggers.
 LogLevel :: enum {
@@ -282,9 +320,7 @@ private fn log_write_batch_to_sink(sink: LogSink, batch: [LogRecord]) {
         return;
     }
     if sink.kind == 4 {
-        cb := sink.custom_cb;
-        if cb != null {
-            f := cb ?? fn(_r: LogRecord) {};
+        if f := sink.custom_cb {
             for rec in batch {
                 f(rec);
             }
@@ -408,10 +444,7 @@ fn Logger::flush(l: Logger) {
 fn Logger::shutdown(l: Logger) {
     l.flush();
     l.closed.set(1);
-    w := l.worker;
-    if w != null {
-        fallback_t: Thread = { .handle = -1 };
-        t := w ?? fallback_t;
+    if t := l.worker {
         if t.handle >= 0 {
             t.join();
         }

@@ -254,3 +254,160 @@ fn TypeMeta::attr(t: TypeMeta, key: String) String {
 fn TypeMeta::has_attr(t: TypeMeta, key: String) Bool {
     return attr_has(t.attrs, key);
 }
+
+@[unsafe]
+fn Reflect::json_quote_str(s: String) String {
+    n := s.length();
+    if n <= 0 { return "\"\""; }
+    cap := n * 2 + 4;
+    buf := Ptr::alloc[u8](cap);
+    sp := Ptr::from_cstr(s);
+    out := 0;
+    buf.offset(out).write(34 as u8);
+    out += 1;
+    i := 0;
+    while i < n {
+        if out + 8 >= cap {
+            new_cap := cap * 2;
+            nb := Ptr::alloc[u8](new_cap);
+            nb.copy_from(buf, out);
+            Ptr::free(buf);
+            buf = nb;
+            cap = new_cap;
+        }
+        c := sp.offset(i).read() as Int;
+        if c == 34 {
+            buf.offset(out).write(92 as u8);
+            buf.offset(out + 1).write(34 as u8);
+            out += 2;
+        } else if c == 92 {
+            buf.offset(out).write(92 as u8);
+            buf.offset(out + 1).write(92 as u8);
+            out += 2;
+        } else if c == 10 {
+            buf.offset(out).write(92 as u8);
+            buf.offset(out + 1).write(110 as u8);
+            out += 2;
+        } else if c == 13 {
+            buf.offset(out).write(92 as u8);
+            buf.offset(out + 1).write(114 as u8);
+            out += 2;
+        } else if c == 9 {
+            buf.offset(out).write(92 as u8);
+            buf.offset(out + 1).write(116 as u8);
+            out += 2;
+        } else if c < 32 {
+            hex := "0123456789abcdef";
+            buf.offset(out).write(92 as u8);
+            buf.offset(out + 1).write(117 as u8);
+            buf.offset(out + 2).write(48 as u8);
+            buf.offset(out + 3).write(48 as u8);
+            buf.offset(out + 4).write(hex.byte_at((c >> 4) & 15) as u8);
+            buf.offset(out + 5).write(hex.byte_at(c & 15) as u8);
+            out += 6;
+        } else {
+            buf.offset(out).write(c as u8);
+            out += 1;
+        }
+        i += 1;
+    }
+    buf.offset(out).write(34 as u8);
+    out += 1;
+    res := String::from_ptr(buf, out);
+    Ptr::free(buf);
+    return res;
+}
+
+fn Reflect::bin_write_i64(bytes: [Int], v: Int) {
+    zz := (v << 1) ^ (v >> 63);
+    shift := 56;
+    while shift >= 0 {
+        bytes.append((zz >> shift) & 255);
+        shift -= 8;
+    }
+}
+
+@[unsafe]
+fn Reflect::bin_read_i64(bytes: [Int], pos: Ptr[Int]) Int {
+    zz := 0;
+    i := 0;
+    n := bytes.length();
+    while i < 8 {
+        p := pos.read();
+        b := 0;
+        if p >= 0 and p < n {
+            b = bytes[p] & 255;
+            pos.write(p + 1);
+        }
+        zz = (zz << 8) | b;
+        i += 1;
+    }
+    return ((zz >> 1) & 9223372036854775807) ^ (0 - (zz & 1));
+}
+
+@[unsafe]
+fn Reflect::bin_read_count(bytes: [Int], pos: Ptr[Int]) Int {
+    n := Reflect::bin_read_i64(bytes, pos);
+    p := pos.read();
+    total := bytes.length();
+    if n <= 0 or p < 0 or p >= total { return 0; }
+    rem := total - p;
+    if n > rem { return rem; }
+    return n;
+}
+
+fn Reflect::bin_write_double(bytes: [Int], v: Double) {
+    Reflect::bin_write_i64(bytes, __builtin_double_to_bits(v));
+}
+
+@[unsafe]
+fn Reflect::bin_read_double(bytes: [Int], pos: Ptr[Int]) Double {
+    return __builtin_bits_to_double(Reflect::bin_read_i64(bytes, pos));
+}
+
+fn Reflect::bin_write_bool(bytes: [Int], v: Bool) {
+    if v { bytes.append(1); } else { bytes.append(0); }
+}
+
+@[unsafe]
+fn Reflect::bin_read_bool(bytes: [Int], pos: Ptr[Int]) Bool {
+    p := pos.read();
+    if p >= 0 and p < bytes.length() {
+        b := bytes[p] & 255;
+        pos.write(p + 1);
+        return b != 0;
+    }
+    return false;
+}
+
+@[unsafe]
+fn Reflect::bin_write_str(bytes: [Int], s: String) {
+    n := s.length();
+    Reflect::bin_write_i64(bytes, n);
+    sp := Ptr::from_cstr(s);
+    i := 0;
+    while i < n {
+        bytes.append((sp.offset(i).read() as Int) & 255);
+        i += 1;
+    }
+}
+
+@[unsafe]
+fn Reflect::bin_read_str(bytes: [Int], pos: Ptr[Int]) String {
+    n := Reflect::bin_read_i64(bytes, pos);
+    p := pos.read();
+    total := bytes.length();
+    if n <= 0 or p < 0 or p >= total { return ""; }
+    rem := total - p;
+    if n > rem { n = rem; }
+    buf := Ptr::alloc[u8](n);
+    i := 0;
+    while i < n {
+        buf.offset(i).write((bytes[p + i] & 255) as u8);
+        i += 1;
+    }
+    pos.write(p + n);
+    res := String::from_ptr(buf, n);
+    Ptr::free(buf);
+    return res;
+}

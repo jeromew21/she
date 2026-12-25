@@ -1,0 +1,2 @@
+#error("custom build failure");
+fn main() Int { return 0; }

@@ -11,6 +11,7 @@ import "selfhost/lexer.she";
 import "selfhost/ast.she";
 import "selfhost/parser.she";
 import "selfhost/analyzer.she";
+import "selfhost/fmt.she";
 
 extern fn she_lsp_read_msg() String;
 extern fn she_lsp_write_msg(json: String);
@@ -367,6 +368,12 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
             nm := strip_generics(extract_name_before(work, "::"));
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 11, .comp_kind = 8, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
+                syms.append(s);
+            }
+        } else if work.contains(":: distinct") {
+            nm := strip_generics(extract_name_before(work, "::"));
+            if nm != "" {
+                s: LspSym = { .name = nm, .kind = 23, .comp_kind = 22, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
                 syms.append(s);
             }
         } else if work.contains(":: enum") {
@@ -796,13 +803,31 @@ fn builtin_hover(word: String) String {
     if word == "print" { return "`fn print(vals: Any...)` — Prints one or more values to stdout without a trailing newline."; }
     if word == "println" { return "`fn println(vals: Any...)` — Prints one or more values to stdout followed by a newline."; }
     if word == "exit" { return "`fn exit(code: Int)` — Terminates the process immediately with exit status `code`."; }
+    if word == "assert" { return "`fn assert(cond: Bool, msg?: String)` — Checks `cond` at runtime; prints `file:line` and `msg` to stderr and exits with code 1 if `false`."; }
     if word == "Fmt::printf" { return "`fn Fmt::printf(fmt: String, ...)` — Type-checked formatted print to stdout (`std/fmt.she`)."; }
     if word == "Fmt::sprintf" { return "`fn Fmt::sprintf(fmt: String, ...) String` — Type-checked string formatting (`std/fmt.she`)."; }
-    if word == "#embed" { return "`#embed(path: String) String` — Compile-time file embedding directive."; }
+    if word == "#embed" { return "`#embed(path: String) String` — Embeds the UTF-8 text contents of a file at compile time."; }
+    if word == "#embed_bytes" { return "`#embed_bytes(path: String) [u8]` — Embeds the raw bytes of a file at compile time."; }
     if word == "#file" { return "`#file String` — Current source file path at compile time."; }
-    if word == "#line" { return "`#line Int` — Current source line number at compile time."; }
+    if word == "#line" { return "`#line Int` — Current 1-based source line number at compile time."; }
+    if word == "#col" { return "`#col Int` — Current 1-based source column number at compile time."; }
+    if word == "#func" { return "`#func String` — Enclosing function name at compile time (or `\"\"` at top level)."; }
+    if word == "#os" { return "`#os String` — Target operating system at compile time (`\"macos\"`, `\"linux\"`, `\"windows\"`)."; }
+    if word == "#arch" { return "`#arch String` — Target CPU architecture at compile time (`\"arm64\"`, `\"x86_64\"`)."; }
+    if word == "#is_debug" { return "`#is_debug Bool` — `true` when compiled with `-g` or `-O0`, `false` in release builds."; }
+    if word == "#env" { return "`#env(name: String) String` — Reads a build-time environment variable (compile error if unset)."; }
+    if word == "#env_or" { return "`#env_or(name: String, default: String) String` — Reads a build-time environment variable, falling back to `default`."; }
+    if word == "#size_of" { return "`#size_of(T) Int` — Compile-time byte size of type `T`."; }
+    if word == "#align_of" { return "`#align_of(T) Int` — Compile-time byte alignment of type `T`."; }
+    if word == "#offset_of" { return "`#offset_of(T, field) Int` — Compile-time byte offset of `field` inside struct/cstruct `T`."; }
+    if word == "#type_name" { return "`#type_name(T) String` — Canonical compile-time name of type `T`."; }
+    if word == "#assert" { return "`#assert(cond: Bool, msg?: String)` — Compile-time static assertion."; }
+    if word == "#error" { return "`#error(msg: String)` — Emits a compile-time error."; }
+    if word == "#warning" { return "`#warning(msg: String)` — Emits a compile-time warning."; }
+    if word == "#if" { return "`#if cond { ... } else { ... }` — Compile-time conditional compilation (untaken branches are not typechecked or emitted)."; }
     if word == "macro" { return "`macro fn name(args...) Ret` — Compile-time AST macro function."; }
     if word == "enum" { return "`Name :: enum { Variant, ... }` — Type-safe nominal enum."; }
+    if word == "distinct" { return "`Name :: distinct BaseType;` — Zero-overhead nominal distinct type (add `@[arithmetic]` to opt in to numeric/ordering/bitwise operators)."; }
     if word == "cstruct" { return "`Name :: cstruct { field: Type, ... }` — C-ABI value struct."; }
     if word == "interface" { return "`Name :: interface { fn method(self, ...) Ret; }` — Structural interface (usable in inline bounds `[T: A + B]`)."; }
     if word == "using" { return "`using field: BaseStruct` — Embeds `BaseStruct` and promotes its fields & methods."; }
@@ -899,6 +924,9 @@ fn dot_receiver_at(text: String, line: Int, col: Int) String {
     while s > 0 and is_ident_char(ln[s - 1]) { s = s - 1; }
     if s >= 2 and ln[s - 1] == "." {
         e := s - 1;
+        if e > 0 and ln[e - 1] == "?" {
+            e = e - 1;
+        }
         rs := e;
         while rs > 0 and is_ident_char(ln[rs - 1]) { rs = rs - 1; }
         if rs < e {
@@ -933,6 +961,85 @@ fn clean_return_type(raw: String) String {
     return strip_generics(t);
 }
 
+fn strip_pat_header_prefix_(tr: String) String {
+    s := tr.trim();
+    if s.starts_with("} else if ") { return s.slice(10, s.length()).trim(); }
+    if s.starts_with("else if ") { return s.slice(8, s.length()).trim(); }
+    if s.starts_with("if ") { return s.slice(3, s.length()).trim(); }
+    if s.starts_with("while ") { return s.slice(6, s.length()).trim(); }
+    return "";
+}
+
+fn extract_if_pat_bindings_(tr: String) [String] {
+    out: [String] = [];
+    s := tr.trim();
+    // `} else err {` or `else err {`
+    if s.starts_with("} else ") or s.starts_with("else ") {
+        rest := s.slice(7, s.length()).trim();
+        if s.starts_with("else ") { rest = s.slice(5, s.length()).trim(); }
+        if !rest.starts_with("if ") and !rest.starts_with("{") {
+            lb := rest.index_of("{");
+            if lb > 0 {
+                enm := rest.slice(0, lb).trim();
+                if enm != "" and enm != "_" and !enm.contains(" ") {
+                    out.append(enm);
+                }
+            }
+        }
+    }
+    hdr := strip_pat_header_prefix_(s);
+    if hdr == "" { return out; }
+    eq := hdr.index_of(":=");
+    if eq <= 0 { return out; }
+    lhs := hdr.slice(0, eq).trim();
+    if lhs.starts_with("!") {
+        bnm := lhs.slice(1, lhs.length()).trim();
+        if bnm != "" and bnm != "_" and !bnm.contains(" ") { out.append(bnm); }
+        return out;
+    }
+    if lhs.starts_with("{") and lhs.ends_with("}") {
+        inner := lhs.slice(1, lhs.length() - 1);
+        for part in inner.split(",") {
+            eqp := part.index_of("=");
+            if eqp > 0 {
+                rhs := part.slice(eqp + 1, part.length()).trim();
+                if rhs != "" and rhs != "_" and !rhs.contains(" ") and !rhs.contains("(") and !rhs.contains("\"") {
+                    c0 := rhs.byte_at(0);
+                    if (c0 >= 65 and c0 <= 90) or (c0 >= 97 and c0 <= 122) or c0 == 95 {
+                        if rhs != "true" and rhs != "false" and rhs != "null" {
+                            out.append(rhs);
+                        }
+                    }
+                }
+            }
+        }
+        return out;
+    }
+    op := lhs.index_of("(");
+    cp := lhs.index_of(")");
+    if op > 0 and cp > op {
+        bnm := lhs.slice(op + 1, cp).trim();
+        if bnm != "" and bnm != "_" and !bnm.contains(" ") { out.append(bnm); }
+        return out;
+    }
+    if lhs != "" and lhs != "_" and !lhs.contains(" ") and !lhs.contains("::") {
+        out.append(lhs);
+    }
+    return out;
+}
+
+fn unwrap_pat_result_ty_(raw_ty: String) String {
+    t := raw_ty.trim();
+    if t.starts_with("?") {
+        return clean_return_type(t.slice(1, t.length()));
+    }
+    bang := t.index_of(" ! ");
+    if bang > 0 {
+        return clean_return_type(t.slice(0, bang));
+    }
+    return clean_return_type(t);
+}
+
 fn find_local_type(uri: String, text: String, line: Int, var_name: String) String {
     if var_name == "" or var_name == "." { return ""; }
     nl := String::from_char_code(10);
@@ -948,6 +1055,45 @@ fn find_local_type(uri: String, text: String, line: Int, var_name: String) Strin
             if colon >= 0 {
                 ty := extract_type_after_colon(tr.slice(colon + 1, tr.length()));
                 return clean_return_type(ty);
+            }
+        }
+        pat_hdr := strip_pat_header_prefix_(tr);
+        if pat_hdr.starts_with(var_name + " :=") or pat_hdr.starts_with(var_name + ":=") {
+            peq := pat_hdr.index_of(":=");
+            if peq >= 0 {
+                prhs := pat_hdr.slice(peq + 2, pat_hdr.length()).trim();
+                and_i := prhs.index_of(" and ");
+                if and_i > 0 { prhs = prhs.slice(0, and_i).trim(); }
+                lb_i := prhs.index_of("{");
+                if lb_i > 0 { prhs = prhs.slice(0, lb_i).trim(); }
+                op_i := prhs.index_of("(");
+                if op_i > 0 {
+                    callee := strip_generics(prhs.slice(0, op_i).trim());
+                    csym_opt := find_symbol_exact(uri, callee);
+                    if csym_opt == null and callee.contains(".") {
+                        dot_p := callee.index_of(".");
+                        if dot_p > 0 {
+                            r_part := callee.slice(0, dot_p).trim();
+                            m_part := callee.slice(dot_p + 1, callee.length()).trim();
+                            r_ty := find_local_type(uri, text, i - 1, r_part);
+                            if r_ty != "" {
+                                csym_opt = find_symbol_method(uri, r_ty, m_part);
+                            }
+                        }
+                    }
+                    if csym_opt != null {
+                        cs := unwrap_sym(csym_opt);
+                        rp := cs.detail.index_of(")");
+                        if rp > 0 and rp + 1 < cs.detail.length() {
+                            return unwrap_pat_result_ty_(cs.detail.slice(rp + 1, cs.detail.length()));
+                        }
+                    }
+                } else {
+                    inner_ty := find_local_type(uri, text, i - 1, prhs);
+                    if inner_ty != "" {
+                        return unwrap_pat_result_ty_(inner_ty);
+                    }
+                }
             }
         }
         if tr.starts_with(var_name + " :=") or tr.starts_with(var_name + ":=") {
@@ -970,6 +1116,9 @@ fn find_local_type(uri: String, text: String, line: Int, var_name: String) Strin
                         dot_p := callee.index_of(".");
                         if dot_p > 0 {
                             r_part := callee.slice(0, dot_p).trim();
+                            if r_part.ends_with("?") {
+                                r_part = r_part.slice(0, r_part.length() - 1).trim();
+                            }
                             m_part := callee.slice(dot_p + 1, callee.length()).trim();
                             r_ty := find_local_type(uri, text, i - 1, r_part);
                             if r_ty != "" {
@@ -1046,6 +1195,13 @@ fn collect_local_vars(text: String, line: Int) [LspSym] {
                 }
             }
             break;
+        }
+        for pbnm in extract_if_pat_bindings_(tr) {
+            if !seen.has(pbnm) {
+                seen.set(pbnm, true);
+                s: LspSym = { .name = pbnm, .kind = 13, .comp_kind = 6, .line = i, .col = 0, .detail = tr, .doc = "Pattern binding", .uri = "" };
+                out.append(s);
+            }
         }
         eq := tr.index_of(":=");
         if eq > 0 {
@@ -1275,7 +1431,7 @@ fn handle_completion(id: Json, params: Json) {
         }
     }
 
-    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "private", "public", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
+    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "distinct", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "private", "public", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
     for kw in kws {
         items.append(make_comp_item(kw, 14, "keyword"));
         seen.set(kw, true);
@@ -1287,13 +1443,13 @@ fn handle_completion(id: Json, params: Json) {
         seen.set(pt, true);
     }
 
-    dirs := ["#embed", "#file", "#line"];
+    dirs := ["#embed", "#embed_bytes", "#file", "#line", "#col", "#func", "#os", "#arch", "#is_debug", "#env", "#env_or", "#size_of", "#align_of", "#offset_of", "#type_name", "#assert", "#error", "#warning", "#if"];
     for d in dirs {
-        items.append(make_comp_item(d, 14, "comptime directive"));
+        items.append(make_comp_item_doc(d, 14, "comptime directive", builtin_hover(d)));
         seen.set(d, true);
     }
 
-    builtins := ["print", "println", "exit"];
+    builtins := ["print", "println", "exit", "assert"];
     for b in builtins {
         if !seen.has(b) {
             items.append(make_comp_item_doc(b, 3, "builtin", builtin_hover(b)));
@@ -1511,7 +1667,7 @@ fn handle_signature_help(id: Json, params: Json) {
         recv_ty := find_local_type(uri, text, call_line, recv_name);
         sym_opt = find_symbol_method(uri, recv_ty, meth_name);
         is_dot_call = true;
-    } else if callee == "print" or callee == "println" or callee == "exit" {
+    } else if callee == "print" or callee == "println" or callee == "exit" or callee == "assert" {
         bdetail := "fn exit(code: Int)";
         bdoc := "Terminates the process immediately with exit status `code`.";
         if callee == "print" {
@@ -1520,6 +1676,9 @@ fn handle_signature_help(id: Json, params: Json) {
         } else if callee == "println" {
             bdetail = "fn println(vals: Any...)";
             bdoc = "Prints one or more values to stdout followed by a newline.";
+        } else if callee == "assert" {
+            bdetail = "fn assert(cond: Bool, msg?: String)";
+            bdoc = "Checks `cond` at runtime; prints `file:line` and optional `msg` to stderr and exits with code 1 if `false`.";
         }
         bsym: LspSym = {
             .name = callee,
@@ -1608,7 +1767,11 @@ fn find_local_def(uri: String, text: String, line: Int, w: String) ?Json {
         tr := raw.trim();
         // Check local variable declaration: `w := ...` or `w: Type = ...`
         is_for_bind := tr.starts_with("for ") and tr.contains(" in ") and (tr.starts_with("for " + w + " in ") or tr.starts_with("for " + w + ",") or tr.contains(", " + w + " in "));
-        if tr.starts_with(w + " :=") or tr.starts_with(w + ":=") or tr.starts_with(w + ":") or is_for_bind or tr.contains("catch " + w + " {") {
+        is_pat_bind := false;
+        for pbnm in extract_if_pat_bindings_(tr) {
+            if pbnm == w { is_pat_bind = true; }
+        }
+        if tr.starts_with(w + " :=") or tr.starts_with(w + ":=") or tr.starts_with(w + ":") or is_for_bind or is_pat_bind or tr.contains("catch " + w + " {") {
             col := find_col(raw, w);
             lm := Map::new[String, Json]();
             lm.set("uri", Json::Str(uri));
@@ -1669,6 +1832,29 @@ fn handle_definition(id: Json, params: Json) {
     recv := dot_receiver_at(text, line, ch);
     if recv != "" {
         recv_ty := find_local_type(uri, text, line, recv);
+        if recv_ty != "" {
+            msym_exact := find_symbol_exact(uri, recv_ty + "::" + w);
+            if msym_exact != null {
+                s := unwrap_sym(msym_exact);
+                lm := Map::new[String, Json]();
+                lm.set("uri", Json::Str(s.uri));
+                lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+                send_response(id, Json::Obj(lm));
+                return;
+            }
+            flist: [LspSym] = [];
+            fvis := Map::new[String, Bool]();
+            collect_fields_recursive(recv_ty, flist, fvis);
+            for fsym in flist {
+                if fsym.name == w {
+                    lm := Map::new[String, Json]();
+                    lm.set("uri", Json::Str(fsym.uri));
+                    lm.set("range", make_range(fsym.line, fsym.col, fsym.line, fsym.col + fsym.name.length()));
+                    send_response(id, Json::Obj(lm));
+                    return;
+                }
+            }
+        }
         msym_opt := find_symbol_method(uri, recv_ty, w);
         if msym_opt != null {
             s := unwrap_sym(msym_opt);
@@ -1699,228 +1885,6 @@ fn handle_definition(id: Json, params: Json) {
     }
 
     send_response(id, Json::Null);
-}
-
-fn format_line_brace_delta(line: String, in_ml_str: [Bool]) (Int, Int) {
-    // Returns (leading_close_count, net_brace_delta) while tracking strings, chars, comments, and `"""`.
-    n := line.length();
-    i := 0;
-    in_str := false;
-    in_char := false;
-    lead_closes := 0;
-    seen_code := false;
-    delta := 0;
-    while i < n {
-        if in_ml_str[0] {
-            if i + 2 < n and line.byte_at(i) == 34 and line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
-                in_ml_str[0] = false;
-                i += 3;
-            } else {
-                i += 1;
-            }
-            continue;
-        }
-        c := line.byte_at(i);
-        if in_str {
-            if c == 92 {
-                i += 2;
-            } else if c == 34 {
-                in_str = false;
-                i += 1;
-            } else {
-                i += 1;
-            }
-            continue;
-        }
-        if in_char {
-            if c == 92 {
-                i += 2;
-            } else if c == 39 {
-                in_char = false;
-                i += 1;
-            } else {
-                i += 1;
-            }
-            continue;
-        }
-        if c == 32 or c == 9 or c == 13 {
-            i += 1;
-            continue;
-        }
-        if c == 47 and i + 1 < n and line.byte_at(i + 1) == 47 {
-            break;
-        }
-        if c == 34 {
-            seen_code = true;
-            if i + 2 < n and line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
-                in_ml_str[0] = true;
-                i += 3;
-            } else {
-                in_str = true;
-                i += 1;
-            }
-            continue;
-        }
-        if c == 39 {
-            seen_code = true;
-            in_char = true;
-            i += 1;
-            continue;
-        }
-        if c == 125 {
-            if !seen_code {
-                lead_closes += 1;
-            }
-            delta -= 1;
-            seen_code = true;
-            i += 1;
-            continue;
-        }
-        if c == 123 {
-            delta += 1;
-            seen_code = true;
-            i += 1;
-            continue;
-        }
-        seen_code = true;
-        i += 1;
-    }
-    return (lead_closes, delta);
-}
-
-fn str_gt_(a: String, b: String) Bool {
-    na := a.length();
-    nb := b.length();
-    n := na;
-    if nb < n { n = nb; }
-    for i in 0..n {
-        ca := a.byte_at(i);
-        cb := b.byte_at(i);
-        if ca != cb { return ca > cb; }
-    }
-    return na > nb;
-}
-
-fn format_she_source(src: String, tab_size: Int) String {
-    nl := String::from_char_code(10);
-    lines := src.split(nl);
-    out_lines: [String] = [];
-    indent := 0;
-    in_ml_str := [false];
-    blank_run := 0;
-
-    unit := "";
-    for _ in 0..tab_size {
-        unit = unit + " ";
-    }
-
-    for raw in lines {
-        // Strip trailing CR/spaces
-        end := raw.length();
-        while end > 0 {
-            bc := raw.byte_at(end - 1);
-            if bc == 32 or bc == 9 or bc == 13 {
-                end -= 1;
-            } else {
-                break;
-            }
-        }
-        clean := raw.slice(0, end);
-
-        if in_ml_str[0] {
-            out_lines.append(clean);
-            _, _ = format_line_brace_delta(clean, in_ml_str);
-            blank_run = 0;
-            continue;
-        }
-
-        tr := clean.trim();
-        if tr == "" {
-            if out_lines.length() > 0 and blank_run == 0 {
-                out_lines.append("");
-            }
-            blank_run += 1;
-            continue;
-        }
-        blank_run = 0;
-
-        lead_closes, delta := format_line_brace_delta(tr, in_ml_str);
-        cur_indent := indent - lead_closes;
-        if cur_indent < 0 { cur_indent = 0; }
-
-        pad := "";
-        for _ in 0..cur_indent {
-            pad = pad + unit;
-        }
-        out_lines.append(pad + tr);
-
-        indent += delta;
-        if indent < 0 { indent = 0; }
-    }
-
-    while out_lines.length() > 0 and out_lines[out_lines.length() - 1] == "" {
-        List::delete(out_lines, out_lines.length() - 1);
-    }
-    if out_lines.length() == 0 {
-        return "";
-    }
-
-    // Canonicalize leading contiguous import block (stdlib first, then project, sorted & deduplicated)
-    imp_start := 0;
-    while imp_start < out_lines.length() {
-        tr0 := out_lines[imp_start].trim();
-        if tr0 == "" or tr0.starts_with("//") {
-            imp_start += 1;
-        } else {
-            break;
-        }
-    }
-    imp_end := imp_start;
-    while imp_end < out_lines.length() {
-        tr1 := out_lines[imp_end].trim();
-        if tr1.starts_with("import \"") and tr1.ends_with("\";") {
-            imp_end += 1;
-        } else {
-            break;
-        }
-    }
-    if imp_end - imp_start > 1 {
-        std_imps: [String] = [];
-        proj_imps: [String] = [];
-        seen_imp := Map::new[String, Bool]();
-        for ii in imp_start..imp_end {
-            imp_ln := out_lines[ii].trim();
-            if seen_imp.has(imp_ln) { continue; }
-            seen_imp.set(imp_ln, true);
-            if imp_ln.starts_with("import \"std/") {
-                std_imps.append(imp_ln);
-            } else {
-                proj_imps.append(imp_ln);
-            }
-        }
-        // Simple insertion sort on each group
-        for a in [std_imps, proj_imps] {
-            for i in 1..a.length() {
-                key := a[i];
-                j := i - 1;
-                while j >= 0 and str_gt_(a[j], key) {
-                    a[j + 1] = a[j];
-                    j -= 1;
-                }
-                a[j + 1] = key;
-            }
-        }
-        merged: [String] = [];
-        for s_imp in std_imps { merged.append(s_imp); }
-        for p_imp in proj_imps { merged.append(p_imp); }
-        new_lines: [String] = [];
-        for k in 0..imp_start { new_lines.append(out_lines[k]); }
-        for m_imp in merged { new_lines.append(m_imp); }
-        for k in imp_end..out_lines.length() { new_lines.append(out_lines[k]); }
-        out_lines = new_lines;
-    }
-
-    return String::join(out_lines, nl) + nl;
 }
 
 fn handle_formatting(id: Json, params: Json) {
@@ -1964,7 +1928,7 @@ fn bare_word_at(text: String, line: Int, col: Int) (String, Int, Int) {
 }
 
 fn is_keyword_word(w: String) Bool {
-    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "private", "public", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
+    kws := ["fn", "macro", "struct", "cstruct", "union", "enum", "distinct", "interface", "using", "match", "try", "catch", "defer", "if", "else", "while", "for", "in", "return", "import", "private", "public", "extern", "const", "as", "true", "false", "null", "and", "or", "break", "continue"];
     for kw in kws {
         if kw == w { return true; }
     }

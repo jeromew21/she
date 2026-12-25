@@ -1,0 +1,43 @@
+@[arithmetic]
+Ring :: distinct Int;
+
+Wrap :: struct {
+    v: Int,
+}
+
+fn Wrap::op_mod(self: Wrap, rhs: Wrap) Wrap {
+    out: Wrap = { .v = self.v % rhs.v };
+    return out;
+}
+
+macro fn ct_mod_assign(x: Int, m: Int) Int {
+    acc := x;
+    acc %= m;
+    return acc;
+}
+
+fn main() {
+    a := 17;
+    a %= 5;
+    println(a);
+
+    u: u8 = 25 as u8;
+    u %= 7 as u8;
+    println(u as Int);
+
+    xs := [19, 23];
+    xs[1] %= 6;
+    println(xs[1]);
+
+    r := 29 as Ring;
+    r %= 8 as Ring;
+    println(r as Int);
+
+    w: Wrap = { .v = 31 };
+    m: Wrap = { .v = 10 };
+    w %= m;
+    println(w.v);
+
+    ct := #ct_mod_assign(43, 9);
+    println(ct);
+}

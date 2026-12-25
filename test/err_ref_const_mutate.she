@@ -1,0 +1,4 @@
+fn bad(r: Ref[Int const]) {
+    r.val = 10;
+}
+fn main() Int { return 0; }

@@ -487,35 +487,19 @@ fn Json::as_obj(j: Json) ?Map[String, Json] {
 }
 
 fn Json::get(j: Json, key: String) Json {
-    res := Json::Null;
-    match j {
-        Obj(m) => {
-            v_opt := m.get(key);
-            if v_opt != null {
-                fn unwrap_json(v: Json, out: [Json]) {
-                    out[0] = v;
-                }
-                buf: [Json] = [Json::Null];
-                unwrap_json?(v_opt, buf);
-                res = buf[0];
-            }
-        },
-        _ => {},
+    if Json::Obj(m) := j {
+        if v := m.get(key) {
+            return v;
+        }
     }
-    return res;
+    return Json::Null;
 }
 
 fn Json::at(j: Json, idx: Int) Json {
-    res := Json::Null;
-    match j {
-        Arr(xs) => {
-            if idx >= 0 and idx < xs.length() {
-                res = xs[idx];
-            }
-        },
-        _ => {},
+    if Json::Arr(xs) := j and idx >= 0 and idx < xs.length() {
+        return xs[idx];
     }
-    return res;
+    return Json::Null;
 }
 
 // --- Reflection-Based Struct JSON Encoding / Decoding (lives in std/json.she, separate from binary std/serde.she) ---

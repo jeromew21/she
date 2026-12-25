@@ -82,12 +82,14 @@ public TK_PLUS_EQUAL: const = 75;
 public TK_MINUS_EQUAL: const = 76;
 public TK_STAR_EQUAL: const = 77;
 public TK_SLASH_EQUAL: const = 78;
+public TK_PERCENT_EQUAL: const = 86;
 public TK_DEFER: const = 79;
 public TK_QUESTION_QUESTION: const = 80;
 public TK_CHAR: const = 81;
 public TK_BYTE: const = 82;
 public TK_PRIV: const = 83;
 public TK_QUESTION_DOT: const = 84;
+public TK_DISTINCT: const = 85;
 
 Tok :: struct {
     kind: Int,
@@ -194,6 +196,7 @@ fn keyword_kind(s: String) Int {
     }
     if slen == 8 {
         if s == "continue" { return TK_CONTINUE; }
+        if s == "distinct" { return TK_DISTINCT; }
         return TK_IDENT;
     }
     if s == "interface" { return TK_INTERFACE; }
@@ -695,7 +698,14 @@ fn tokenize(src: String) [Tok] {
                         tokens.append(make_tok(TK_STAR, "*", line));
                     }
                 }
-                if c == 37 { tokens.append(make_tok(TK_PERCENT, "%", line)); }
+                if c == 37 {
+                    if i < n and char_code_at(src, i) == 61 {
+                        i = i + 1;
+                        tokens.append(make_tok(TK_PERCENT_EQUAL, "%=", line));
+                    } else {
+                        tokens.append(make_tok(TK_PERCENT, "%", line));
+                    }
+                }
                 if c == 47 {
                     if i < n and char_code_at(src, i) == 61 {
                         i = i + 1;

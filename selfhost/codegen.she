@@ -33,6 +33,8 @@ cg_dbg_defs: [String] = [];
 cg_dbg_type_cache: [String] = [];
 cg_cur_sp := "";
 cg_cur_line := 1;
+cg_cur_call_file := "";
+cg_cur_call_line := 0;
 cg_dbg_last_sp := "";
 cg_dbg_last_line := -1;
 cg_dbg_last_loc := "";
@@ -333,10 +335,21 @@ fn ll_type(tid: Int) String {
     return res;
 }
 
+fn cg_unwrap_distinct(tid: Int) Int {
+    cur := tid;
+    depth := 0;
+    while cur >= 0 and types[cur].kind == TKIND_DISTINCT and depth < 32 {
+        cur = distincts[types[cur].ref_id].base_ty;
+        depth = depth + 1;
+    }
+    return cur;
+}
+
 fn ll_type_uncached(tid: Int) String {
     if tid < 0 { return "void"; }
     t := types[tid];
     k := t.kind;
+    if k == TKIND_DISTINCT { return ll_type(distincts[t.ref_id].base_ty); }
     if k == TKIND_VOID { return "void"; }
     if k == TKIND_INT { return "i64"; }
     if k == TKIND_DOUBLE { return "double"; }
@@ -350,8 +363,9 @@ fn ll_type_uncached(tid: Int) String {
     }
     if k == TKIND_STRING or k == TKIND_LIST or k == TKIND_NULL or k == TKIND_ANY or k == TKIND_STRUCT or k == TKIND_UNION or k == TKIND_FN or k == TKIND_INTERFACE or k == TKIND_REF or k == TKIND_SLICE or k == TKIND_PTR { return "ptr"; }
     if k == TKIND_OPT {
-        ek := types[t.elem_ty].kind;
-        if ek == TKIND_STRING or ek == TKIND_LIST or ek == TKIND_UNION or ek == TKIND_FN or ek == TKIND_INTERFACE or ek == TKIND_REF or ek == TKIND_SLICE or (ek == TKIND_STRUCT and !structs[types[t.elem_ty].ref_id].is_cstruct) {
+        eu := cg_unwrap_distinct(t.elem_ty);
+        ek := types[eu].kind;
+        if ek == TKIND_STRING or ek == TKIND_LIST or ek == TKIND_UNION or ek == TKIND_FN or ek == TKIND_INTERFACE or ek == TKIND_REF or ek == TKIND_SLICE or (ek == TKIND_STRUCT and !structs[types[eu].ref_id].is_cstruct) {
             return "ptr";
         }
         return "{ i1, " + ll_type(t.elem_ty) + " }";
@@ -382,13 +396,15 @@ fn is_ptr_opt(tid: Int) Bool {
     if tid < 0 { return false; }
     t := types[tid];
     if t.kind != TKIND_OPT { return false; }
-    ek := types[t.elem_ty].kind;
-    return ek == TKIND_STRING or ek == TKIND_LIST or ek == TKIND_UNION or ek == TKIND_FN or ek == TKIND_INTERFACE or ek == TKIND_REF or ek == TKIND_SLICE or (ek == TKIND_STRUCT and !structs[types[t.elem_ty].ref_id].is_cstruct);
+    eu := cg_unwrap_distinct(t.elem_ty);
+    ek := types[eu].kind;
+    return ek == TKIND_STRING or ek == TKIND_LIST or ek == TKIND_UNION or ek == TKIND_FN or ek == TKIND_INTERFACE or ek == TKIND_REF or ek == TKIND_SLICE or (ek == TKIND_STRUCT and !structs[types[eu].ref_id].is_cstruct);
 }
 
 fn type_needs_gc(tid: Int) Bool {
     if tid < 0 { return false; }
     t := types[tid];
+    if t.kind == TKIND_DISTINCT { return type_needs_gc(distincts[t.ref_id].base_ty); }
     if t.kind == TKIND_STRUCT { return !structs[t.ref_id].is_cstruct; }
     if t.kind == TKIND_STRING or t.kind == TKIND_LIST or t.kind == TKIND_UNION or t.kind == TKIND_FN or t.kind == TKIND_REF or t.kind == TKIND_SLICE { return true; }
     if t.kind == TKIND_ARRAY { return type_needs_gc(t.elem_ty); }
@@ -404,6 +420,7 @@ fn type_needs_gc(tid: Int) Bool {
 fn ll_zero(tid: Int) String {
     if tid < 0 { return "0"; }
     k := types[tid].kind;
+    if k == TKIND_DISTINCT { return ll_zero(distincts[types[tid].ref_id].base_ty); }
     if k == TKIND_INT or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_CHAR { return "0"; }
     if k == TKIND_DOUBLE or k == TKIND_F32 { return "0.0"; }
     if k == TKIND_BOOL { return "false"; }
@@ -419,6 +436,7 @@ fn type_has_nonzero_default(tid: Int) Bool {
     if tid < 0 { return false; }
     t := types[tid];
     k := t.kind;
+    if k == TKIND_DISTINCT { return type_has_nonzero_default(distincts[t.ref_id].base_ty); }
     if k == TKIND_STRING { return true; }
     if k == TKIND_ARRAY { return type_has_nonzero_default(t.elem_ty); }
     if k == TKIND_TUPLE {
@@ -433,6 +451,7 @@ fn emit_default_val(tid: Int) String {
     if tid < 0 { return "0"; }
     t := types[tid];
     k := t.kind;
+    if k == TKIND_DISTINCT { return emit_default_val(distincts[t.ref_id].base_ty); }
     if k == TKIND_STRING { return intern_str_lit(""); }
     if k == TKIND_ARRAY {
         if !type_has_nonzero_default(t.elem_ty) {
@@ -825,6 +844,10 @@ fn emit_to_str(val: String, tid: Int) String {
 }
 
 fn emit_print_val(val: String, tid: Int) {
+    if tid >= 0 and types[tid].kind == TKIND_DISTINCT {
+        emit_print_val(val, distincts[types[tid].ref_id].base_ty);
+        return;
+    }
     if tid == TY_STRING {
         emit("  call void @she_print_str(ptr " + val + ")");
         return;
@@ -1240,6 +1263,9 @@ fn emit_eq_inner(lv: String, rv: String, tid: Int) String {
     if tid < 0 { return "true"; }
     t := types[tid];
     k := t.kind;
+    if k == TKIND_DISTINCT {
+        return emit_eq_inner(lv, rv, distincts[t.ref_id].base_ty);
+    }
     if k == TKIND_STRING {
         same_p := next_tmp();
         eq_fast := next_lbl("streq_same");
@@ -1595,6 +1621,9 @@ fn emit_hash_combine(acc: String, h: String) String {
 }
 
 fn emit_hash_val_inner(val: String, tid: Int) String {
+    if tid >= 0 and types[tid].kind == TKIND_DISTINCT {
+        return emit_hash_val_inner(val, distincts[types[tid].ref_id].base_ty);
+    }
     if tid == TY_STRING {
         r := next_tmp();
         emit("  " + r + " = call i64 @she_hash_str(ptr " + val + ")");
@@ -2281,17 +2310,18 @@ fn emit_expr(nid: Int) String {
             emit("  " + r + " = call " + ll_type(ty) + " @" + sym.ir_name + "(ptr null, " + ll_type(ast_nodes[node.a].type_id) + " " + rv + ")");
             return r;
         }
+        eff_ty := cg_unwrap_distinct(ty);
         r := next_tmp();
         if node.op == OP_NOT {
             emit("  " + r + " = xor i1 " + rv + ", true");
         } else if node.op == OP_BIT_NOT {
-            emit("  " + r + " = xor i64 " + rv + ", -1");
-        } else if ty == TY_DOUBLE {
+            emit("  " + r + " = xor " + ll_type(eff_ty) + " " + rv + ", -1");
+        } else if eff_ty == TY_DOUBLE {
             emit("  " + r + " = fneg double " + rv);
-        } else if ty == TY_F32 {
+        } else if eff_ty == TY_F32 {
             emit("  " + r + " = fneg float " + rv);
         } else {
-            emit("  " + r + " = sub " + ll_type(ty) + " 0, " + rv);
+            emit("  " + r + " = sub " + ll_type(eff_ty) + " 0, " + rv);
         }
         return r;
     }
@@ -2363,24 +2393,27 @@ fn emit_expr(nid: Int) String {
             return r;
         }
         if node.op == OP_ADD or node.op == OP_SUB or node.op == OP_MUL or node.op == OP_DIV or node.op == OP_MOD {
-            is_flt := (ty == TY_DOUBLE or ty == TY_F32);
+            eff_ty := cg_unwrap_distinct(ty);
+            eff_lty := cg_unwrap_distinct(lty);
+            eff_rty := cg_unwrap_distinct(rty);
+            is_flt := (eff_ty == TY_DOUBLE or eff_ty == TY_F32);
             if is_flt {
-                flt_ll := ll_type(ty);
-                if is_int_k(types[lty].kind) {
-                    lv = coerce_val(lv, lty, TY_INT);
+                flt_ll := ll_type(eff_ty);
+                if is_int_k(types[eff_lty].kind) {
+                    lv = coerce_val(lv, eff_lty, TY_INT);
                     conv := next_tmp();
                     emit("  " + conv + " = sitofp i64 " + lv + " to " + flt_ll);
                     lv = conv;
                 } else {
-                    lv = coerce_val(lv, lty, ty);
+                    lv = coerce_val(lv, eff_lty, eff_ty);
                 }
-                if is_int_k(types[rty].kind) {
-                    rv = coerce_val(rv, rty, TY_INT);
+                if is_int_k(types[eff_rty].kind) {
+                    rv = coerce_val(rv, eff_rty, TY_INT);
                     conv := next_tmp();
                     emit("  " + conv + " = sitofp i64 " + rv + " to " + flt_ll);
                     rv = conv;
                 } else {
-                    rv = coerce_val(rv, rty, ty);
+                    rv = coerce_val(rv, eff_rty, eff_ty);
                 }
                 fop := "fadd";
                 if node.op == OP_SUB { fop = "fsub"; }
@@ -2391,40 +2424,40 @@ fn emit_expr(nid: Int) String {
                 emit("  " + r + " = " + fop + " " + flt_ll + " " + lv + ", " + rv);
                 return r;
             }
-            lv = coerce_val(lv, lty, ty);
-            rv = coerce_val(rv, rty, ty);
+            lv = coerce_val(lv, eff_lty, eff_ty);
+            rv = coerce_val(rv, eff_rty, eff_ty);
             iop := "add";
             if node.op == OP_SUB { iop = "sub"; }
             if node.op == OP_MUL { iop = "mul"; }
             if node.op == OP_DIV { iop = "sdiv"; }
             if node.op == OP_MOD { iop = "srem"; }
             r := next_tmp();
-            emit("  " + r + " = " + iop + " " + ll_type(ty) + " " + lv + ", " + rv);
+            emit("  " + r + " = " + iop + " " + ll_type(eff_ty) + " " + lv + ", " + rv);
             return r;
         }
         if node.op == OP_BIT_AND {
             r := next_tmp();
-            emit("  " + r + " = and i64 " + lv + ", " + rv);
+            emit("  " + r + " = and " + ll_type(ty) + " " + lv + ", " + rv);
             return r;
         }
         if node.op == OP_BIT_OR {
             r := next_tmp();
-            emit("  " + r + " = or i64 " + lv + ", " + rv);
+            emit("  " + r + " = or " + ll_type(ty) + " " + lv + ", " + rv);
             return r;
         }
         if node.op == OP_BIT_XOR {
             r := next_tmp();
-            emit("  " + r + " = xor i64 " + lv + ", " + rv);
+            emit("  " + r + " = xor " + ll_type(ty) + " " + lv + ", " + rv);
             return r;
         }
         if node.op == OP_SHL {
             r := next_tmp();
-            emit("  " + r + " = shl i64 " + lv + ", " + rv);
+            emit("  " + r + " = shl " + ll_type(ty) + " " + lv + ", " + rv);
             return r;
         }
         if node.op == OP_SHR {
             r := next_tmp();
-            emit("  " + r + " = ashr i64 " + lv + ", " + rv);
+            emit("  " + r + " = ashr " + ll_type(ty) + " " + lv + ", " + rv);
             return r;
         }
         if node.op == OP_EQ or node.op == OP_NEQ {
@@ -2471,53 +2504,55 @@ fn emit_expr(nid: Int) String {
             return eq_res;
         }
         // <, <=, >, >=
+        eff_lty_c := cg_unwrap_distinct(lty);
+        eff_rty_c := cg_unwrap_distinct(rty);
         r := next_tmp();
-        if lty == TY_DOUBLE or rty == TY_DOUBLE or lty == TY_F32 or rty == TY_F32 {
+        if eff_lty_c == TY_DOUBLE or eff_rty_c == TY_DOUBLE or eff_lty_c == TY_F32 or eff_rty_c == TY_F32 {
             flt_ty := TY_DOUBLE;
-            if lty != TY_DOUBLE and rty != TY_DOUBLE { flt_ty = TY_F32; }
+            if eff_lty_c != TY_DOUBLE and eff_rty_c != TY_DOUBLE { flt_ty = TY_F32; }
             flt_ll := ll_type(flt_ty);
-            if is_int_k(types[lty].kind) {
-                lv = coerce_val(lv, lty, TY_INT);
+            if is_int_k(types[eff_lty_c].kind) {
+                lv = coerce_val(lv, eff_lty_c, TY_INT);
                 conv := next_tmp();
                 emit("  " + conv + " = sitofp i64 " + lv + " to " + flt_ll);
                 lv = conv;
             } else {
-                lv = coerce_val(lv, lty, flt_ty);
+                lv = coerce_val(lv, eff_lty_c, flt_ty);
             }
-            if is_int_k(types[rty].kind) {
-                rv = coerce_val(rv, rty, TY_INT);
+            if is_int_k(types[eff_rty_c].kind) {
+                rv = coerce_val(rv, eff_rty_c, TY_INT);
                 conv := next_tmp();
                 emit("  " + conv + " = sitofp i64 " + rv + " to " + flt_ll);
                 rv = conv;
             } else {
-                rv = coerce_val(rv, rty, flt_ty);
+                rv = coerce_val(rv, eff_rty_c, flt_ty);
             }
             pred := "olt";
             if node.op == OP_LEQ { pred = "ole"; }
             if node.op == OP_GT { pred = "ogt"; }
             if node.op == OP_GEQ { pred = "oge"; }
             emit("  " + r + " = fcmp " + pred + " " + flt_ll + " " + lv + ", " + rv);
-        } else if lty == TY_CHAR {
+        } else if eff_lty_c == TY_CHAR {
             pred := "ult";
             if node.op == OP_LEQ { pred = "ule"; }
             if node.op == OP_GT { pred = "ugt"; }
             if node.op == OP_GEQ { pred = "uge"; }
             emit("  " + r + " = icmp " + pred + " i32 " + lv + ", " + rv);
-        } else if (lty == TY_U8 or lty == TY_U16 or lty == TY_U32) and lty == rty {
+        } else if (eff_lty_c == TY_U8 or eff_lty_c == TY_U16 or eff_lty_c == TY_U32) and eff_lty_c == eff_rty_c {
             pred := "ult";
             if node.op == OP_LEQ { pred = "ule"; }
             if node.op == OP_GT { pred = "ugt"; }
             if node.op == OP_GEQ { pred = "uge"; }
-            emit("  " + r + " = icmp " + pred + " " + ll_type(lty) + " " + lv + ", " + rv);
-        } else if lty == TY_I32 and rty == TY_I32 {
+            emit("  " + r + " = icmp " + pred + " " + ll_type(eff_lty_c) + " " + lv + ", " + rv);
+        } else if eff_lty_c == TY_I32 and eff_rty_c == TY_I32 {
             pred := "slt";
             if node.op == OP_LEQ { pred = "sle"; }
             if node.op == OP_GT { pred = "sgt"; }
             if node.op == OP_GEQ { pred = "sge"; }
             emit("  " + r + " = icmp " + pred + " i32 " + lv + ", " + rv);
         } else {
-            lv = coerce_val(lv, lty, TY_INT);
-            rv = coerce_val(rv, rty, TY_INT);
+            lv = coerce_val(lv, eff_lty_c, TY_INT);
+            rv = coerce_val(rv, eff_rty_c, TY_INT);
             pred := "slt";
             if node.op == OP_LEQ { pred = "sle"; }
             if node.op == OP_GT { pred = "sgt"; }
@@ -3016,23 +3051,25 @@ fn emit_expr(nid: Int) String {
                 old_v := next_tmp();
                 emit("  " + old_v + " = load " + ll_type(lty) + ", ptr " + old_slot);
                 res := next_tmp();
+                eff_lty := cg_unwrap_distinct(lty);
+                eff_rty := cg_unwrap_distinct(rty);
                 if node.sym_id >= 0 {
                     op_sym := syms[node.sym_id];
                     rll := ll_type(rty);
                     emit("  " + res + " = call " + ll_type(lty) + " @" + op_sym.ir_name + "(ptr null, " + ll_type(lty) + " " + old_v + ", " + rll + " " + rv + ")");
-                } else if lty == TY_STRING and node.op == OP_ADD {
+                } else if eff_lty == TY_STRING and node.op == OP_ADD {
                     emit("  " + res + " = call ptr @she_str_concat(ptr " + old_v + ", ptr " + rv + ")");
-                } else if lty == TY_DOUBLE or lty == TY_F32 {
-                    rv2 := coerce_val(rv, rty, lty);
-                    flt_ll := ll_type(lty);
+                } else if eff_lty == TY_DOUBLE or eff_lty == TY_F32 {
+                    rv2 := coerce_val(rv, eff_rty, eff_lty);
+                    flt_ll := ll_type(eff_lty);
                     if node.op == OP_ADD { emit("  " + res + " = fadd " + flt_ll + " " + old_v + ", " + rv2); }
                     if node.op == OP_SUB { emit("  " + res + " = fsub " + flt_ll + " " + old_v + ", " + rv2); }
                     if node.op == OP_MUL { emit("  " + res + " = fmul " + flt_ll + " " + old_v + ", " + rv2); }
                     if node.op == OP_DIV { emit("  " + res + " = fdiv " + flt_ll + " " + old_v + ", " + rv2); }
                 } else {
-                    rv2 := coerce_val(rv, rty, lty);
-                    int_ll := ll_type(lty);
-                    is_u := (lty == TY_U8 or lty == TY_U16 or lty == TY_U32);
+                    rv2 := coerce_val(rv, eff_rty, eff_lty);
+                    int_ll := ll_type(eff_lty);
+                    is_u := (eff_lty == TY_U8 or eff_lty == TY_U16 or eff_lty == TY_U32);
                     if node.op == OP_ADD { emit("  " + res + " = add " + int_ll + " " + old_v + ", " + rv2); }
                     if node.op == OP_SUB { emit("  " + res + " = sub " + int_ll + " " + old_v + ", " + rv2); }
                     if node.op == OP_MUL { emit("  " + res + " = mul " + int_ll + " " + old_v + ", " + rv2); }
@@ -3077,23 +3114,25 @@ fn emit_expr(nid: Int) String {
             emit("  " + old_v + " = load " + ll_type(lty) + ", ptr " + lptr);
             res := next_tmp();
             rty := ast_nodes[node.b].type_id;
+            eff_lty2 := cg_unwrap_distinct(lty);
+            eff_rty2 := cg_unwrap_distinct(rty);
             if node.sym_id >= 0 {
                 op_sym := syms[node.sym_id];
                 rll := ll_type(rty);
                 emit("  " + res + " = call " + ll_type(lty) + " @" + op_sym.ir_name + "(ptr null, " + ll_type(lty) + " " + old_v + ", " + rll + " " + rv + ")");
-            } else if lty == TY_STRING and node.op == OP_ADD {
+            } else if eff_lty2 == TY_STRING and node.op == OP_ADD {
                 emit("  " + res + " = call ptr @she_str_concat(ptr " + old_v + ", ptr " + rv + ")");
-            } else if lty == TY_DOUBLE or lty == TY_F32 {
-                rv2 := coerce_val(rv, rty, lty);
-                flt_ll := ll_type(lty);
+            } else if eff_lty2 == TY_DOUBLE or eff_lty2 == TY_F32 {
+                rv2 := coerce_val(rv, eff_rty2, eff_lty2);
+                flt_ll := ll_type(eff_lty2);
                 if node.op == OP_ADD { emit("  " + res + " = fadd " + flt_ll + " " + old_v + ", " + rv2); }
                 if node.op == OP_SUB { emit("  " + res + " = fsub " + flt_ll + " " + old_v + ", " + rv2); }
                 if node.op == OP_MUL { emit("  " + res + " = fmul " + flt_ll + " " + old_v + ", " + rv2); }
                 if node.op == OP_DIV { emit("  " + res + " = fdiv " + flt_ll + " " + old_v + ", " + rv2); }
             } else {
-                rv2 := coerce_val(rv, rty, lty);
-                int_ll := ll_type(lty);
-                is_u := (lty == TY_U8 or lty == TY_U16 or lty == TY_U32);
+                rv2 := coerce_val(rv, eff_rty2, eff_lty2);
+                int_ll := ll_type(eff_lty2);
+                is_u := (eff_lty2 == TY_U8 or eff_lty2 == TY_U16 or eff_lty2 == TY_U32);
                 if node.op == OP_ADD { emit("  " + res + " = add " + int_ll + " " + old_v + ", " + rv2); }
                 if node.op == OP_SUB { emit("  " + res + " = sub " + int_ll + " " + old_v + ", " + rv2); }
                 if node.op == OP_MUL { emit("  " + res + " = mul " + int_ll + " " + old_v + ", " + rv2); }
@@ -4354,7 +4393,9 @@ fn emit_call(nid: Int) String {
             args_vals.append(emit_expr(arg));
             args_tys.append(ast_nodes[arg].type_id);
         }
-        return emit_sym_call(sym, args_vals, args_tys, ty, false);
+        cg_cur_call_file = node.file;
+    cg_cur_call_line = node.line;
+    return emit_sym_call(sym, args_vals, args_tys, ty, false);
     }
 
     // Ptr::* and String::from_ptr / String::from_cstr
@@ -4758,6 +4799,8 @@ fn emit_call(nid: Int) String {
         args_vals.append(emit_expr(arg));
         args_tys.append(ast_nodes[arg].type_id);
     }
+    cg_cur_call_file = node.file;
+    cg_cur_call_line = node.line;
     return emit_sym_call(sym, args_vals, args_tys, ty, false);
 }
 
@@ -4869,6 +4912,25 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
         }
         if nm == "exit" {
             emit("  call void @she_exit(i64 " + args_vals[0] + ")");
+            return "0";
+        }
+        if nm == "assert" {
+            ok_lbl := next_lbl("assert_ok");
+            fail_lbl := next_lbl("assert_fail");
+            emit("  br i1 " + args_vals[0] + ", label %" + ok_lbl + ", label %" + fail_lbl);
+            emit(fail_lbl + ":");
+            f_str := cg_cur_call_file;
+            if f_str == "" { f_str = "<unknown>"; }
+            f_val := intern_str_lit(f_str);
+            m_val := "";
+            if args_vals.length() >= 2 {
+                m_val = args_vals[1];
+            } else {
+                m_val = intern_str_lit("");
+            }
+            emit("  call void @she_assert_fail(ptr " + f_val + ", i64 " + String::from_int(cg_cur_call_line) + ", ptr " + m_val + ")");
+            emit("  unreachable");
+            emit(ok_lbl + ":");
             return "0";
         }
         if nm == "__builtin_str_length" {
@@ -5322,6 +5384,11 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
         emit("  " + r + " = call ptr @she_int_to_str(i64 " + args_vals[0] + ")");
         return r;
     }
+    if sym.is_extern and sym.name == "she_str_from_double" and args_vals.length() == 1 {
+        r := next_tmp();
+        emit("  " + r + " = call ptr @she_double_to_str(double " + args_vals[0] + ")");
+        return r;
+    }
 
     fty := sym.type_id;
     param_tys := types[fty].parts;
@@ -5594,13 +5661,185 @@ fn emit_match_node(nid: Int, is_expr: Bool) String {
     return "0";
 }
 
+fn emit_if_pat(nid: Int, is_while: Bool) {
+    node := ast_nodes[nid];
+    cond_lbl := "";
+    bind_lbl := next_lbl("pat_bind");
+    body_lbl := next_lbl("pat_body");
+    else_lbl := "";
+    end_lbl := next_lbl("pat_end");
+    fail_lbl := end_lbl;
+    if is_while {
+        cond_lbl = next_lbl("wh_pat_cond");
+        emit("  br label %" + cond_lbl);
+        emit_label(cond_lbl);
+    } else if node.c >= 0 {
+        else_lbl = next_lbl("if_pat_else");
+        fail_lbl = else_lbl;
+    }
+
+    sv := emit_expr(node.a);
+    subj_ty := ast_nodes[node.a].type_id;
+    op := node.op;
+    if op == PAT_IDENT {
+        if types[subj_ty].kind == TKIND_OPT {
+            ok_cond := next_tmp();
+            if is_ptr_opt(subj_ty) {
+                emit("  " + ok_cond + " = icmp ne ptr " + sv + ", null");
+            } else {
+                emit("  " + ok_cond + " = extractvalue " + ll_type(subj_ty) + " " + sv + ", 0");
+            }
+            emit("  br i1 " + ok_cond + ", label %" + bind_lbl + ", label %" + fail_lbl);
+            emit_label(bind_lbl);
+            if node.sym_id >= 0 {
+                bsym := syms[node.sym_id];
+                baddr := emit_local_sym_init(bsym);
+                if is_ptr_opt(subj_ty) {
+                    emit("  store " + ll_type(bsym.type_id) + " " + sv + ", ptr " + baddr);
+                } else {
+                    uv := next_tmp();
+                    emit("  " + uv + " = extractvalue " + ll_type(subj_ty) + " " + sv + ", 1");
+                    emit("  store " + ll_type(bsym.type_id) + " " + uv + ", ptr " + baddr);
+                }
+            }
+        } else if types[subj_ty].kind == TKIND_RESULT {
+            is_err := next_tmp();
+            emit("  " + is_err + " = extractvalue " + ll_type(subj_ty) + " " + sv + ", 0");
+            emit("  br i1 " + is_err + ", label %" + fail_lbl + ", label %" + bind_lbl);
+            emit_label(bind_lbl);
+            if node.sym_id >= 0 {
+                bsym := syms[node.sym_id];
+                baddr := emit_local_sym_init(bsym);
+                uv := next_tmp();
+                emit("  " + uv + " = extractvalue " + ll_type(subj_ty) + " " + sv + ", 1");
+                emit("  store " + ll_type(bsym.type_id) + " " + uv + ", ptr " + baddr);
+            }
+        }
+    } else if op == PAT_ERR {
+        is_err := next_tmp();
+        emit("  " + is_err + " = extractvalue " + ll_type(subj_ty) + " " + sv + ", 0");
+        emit("  br i1 " + is_err + ", label %" + bind_lbl + ", label %" + fail_lbl);
+        emit_label(bind_lbl);
+        if node.sym_id >= 0 {
+            bsym := syms[node.sym_id];
+            baddr := emit_local_sym_init(bsym);
+            err_idx := "2";
+            if types[subj_ty].elem_ty == TY_VOID { err_idx = "1"; }
+            ev := next_tmp();
+            emit("  " + ev + " = extractvalue " + ll_type(subj_ty) + " " + sv + ", " + err_idx);
+            emit("  store " + ll_type(bsym.type_id) + " " + ev + ", ptr " + baddr);
+        }
+    } else if op == PAT_UNION {
+        tag := next_tmp();
+        emit("  " + tag + " = load i64, ptr " + sv);
+        ok_cond := next_tmp();
+        emit("  " + ok_cond + " = icmp eq i64 " + tag + ", " + String::from_int(node.int_val));
+        emit("  br i1 " + ok_cond + ", label %" + bind_lbl + ", label %" + fail_lbl);
+        emit_label(bind_lbl);
+        if node.sym_id >= 0 {
+            bsym := syms[node.sym_id];
+            baddr := emit_local_sym_init(bsym);
+            vty := bsym.type_id;
+            pp := next_tmp();
+            emit("  " + pp + " = getelementptr inbounds { i64, ptr }, ptr " + sv + ", i32 0, i32 1");
+            bval := next_tmp();
+            if union_payload_inline(vty) {
+                emit("  " + bval + " = load " + ll_type(vty) + ", ptr " + pp);
+            } else {
+                pptr := next_tmp();
+                emit("  " + pptr + " = load ptr, ptr " + pp);
+                emit("  " + bval + " = load " + ll_type(vty) + ", ptr " + pptr);
+            }
+            emit("  store " + ll_type(vty) + " " + bval + ", ptr " + baddr);
+        }
+    } else if op == PAT_STRUCT {
+        st := structs[types[subj_ty].ref_id];
+        st_ll := "%struct." + sanitize_ir(st.name);
+        for i, fname in node.field_names {
+            fi := 0;
+            for j, sfn in st.field_names {
+                if sfn == fname { fi = j; }
+            }
+            fty := st.field_types[fi];
+            fval := "";
+            if st.is_cstruct {
+                fval = next_tmp();
+                emit("  " + fval + " = extractvalue " + st_ll + " " + sv + ", " + String::from_int(fi));
+            } else {
+                fp := next_tmp();
+                emit("  " + fp + " = getelementptr inbounds " + st_ll + ", ptr " + sv + ", i32 0, i32 " + String::from_int(fi));
+                fval = next_tmp();
+                emit("  " + fval + " = load " + ll_type(fty) + ", ptr " + fp);
+            }
+            if node.children[i] >= 0 {
+                ev := emit_expr(node.children[i]);
+                ev = wrap_opt_if_needed(ev, ast_nodes[node.children[i]].type_id, fty);
+                eq := emit_eq(fval, ev, fty);
+                nxt_chk := next_lbl("pat_st_chk");
+                emit("  br i1 " + eq + ", label %" + nxt_chk + ", label %" + fail_lbl);
+                emit_label(nxt_chk);
+            } else if i < node.cap_inner.length() and node.cap_inner[i] >= 0 {
+                bsym := syms[node.cap_inner[i]];
+                baddr := emit_local_sym_init(bsym);
+                emit("  store " + ll_type(bsym.type_id) + " " + fval + ", ptr " + baddr);
+            }
+        }
+        emit("  br label %" + bind_lbl);
+        emit_label(bind_lbl);
+    }
+
+    if node.d >= 0 {
+        gv := emit_expr(node.d);
+        emit("  br i1 " + gv + ", label %" + body_lbl + ", label %" + fail_lbl);
+        emit_label(body_lbl);
+    } else {
+        emit("  br label %" + body_lbl);
+        emit_label(body_lbl);
+    }
+
+    if is_while {
+        cg_loop_cont.append(cond_lbl);
+        cg_loop_brk.append(end_lbl);
+        cg_loop_defer_depths.append(cg_defer_scopes.length());
+        emit_stmt(node.b);
+        List::delete(cg_loop_defer_depths, cg_loop_defer_depths.length() - 1);
+        List::delete(cg_loop_cont, cg_loop_cont.length() - 1);
+        List::delete(cg_loop_brk, cg_loop_brk.length() - 1);
+        if !cg_terminated { emit("  br label %" + cond_lbl); }
+        emit_label(end_lbl);
+    } else {
+        emit_stmt(node.b);
+        then_term := cg_terminated;
+        if !then_term { emit("  br label %" + end_lbl); }
+        else_term := false;
+        if node.c >= 0 {
+            emit_label(else_lbl);
+            if node.cap_outer.length() > 0 and node.cap_outer[0] >= 0 {
+                esym := syms[node.cap_outer[0]];
+                eaddr := emit_local_sym_init(esym);
+                err_idx := "2";
+                if types[subj_ty].elem_ty == TY_VOID { err_idx = "1"; }
+                ev := next_tmp();
+                emit("  " + ev + " = extractvalue " + ll_type(subj_ty) + " " + sv + ", " + err_idx);
+                emit("  store " + ll_type(esym.type_id) + " " + ev + ", ptr " + eaddr);
+            }
+            emit_stmt(node.c);
+            else_term = cg_terminated;
+            if !else_term { emit("  br label %" + end_lbl); }
+        }
+        if !(node.c >= 0 and then_term and else_term) {
+            emit_label(end_lbl);
+        }
+    }
+}
+
 fn emit_stmt(nid: Int) {
     if cg_terminated { return; }
     node := ast_nodes[nid];
     if node.line > 0 { cg_cur_line = node.line; }
     k := node.kind;
 
-    if k == NK_IMPORT or k == NK_STRUCT_DEF or k == NK_UNION_DEF or k == NK_ENUM_DEF or k == NK_FN {
+    if k == NK_IMPORT or k == NK_STRUCT_DEF or k == NK_UNION_DEF or k == NK_ENUM_DEF or k == NK_DISTINCT_DEF or k == NK_FN {
         return;
     }
     if k == NK_DECL {
@@ -5656,6 +5895,10 @@ fn emit_stmt(nid: Int) {
         return;
     }
     if k == NK_IF {
+        if node.flag {
+            emit_if_pat(nid, false);
+            return;
+        }
         cv := emit_expr(node.a);
         then_lbl := next_lbl("if_then");
         else_lbl := next_lbl("if_else");
@@ -5682,6 +5925,10 @@ fn emit_stmt(nid: Int) {
         return;
     }
     if k == NK_WHILE {
+        if node.flag {
+            emit_if_pat(nid, true);
+            return;
+        }
         cond_lbl := next_lbl("wh_cond");
         body_lbl := next_lbl("wh_body");
         end_lbl := next_lbl("wh_end");
@@ -6110,6 +6357,7 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare i64 @she_parse_int_str(ptr)",
         "declare double @she_parse_double_str(ptr)",
         "declare void @she_exit(i64)",
+        "declare void @she_assert_fail(ptr, i64, ptr)",
         "declare i8 @she_fs_exists(ptr)",
         "declare i64 @she_fs_mtime(ptr)",
         "declare i64 @she_time_now_ms()",

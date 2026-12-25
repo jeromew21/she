@@ -1,0 +1,2 @@
+fn foo(x: Int) Int { return x; }
+fn main() Int { return foo[Int](1); }

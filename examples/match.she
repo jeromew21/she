@@ -19,3 +19,10 @@ b: ?AST = AST::Binary((10, 32));
 
 println(eval(a));
 println(eval?(b) ?? 0);
+
+// Single-arm pattern binding with `if <pattern> := <expr>`:
+if unwrapped := b {
+    if Binary(pair) := unwrapped {
+        println(pair.0 + pair.1);
+    }
+}

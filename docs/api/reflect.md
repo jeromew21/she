@@ -367,3 +367,83 @@ fn TypeMeta::has_attr(t: TypeMeta, key: String) Bool
 ```
 
 _Defined at [`std/reflect.she:254`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L254)_
+
+### `Reflect::json_quote_str`
+
+```she
+fn Reflect::json_quote_str(s: String) String
+```
+
+_Defined at [`std/reflect.she:259`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L259)_
+
+### `Reflect::bin_write_i64`
+
+```she
+fn Reflect::bin_write_i64(bytes: [Int], v: Int)
+```
+
+_Defined at [`std/reflect.she:321`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L321)_
+
+### `Reflect::bin_read_i64`
+
+```she
+fn Reflect::bin_read_i64(bytes: [Int], pos: Ptr[Int]) Int
+```
+
+_Defined at [`std/reflect.she:331`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L331)_
+
+### `Reflect::bin_read_count`
+
+```she
+fn Reflect::bin_read_count(bytes: [Int], pos: Ptr[Int]) Int
+```
+
+_Defined at [`std/reflect.she:349`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L349)_
+
+### `Reflect::bin_write_double`
+
+```she
+fn Reflect::bin_write_double(bytes: [Int], v: Double)
+```
+
+_Defined at [`std/reflect.she:359`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L359)_
+
+### `Reflect::bin_read_double`
+
+```she
+fn Reflect::bin_read_double(bytes: [Int], pos: Ptr[Int]) Double
+```
+
+_Defined at [`std/reflect.she:364`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L364)_
+
+### `Reflect::bin_write_bool`
+
+```she
+fn Reflect::bin_write_bool(bytes: [Int], v: Bool)
+```
+
+_Defined at [`std/reflect.she:368`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L368)_
+
+### `Reflect::bin_read_bool`
+
+```she
+fn Reflect::bin_read_bool(bytes: [Int], pos: Ptr[Int]) Bool
+```
+
+_Defined at [`std/reflect.she:373`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L373)_
+
+### `Reflect::bin_write_str`
+
+```she
+fn Reflect::bin_write_str(bytes: [Int], s: String)
+```
+
+_Defined at [`std/reflect.she:384`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L384)_
+
+### `Reflect::bin_read_str`
+
+```she
+fn Reflect::bin_read_str(bytes: [Int], pos: Ptr[Int]) String
+```
+
+_Defined at [`std/reflect.she:396`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L396)_

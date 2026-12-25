@@ -47,6 +47,7 @@ public NK_SLICE: const = 40;
 public NK_MATCH_ARM: const = 41;
 public NK_CHAR: const = 42;
 public NK_BYTE: const = 43;
+public NK_DISTINCT_DEF: const = 44;
 
 // Binary & Unary ops
 public OP_ADD: const = 1;
@@ -70,6 +71,12 @@ public OP_BIT_XOR: const = 18;
 public OP_SHL: const = 19;
 public OP_SHR: const = 20;
 public OP_BIT_NOT: const = 21;
+
+// If/while pattern kinds (stored in node.op when node.flag == true)
+public PAT_IDENT: const = 1;
+public PAT_ERR: const = 2;
+public PAT_UNION: const = 3;
+public PAT_STRUCT: const = 4;
 
 ASTNode :: struct {
     kind: Int,

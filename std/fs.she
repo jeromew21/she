@@ -1,5 +1,7 @@
 /// std/fs.she - Filesystem read, write, existence, and mtime helpers
 import "std/error.she";
+import "std/str.she";
+import "std/list.she";
 
 /// Filesystem error carrying the failing path.
 FsError :: struct {
@@ -15,13 +17,127 @@ fn FsError::message(e: FsError) String {
     return e.msg + ": " + e.path;
 }
 
+@[link_name = "fopen"]
+extern fn fs_fopen(path: Ptr[u8], mode: Ptr[u8]) Ptr[u8];
+@[link_name = "fclose"]
+extern fn fs_fclose(f: Ptr[u8]) i32;
+@[link_name = "fread"]
+extern fn fs_fread(buf: Ptr[u8], size: Int, count: Int, f: Ptr[u8]) Int;
+@[link_name = "fwrite"]
+extern fn fs_fwrite(buf: Ptr[u8], size: Int, count: Int, f: Ptr[u8]) Int;
+@[link_name = "fseek"]
+extern fn fs_fseek(f: Ptr[u8], offset: Int, whence: i32) i32;
+@[link_name = "ftell"]
+extern fn fs_ftell(f: Ptr[u8]) Int;
+
+@[unsafe]
+private fn fs_read_file_raw(path: String) ?String {
+    if path == "" { return null; }
+    f := fs_fopen(Ptr::from_cstr(path), Ptr::from_cstr("rb"));
+    if f.is_null() { return null; }
+    if fs_fseek(f, 0, 2 as i32) != 0 as i32 {
+        fs_fclose(f);
+        return null;
+    }
+    sz := fs_ftell(f);
+    if sz < 0 {
+        fs_fclose(f);
+        return null;
+    }
+    fs_fseek(f, 0, 0 as i32);
+    buf := Ptr::alloc[u8](sz + 1);
+    if buf.is_null() {
+        fs_fclose(f);
+        return null;
+    }
+    got := 0;
+    if sz > 0 {
+        got = fs_fread(buf, 1, sz, f);
+    }
+    fs_fclose(f);
+    res := String::from_ptr(buf, got);
+    Ptr::free(buf);
+    return res;
+}
+
+@[unsafe]
+private fn fs_write_file_raw(path: String, content: String) Bool {
+    if path == "" { return false; }
+    f := fs_fopen(Ptr::from_cstr(path), Ptr::from_cstr("wb"));
+    if f.is_null() { return false; }
+    ok := true;
+    n := content.length();
+    if n > 0 {
+        wrote := fs_fwrite(Ptr::from_cstr(content), 1, n, f);
+        if wrote != n { ok = false; }
+    }
+    if fs_fclose(f) != 0 as i32 { ok = false; }
+    return ok;
+}
+
+@[unsafe]
+private fn fs_read_bytes_raw(path: String) ?[Int] {
+    if path == "" { return null; }
+    f := fs_fopen(Ptr::from_cstr(path), Ptr::from_cstr("rb"));
+    if f.is_null() { return null; }
+    if fs_fseek(f, 0, 2 as i32) != 0 as i32 {
+        fs_fclose(f);
+        return null;
+    }
+    sz := fs_ftell(f);
+    if sz < 0 {
+        fs_fclose(f);
+        return null;
+    }
+    fs_fseek(f, 0, 0 as i32);
+    buf := Ptr::alloc[u8](sz + 1);
+    if buf.is_null() {
+        fs_fclose(f);
+        return null;
+    }
+    got := 0;
+    if sz > 0 {
+        got = fs_fread(buf, 1, sz, f);
+    }
+    fs_fclose(f);
+    list: [Int] = [];
+    i := 0;
+    while i < got {
+        list.append(buf.offset(i).read() as Int);
+        i += 1;
+    }
+    Ptr::free(buf);
+    return list;
+}
+
+@[unsafe]
+private fn fs_write_bytes_raw(path: String, bytes: [Int]) Bool {
+    if path == "" { return false; }
+    f := fs_fopen(Ptr::from_cstr(path), Ptr::from_cstr("wb"));
+    if f.is_null() { return false; }
+    ok := true;
+    n := bytes.length();
+    if n > 0 {
+        buf := Ptr::alloc[u8](n);
+        i := 0;
+        while i < n {
+            buf.offset(i).write((bytes[i] & 255) as u8);
+            i += 1;
+        }
+        if fs_fwrite(buf, 1, n, f) != n { ok = false; }
+        Ptr::free(buf);
+    }
+    if fs_fclose(f) != 0 as i32 { ok = false; }
+    return ok;
+}
+
 /// Reads the entire UTF-8 contents of `path`, or returns `FsError`.
 ///
 /// ```she
 /// text := Fs::read_file("notes.txt") catch "";
 /// ```
 fn Fs::read_file(path: String) String ! Error {
-    res := __builtin_fs_read_file(path);
+    res := fs_read_file_raw(path);
     if res == null {
         b: ErrorBase = { .msg = "failed to read file", .code = 1 };
         err: FsError = { .base = b, .path = path };
@@ -32,7 +148,7 @@ fn Fs::read_file(path: String) String ! Error {
 
 /// Writes `content` to `path`, returning an `Error` on failure.
 fn Fs::write_file(path: String, content: String) ! Error {
-    if !__builtin_fs_write_file(path, content) {
+    if !fs_write_file_raw(path, content) {
         b: ErrorBase = { .msg = "failed to write file", .code = 1 };
         err: FsError = { .base = b, .path = path };
         return err;
@@ -41,7 +157,7 @@ fn Fs::write_file(path: String, content: String) ! Error {
 
 /// Reads an entire file as raw bytes (`[Int]` in `0..255`), or returns an `Error`.
 fn Fs::read_bytes(path: String) [Int] ! Error {
-    res := __builtin_fs_read_bytes(path);
+    res := fs_read_bytes_raw(path);
     if res == null {
         b: ErrorBase = { .msg = "failed to read bytes", .code = 1 };
         err: FsError = { .base = b, .path = path };
@@ -53,7 +169,7 @@ fn Fs::read_bytes(path: String) [Int] ! Error {
 
 /// Writes raw bytes (`[Int]` in `0..255`) to `path`, returning an `Error` on failure.
 fn Fs::write_bytes(path: String, bytes: [Int]) ! Error {
-    if !__builtin_fs_write_bytes(path, bytes) {
+    if !fs_write_bytes_raw(path, bytes) {
         b: ErrorBase = { .msg = "failed to write bytes", .code = 1 };
         err: FsError = { .base = b, .path = path };
         return err;

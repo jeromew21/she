@@ -1,6 +1,7 @@
 /// std/os.she - OS process execution, environment, filesystem, and platform utilities
 import "std/str.she";
 import "std/error.she";
+import "std/task.she";
 
 /// Captured exit code and stdout/stderr from `Os::exec_output`.
 OsOutput :: struct {
@@ -30,15 +31,27 @@ fn Os::exec(cmd: String) Int {
     return __builtin_os_exec(cmd);
 }
 
-extern fn she_os_exec_parallel(cmds: [String]) Int;
-
 /// Executes a list of shell commands in parallel and returns 0 if all succeed, or the first non-zero exit code.
 ///
 /// ```she
 /// rc := Os::exec_parallel(["cc -c a.c -o a.o", "cc -c b.c -o b.o"]);
 /// ```
 fn Os::exec_parallel(cmds: [String]) Int {
-    return she_os_exec_parallel(cmds);
+    n := cmds.length();
+    if n <= 0 { return 0; }
+    if n == 1 { return Os::exec(cmds[0]); }
+    first_err := AtomicInt::new(0);
+    workers := 8;
+    if n < workers { workers = n; }
+    Thread::parallel_for(n, workers, fn(start: Int, end: Int) {
+        for i in start..end {
+            c := Os::exec(cmds[i]);
+            if c != 0 {
+                first_err.cas(0, c);
+            }
+        }
+    });
+    return first_err.get();
 }
 
 /// Executes a shell command and captures its exit code and output.
@@ -54,9 +67,20 @@ fn Os::exec_output(cmd: String) OsOutput {
     return res;
 }
 
+@[link_name = "getenv"]
+extern fn os_c_getenv(name: Ptr[u8]) Ptr[u8];
+@[link_name = "remove"]
+extern fn os_c_remove(path: Ptr[u8]) i32;
+@[link_name = "rename"]
+extern fn os_c_rename(old_p: Ptr[u8], new_p: Ptr[u8]) i32;
+
 /// Returns the value of environment variable `name`, or `null` if unset.
+@[unsafe]
 fn Os::getenv(name: String) ?String {
-    return __builtin_os_getenv(name);
+    if name == "" { return null; }
+    p := os_c_getenv(Ptr::from_cstr(name));
+    if p.is_null() { return null; }
+    return String::from_cstr(p);
 }
 
 fn Os::setenv(name: String, val: String) Bool {
@@ -109,14 +133,16 @@ fn Os::mkdir_all(path: String) ! Error {
     }
 }
 
+@[unsafe]
 fn Os::remove(path: String) ! Error {
-    if !__builtin_os_remove(path) {
+    if path == "" or os_c_remove(Ptr::from_cstr(path)) != 0 as i32 {
         return Error::new("failed to remove " + path);
     }
 }
 
+@[unsafe]
 fn Os::rename(old_path: String, new_path: String) ! Error {
-    if !__builtin_os_rename(old_path, new_path) {
+    if old_path == "" or new_path == "" or os_c_rename(Ptr::from_cstr(old_path), Ptr::from_cstr(new_path)) != 0 as i32 {
         return Error::new("failed to rename " + old_path + " to " + new_path);
     }
 }

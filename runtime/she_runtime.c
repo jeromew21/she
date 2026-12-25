@@ -2539,6 +2539,17 @@ void she_exit(int64_t code) {
     exit((int)code);
 }
 
+void she_assert_fail(const SheString *file, int64_t line, const SheString *msg) {
+    const char *f = (file && file->data) ? file->data : "<unknown>";
+    if (msg && msg->data && msg->data[0] != '\0') {
+        fprintf(stderr, "Assertion failed at %s:%lld: %s\n", f, (long long)line, msg->data);
+    } else {
+        fprintf(stderr, "Assertion failed at %s:%lld\n", f, (long long)line);
+    }
+    fflush(stderr);
+    exit(1);
+}
+
 int8_t she_fs_exists(const SheString *path) {
     if (!path || !path->data) {
         return 0;

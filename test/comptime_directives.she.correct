@@ -1,0 +1,9 @@
+sizes:24:8:16
+tname:Int:Mat4:Box__Int
+func:helper_fn:main
+col_pos:true
+env_or:fallback
+os_nonempty:true
+is_debug:true
+ct_if:42
+embed_b0:115

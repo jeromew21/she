@@ -1,0 +1,7 @@
+float=6.5
+str=HELLO-SHE
+slice=b.c.d.1
+match=small,mid,big
+bit=30
+for_range=15
+ALL_OK

@@ -1,0 +1,8 @@
+fn f() Int ! String { return 1; }
+fn main() {
+    if n := f() and n > 0 {
+        println(String::from_int(n));
+    } else err {
+        println(err);
+    }
+}

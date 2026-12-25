@@ -59,7 +59,7 @@ PulseRoute :: struct {
 }
 ```
 
-_Defined at [`std/pulse.she:207`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L207)_
+_Defined at [`std/pulse.she:206`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L206)_
 
 ### `Pulse` (Struct)
 
@@ -69,7 +69,7 @@ Namespace for creating `PulseApp` instances.
 Pulse :: struct {}
 ```
 
-_Defined at [`std/pulse.she:215`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L215)_
+_Defined at [`std/pulse.she:214`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L214)_
 
 ### `PulseApp` (Struct)
 
@@ -82,7 +82,7 @@ PulseApp :: struct {
 }
 ```
 
-_Defined at [`std/pulse.she:218`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L218)_
+_Defined at [`std/pulse.she:217`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L217)_
 
 ### `PulseErrBody_` (Struct)
 
@@ -93,7 +93,7 @@ PulseErrBody_ :: struct {
 }
 ```
 
-_Defined at [`std/pulse.she:378`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L378)_
+_Defined at [`std/pulse.she:377`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L377)_
 
 ## Functions
 
@@ -285,7 +285,7 @@ Creates a new `PulseApp`.
 fn PulseApp::new() PulseApp
 ```
 
-_Defined at [`std/pulse.she:224`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L224)_
+_Defined at [`std/pulse.she:223`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L223)_
 
 ### `Pulse::new`
 
@@ -295,7 +295,7 @@ Creates a new `PulseApp` (alias for `PulseApp::new()`).
 fn Pulse::new() PulseApp
 ```
 
-_Defined at [`std/pulse.she:233`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L233)_
+_Defined at [`std/pulse.she:232`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L232)_
 
 ### `PulseApp::use`
 
@@ -305,7 +305,7 @@ Registers a middleware function wrapping all matched routes.
 fn PulseApp::use(app: PulseApp, mw: fn(RequestContext, fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error)
 ```
 
-_Defined at [`std/pulse.she:238`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L238)_
+_Defined at [`std/pulse.she:237`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L237)_
 
 ### `PulseApp::route`
 
@@ -315,7 +315,7 @@ Registers a route for HTTP `method` and `pattern` (supports `:param` and `*rest`
 fn PulseApp::route(app: PulseApp, method: String, pattern: String, handler: fn(RequestContext) HttpResponse ! Error)
 ```
 
-_Defined at [`std/pulse.she:253`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L253)_
+_Defined at [`std/pulse.she:252`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L252)_
 
 ### `PulseApp::get`
 
@@ -335,7 +335,7 @@ app.get("/users/:id", fn(req_context: RequestContext) HttpResponse ! Error {
 fn PulseApp::get(app: PulseApp, pattern: String, handler: fn(RequestContext) HttpResponse ! Error)
 ```
 
-_Defined at [`std/pulse.she:274`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L274)_
+_Defined at [`std/pulse.she:273`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L273)_
 
 ### `PulseApp::post`
 
@@ -345,7 +345,7 @@ Registers a `POST` route.
 fn PulseApp::post(app: PulseApp, pattern: String, handler: fn(RequestContext) HttpResponse ! Error)
 ```
 
-_Defined at [`std/pulse.she:279`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L279)_
+_Defined at [`std/pulse.she:278`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L278)_
 
 ### `PulseApp::put`
 
@@ -355,7 +355,7 @@ Registers a `PUT` route.
 fn PulseApp::put(app: PulseApp, pattern: String, handler: fn(RequestContext) HttpResponse ! Error)
 ```
 
-_Defined at [`std/pulse.she:284`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L284)_
+_Defined at [`std/pulse.she:283`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L283)_
 
 ### `PulseApp::delete`
 
@@ -365,7 +365,7 @@ Registers a `DELETE` route.
 fn PulseApp::delete(app: PulseApp, pattern: String, handler: fn(RequestContext) HttpResponse ! Error)
 ```
 
-_Defined at [`std/pulse.she:289`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L289)_
+_Defined at [`std/pulse.she:288`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L288)_
 
 ### `PulseApp::handle_json[Req, Resp]`
 
@@ -375,7 +375,7 @@ Registers a typed route that binds `Req` from `@[path]`/`@[query]`/`@[header]`/J
 fn PulseApp::handle_json[Req, Resp](app: PulseApp, method: String, pattern: String, make_req: fn() Req, handler: fn(RequestContext, Req) Resp ! Error)
 ```
 
-_Defined at [`std/pulse.she:294`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L294)_
+_Defined at [`std/pulse.she:293`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L293)_
 
 ### `PulseApp::static_dir`
 
@@ -385,7 +385,7 @@ Mounts a static file directory under `prefix` (e.g. `"/static"` -> `"./public"`)
 fn PulseApp::static_dir(app: PulseApp, prefix: String, dir: String)
 ```
 
-_Defined at [`std/pulse.she:314`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L314)_
+_Defined at [`std/pulse.she:313`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L313)_
 
 ### `PulseApp::dispatch`
 
@@ -395,7 +395,7 @@ Dispatches a single `HttpRequest` through middleware and routes, returning an `H
 fn PulseApp::dispatch(app: PulseApp, req: HttpRequest) HttpResponse
 ```
 
-_Defined at [`std/pulse.she:400`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L400)_
+_Defined at [`std/pulse.she:399`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L399)_
 
 ### `PulseApp::listen_addr`
 
@@ -405,7 +405,7 @@ Starts the HTTP server on `host:port` and serves requests using cooperative fibe
 fn PulseApp::listen_addr(app: PulseApp, host: String, port: Int)
 ```
 
-_Defined at [`std/pulse.she:434`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L434)_
+_Defined at [`std/pulse.she:433`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L433)_
 
 ### `PulseApp::listen`
 
@@ -415,4 +415,4 @@ Starts the HTTP server on `127.0.0.1:port`.
 fn PulseApp::listen(app: PulseApp, port: Int)
 ```
 
-_Defined at [`std/pulse.she:443`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L443)_
+_Defined at [`std/pulse.she:442`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L442)_

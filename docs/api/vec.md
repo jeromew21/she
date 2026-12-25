@@ -1,6 +1,6 @@
 # `std/vec.she`
 
-std/vec.she - 2D and 3D floating-point vectors with operator overloading
+std/vec.she - 2D, 3D, and 4D floating-point vectors with operator overloading
 
 ```she
 import "std/vec.she";
@@ -34,6 +34,21 @@ Vec3 :: struct {
 ```
 
 _Defined at [`std/vec.she:11`](https://github.com/jeromew21/she/blob/main/std/vec.she#L11)_
+
+### `Vec4` (CStruct)
+
+4D value vector (`cstruct`) with `x`, `y`, `z`, `w` components and operator overloads.
+
+```she
+Vec4 :: cstruct {
+    x: Double,
+    y: Double,
+    z: Double,
+    w: Double,
+}
+```
+
+_Defined at [`std/vec.she:82`](https://github.com/jeromew21/she/blob/main/std/vec.she#L82)_
 
 ## Functions
 
@@ -249,3 +264,117 @@ fn Vec3::lerp(self: Vec3, o: Vec3, t: Double) Vec3
 ```
 
 _Defined at [`std/vec.she:77`](https://github.com/jeromew21/she/blob/main/std/vec.she#L77)_
+
+### `Vec4::new`
+
+Constructs a `Vec4`.
+
+```she
+fn Vec4::new(x: Double, y: Double, z: Double, w: Double) Vec4
+```
+
+_Defined at [`std/vec.she:90`](https://github.com/jeromew21/she/blob/main/std/vec.she#L90)_
+
+### `Vec4::op_add`
+
+```she
+fn Vec4::op_add(self: Vec4, o: Vec4) Vec4
+```
+
+_Defined at [`std/vec.she:95`](https://github.com/jeromew21/she/blob/main/std/vec.she#L95)_
+
+### `Vec4::op_sub`
+
+```she
+fn Vec4::op_sub(self: Vec4, o: Vec4) Vec4
+```
+
+_Defined at [`std/vec.she:96`](https://github.com/jeromew21/she/blob/main/std/vec.she#L96)_
+
+### `Vec4::op_mul`
+
+```she
+fn Vec4::op_mul(self: Vec4, s: Double) Vec4
+```
+
+_Defined at [`std/vec.she:97`](https://github.com/jeromew21/she/blob/main/std/vec.she#L97)_
+
+### `Vec4::op_div`
+
+```she
+fn Vec4::op_div(self: Vec4, s: Double) Vec4
+```
+
+_Defined at [`std/vec.she:98`](https://github.com/jeromew21/she/blob/main/std/vec.she#L98)_
+
+### `Vec4::op_neg`
+
+```she
+fn Vec4::op_neg(self: Vec4) Vec4
+```
+
+_Defined at [`std/vec.she:99`](https://github.com/jeromew21/she/blob/main/std/vec.she#L99)_
+
+### `Vec4::op_eq`
+
+```she
+fn Vec4::op_eq(self: Vec4, o: Vec4) Bool
+```
+
+_Defined at [`std/vec.she:100`](https://github.com/jeromew21/she/blob/main/std/vec.she#L100)_
+
+### `Vec4::op_neq`
+
+```she
+fn Vec4::op_neq(self: Vec4, o: Vec4) Bool
+```
+
+_Defined at [`std/vec.she:101`](https://github.com/jeromew21/she/blob/main/std/vec.she#L101)_
+
+### `Vec4::dot`
+
+```she
+fn Vec4::dot(self: Vec4, o: Vec4) Double
+```
+
+_Defined at [`std/vec.she:102`](https://github.com/jeromew21/she/blob/main/std/vec.she#L102)_
+
+### `Vec4::len_sq`
+
+```she
+fn Vec4::len_sq(self: Vec4) Double
+```
+
+_Defined at [`std/vec.she:103`](https://github.com/jeromew21/she/blob/main/std/vec.she#L103)_
+
+### `Vec4::len`
+
+```she
+fn Vec4::len(self: Vec4) Double
+```
+
+_Defined at [`std/vec.she:104`](https://github.com/jeromew21/she/blob/main/std/vec.she#L104)_
+
+### `Vec4::normalized`
+
+```she
+fn Vec4::normalized(self: Vec4) Vec4
+```
+
+_Defined at [`std/vec.she:105`](https://github.com/jeromew21/she/blob/main/std/vec.she#L105)_
+
+### `Vec4::lerp`
+
+```she
+fn Vec4::lerp(self: Vec4, o: Vec4, t: Double) Vec4
+```
+
+_Defined at [`std/vec.she:110`](https://github.com/jeromew21/she/blob/main/std/vec.she#L110)_
+
+### `Vec4::xyz`
+
+```she
+fn Vec4::xyz(self: Vec4) Vec3
+```
+
+_Defined at [`std/vec.she:113`](https://github.com/jeromew21/she/blob/main/std/vec.she#L113)_

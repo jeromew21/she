@@ -101,13 +101,14 @@ fn load_config(path: String) ServerConfig ! Error {
 }
 
 fn load_or_default(label: String, path: String) ServerConfig {
-    cfg := load_config(path) catch err {
+    if cfg := load_config(path) {
+        Fmt::printf("[%s] ok: %s:%d\n", label, cfg.host, cfg.port);
+        return cfg;
+    } else err {
         Fmt::printf("[%s] error: %s -> using default\n", label, err.message());
         def: ServerConfig = { .host = "127.0.0.1", .port = 8080 };
         return def;
-    };
-    Fmt::printf("[%s] ok: %s:%d\n", label, cfg.host, cfg.port);
-    return cfg;
+    }
 }
 
 fn main() {

@@ -24,7 +24,7 @@ LogLevel :: enum {
 }
 ```
 
-_Defined at [`std/log.she:16`](https://github.com/jeromew21/she/blob/main/std/log.she#L16)_
+_Defined at [`std/log.she:54`](https://github.com/jeromew21/she/blob/main/std/log.she#L54)_
 
 ### `AsyncOverflowPolicy` (Enum)
 
@@ -38,7 +38,7 @@ AsyncOverflowPolicy :: enum {
 }
 ```
 
-_Defined at [`std/log.she:27`](https://github.com/jeromew21/she/blob/main/std/log.she#L27)_
+_Defined at [`std/log.she:65`](https://github.com/jeromew21/she/blob/main/std/log.she#L65)_
 
 ### `LogRecord` (Struct)
 
@@ -53,7 +53,7 @@ LogRecord :: struct {
 }
 ```
 
-_Defined at [`std/log.she:34`](https://github.com/jeromew21/she/blob/main/std/log.she#L34)_
+_Defined at [`std/log.she:72`](https://github.com/jeromew21/she/blob/main/std/log.she#L72)_
 
 ### `LogSink` (Struct)
 
@@ -70,7 +70,7 @@ LogSink :: struct {
 }
 ```
 
-_Defined at [`std/log.she:42`](https://github.com/jeromew21/she/blob/main/std/log.she#L42)_
+_Defined at [`std/log.she:80`](https://github.com/jeromew21/she/blob/main/std/log.she#L80)_
 
 ### `Logger` (Struct)
 
@@ -103,7 +103,7 @@ Logger :: struct {
 }
 ```
 
-_Defined at [`std/log.she:62`](https://github.com/jeromew21/she/blob/main/std/log.she#L62)_
+_Defined at [`std/log.she:100`](https://github.com/jeromew21/she/blob/main/std/log.she#L100)_
 
 ### `Log` (Struct)
 
@@ -113,7 +113,7 @@ Namespace for the global default async logger (`Log::info`, `Log::flush`, `Log::
 Log :: struct {}
 ```
 
-_Defined at [`std/log.she:488`](https://github.com/jeromew21/she/blob/main/std/log.she#L488)_
+_Defined at [`std/log.she:521`](https://github.com/jeromew21/she/blob/main/std/log.she#L521)_
 
 ## Functions
 
@@ -125,7 +125,7 @@ Converts a `LogLevel` to its uppercase label (`"INFO"`, `"WARN"`, etc.).
 fn LogLevel::to_string(lvl: LogLevel) String
 ```
 
-_Defined at [`std/log.she:80`](https://github.com/jeromew21/she/blob/main/std/log.she#L80)_
+_Defined at [`std/log.she:118`](https://github.com/jeromew21/she/blob/main/std/log.she#L118)_
 
 ### `LogLevel::to_int`
 
@@ -135,7 +135,7 @@ Converts a `LogLevel` to its numeric rank (`0..6`).
 fn LogLevel::to_int(lvl: LogLevel) Int
 ```
 
-_Defined at [`std/log.she:93`](https://github.com/jeromew21/she/blob/main/std/log.she#L93)_
+_Defined at [`std/log.she:131`](https://github.com/jeromew21/she/blob/main/std/log.she#L131)_
 
 ### `LogLevel::parse`
 
@@ -145,7 +145,7 @@ Parses a case-insensitive level string (`"trace"`, `"debug"`, `"info"`, `"warn"`
 fn LogLevel::parse(s: String) LogLevel
 ```
 
-_Defined at [`std/log.she:106`](https://github.com/jeromew21/she/blob/main/std/log.she#L106)_
+_Defined at [`std/log.she:144`](https://github.com/jeromew21/she/blob/main/std/log.she#L144)_
 
 ### `LogSink::stdout`
 
@@ -155,7 +155,7 @@ Creates a stdout console sink (`color = true` enables ANSI level colors).
 fn LogSink::stdout(color: Bool) LogSink
 ```
 
-_Defined at [`std/log.she:136`](https://github.com/jeromew21/she/blob/main/std/log.she#L136)_
+_Defined at [`std/log.she:174`](https://github.com/jeromew21/she/blob/main/std/log.she#L174)_
 
 ### `LogSink::stderr`
 
@@ -165,7 +165,7 @@ Creates a stderr console sink (`color = true` enables ANSI level colors).
 fn LogSink::stderr(color: Bool) LogSink
 ```
 
-_Defined at [`std/log.she:149`](https://github.com/jeromew21/she/blob/main/std/log.she#L149)_
+_Defined at [`std/log.she:187`](https://github.com/jeromew21/she/blob/main/std/log.she#L187)_
 
 ### `LogSink::file`
 
@@ -175,7 +175,7 @@ Creates an append-only file sink at `path` (creating parent directories if neede
 fn LogSink::file(path: String) LogSink
 ```
 
-_Defined at [`std/log.she:162`](https://github.com/jeromew21/she/blob/main/std/log.she#L162)_
+_Defined at [`std/log.she:200`](https://github.com/jeromew21/she/blob/main/std/log.she#L200)_
 
 ### `LogSink::rotating_file`
 
@@ -185,7 +185,7 @@ Creates a size-based rotating file sink (`path` -> `path.1` .. `path.<max_files>
 fn LogSink::rotating_file(path: String, max_bytes: Int, max_files: Int) LogSink
 ```
 
-_Defined at [`std/log.she:179`](https://github.com/jeromew21/she/blob/main/std/log.she#L179)_
+_Defined at [`std/log.she:217`](https://github.com/jeromew21/she/blob/main/std/log.she#L217)_
 
 ### `LogSink::custom`
 
@@ -195,7 +195,7 @@ Creates a custom sink that invokes `cb(record)` on the background logger thread.
 fn LogSink::custom(cb: fn(LogRecord)) LogSink
 ```
 
-_Defined at [`std/log.she:200`](https://github.com/jeromew21/she/blob/main/std/log.she#L200)_
+_Defined at [`std/log.she:238`](https://github.com/jeromew21/she/blob/main/std/log.she#L238)_
 
 ### `LogRecord::format`
 
@@ -205,7 +205,7 @@ Formats a `LogRecord` as `[YYYY-MM-DDTHH:MM:SS.mmmZ] [LEVEL] [logger] message`.
 fn LogRecord::format(rec: LogRecord, colored: Bool) String
 ```
 
-_Defined at [`std/log.she:215`](https://github.com/jeromew21/she/blob/main/std/log.she#L215)_
+_Defined at [`std/log.she:253`](https://github.com/jeromew21/she/blob/main/std/log.she#L253)_
 
 ### `Logger::with_policy`
 
@@ -216,7 +216,7 @@ Starts a dedicated background worker thread immediately.
 fn Logger::with_policy(name: String, max_queue: Int, policy: AsyncOverflowPolicy) Logger
 ```
 
-_Defined at [`std/log.she:335`](https://github.com/jeromew21/she/blob/main/std/log.she#L335)_
+_Defined at [`std/log.she:371`](https://github.com/jeromew21/she/blob/main/std/log.she#L371)_
 
 ### `Logger::async`
 
@@ -226,7 +226,7 @@ Creates an async `Logger` with `DropOldest` overflow policy (non-blocking).
 fn Logger::async(name: String, max_queue: Int) Logger
 ```
 
-_Defined at [`std/log.she:362`](https://github.com/jeromew21/she/blob/main/std/log.she#L362)_
+_Defined at [`std/log.she:398`](https://github.com/jeromew21/she/blob/main/std/log.she#L398)_
 
 ### `Logger::stdout_color`
 
@@ -236,7 +236,7 @@ Creates a standard async `Logger` with a colored stdout sink and 8,192-record qu
 fn Logger::stdout_color(name: String) Logger
 ```
 
-_Defined at [`std/log.she:367`](https://github.com/jeromew21/she/blob/main/std/log.she#L367)_
+_Defined at [`std/log.she:403`](https://github.com/jeromew21/she/blob/main/std/log.she#L403)_
 
 ### `Logger::add_sink`
 
@@ -246,7 +246,7 @@ Adds an output `LogSink` to `l`.
 fn Logger::add_sink(l: Logger, sink: LogSink)
 ```
 
-_Defined at [`std/log.she:374`](https://github.com/jeromew21/she/blob/main/std/log.she#L374)_
+_Defined at [`std/log.she:410`](https://github.com/jeromew21/she/blob/main/std/log.she#L410)_
 
 ### `Logger::set_level`
 
@@ -256,7 +256,7 @@ Sets the minimum `LogLevel` emitted by `l`.
 fn Logger::set_level(l: Logger, lvl: LogLevel)
 ```
 
-_Defined at [`std/log.she:382`](https://github.com/jeromew21/she/blob/main/std/log.she#L382)_
+_Defined at [`std/log.she:418`](https://github.com/jeromew21/she/blob/main/std/log.she#L418)_
 
 ### `Logger::flush_on`
 
@@ -266,7 +266,7 @@ Sets the auto-flush threshold level (default: `LogLevel::Error`).
 fn Logger::flush_on(l: Logger, lvl: LogLevel)
 ```
 
-_Defined at [`std/log.she:387`](https://github.com/jeromew21/she/blob/main/std/log.she#L387)_
+_Defined at [`std/log.she:423`](https://github.com/jeromew21/she/blob/main/std/log.she#L423)_
 
 ### `Logger::dropped_count`
 
@@ -276,7 +276,7 @@ Returns the number of records dropped due to queue overflow.
 fn Logger::dropped_count(l: Logger) Int
 ```
 
-_Defined at [`std/log.she:392`](https://github.com/jeromew21/she/blob/main/std/log.she#L392)_
+_Defined at [`std/log.she:428`](https://github.com/jeromew21/she/blob/main/std/log.she#L428)_
 
 ### `Logger::flush`
 
@@ -286,7 +286,7 @@ Blocks until all records enqueued so far have been written to all sinks.
 fn Logger::flush(l: Logger)
 ```
 
-_Defined at [`std/log.she:397`](https://github.com/jeromew21/she/blob/main/std/log.she#L397)_
+_Defined at [`std/log.she:433`](https://github.com/jeromew21/she/blob/main/std/log.she#L433)_
 
 ### `Logger::shutdown`
 
@@ -296,7 +296,7 @@ Flushes all pending log records, stops the background worker thread, and joins i
 fn Logger::shutdown(l: Logger)
 ```
 
-_Defined at [`std/log.she:408`](https://github.com/jeromew21/she/blob/main/std/log.she#L408)_
+_Defined at [`std/log.she:444`](https://github.com/jeromew21/she/blob/main/std/log.she#L444)_
 
 ### `Logger::log`
 
@@ -306,7 +306,7 @@ Enqueues a log message at `lvl` asynchronously (returns immediately unless `Bloc
 fn Logger::log(l: Logger, lvl: LogLevel, msg: String)
 ```
 
-_Defined at [`std/log.she:425`](https://github.com/jeromew21/she/blob/main/std/log.she#L425)_
+_Defined at [`std/log.she:458`](https://github.com/jeromew21/she/blob/main/std/log.she#L458)_
 
 ### `Logger::trace`
 
@@ -314,7 +314,7 @@ _Defined at [`std/log.she:425`](https://github.com/jeromew21/she/blob/main/std/l
 fn Logger::trace(l: Logger, msg: String)
 ```
 
-_Defined at [`std/log.she:478`](https://github.com/jeromew21/she/blob/main/std/log.she#L478)_
+_Defined at [`std/log.she:511`](https://github.com/jeromew21/she/blob/main/std/log.she#L511)_
 
 ### `Logger::debug`
 
@@ -322,7 +322,7 @@ _Defined at [`std/log.she:478`](https://github.com/jeromew21/she/blob/main/std/l
 fn Logger::debug(l: Logger, msg: String)
 ```
 
-_Defined at [`std/log.she:479`](https://github.com/jeromew21/she/blob/main/std/log.she#L479)_
+_Defined at [`std/log.she:512`](https://github.com/jeromew21/she/blob/main/std/log.she#L512)_
 
 ### `Logger::info`
 
@@ -330,7 +330,7 @@ _Defined at [`std/log.she:479`](https://github.com/jeromew21/she/blob/main/std/l
 fn Logger::info(l: Logger, msg: String)
 ```
 
-_Defined at [`std/log.she:480`](https://github.com/jeromew21/she/blob/main/std/log.she#L480)_
+_Defined at [`std/log.she:513`](https://github.com/jeromew21/she/blob/main/std/log.she#L513)_
 
 ### `Logger::warn`
 
@@ -338,7 +338,7 @@ _Defined at [`std/log.she:480`](https://github.com/jeromew21/she/blob/main/std/l
 fn Logger::warn(l: Logger, msg: String)
 ```
 
-_Defined at [`std/log.she:481`](https://github.com/jeromew21/she/blob/main/std/log.she#L481)_
+_Defined at [`std/log.she:514`](https://github.com/jeromew21/she/blob/main/std/log.she#L514)_
 
 ### `Logger::error`
 
@@ -346,7 +346,7 @@ _Defined at [`std/log.she:481`](https://github.com/jeromew21/she/blob/main/std/l
 fn Logger::error(l: Logger, msg: String)
 ```
 
-_Defined at [`std/log.she:482`](https://github.com/jeromew21/she/blob/main/std/log.she#L482)_
+_Defined at [`std/log.she:515`](https://github.com/jeromew21/she/blob/main/std/log.she#L515)_
 
 ### `Logger::critical`
 
@@ -354,7 +354,7 @@ _Defined at [`std/log.she:482`](https://github.com/jeromew21/she/blob/main/std/l
 fn Logger::critical(l: Logger, msg: String)
 ```
 
-_Defined at [`std/log.she:483`](https://github.com/jeromew21/she/blob/main/std/log.she#L483)_
+_Defined at [`std/log.she:516`](https://github.com/jeromew21/she/blob/main/std/log.she#L516)_
 
 ### `Log::default`
 
@@ -364,7 +364,7 @@ Returns the global default async `Logger` (lazy-initialized with colored stdout)
 fn Log::default() Logger
 ```
 
-_Defined at [`std/log.she:504`](https://github.com/jeromew21/she/blob/main/std/log.she#L504)_
+_Defined at [`std/log.she:537`](https://github.com/jeromew21/she/blob/main/std/log.she#L537)_
 
 ### `Log::set_level`
 
@@ -374,7 +374,7 @@ Sets the minimum level on the global default logger.
 fn Log::set_level(lvl: LogLevel)
 ```
 
-_Defined at [`std/log.she:509`](https://github.com/jeromew21/she/blob/main/std/log.she#L509)_
+_Defined at [`std/log.she:542`](https://github.com/jeromew21/she/blob/main/std/log.she#L542)_
 
 ### `Log::trace`
 
@@ -382,7 +382,7 @@ _Defined at [`std/log.she:509`](https://github.com/jeromew21/she/blob/main/std/l
 fn Log::trace(msg: String)
 ```
 
-_Defined at [`std/log.she:510`](https://github.com/jeromew21/she/blob/main/std/log.she#L510)_
+_Defined at [`std/log.she:543`](https://github.com/jeromew21/she/blob/main/std/log.she#L543)_
 
 ### `Log::debug`
 
@@ -390,7 +390,7 @@ _Defined at [`std/log.she:510`](https://github.com/jeromew21/she/blob/main/std/l
 fn Log::debug(msg: String)
 ```
 
-_Defined at [`std/log.she:511`](https://github.com/jeromew21/she/blob/main/std/log.she#L511)_
+_Defined at [`std/log.she:544`](https://github.com/jeromew21/she/blob/main/std/log.she#L544)_
 
 ### `Log::info`
 
@@ -398,7 +398,7 @@ _Defined at [`std/log.she:511`](https://github.com/jeromew21/she/blob/main/std/l
 fn Log::info(msg: String)
 ```
 
-_Defined at [`std/log.she:512`](https://github.com/jeromew21/she/blob/main/std/log.she#L512)_
+_Defined at [`std/log.she:545`](https://github.com/jeromew21/she/blob/main/std/log.she#L545)_
 
 ### `Log::warn`
 
@@ -406,7 +406,7 @@ _Defined at [`std/log.she:512`](https://github.com/jeromew21/she/blob/main/std/l
 fn Log::warn(msg: String)
 ```
 
-_Defined at [`std/log.she:513`](https://github.com/jeromew21/she/blob/main/std/log.she#L513)_
+_Defined at [`std/log.she:546`](https://github.com/jeromew21/she/blob/main/std/log.she#L546)_
 
 ### `Log::error`
 
@@ -414,7 +414,7 @@ _Defined at [`std/log.she:513`](https://github.com/jeromew21/she/blob/main/std/l
 fn Log::error(msg: String)
 ```
 
-_Defined at [`std/log.she:514`](https://github.com/jeromew21/she/blob/main/std/log.she#L514)_
+_Defined at [`std/log.she:547`](https://github.com/jeromew21/she/blob/main/std/log.she#L547)_
 
 ### `Log::critical`
 
@@ -422,7 +422,7 @@ _Defined at [`std/log.she:514`](https://github.com/jeromew21/she/blob/main/std/l
 fn Log::critical(msg: String)
 ```
 
-_Defined at [`std/log.she:515`](https://github.com/jeromew21/she/blob/main/std/log.she#L515)_
+_Defined at [`std/log.she:548`](https://github.com/jeromew21/she/blob/main/std/log.she#L548)_
 
 ### `Log::flush`
 
@@ -430,7 +430,7 @@ _Defined at [`std/log.she:515`](https://github.com/jeromew21/she/blob/main/std/l
 fn Log::flush()
 ```
 
-_Defined at [`std/log.she:516`](https://github.com/jeromew21/she/blob/main/std/log.she#L516)_
+_Defined at [`std/log.she:549`](https://github.com/jeromew21/she/blob/main/std/log.she#L549)_
 
 ### `Log::shutdown`
 
@@ -438,4 +438,4 @@ _Defined at [`std/log.she:516`](https://github.com/jeromew21/she/blob/main/std/l
 fn Log::shutdown()
 ```
 
-_Defined at [`std/log.she:517`](https://github.com/jeromew21/she/blob/main/std/log.she#L517)_
+_Defined at [`std/log.she:550`](https://github.com/jeromew21/she/blob/main/std/log.she#L550)_

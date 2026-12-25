@@ -1,0 +1,7 @@
+UserId :: distinct Int;
+fn main() {
+    a := 1 as UserId;
+    b := 2 as UserId;
+    c := a + b;
+    println(c);
+}

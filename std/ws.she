@@ -329,7 +329,7 @@ fn Ws::connect(url: String) WsConn ! Error {
     }
     fd := -1;
     if parsed.is_tls {
-        fd = __builtin_tls_connect(parsed.host, parsed.port);
+        fd = tls_connect(parsed.host, parsed.port);
     } else {
         fd = __builtin_net_connect(parsed.host, parsed.port);
     }

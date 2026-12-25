@@ -1,0 +1,61 @@
+import "std/mat.she";
+
+Padded :: cstruct {
+    a: u8,
+    b: Int,
+    c: i32,
+}
+
+Meters :: distinct Double;
+Box[T] :: struct { val: T }
+
+#assert(#size_of(u8) == 1);
+#assert(#size_of(i32) == 4);
+#assert(#size_of(Int) == 8);
+#assert(#size_of(Mat4) == 128, "Mat4 should be 128 bytes");
+#assert(#size_of(Padded) == 24, "Padded cstruct should be 24 bytes");
+#assert(#align_of(Padded) == 8);
+#assert(#offset_of(Padded, a) == 0);
+#assert(#offset_of(Padded, b) == 8);
+#assert(#offset_of(Padded, c) == 16);
+
+#if #os == "macos" or #os == "linux" or #os == "windows" {
+    fn platform_ok() Int { return 1; }
+} else {
+    // Untaken branch: would fail typecheck if not skipped!
+    fn platform_ok() Int { return "not an int"; }
+}
+
+fn helper_fn() String {
+    return #func;
+}
+
+fn main() Int {
+    assert(true);
+    assert(platform_ok() == 1, "platform_ok failed");
+    assert(#size_of(Meters) == 8);
+    assert(#size_of([Double; 4]) == 32);
+    assert(#align_of(u8) == 1 and #align_of(i32) == 4 and #align_of(Double) == 8);
+
+    println("sizes:", #size_of(Padded), ":", #offset_of(Padded, b), ":", #offset_of(Padded, c));
+    println("tname:", #type_name(Int), ":", #type_name(Mat4), ":", #type_name(Box[Int]));
+    println("func:", helper_fn(), ":", #func);
+    println("col_pos:", #col > 0);
+    println("env_or:", #env_or("SHE_UNSET_TEST_VAR_99999", "fallback"));
+    println("os_nonempty:", #os != "" and #arch != "");
+    println("is_debug:", #is_debug);
+
+    branch_val := 0;
+    #if 1 + 1 == 2 {
+        branch_val = 42;
+    } else {
+        branch_val = "untaken";
+    }
+    println("ct_if:", branch_val);
+
+    raw := #embed_bytes("test/comptime_directives.she.correct");
+    assert(raw.length() > 0, "embed_bytes empty");
+    // First byte of "sizes:..." is 's' (115)
+    println("embed_b0:", raw[0] as Int);
+    return 0;
+}

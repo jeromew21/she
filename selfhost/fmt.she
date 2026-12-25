@@ -1,0 +1,227 @@
+// selfhost/fmt.she - Canonical source formatter shared by `shec fmt` and `she-lsp`
+
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+
+fn format_line_brace_delta(line: String, in_ml_str: [Bool]) (Int, Int) {
+    // Returns (leading_close_count, net_brace_delta) while tracking strings, chars, comments, and `"""`.
+    n := line.length();
+    i := 0;
+    in_str := false;
+    in_char := false;
+    lead_closes := 0;
+    seen_code := false;
+    delta := 0;
+    while i < n {
+        if in_ml_str[0] {
+            if i + 2 < n and line.byte_at(i) == 34 and line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
+                in_ml_str[0] = false;
+                i += 3;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        c := line.byte_at(i);
+        if in_str {
+            if c == 92 {
+                i += 2;
+            } else if c == 34 {
+                in_str = false;
+                i += 1;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if in_char {
+            if c == 92 {
+                i += 2;
+            } else if c == 39 {
+                in_char = false;
+                i += 1;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if c == 32 or c == 9 or c == 13 {
+            i += 1;
+            continue;
+        }
+        if c == 47 and i + 1 < n and line.byte_at(i + 1) == 47 {
+            break;
+        }
+        if c == 34 {
+            seen_code = true;
+            if i + 2 < n and line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
+                in_ml_str[0] = true;
+                i += 3;
+            } else {
+                in_str = true;
+                i += 1;
+            }
+            continue;
+        }
+        if c == 39 {
+            seen_code = true;
+            in_char = true;
+            i += 1;
+            continue;
+        }
+        if c == 125 {
+            if !seen_code {
+                lead_closes += 1;
+            }
+            delta -= 1;
+            seen_code = true;
+            i += 1;
+            continue;
+        }
+        if c == 123 {
+            delta += 1;
+            seen_code = true;
+            i += 1;
+            continue;
+        }
+        seen_code = true;
+        i += 1;
+    }
+    return (lead_closes, delta);
+}
+
+private fn fmt_str_gt(a: String, b: String) Bool {
+    na := a.length();
+    nb := b.length();
+    n := na;
+    if nb < n { n = nb; }
+    for i in 0..n {
+        ca := a.byte_at(i);
+        cb := b.byte_at(i);
+        if ca != cb { return ca > cb; }
+    }
+    return na > nb;
+}
+
+fn format_she_source(src: String, tab_size: Int) String {
+    nl := String::from_char_code(10);
+    lines := src.split(nl);
+    out_lines: [String] = [];
+    indent := 0;
+    in_ml_str := [false];
+    blank_run := 0;
+
+    unit := "";
+    for _ in 0..tab_size {
+        unit = unit + " ";
+    }
+
+    for raw in lines {
+        // Strip trailing CR/spaces
+        end := raw.length();
+        while end > 0 {
+            bc := raw.byte_at(end - 1);
+            if bc == 32 or bc == 9 or bc == 13 {
+                end -= 1;
+            } else {
+                break;
+            }
+        }
+        clean := raw.slice(0, end);
+
+        if in_ml_str[0] {
+            out_lines.append(clean);
+            _, _ = format_line_brace_delta(clean, in_ml_str);
+            blank_run = 0;
+            continue;
+        }
+
+        tr := clean.trim();
+        if tr == "" {
+            if out_lines.length() > 0 and blank_run == 0 {
+                out_lines.append("");
+            }
+            blank_run += 1;
+            continue;
+        }
+        blank_run = 0;
+
+        lead_closes, delta := format_line_brace_delta(tr, in_ml_str);
+        cur_indent := indent - lead_closes;
+        if cur_indent < 0 { cur_indent = 0; }
+
+        pad := "";
+        for _ in 0..cur_indent {
+            pad = pad + unit;
+        }
+        out_lines.append(pad + tr);
+
+        indent += delta;
+        if indent < 0 { indent = 0; }
+    }
+
+    while out_lines.length() > 0 and out_lines[out_lines.length() - 1] == "" {
+        List::delete(out_lines, out_lines.length() - 1);
+    }
+    if out_lines.length() == 0 {
+        return "";
+    }
+
+    // Canonicalize leading contiguous import block (stdlib first, then project, sorted & deduplicated)
+    imp_start := 0;
+    while imp_start < out_lines.length() {
+        tr0 := out_lines[imp_start].trim();
+        if tr0 == "" or tr0.starts_with("//") {
+            imp_start += 1;
+        } else {
+            break;
+        }
+    }
+    imp_end := imp_start;
+    while imp_end < out_lines.length() {
+        tr1 := out_lines[imp_end].trim();
+        if tr1.starts_with("import \"") and tr1.ends_with("\";") {
+            imp_end += 1;
+        } else {
+            break;
+        }
+    }
+    if imp_end - imp_start > 1 {
+        std_imps: [String] = [];
+        proj_imps: [String] = [];
+        seen_imp := Map::new[String, Bool]();
+        for ii in imp_start..imp_end {
+            imp_ln := out_lines[ii].trim();
+            if seen_imp.has(imp_ln) { continue; }
+            seen_imp.set(imp_ln, true);
+            if imp_ln.starts_with("import \"std/") {
+                std_imps.append(imp_ln);
+            } else {
+                proj_imps.append(imp_ln);
+            }
+        }
+        // Simple insertion sort on each group
+        for a in [std_imps, proj_imps] {
+            for i in 1..a.length() {
+                key := a[i];
+                j := i - 1;
+                while j >= 0 and fmt_str_gt(a[j], key) {
+                    a[j + 1] = a[j];
+                    j -= 1;
+                }
+                a[j + 1] = key;
+            }
+        }
+        merged: [String] = [];
+        for s_imp in std_imps { merged.append(s_imp); }
+        for p_imp in proj_imps { merged.append(p_imp); }
+        new_lines: [String] = [];
+        for k in 0..imp_start { new_lines.append(out_lines[k]); }
+        for m_imp in merged { new_lines.append(m_imp); }
+        for k in imp_end..out_lines.length() { new_lines.append(out_lines[k]); }
+        out_lines = new_lines;
+    }
+
+    return String::join(out_lines, nl) + nl;
+}

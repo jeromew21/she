@@ -7,6 +7,7 @@ import "selfhost/ast.she";
 import "selfhost/parser.she";
 import "selfhost/analyzer.she";
 import "selfhost/codegen.she";
+import "selfhost/fmt.she";
 import "std/list.she";
 import "std/fs.she";
 import "std/os.she";
@@ -333,9 +334,103 @@ fn run_project_build(args: [String]) Int {
     return Os::exec(fwd.join(" "));
 }
 
+fn fmt_collect_files(path: String, out: [String]) {
+    if path.ends_with(".she") and Fs::exists(path) {
+        out.append(path);
+        return;
+    }
+    entries := Os::listdir(path);
+    for ent in entries {
+        if ent == "." or ent == ".." or ent == ".git" or ent == "build" or ent == ".she-cache" or ent == "node_modules" {
+            continue;
+        }
+        child := path + "/" + ent;
+        if path == "." { child = ent; }
+        if ent.ends_with(".she") {
+            out.append(child);
+        } else {
+            sub := Os::listdir(child);
+            if sub.length() > 0 {
+                fmt_collect_files(child, out);
+            }
+        }
+    }
+}
+
+fn run_fmt_command(args: [String]) Int {
+    check_mode := false;
+    stdout_mode := false;
+    targets: [String] = [];
+    for i in 2..args.length() {
+        a := args[i];
+        if a == "-h" or a == "--help" {
+            println("Usage: shec fmt [--check] [--stdout] <file.she | dir> ...");
+            println("");
+            println("Options:");
+            println("  --check    Check formatting without modifying files (exit 1 if unformatted)");
+            println("  --stdout   Print formatted output to stdout instead of writing in-place");
+            return 0;
+        } else if a == "--check" {
+            check_mode = true;
+        } else if a == "--stdout" {
+            stdout_mode = true;
+        } else if a.starts_with("-") {
+            println("[Error] Unknown flag for `shec fmt`: " + a);
+            return 1;
+        } else {
+            targets.append(a);
+        }
+    }
+    if targets.length() == 0 {
+        println("Usage: shec fmt [--check] [--stdout] <file.she | dir> ...");
+        return 1;
+    }
+    files: [String] = [];
+    for t in targets {
+        if !Fs::exists(t) {
+            println("[Error] Path not found: " + t);
+            return 1;
+        }
+        fmt_collect_files(t, files);
+    }
+    if files.length() == 0 {
+        println("[Error] No `.she` files found.");
+        return 1;
+    }
+    unformatted := 0;
+    for f in files {
+        src := Fs::read_file(f) catch err {
+            println("[Error] Could not read " + f + ": " + err.message());
+            return 1;
+        };
+        formatted := format_she_source(src, 4);
+        if stdout_mode {
+            print(formatted);
+        } else if formatted != src {
+            if check_mode {
+                println(f);
+                unformatted += 1;
+            } else {
+                Fs::write_file(f, formatted) catch err {
+                    println("[Error] Could not write " + f + ": " + err.message());
+                    return 1;
+                };
+            }
+        }
+    }
+    if check_mode and unformatted > 0 {
+        return 1;
+    }
+    return 0;
+}
+
 fn main_driver() Int {
     args := Os::args();
     g_exe_path = resolve_exe_path(args[0]);
+
+    if args.length() >= 2 and args[1] == "fmt" {
+        return run_fmt_command(args);
+    }
 
     if Fs::exists("build.she") {
         use_proj := false;
@@ -359,7 +454,7 @@ fn main_driver() Int {
     }
 
     if args.length() < 2 {
-        println("Usage: shec [build|run|test] <input.she> [-o <output>] [--emit-ll]");
+        println("Usage: shec [build|run|test|fmt] <input.she> [-o <output>] [--emit-ll]");
         return 1;
     }
 
@@ -401,7 +496,7 @@ fn main_driver() Int {
     while i < args.length() {
         a := args[i];
         if a == "-h" or a == "--help" {
-            println("Usage: shec [build|run|test] <input.she> [options]");
+            println("Usage: shec [build|run|test|fmt] <input.she> [options]");
             println("");
             println("Options:");
             println("  -o <output>            Write output binary (or <output>.ll with --emit-ll)");
@@ -493,6 +588,7 @@ fn main_driver() Int {
     if show_progress {
         progress_update("[2/4] Typechecking " + String::from_int(ordered_progs.length()) + " module(s)...");
     }
+    ct_is_debug = debug_mode or opt_flag == "-O0" or (run_mode and !has_opt);
     analyze_modules(ordered_progs);
     if an_had_error {
         if show_progress { progress_stop(); }

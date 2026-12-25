@@ -1,5 +1,405 @@
 /// std/fmt.she - Type-checked formatted printing and string formatting
 
+extern fn she_fmt_double(buf: Ptr[u8], sz: Int, fmt: Ptr[u8], val: Double) Int;
+@[unsafe]
+private fn fmt_int_str(v: Int) String {
+    if v == 0 { return "0"; }
+    neg := v < 0;
+    if v == (-9223372036854775807 - 1) {
+        return "-9223372036854775808";
+    }
+    buf := Ptr::alloc[u8](32);
+    len := 0;
+    n := v;
+    if neg { n = 0 - n; }
+    while n > 0 {
+        d := n % 10;
+        buf.offset(31 - len).write((48 + d) as u8);
+        len += 1;
+        n = n / 10;
+    }
+    if neg {
+        buf.offset(31 - len).write(45 as u8);
+        len += 1;
+    }
+    s := String::from_ptr(buf.offset(32 - len), len);
+    Ptr::free(buf);
+    return s;
+}
+
+@[unsafe]
+private fn fmt_buf_ensure(buf: Ptr[u8], cap: Ptr[Int], need: Int) Ptr[u8] {
+    cur_cap := cap.read();
+    if need <= cur_cap { return buf; }
+    new_cap := cur_cap;
+    if new_cap <= 0 { new_cap = 256; }
+    while need > new_cap { new_cap *= 2; }
+    nb := Ptr::alloc[u8](new_cap);
+    if !buf.is_null() {
+        nb.copy_from(buf, cur_cap);
+        Ptr::free(buf);
+    }
+    cap.write(new_cap);
+    return nb;
+}
+
+@[unsafe]
+private fn fmt_buf_append_ptr(buf: Ptr[u8], len: Ptr[Int], cap: Ptr[Int], src: Ptr[u8], n: Int) Ptr[u8] {
+    if n <= 0 { return buf; }
+    cur_len := len.read();
+    b := fmt_buf_ensure(buf, cap, cur_len + n + 1);
+    b.offset(cur_len).copy_from(src, n);
+    len.write(cur_len + n);
+    return b;
+}
+
+@[unsafe]
+private fn fmt_buf_append_str(buf: Ptr[u8], len: Ptr[Int], cap: Ptr[Int], s: String) Ptr[u8] {
+    n := __builtin_str_length(s);
+    if n <= 0 { return buf; }
+    return fmt_buf_append_ptr(buf, len, cap, Ptr::from_cstr(s), n);
+}
+
+@[unsafe]
+private fn fmt_buf_append_byte(buf: Ptr[u8], len: Ptr[Int], cap: Ptr[Int], ch: u8) Ptr[u8] {
+    cur_len := len.read();
+    b := fmt_buf_ensure(buf, cap, cur_len + 2);
+    b.offset(cur_len).write(ch);
+    len.write(cur_len + 1);
+    return b;
+}
+
+@[unsafe]
+private fn fmt_append_default(buf: Ptr[u8], len: Ptr[Int], cap: Ptr[Int], ap: Ptr[u8]) Ptr[u8] {
+    k := Ptr::cast[Int](ap).read();
+    if k == 0 {
+        ai := Ptr::cast[Int](ap.offset(8)).read();
+        return fmt_buf_append_str(buf, len, cap, fmt_int_str(ai));
+    }
+    if k == 1 {
+        ad := Ptr::cast[Double](ap.offset(16)).read();
+        tmp := Ptr::alloc[u8](64);
+        wrote := she_fmt_double(tmp, 64, Ptr::from_cstr("%g"), ad);
+        res := buf;
+        if wrote > 0 {
+            n := wrote;
+            if n > 63 { n = 63; }
+            res = fmt_buf_append_ptr(buf, len, cap, tmp, n);
+        }
+        Ptr::free(tmp);
+        return res;
+    }
+    if k == 2 {
+        ai := Ptr::cast[Int](ap.offset(8)).read();
+        if ai != 0 { return fmt_buf_append_str(buf, len, cap, "true"); }
+        return fmt_buf_append_str(buf, len, cap, "false");
+    }
+    if k == 4 {
+        ai := Ptr::cast[Int](ap.offset(8)).read();
+        return fmt_buf_append_str(buf, len, cap, __builtin_char_to_str(ai as Char));
+    }
+    if k == 3 {
+        p_val := Ptr::cast[Ptr[u8]](ap.offset(24)).read();
+        if !p_val.is_null() {
+            s_len := Ptr::cast[Int](p_val).read();
+            s_data := Ptr::cast[Ptr[u8]](p_val.offset(8)).read();
+            if s_len > 0 and !s_data.is_null() {
+                return fmt_buf_append_ptr(buf, len, cap, s_data, s_len);
+            }
+        }
+    }
+    return buf;
+}
+
+@[unsafe]
+fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String {
+    n := __builtin_str_length(fmt);
+    if n <= 0 { return ""; }
+    f := Ptr::from_cstr(fmt);
+    buf := Ptr::alloc[u8](256);
+    len_slot := Ptr::alloc[Int](1);
+    cap_slot := Ptr::alloc[Int](1);
+    len_slot.write(0);
+    cap_slot.write(256);
+
+    arg_idx := 0;
+    i := 0;
+    while i < n {
+        ch := f.offset(i).read() as Int;
+        if ch == 92 and i + 1 < n {
+            nxt := f.offset(i + 1).read() as Int;
+            if nxt == 110 { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 10 as u8); i += 2; continue; }
+            if nxt == 116 { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 9 as u8); i += 2; continue; }
+            if nxt == 114 { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 13 as u8); i += 2; continue; }
+            if nxt == 92 { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 92 as u8); i += 2; continue; }
+        }
+        if ch != 37 {
+            buf = fmt_buf_append_byte(buf, len_slot, cap_slot, ch as u8);
+            i += 1;
+            continue;
+        }
+        if i + 1 < n and (f.offset(i + 1).read() as Int) == 37 {
+            buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 37 as u8);
+            i += 2;
+            continue;
+        }
+        spec_start := i;
+        i += 1;
+        while i < n {
+            c := f.offset(i).read() as Int;
+            if c == 45 or c == 43 or c == 32 or c == 35 or c == 48 { i += 1; } else { break; }
+        }
+        while i < n {
+            c := f.offset(i).read() as Int;
+            if c >= 48 and c <= 57 { i += 1; } else { break; }
+        }
+        if i < n and (f.offset(i).read() as Int) == 46 {
+            i += 1;
+            while i < n {
+                c := f.offset(i).read() as Int;
+                if c >= 48 and c <= 57 { i += 1; } else { break; }
+            }
+        }
+        if i >= n {
+            __builtin_eprint("Runtime error: malformed format string: unterminated specifier\n");
+            exit(1);
+        }
+        conv := f.offset(i).read() as Int;
+        i += 1;
+        if arg_idx >= argc {
+            __builtin_eprint("Runtime error: missing argument for format specifier\n");
+            exit(1);
+        }
+        ap := raw_argv.offset(arg_idx * 32);
+        arg_idx += 1;
+        ak := Ptr::cast[Int](ap).read();
+        if conv == 118 { // 'v'
+            buf = fmt_append_default(buf, len_slot, cap_slot, ap);
+        } else if conv == 98 { // 'b'
+            if ak != 2 {
+                __builtin_eprint("Runtime error: format specifier '%b' expects Bool\n");
+                exit(1);
+            }
+            ai := Ptr::cast[Int](ap.offset(8)).read();
+            if ai != 0 { buf = fmt_buf_append_str(buf, len_slot, cap_slot, "true"); }
+            else { buf = fmt_buf_append_str(buf, len_slot, cap_slot, "false"); }
+        } else if conv == 115 { // 's'
+            if ak != 3 {
+                __builtin_eprint("Runtime error: format specifier '%s' expects String\n");
+                exit(1);
+            }
+            p_val := Ptr::cast[Ptr[u8]](ap.offset(24)).read();
+            spec_len := i - spec_start;
+            if spec_len == 2 {
+                if !p_val.is_null() {
+                    s_len := Ptr::cast[Int](p_val).read();
+                    s_data := Ptr::cast[Ptr[u8]](p_val.offset(8)).read();
+                    if s_len > 0 and !s_data.is_null() {
+                        buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, s_data, s_len);
+                    }
+                }
+            } else {
+                s_len := 0;
+                s_data := Ptr::nil[u8]();
+                if !p_val.is_null() {
+                    s_len = Ptr::cast[Int](p_val).read();
+                    s_data = Ptr::cast[Ptr[u8]](p_val.offset(8)).read();
+                }
+                left_align := false;
+                width := 0;
+                k := spec_start + 1;
+                while k < i - 1 {
+                    fc := f.offset(k).read() as Int;
+                    if fc == 45 { left_align = true; k += 1; }
+                    else if fc >= 48 and fc <= 57 {
+                        width = width * 10 + (fc - 48);
+                        k += 1;
+                    } else { k += 1; }
+                }
+                pad := width - s_len;
+                if pad > 0 and !left_align {
+                    p := 0;
+                    while p < pad { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 32 as u8); p += 1; }
+                }
+                if s_len > 0 and !s_data.is_null() {
+                    buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, s_data, s_len);
+                }
+                if pad > 0 and left_align {
+                    p := 0;
+                    while p < pad { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 32 as u8); p += 1; }
+                }
+            }
+        } else if conv == 99 { // 'c'
+            if ak != 4 and ak != 0 {
+                __builtin_eprint("Runtime error: format specifier '%c' expects Char or u8\n");
+                exit(1);
+            }
+            ai := Ptr::cast[Int](ap.offset(8)).read();
+            if ak == 4 {
+                buf = fmt_buf_append_str(buf, len_slot, cap_slot, __builtin_char_to_str(ai as Char));
+            } else {
+                buf = fmt_buf_append_str(buf, len_slot, cap_slot, __builtin_str_from_char_code(ai));
+            }
+        } else if conv == 100 or conv == 105 or conv == 117 or conv == 120 or conv == 88 or conv == 111 {
+            if ak != 0 {
+                __builtin_eprint("Runtime error: format specifier expects Int\n");
+                exit(1);
+            }
+            ai := Ptr::cast[Int](ap.offset(8)).read();
+            left_align := false;
+            plus_sign := false;
+            space_sign := false;
+            alt_form := false;
+            zero_pad := false;
+            width := 0;
+            k := spec_start + 1;
+            while k < i - 1 {
+                fc := f.offset(k).read() as Int;
+                if fc == 45 { left_align = true; }
+                else if fc == 43 { plus_sign = true; }
+                else if fc == 32 { space_sign = true; }
+                else if fc == 35 { alt_form = true; }
+                else if fc == 48 and width == 0 { zero_pad = true; }
+                else if fc >= 48 and fc <= 57 { width = width * 10 + (fc - 48); }
+                k += 1;
+            }
+            if left_align { zero_pad = false; }
+            base := 10;
+            if conv == 120 or conv == 88 { base = 16; }
+            else if conv == 111 { base = 8; }
+            prefix := "";
+            digits := "";
+            if conv == 100 or conv == 105 {
+                if ai < 0 {
+                    prefix = "-";
+                    if ai == (-9223372036854775807 - 1) {
+                        digits = "9223372036854775808";
+                    } else {
+                        digits = fmt_int_str(0 - ai);
+                    }
+                } else {
+                    if plus_sign { prefix = "+"; }
+                    else if space_sign { prefix = " "; }
+                    digits = fmt_int_str(ai);
+                }
+            } else {
+                // Unsigned / hex / octal using 64-bit unsigned arithmetic via >> 1 / & 1
+                if ai == 0 {
+                    digits = "0";
+                } else {
+                    tmp_d := Ptr::alloc[u8](64);
+                    dlen := 0;
+                    // Split into unsigned high/low or shift by 1 to avoid signed division issues
+                    u := ai;
+                    while u != 0 {
+                        // unsigned divmod by base
+                        q := 0;
+                        rem := 0;
+                        if u >= 0 {
+                            q = u / base;
+                            rem = u % base;
+                        } else {
+                            // Clear sign bit: u_pos = u & 0x7fffffffffffffff
+                            u_pos := u & 9223372036854775807;
+                            // 2^63 = 9223372036854775808 = q0 * base + r0
+                            // For base 10: 2^63 = 922337203685477580 * 10 + 8
+                            // For base 16: 2^63 = 576460752303423488 * 16 + 0
+                            // For base 8:  2^63 = 1152921504606846976 * 8 + 0
+                            q0 := 922337203685477580;
+                            r0 := 8;
+                            if base == 16 { q0 = 576460752303423488; r0 = 0; }
+                            else if base == 8 { q0 = 1152921504606846976; r0 = 0; }
+                            q = q0 + (u_pos / base);
+                            rem = r0 + (u_pos % base);
+                            if rem >= base {
+                                q += 1;
+                                rem -= base;
+                            }
+                        }
+                        ch_d := 48 + rem;
+                        if rem >= 10 {
+                            if conv == 88 { ch_d = 65 + (rem - 10); }
+                            else { ch_d = 97 + (rem - 10); }
+                        }
+                        tmp_d.offset(63 - dlen).write(ch_d as u8);
+                        dlen += 1;
+                        u = q;
+                    }
+                    digits = String::from_ptr(tmp_d.offset(64 - dlen), dlen);
+                    Ptr::free(tmp_d);
+                }
+                if alt_form and ai != 0 {
+                    if conv == 120 { prefix = "0x"; }
+                    else if conv == 88 { prefix = "0X"; }
+                    else if conv == 111 { prefix = "0"; }
+                }
+            }
+            total_len := __builtin_str_length(prefix) + __builtin_str_length(digits);
+            pad := width - total_len;
+            if pad > 0 and !left_align and !zero_pad {
+                p := 0;
+                while p < pad { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 32 as u8); p += 1; }
+            }
+            buf = fmt_buf_append_str(buf, len_slot, cap_slot, prefix);
+            if pad > 0 and !left_align and zero_pad {
+                p := 0;
+                while p < pad { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 48 as u8); p += 1; }
+            }
+            buf = fmt_buf_append_str(buf, len_slot, cap_slot, digits);
+            if pad > 0 and left_align {
+                p := 0;
+                while p < pad { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 32 as u8); p += 1; }
+            }
+        } else if conv == 102 or conv == 103 or conv == 101 or conv == 70 or conv == 71 or conv == 69 {
+            if ak != 1 {
+                __builtin_eprint("Runtime error: format specifier expects Double\n");
+                exit(1);
+            }
+            ad := Ptr::cast[Double](ap.offset(16)).read();
+            spec_len := i - spec_start;
+            if spec_len < 28 {
+                cfmt := Ptr::alloc[u8](spec_len + 1);
+                cfmt.copy_from(f.offset(spec_start), spec_len);
+                cfmt.offset(spec_len).write(0 as u8);
+                tmp := Ptr::alloc[u8](128);
+                wrote := she_fmt_double(tmp, 128, cfmt, ad);
+                if wrote > 0 {
+                    if wrote < 128 {
+                        buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, tmp, wrote);
+                    } else {
+                        dyn := Ptr::alloc[u8](wrote + 1);
+                        she_fmt_double(dyn, wrote + 1, cfmt, ad);
+                        buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, dyn, wrote);
+                        Ptr::free(dyn);
+                    }
+                }
+                Ptr::free(tmp);
+                Ptr::free(cfmt);
+            }
+        } else {
+            __builtin_eprint("Runtime error: unknown format specifier\n");
+            exit(1);
+        }
+    }
+    if arg_idx < argc {
+        __builtin_eprint("Runtime error: too many arguments for format string\n");
+        exit(1);
+    }
+    res := String::from_ptr(buf, len_slot.read());
+    Ptr::free(buf);
+    Ptr::free(len_slot);
+    Ptr::free(cap_slot);
+    return res;
+}
+
+@[unsafe]
+fn Fmt::printf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) {
+    s := Fmt::sprintf_impl(fmt, argc, raw_argv);
+    if __builtin_str_length(s) > 0 {
+        print(s);
+    }
+}
+
 /// Prints a formatted string to standard output.
 ///
 /// Supports `%s` (String), `%d` (Int/u8/u16), `%f` (Double), `%b` (Bool),

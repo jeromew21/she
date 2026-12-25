@@ -27,7 +27,7 @@ This roadmap tracks the milestones from the current self-hosted compiler to a st
 - [x] **Incremental Build Cache**: Content-hashed `.o` module caching in `shec` (`.she-cache/obj/<hash>.o`) and transitive import mtime tracking for `.she-cache/build_bin`.
 - [x] **LSP Canonical Formatting**: Canonical formatting for `.she` source files in `she-lsp` (`textDocument/formatting` with import sorting/deduplication and indentation normalization).
 - [x] **LSP Enhancements**: Auto-import suggestions (stdlib & workspace symbols), workspace-wide symbol rename, richer hover docs (members & defining module), signature help, references, document highlights, workspace symbols, and folding ranges.
-- [ ] **CLI Formatter (`shec fmt`)**: Standalone `shec fmt` subcommand wrapping the canonical formatter.
+- [x] **CLI Formatter (`shec fmt`)**: Standalone `shec fmt` subcommand (`--check`, `--stdout`, file/directory targets) sharing the canonical formatter (`selfhost/fmt.she`) with `she-lsp`.
 - [x] **In-Process LSP Diagnostics**: Fast in-memory lexing/parsing/typechecking in `she-lsp` without spawning `shec` per edit.
 - [x] **TLS / HTTPS & WSS (`std/http.she`, `std/ws.she`)**: Native TLS client support (`https://` and `wss://`) via dynamically loaded `libssl`.
 - [x] **Full DWARF Debug Info (`-g`)**: Local variable, parameter, and struct type debug metadata for `lldb`/`gdb` alongside line tables.

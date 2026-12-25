@@ -1,0 +1,106 @@
+import "std/str.she";
+import "std/task.she";
+
+ArrStruct :: cstruct {
+    vals: [i32; 4],
+}
+
+fn check(cond: Bool, msg: String) {
+    if !cond {
+        println("FAIL: " + msg);
+        exit(1);
+    }
+}
+
+@[unsafe]
+fn read_first[T](p: Ptr[T]) T {
+    return p.read();
+}
+
+macro fn ct_bitops(a: Int, b: Int) Int {
+    return ((a % 7) + (a & b) + (a | b) + (a ^ b) + (1 << 4) + (64 >> 2));
+}
+
+@[unsafe]
+fn main() Int {
+    defer {
+        println("audit_fixes ok");
+    }
+
+    // 1. f32, u8, u16, u32, i32 comparisons, casts, and compound assignments
+    f1: f32 = 1.5 as f32;
+    f2: f32 = 2.5 as f32;
+    check(f1 < f2, "f32 <");
+    check(f1 <= f2, "f32 <=");
+    check(f2 > f1, "f32 >");
+    check(f2 >= f1, "f32 >=");
+    check(f1 == (1.5 as f32), "f32 ==");
+    check(f1 != f2, "f32 !=");
+    f1 += (1.0 as f32);
+    check(f1 == f2, "f32 +=");
+    check((f1 as Double) == 2.5, "f32 as Double");
+    check((f1 as Int) == 2, "f32 as Int");
+
+    u_a: u8 = 200 as u8;
+    u_b: u8 = 10 as u8;
+    check(u_b < u_a, "u8 <");
+    check(u_a > u_b, "u8 >");
+    u_b += (5 as u8);
+    check(u_b == (15 as u8), "u8 +=");
+
+    i_a: i32 = -5 as i32;
+    i_b: i32 = 3 as i32;
+    check(i_a < i_b, "i32 <");
+    i_a += (8 as i32);
+    check(i_a == i_b, "i32 +=");
+
+    // 2. Optional chaining `?.` on ?List, ?Slice, ?Ptr, ?Struct
+    xs: ?[Int] = [10, 20, 30];
+    xs_none: ?[Int] = null;
+    check((xs?.length() ?? -1) == 3, "opt list length some");
+    check((xs_none?.length() ?? -1) == -1, "opt list length none");
+
+    sl: ?Slice[Int] = [1, 2].as_slice();
+    check((sl?.length() ?? -1) == 2, "opt slice length");
+
+    tup: ?(Int, Int) = (7, 9);
+    tup_none: ?(Int, Int) = null;
+    check((tup?.1 ?? -1) == 9, "opt tuple field some");
+    check((tup_none?.1 ?? -1) == -1, "opt tuple field none");
+
+    // 3. Optional call on closure expression + generic Ptr[T] inference
+    add_one := fn(x: Int) Int { return x + 1; };
+    opt_x: ?Int = 41;
+    opt_n: ?Int = null;
+    check((add_one?(opt_x) ?? 0) == 42, "opt closure some");
+    check((add_one?(opt_n) ?? -1) == -1, "opt closure none");
+
+    p := Ptr::alloc[Int](2);
+    p.write(77);
+    check(read_first(p) == 77, "generic Ptr[T] inference");
+    opt_p: ?Ptr[Int] = p;
+    check((opt_p?.is_null() ?? true) == false, "opt ptr is_null");
+    Ptr::free(p);
+
+    // 4. Comptime % and bitwise ops
+    ct_val := #ct_bitops(13, 6);
+    check(ct_val == (6 + 4 + 15 + 11 + 16 + 16), "comptime bitops");
+
+    // 5. cstruct with array field & const expr array len
+    arr: [Int; 1 + 2] = [1, 2, 3];
+    check(arr.length() == 3, "const expr array len");
+    cs: ArrStruct = { .vals = [1 as i32, 2 as i32, 3 as i32, 4 as i32] };
+    check((cs.vals[3] as Int) == 4, "cstruct array field");
+
+    // 6. Multithreaded GC stress
+    t := Thread::spawn(fn() {
+        s := "";
+        for i in 0..500 {
+            s = "item-" + String::from_int(i);
+        }
+        check(s == "item-499", "thread gc stress");
+    });
+    t.join();
+
+    return 0;
+}

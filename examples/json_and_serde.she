@@ -60,16 +60,16 @@ fn main() {
     println("\n=== 3. Dynamic Json::try_parse & Pattern Match ===");
     raw := """{"service":"she-api","ports":[8080,8443],"rate":1.25,"tls":true}""";
     doc := Json::try_parse(raw) catch Json::Null;
-    match doc {
-        Json::Obj(m) => {
-            svc := doc.get("service").as_str();
-            p0 := doc.get("ports").at(0).as_int();
-            rate := doc.get("rate").as_double();
-            if svc != null and p0 != null and rate != null {
-                println("Parsed object successfully!");
+    if Json::Obj(_m) := doc {
+        if _svc := doc.get("service").as_str() {
+            if _p0 := doc.get("ports").at(0).as_int() {
+                if _rate := doc.get("rate").as_double() {
+                    println("Parsed object successfully!");
+                }
             }
-        },
-        _ => println("Expected JSON object"),
+        }
+    } else {
+        println("Expected JSON object");
     }
 
     println("\n=== 4. Recursive Binary Serde (std/serde.she) ===");

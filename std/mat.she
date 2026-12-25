@@ -1,0 +1,586 @@
+/// std/mat.she - Row-major 2x2, 3x3, and 4x4 value matrices (`cstruct`) for 2D/3D transforms and linear algebra
+import "std/math.she";
+import "std/vec.she";
+
+/// Row-major 2x2 `Double` matrix (`cstruct` value type). Element `(r, c)` is at `m[r * 2 + c]`.
+Mat2 :: cstruct {
+    m: [Double; 4],
+}
+
+/// Row-major 3x3 `Double` matrix (`cstruct` value type). Element `(r, c)` is at `m[r * 3 + c]`.
+Mat3 :: cstruct {
+    m: [Double; 9],
+}
+
+/// Row-major 4x4 `Double` matrix (`cstruct` value type). Element `(r, c)` is at `m[r * 4 + c]`.
+Mat4 :: cstruct {
+    m: [Double; 16],
+}
+
+// --- Mat2 ---
+
+/// Returns the 2x2 zero matrix.
+fn Mat2::zero() Mat2 {
+    out: Mat2 = { .m = [0.0; 4] };
+    return out;
+}
+
+/// Returns the 2x2 identity matrix.
+fn Mat2::identity() Mat2 {
+    out: Mat2 = { .m = [1.0, 0.0, 0.0, 1.0] };
+    return out;
+}
+
+/// Constructs a 2x2 matrix from row-major elements.
+fn Mat2::new(m00: Double, m01: Double, m10: Double, m11: Double) Mat2 {
+    out: Mat2 = { .m = [m00, m01, m10, m11] };
+    return out;
+}
+
+/// Constructs a 2D counter-clockwise rotation matrix for `rad` radians.
+fn Mat2::rotate(rad: Double) Mat2 {
+    c := Math::cos(rad);
+    s := Math::sin(rad);
+    return Mat2::new(c, -s, s, c);
+}
+
+/// Constructs a 2D scaling matrix.
+fn Mat2::scale(sx: Double, sy: Double) Mat2 {
+    return Mat2::new(sx, 0.0, 0.0, sy);
+}
+
+fn Mat2::at(self: Mat2, r: Int, c: Int) Double {
+    return self.m[r * 2 + c];
+}
+
+fn Mat2::op_add(a: Mat2, b: Mat2) Mat2 {
+    return Mat2::new(a.m[0] + b.m[0], a.m[1] + b.m[1], a.m[2] + b.m[2], a.m[3] + b.m[3]);
+}
+
+fn Mat2::op_sub(a: Mat2, b: Mat2) Mat2 {
+    return Mat2::new(a.m[0] - b.m[0], a.m[1] - b.m[1], a.m[2] - b.m[2], a.m[3] - b.m[3]);
+}
+
+fn Mat2::op_neg(a: Mat2) Mat2 {
+    return Mat2::new(-a.m[0], -a.m[1], -a.m[2], -a.m[3]);
+}
+
+fn Mat2::op_mul(a: Mat2, b: Mat2) Mat2 {
+    return Mat2::new(
+        a.m[0] * b.m[0] + a.m[1] * b.m[2],
+        a.m[0] * b.m[1] + a.m[1] * b.m[3],
+        a.m[2] * b.m[0] + a.m[3] * b.m[2],
+        a.m[2] * b.m[1] + a.m[3] * b.m[3]
+    );
+}
+
+fn Mat2::op_eq(a: Mat2, b: Mat2) Bool {
+    return a.m == b.m;
+}
+
+fn Mat2::op_neq(a: Mat2, b: Mat2) Bool {
+    return a.m != b.m;
+}
+
+/// Multiplies `self` by column vector `v`.
+fn Mat2::mul_vec2(self: Mat2, v: Vec2) Vec2 {
+    return Vec2::new(
+        self.m[0] * v.x + self.m[1] * v.y,
+        self.m[2] * v.x + self.m[3] * v.y
+    );
+}
+
+/// Returns the transpose of `self`.
+fn Mat2::transpose(self: Mat2) Mat2 {
+    return Mat2::new(self.m[0], self.m[2], self.m[1], self.m[3]);
+}
+
+/// Returns the determinant of `self`.
+fn Mat2::det(self: Mat2) Double {
+    return self.m[0] * self.m[3] - self.m[1] * self.m[2];
+}
+
+/// Returns the inverse of `self`, or `null` if singular.
+fn Mat2::inverse(self: Mat2) ?Mat2 {
+    d := self.det();
+    if Math::abs_f(d) < 0.000000000001 {
+        return null;
+    }
+    inv := 1.0 / d;
+    return Mat2::new(self.m[3] * inv, -self.m[1] * inv, -self.m[2] * inv, self.m[0] * inv);
+}
+
+// --- Mat3 ---
+
+/// Returns the 3x3 zero matrix.
+fn Mat3::zero() Mat3 {
+    out: Mat3 = { .m = [0.0; 9] };
+    return out;
+}
+
+/// Returns the 3x3 identity matrix.
+fn Mat3::identity() Mat3 {
+    out: Mat3 = { .m = [
+        1.0, 0.0, 0.0,
+        0.0, 1.0, 0.0,
+        0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a 3x3 matrix from three row vectors.
+fn Mat3::from_rows(r0: Vec3, r1: Vec3, r2: Vec3) Mat3 {
+    out: Mat3 = { .m = [
+        r0.x, r0.y, r0.z,
+        r1.x, r1.y, r1.z,
+        r2.x, r2.y, r2.z
+    ] };
+    return out;
+}
+
+/// Constructs a 2D homogeneous translation matrix.
+fn Mat3::translate_2d(tx: Double, ty: Double) Mat3 {
+    out: Mat3 = { .m = [
+        1.0, 0.0, tx,
+        0.0, 1.0, ty,
+        0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a 2D homogeneous scaling matrix.
+fn Mat3::scale_2d(sx: Double, sy: Double) Mat3 {
+    out: Mat3 = { .m = [
+        sx,  0.0, 0.0,
+        0.0, sy,  0.0,
+        0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a 2D homogeneous rotation matrix for `rad` radians.
+fn Mat3::rotate_2d(rad: Double) Mat3 {
+    c := Math::cos(rad);
+    s := Math::sin(rad);
+    out: Mat3 = { .m = [
+        c,   -s,  0.0,
+        s,   c,   0.0,
+        0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a 3D rotation matrix about the X axis.
+fn Mat3::rotate_x(rad: Double) Mat3 {
+    c := Math::cos(rad);
+    s := Math::sin(rad);
+    out: Mat3 = { .m = [
+        1.0, 0.0, 0.0,
+        0.0, c,   -s,
+        0.0, s,   c
+    ] };
+    return out;
+}
+
+/// Constructs a 3D rotation matrix about the Y axis.
+fn Mat3::rotate_y(rad: Double) Mat3 {
+    c := Math::cos(rad);
+    s := Math::sin(rad);
+    out: Mat3 = { .m = [
+        c,   0.0, s,
+        0.0, 1.0, 0.0,
+        -s,  0.0, c
+    ] };
+    return out;
+}
+
+/// Constructs a 3D rotation matrix about the Z axis.
+fn Mat3::rotate_z(rad: Double) Mat3 {
+    return Mat3::rotate_2d(rad);
+}
+
+fn Mat3::at(self: Mat3, r: Int, c: Int) Double {
+    return self.m[r * 3 + c];
+}
+
+fn Mat3::op_add(a: Mat3, b: Mat3) Mat3 {
+    arr: [Double; 9] = [0.0; 9];
+    for i in 0..9 { arr[i] = a.m[i] + b.m[i]; }
+    out: Mat3 = { .m = arr };
+    return out;
+}
+
+fn Mat3::op_sub(a: Mat3, b: Mat3) Mat3 {
+    arr: [Double; 9] = [0.0; 9];
+    for i in 0..9 { arr[i] = a.m[i] - b.m[i]; }
+    out: Mat3 = { .m = arr };
+    return out;
+}
+
+fn Mat3::op_neg(a: Mat3) Mat3 {
+    arr: [Double; 9] = [0.0; 9];
+    for i in 0..9 { arr[i] = -a.m[i]; }
+    out: Mat3 = { .m = arr };
+    return out;
+}
+
+fn Mat3::op_mul(a: Mat3, b: Mat3) Mat3 {
+    arr: [Double; 9] = [0.0; 9];
+    for r in 0..3 {
+        for c in 0..3 {
+            arr[r * 3 + c] =
+                a.m[r * 3 + 0] * b.m[0 * 3 + c] +
+                a.m[r * 3 + 1] * b.m[1 * 3 + c] +
+                a.m[r * 3 + 2] * b.m[2 * 3 + c];
+        }
+    }
+    out: Mat3 = { .m = arr };
+    return out;
+}
+
+fn Mat3::op_eq(a: Mat3, b: Mat3) Bool {
+    return a.m == b.m;
+}
+
+fn Mat3::op_neq(a: Mat3, b: Mat3) Bool {
+    return a.m != b.m;
+}
+
+/// Multiplies `self` by column vector `v`.
+fn Mat3::mul_vec3(self: Mat3, v: Vec3) Vec3 {
+    return Vec3::new(
+        self.m[0] * v.x + self.m[1] * v.y + self.m[2] * v.z,
+        self.m[3] * v.x + self.m[4] * v.y + self.m[5] * v.z,
+        self.m[6] * v.x + self.m[7] * v.y + self.m[8] * v.z
+    );
+}
+
+/// Transforms a 2D point `(v.x, v.y, 1.0)` using homogeneous coordinates.
+fn Mat3::transform_point_2d(self: Mat3, v: Vec2) Vec2 {
+    return Vec2::new(
+        self.m[0] * v.x + self.m[1] * v.y + self.m[2],
+        self.m[3] * v.x + self.m[4] * v.y + self.m[5]
+    );
+}
+
+/// Returns the transpose of `self`.
+fn Mat3::transpose(self: Mat3) Mat3 {
+    arr: [Double; 9] = [0.0; 9];
+    for r in 0..3 {
+        for c in 0..3 {
+            arr[c * 3 + r] = self.m[r * 3 + c];
+        }
+    }
+    out: Mat3 = { .m = arr };
+    return out;
+}
+
+/// Returns the determinant of `self`.
+fn Mat3::det(self: Mat3) Double {
+    m := self.m;
+    return m[0] * (m[4] * m[8] - m[5] * m[7])
+         - m[1] * (m[3] * m[8] - m[5] * m[6])
+         + m[2] * (m[3] * m[7] - m[4] * m[6]);
+}
+
+/// Returns the inverse of `self`, or `null` if singular.
+fn Mat3::inverse(self: Mat3) ?Mat3 {
+    d := self.det();
+    if Math::abs_f(d) < 0.000000000001 {
+        return null;
+    }
+    inv := 1.0 / d;
+    m := self.m;
+    out: Mat3 = { .m = [
+        (m[4] * m[8] - m[5] * m[7]) * inv,
+        (m[2] * m[7] - m[1] * m[8]) * inv,
+        (m[1] * m[5] - m[2] * m[4]) * inv,
+        (m[5] * m[6] - m[3] * m[8]) * inv,
+        (m[0] * m[8] - m[2] * m[6]) * inv,
+        (m[2] * m[3] - m[0] * m[5]) * inv,
+        (m[3] * m[7] - m[4] * m[6]) * inv,
+        (m[1] * m[6] - m[0] * m[7]) * inv,
+        (m[0] * m[4] - m[1] * m[3]) * inv
+    ] };
+    return out;
+}
+
+// --- Mat4 ---
+
+/// Returns the 4x4 zero matrix.
+fn Mat4::zero() Mat4 {
+    out: Mat4 = { .m = [0.0; 16] };
+    return out;
+}
+
+/// Returns the 4x4 identity matrix.
+///
+/// ```she
+/// import "std/mat.she";
+///
+/// model := Mat4::translate(1.0, 2.0, 3.0) * Mat4::scale(2.0, 2.0, 2.0);
+/// p := model.transform_point(Vec3::new(1.0, 0.0, 0.0));
+/// ```
+fn Mat4::identity() Mat4 {
+    out: Mat4 = { .m = [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a 3D translation matrix.
+fn Mat4::translate(tx: Double, ty: Double, tz: Double) Mat4 {
+    out: Mat4 = { .m = [
+        1.0, 0.0, 0.0, tx,
+        0.0, 1.0, 0.0, ty,
+        0.0, 0.0, 1.0, tz,
+        0.0, 0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a 3D scaling matrix.
+fn Mat4::scale(sx: Double, sy: Double, sz: Double) Mat4 {
+    out: Mat4 = { .m = [
+        sx,  0.0, 0.0, 0.0,
+        0.0, sy,  0.0, 0.0,
+        0.0, 0.0, sz,  0.0,
+        0.0, 0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a 3D rotation matrix about the X axis (`rad` radians).
+fn Mat4::rotate_x(rad: Double) Mat4 {
+    c := Math::cos(rad);
+    s := Math::sin(rad);
+    out: Mat4 = { .m = [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, c,   -s,  0.0,
+        0.0, s,   c,   0.0,
+        0.0, 0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a 3D rotation matrix about the Y axis (`rad` radians).
+fn Mat4::rotate_y(rad: Double) Mat4 {
+    c := Math::cos(rad);
+    s := Math::sin(rad);
+    out: Mat4 = { .m = [
+        c,   0.0, s,   0.0,
+        0.0, 1.0, 0.0, 0.0,
+        -s,  0.0, c,   0.0,
+        0.0, 0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a 3D rotation matrix about the Z axis (`rad` radians).
+fn Mat4::rotate_z(rad: Double) Mat4 {
+    c := Math::cos(rad);
+    s := Math::sin(rad);
+    out: Mat4 = { .m = [
+        c,   -s,  0.0, 0.0,
+        s,   c,   0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0
+    ] };
+    return out;
+}
+
+/// Constructs a right-handed perspective projection matrix (NDC z in `[-1, 1]`).
+fn Mat4::perspective(fov_y_rad: Double, aspect: Double, near: Double, far: Double) Mat4 {
+    f := 1.0 / Math::tan(fov_y_rad * 0.5);
+    nf := 1.0 / (near - far);
+    out: Mat4 = { .m = [
+        f / aspect, 0.0, 0.0,               0.0,
+        0.0,        f,   0.0,               0.0,
+        0.0,        0.0, (far + near) * nf, 2.0 * far * near * nf,
+        0.0,        0.0, -1.0,              0.0
+    ] };
+    return out;
+}
+
+/// Constructs a right-handed orthographic projection matrix (NDC z in `[-1, 1]`).
+fn Mat4::ortho(left: Double, right: Double, bottom: Double, top: Double, near: Double, far: Double) Mat4 {
+    rl := 1.0 / (right - left);
+    tb := 1.0 / (top - bottom);
+    fn_ := 1.0 / (far - near);
+    out: Mat4 = { .m = [
+        2.0 * rl, 0.0,      0.0,       -(right + left) * rl,
+        0.0,      2.0 * tb, 0.0,       -(top + bottom) * tb,
+        0.0,      0.0,      -2.0 * fn_, -(far + near) * fn_,
+        0.0,      0.0,      0.0,       1.0
+    ] };
+    return out;
+}
+
+/// Constructs a right-handed view matrix looking from `eye` toward `target`.
+fn Mat4::look_at(eye: Vec3, target: Vec3, up: Vec3) Mat4 {
+    f := (target - eye).normalized();
+    r := f.cross(up).normalized();
+    u := r.cross(f);
+    out: Mat4 = { .m = [
+        r.x,  r.y,  r.z,  -r.dot(eye),
+        u.x,  u.y,  u.z,  -u.dot(eye),
+        -f.x, -f.y, -f.z, f.dot(eye),
+        0.0,  0.0,  0.0,  1.0
+    ] };
+    return out;
+}
+
+fn Mat4::at(self: Mat4, r: Int, c: Int) Double {
+    return self.m[r * 4 + c];
+}
+
+fn Mat4::op_add(a: Mat4, b: Mat4) Mat4 {
+    arr: [Double; 16] = [0.0; 16];
+    for i in 0..16 { arr[i] = a.m[i] + b.m[i]; }
+    out: Mat4 = { .m = arr };
+    return out;
+}
+
+fn Mat4::op_sub(a: Mat4, b: Mat4) Mat4 {
+    arr: [Double; 16] = [0.0; 16];
+    for i in 0..16 { arr[i] = a.m[i] - b.m[i]; }
+    out: Mat4 = { .m = arr };
+    return out;
+}
+
+fn Mat4::op_neg(a: Mat4) Mat4 {
+    arr: [Double; 16] = [0.0; 16];
+    for i in 0..16 { arr[i] = -a.m[i]; }
+    out: Mat4 = { .m = arr };
+    return out;
+}
+
+fn Mat4::op_mul(a: Mat4, b: Mat4) Mat4 {
+    arr: [Double; 16] = [0.0; 16];
+    for r in 0..4 {
+        for c in 0..4 {
+            arr[r * 4 + c] =
+                a.m[r * 4 + 0] * b.m[0 * 4 + c] +
+                a.m[r * 4 + 1] * b.m[1 * 4 + c] +
+                a.m[r * 4 + 2] * b.m[2 * 4 + c] +
+                a.m[r * 4 + 3] * b.m[3 * 4 + c];
+        }
+    }
+    out: Mat4 = { .m = arr };
+    return out;
+}
+
+fn Mat4::op_eq(a: Mat4, b: Mat4) Bool {
+    return a.m == b.m;
+}
+
+fn Mat4::op_neq(a: Mat4, b: Mat4) Bool {
+    return a.m != b.m;
+}
+
+/// Multiplies `self` by column vector `v`.
+fn Mat4::mul_vec4(self: Mat4, v: Vec4) Vec4 {
+    m := self.m;
+    return Vec4::new(
+        m[0] * v.x + m[1] * v.y + m[2] * v.z + m[3] * v.w,
+        m[4] * v.x + m[5] * v.y + m[6] * v.z + m[7] * v.w,
+        m[8] * v.x + m[9] * v.y + m[10] * v.z + m[11] * v.w,
+        m[12] * v.x + m[13] * v.y + m[14] * v.z + m[15] * v.w
+    );
+}
+
+/// Transforms a 3D point `(v.x, v.y, v.z, 1.0)` with perspective divide when `w != 1.0`.
+fn Mat4::transform_point(self: Mat4, v: Vec3) Vec3 {
+    r := self.mul_vec4(Vec4::new(v.x, v.y, v.z, 1.0));
+    if Math::abs_f(r.w) > 0.000000000001 and r.w != 1.0 {
+        return Vec3::new(r.x / r.w, r.y / r.w, r.z / r.w);
+    }
+    return Vec3::new(r.x, r.y, r.z);
+}
+
+/// Transforms a 3D direction vector `(v.x, v.y, v.z, 0.0)` (ignores translation).
+fn Mat4::transform_dir(self: Mat4, v: Vec3) Vec3 {
+    r := self.mul_vec4(Vec4::new(v.x, v.y, v.z, 0.0));
+    return Vec3::new(r.x, r.y, r.z);
+}
+
+/// Returns the transpose of `self`.
+fn Mat4::transpose(self: Mat4) Mat4 {
+    arr: [Double; 16] = [0.0; 16];
+    for r in 0..4 {
+        for c in 0..4 {
+            arr[c * 4 + r] = self.m[r * 4 + c];
+        }
+    }
+    out: Mat4 = { .m = arr };
+    return out;
+}
+
+/// Returns the determinant of `self`.
+fn Mat4::det(self: Mat4) Double {
+    m := self.m;
+    s0 := m[0] * m[5] - m[1] * m[4];
+    s1 := m[0] * m[6] - m[2] * m[4];
+    s2 := m[0] * m[7] - m[3] * m[4];
+    s3 := m[1] * m[6] - m[2] * m[5];
+    s4 := m[1] * m[7] - m[3] * m[5];
+    s5 := m[2] * m[7] - m[3] * m[6];
+
+    c5 := m[10] * m[15] - m[11] * m[14];
+    c4 := m[9] * m[15] - m[11] * m[13];
+    c3 := m[9] * m[14] - m[10] * m[13];
+    c2 := m[8] * m[15] - m[11] * m[12];
+    c1 := m[8] * m[14] - m[10] * m[12];
+    c0 := m[8] * m[13] - m[9] * m[12];
+
+    return s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
+}
+
+/// Returns the inverse of `self`, or `null` if singular.
+fn Mat4::inverse(self: Mat4) ?Mat4 {
+    m := self.m;
+    s0 := m[0] * m[5] - m[1] * m[4];
+    s1 := m[0] * m[6] - m[2] * m[4];
+    s2 := m[0] * m[7] - m[3] * m[4];
+    s3 := m[1] * m[6] - m[2] * m[5];
+    s4 := m[1] * m[7] - m[3] * m[5];
+    s5 := m[2] * m[7] - m[3] * m[6];
+
+    c5 := m[10] * m[15] - m[11] * m[14];
+    c4 := m[9] * m[15] - m[11] * m[13];
+    c3 := m[9] * m[14] - m[10] * m[13];
+    c2 := m[8] * m[15] - m[11] * m[12];
+    c1 := m[8] * m[14] - m[10] * m[12];
+    c0 := m[8] * m[13] - m[9] * m[12];
+
+    d := s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
+    if Math::abs_f(d) < 0.000000000001 {
+        return null;
+    }
+    inv := 1.0 / d;
+    out: Mat4 = { .m = [
+        ( m[5] * c5 - m[6] * c4 + m[7] * c3) * inv,
+        (-m[1] * c5 + m[2] * c4 - m[3] * c3) * inv,
+        ( m[13] * s5 - m[14] * s4 + m[15] * s3) * inv,
+        (-m[9] * s5 + m[10] * s4 - m[11] * s3) * inv,
+
+        (-m[4] * c5 + m[6] * c2 - m[7] * c1) * inv,
+        ( m[0] * c5 - m[2] * c2 + m[3] * c1) * inv,
+        (-m[12] * s5 + m[14] * s2 - m[15] * s1) * inv,
+        ( m[8] * s5 - m[10] * s2 + m[11] * s1) * inv,
+
+        ( m[4] * c4 - m[5] * c2 + m[7] * c0) * inv,
+        (-m[0] * c4 + m[1] * c2 - m[3] * c0) * inv,
+        ( m[12] * s4 - m[13] * s2 + m[15] * s0) * inv,
+        (-m[8] * s4 + m[9] * s2 - m[11] * s0) * inv,
+
+        (-m[4] * c3 + m[5] * c1 - m[6] * c0) * inv,
+        ( m[0] * c3 - m[1] * c1 + m[2] * c0) * inv,
+        (-m[12] * s3 + m[13] * s1 - m[14] * s0) * inv,
+        ( m[8] * s3 - m[9] * s1 + m[10] * s0) * inv
+    ] };
+    return out;
+}

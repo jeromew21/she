@@ -1,0 +1,3 @@
+Foo :: enum { A }
+Foo :: struct { x: Int }
+fn main() Int { return 0; }

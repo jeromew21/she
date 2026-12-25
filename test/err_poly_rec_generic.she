@@ -1,0 +1,2 @@
+fn f[T](x: T) { f([x]); }
+fn main() Int { f(1); return 0; }

@@ -1,0 +1,62 @@
+import "std/build.she";
+import "std/os.she";
+import "std/fs.she";
+import "std/str.she";
+
+b := Build::init();
+
+if (Os::getenv("SHE_BUILD_SHEC") ?? "") == "" {
+    if Fs::exists("../../build/shec") {
+        b.shec = "../../build/shec";
+    } else if Fs::exists("./build/shec") {
+        b.shec = "./build/shec";
+    } else {
+        b.shec = "shec";
+    }
+}
+
+raylib_c := "std/she_raylib.c";
+main_src := "examples/neon_dodge/main.she";
+out_bin := "examples/neon_dodge/neon_dodge";
+if Fs::exists("main.she") and Fs::exists("../../std/she_raylib.c") {
+    raylib_c = "../../std/she_raylib.c";
+    main_src = "main.she";
+    out_bin = "neon_dodge";
+}
+
+plat := Os::platform();
+link_flags := "";
+if plat == "macos" {
+    pk := Os::exec_output("pkg-config --cflags --libs raylib 2>/dev/null");
+    if pk.code == 0 and pk.output.trim() != "" {
+        link_flags = pk.output.trim().replace("\n", " ") + " -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore";
+    } else if Fs::exists("/opt/homebrew/opt/raylib/include/raylib.h") {
+        link_flags = "-I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore";
+    } else {
+        link_flags = "-I/usr/local/opt/raylib/include /usr/local/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore";
+    }
+} else if plat == "linux" {
+    pk := Os::exec_output("pkg-config --cflags --libs raylib 2>/dev/null");
+    if pk.code == 0 and pk.output.trim() != "" {
+        link_flags = pk.output.trim().replace("\n", " ") + " -lm -lpthread -ldl";
+    } else {
+        link_flags = "-I/usr/local/include -L/usr/local/lib -lraylib -lGL -lm -lpthread -ldl -lrt -lX11";
+    }
+} else {
+    link_flags = "-lraylib -lopengl32 -lgdi32 -lwinmm";
+}
+
+neon_dodge := b.exe("neon_dodge", main_src)
+    .out(out_bin)
+    .c_src(raylib_c)
+    .flags(link_flags);
+
+b.step("clean", "Remove neon_dodge binary and .hot cache", fn() {
+    hot_dir := ".hot";
+    if Fs::exists("examples/neon_dodge/.hot") { hot_dir = "examples/neon_dodge/.hot"; }
+    b.remove_dir(hot_dir);
+    Os::remove(out_bin) catch {};
+    println("Cleaned neon_dodge build artifacts");
+});
+
+b.finish();

@@ -1,0 +1,8 @@
+fn main() {
+    x: ?Int = 1;
+    if v := x {
+        println(String::from_int(v));
+    } else err {
+        println("no");
+    }
+}

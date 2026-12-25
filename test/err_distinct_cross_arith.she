@@ -1,0 +1,8 @@
+@[arithmetic] Kilometers :: distinct Double;
+@[arithmetic] Miles :: distinct Double;
+fn main() {
+    k := 1.0 as Kilometers;
+    m := 2.0 as Miles;
+    x := k + m;
+    println(x);
+}

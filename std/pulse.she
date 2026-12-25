@@ -175,9 +175,8 @@ fn RequestContext::bind[T](req_context: RequestContext, out: T) T ! Error {
                 has_raw = true;
             }
         } else if h_key != "" {
-            hv := req_context.header(h_key);
-            if hv != null {
-                raw = hv ?? "";
+            if hv := req_context.header(h_key) {
+                raw = hv;
                 has_raw = true;
             }
         }

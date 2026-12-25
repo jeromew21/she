@@ -158,7 +158,17 @@ Converts an integer `n` to its decimal string representation.
 fn String::from_int(n: Int) String
 ```
 
-_Defined at [`std/str.she:79`](https://github.com/jeromew21/she/blob/main/std/str.she#L79)_
+_Defined at [`std/str.she:80`](https://github.com/jeromew21/she/blob/main/std/str.she#L80)_
+
+### `String::from_double`
+
+Converts a `Double` `v` to its string representation.
+
+```she
+fn String::from_double(v: Double) String
+```
+
+_Defined at [`std/str.she:85`](https://github.com/jeromew21/she/blob/main/std/str.she#L85)_
 
 ### `String::from_bool`
 
@@ -166,7 +176,7 @@ _Defined at [`std/str.she:79`](https://github.com/jeromew21/she/blob/main/std/st
 fn String::from_bool(b: Bool) String
 ```
 
-_Defined at [`std/str.she:83`](https://github.com/jeromew21/she/blob/main/std/str.she#L83)_
+_Defined at [`std/str.she:89`](https://github.com/jeromew21/she/blob/main/std/str.she#L89)_
 
 ### `String::contains`
 
@@ -174,7 +184,7 @@ _Defined at [`std/str.she:83`](https://github.com/jeromew21/she/blob/main/std/st
 fn String::contains(s: String, sub: String) Bool
 ```
 
-_Defined at [`std/str.she:88`](https://github.com/jeromew21/she/blob/main/std/str.she#L88)_
+_Defined at [`std/str.she:94`](https://github.com/jeromew21/she/blob/main/std/str.she#L94)_
 
 ### `String::starts_with`
 
@@ -182,7 +192,7 @@ _Defined at [`std/str.she:88`](https://github.com/jeromew21/she/blob/main/std/st
 fn String::starts_with(s: String, prefix: String) Bool
 ```
 
-_Defined at [`std/str.she:92`](https://github.com/jeromew21/she/blob/main/std/str.she#L92)_
+_Defined at [`std/str.she:98`](https://github.com/jeromew21/she/blob/main/std/str.she#L98)_
 
 ### `String::ends_with`
 
@@ -190,7 +200,7 @@ _Defined at [`std/str.she:92`](https://github.com/jeromew21/she/blob/main/std/st
 fn String::ends_with(s: String, suffix: String) Bool
 ```
 
-_Defined at [`std/str.she:103`](https://github.com/jeromew21/she/blob/main/std/str.she#L103)_
+_Defined at [`std/str.she:109`](https://github.com/jeromew21/she/blob/main/std/str.she#L109)_
 
 ### `String::repeat`
 
@@ -198,7 +208,7 @@ _Defined at [`std/str.she:103`](https://github.com/jeromew21/she/blob/main/std/s
 fn String::repeat(s: String, count: Int) String
 ```
 
-_Defined at [`std/str.she:116`](https://github.com/jeromew21/she/blob/main/std/str.she#L116)_
+_Defined at [`std/str.she:122`](https://github.com/jeromew21/she/blob/main/std/str.she#L122)_
 
 ### `String::trim_left`
 
@@ -206,7 +216,7 @@ _Defined at [`std/str.she:116`](https://github.com/jeromew21/she/blob/main/std/s
 fn String::trim_left(s: String) String
 ```
 
-_Defined at [`std/str.she:137`](https://github.com/jeromew21/she/blob/main/std/str.she#L137)_
+_Defined at [`std/str.she:143`](https://github.com/jeromew21/she/blob/main/std/str.she#L143)_
 
 ### `String::trim_right`
 
@@ -214,7 +224,7 @@ _Defined at [`std/str.she:137`](https://github.com/jeromew21/she/blob/main/std/s
 fn String::trim_right(s: String) String
 ```
 
-_Defined at [`std/str.she:146`](https://github.com/jeromew21/she/blob/main/std/str.she#L146)_
+_Defined at [`std/str.she:152`](https://github.com/jeromew21/she/blob/main/std/str.she#L152)_
 
 ### `String::trim`
 
@@ -222,7 +232,7 @@ _Defined at [`std/str.she:146`](https://github.com/jeromew21/she/blob/main/std/s
 fn String::trim(s: String) String
 ```
 
-_Defined at [`std/str.she:154`](https://github.com/jeromew21/she/blob/main/std/str.she#L154)_
+_Defined at [`std/str.she:160`](https://github.com/jeromew21/she/blob/main/std/str.she#L160)_
 
 ### `String::split`
 
@@ -239,7 +249,7 @@ joined := String::join(parts, " | "); // "a | b | c"
 fn String::split(s: String, sep: String) [String]
 ```
 
-_Defined at [`std/str.she:166`](https://github.com/jeromew21/she/blob/main/std/str.she#L166)_
+_Defined at [`std/str.she:172`](https://github.com/jeromew21/she/blob/main/std/str.she#L172)_
 
 ### `String::join`
 
@@ -247,7 +257,7 @@ _Defined at [`std/str.she:166`](https://github.com/jeromew21/she/blob/main/std/s
 fn String::join(parts: [String], sep: String) String
 ```
 
-_Defined at [`std/str.she:191`](https://github.com/jeromew21/she/blob/main/std/str.she#L191)_
+_Defined at [`std/str.she:197`](https://github.com/jeromew21/she/blob/main/std/str.she#L197)_
 
 ### `String::replace`
 
@@ -255,7 +265,7 @@ _Defined at [`std/str.she:191`](https://github.com/jeromew21/she/blob/main/std/s
 fn String::replace(s: String, old: String, new_str: String) String
 ```
 
-_Defined at [`std/str.she:195`](https://github.com/jeromew21/she/blob/main/std/str.she#L195)_
+_Defined at [`std/str.she:201`](https://github.com/jeromew21/she/blob/main/std/str.she#L201)_
 
 ### `String::to_upper`
 
@@ -263,7 +273,7 @@ _Defined at [`std/str.she:195`](https://github.com/jeromew21/she/blob/main/std/s
 fn String::to_upper(s: String) String
 ```
 
-_Defined at [`std/str.she:200`](https://github.com/jeromew21/she/blob/main/std/str.she#L200)_
+_Defined at [`std/str.she:206`](https://github.com/jeromew21/she/blob/main/std/str.she#L206)_
 
 ### `String::to_lower`
 
@@ -271,7 +281,7 @@ _Defined at [`std/str.she:200`](https://github.com/jeromew21/she/blob/main/std/s
 fn String::to_lower(s: String) String
 ```
 
-_Defined at [`std/str.she:227`](https://github.com/jeromew21/she/blob/main/std/str.she#L227)_
+_Defined at [`std/str.she:233`](https://github.com/jeromew21/she/blob/main/std/str.she#L233)_
 
 ### `Int::parse`
 
@@ -288,7 +298,7 @@ n := Int::parse("42") catch 0;
 fn Int::parse(s: String) Int ! Error
 ```
 
-_Defined at [`std/str.she:262`](https://github.com/jeromew21/she/blob/main/std/str.she#L262)_
+_Defined at [`std/str.she:268`](https://github.com/jeromew21/she/blob/main/std/str.she#L268)_
 
 ### `Double::parse`
 
@@ -305,4 +315,4 @@ x := Double::parse("3.14") catch 0.0;
 fn Double::parse(s: String) Double ! Error
 ```
 
-_Defined at [`std/str.she:294`](https://github.com/jeromew21/she/blob/main/std/str.she#L294)_
+_Defined at [`std/str.she:300`](https://github.com/jeromew21/she/blob/main/std/str.she#L300)_

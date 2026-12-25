@@ -1,0 +1,109 @@
+# 12. C Interoperability, Unsafe Pointers, and Tooling
+
+## 12.1 C-ABI Value Structs (`cstruct`)
+
+Unlike `struct` (which is heap-allocated and passed by pointer), a `cstruct` has C-compatible inline memory layout and is passed by value across the C ABI. `cstruct` types support fixed-size inline arrays `[T; N]`, default field values, methods, operator overloading, and struct pattern matching.
+
+```she
+Vec3 :: cstruct {
+    x: f32,
+    y: f32,
+    z: f32,
+}
+```
+
+## 12.2 Calling C Functions (`extern fn`)
+
+`extern fn` declares an external C symbol linked into the final binary (either from libc or from extra `.c` files and `-l` flags passed to `shec build`). `@[link_name = "..."]` aliases a C symbol to a different `she` identifier.
+
+```she
+extern fn puts(s: String) Int;
+
+@[link_name = "abs"]
+extern fn c_abs(x: i32) i32;
+
+fn main() {
+    puts("Invoked via C FFI");
+    println(c_abs(-42 as i32));
+}
+```
+
+## 12.3 Shared Libraries and Dynamic Loading (`--shared`, `std/dl.she`)
+
+Compiling with `--shared` produces a platform dynamic library (`.dylib`, `.so`, or `.dll`). Functions annotated with `@[export]` are exported with unmangled C symbol names and can be loaded dynamically at runtime via `std/dl.she` (`Dl::open`, `Dl::sym`, `Dl::call1`, `Dl::close`), enabling plugin architectures and live hot reloading (see `examples/neon_dodge/`).
+
+```sh
+shec build plugin.she -o libplugin.dylib --shared
+```
+
+## 12.4 Raw Pointers (`Ptr[T]`) and `@[unsafe]`
+
+`Ptr[T]` represents an unmanaged, non-GC-traced typed pointer intended for C FFI and performance-critical low-level buffers.
+
+| Operation | Description |
+| --- | --- |
+| `Ptr::nil[T]()` | Null pointer of type `Ptr[T]`. |
+| `Ptr::alloc[T](n)` / `Ptr::free(p)` | Unmanaged `malloc`/`free` allocation for `n` elements of `T`. |
+| `Ptr::cast[U](p)` | Reinterprets `Ptr[T]` as `Ptr[U]`. |
+| `Ptr::from_cstr(s)` / `Ptr::from_int[T](addr)` | Constructs a pointer from a string or integer address. |
+| `p.is_null()`, `p.to_int()` | Null check and pointer-to-integer conversion. |
+| `p.offset(i)` | Pointer arithmetic by `i` elements of `T`. |
+| `p.read()` / `p.write(v)` | Dereference load and store. |
+| `p.copy_from(src, n)` | Copies `n` elements from `src` to `p`. |
+
+Using `Ptr[T]` operations outside a function annotated with `@[unsafe]` emits a compiler warning.
+
+```she
+@[unsafe]
+fn raw_buffer_sum() Int {
+    p := Ptr::alloc[Int](3);
+    defer Ptr::free(p);
+
+    p.write(10);
+    p.offset(1).write(20);
+    p.offset(2).write(30);
+    return p.read() + p.offset(1).read() + p.offset(2).read();
+}
+```
+
+## 12.5 Project Build System (`build.she`)
+
+Projects may define a `build.she` script using `std/build.she`. When `build.she` is present in the working directory, `shec` compiles and caches `.she-cache/build_bin` and dispatches commands (`shec build`, `shec test`, `shec <step>`, `shec --help`) to it.
+
+Incremental builds track modification times across `build.she`, extra `c_src` files, entry `.she` files, and all transitive `import`ed modules. Compiled LLVM IR chunks are also cached by content hash under `.she-cache/obj/`.
+
+```she
+import "std/build.she";
+
+b := Build::init();
+
+app := b.exe("myapp", "src/main.she")
+    .out("bin/myapp")
+    .opt("-O2")
+    .c_src("src/native.c")
+    .flags("-lm");
+
+b.test_dir("test");
+
+b.step("run", "Build and run myapp", fn() {
+    b.run_target(app);
+});
+
+b.step("clean", "Remove build cache", fn() {
+    b.remove_dir(".she-cache");
+});
+
+b.finish();
+```
+
+Command-line overrides include `-Dforce` (ignore mtime cache), `-Dopt=-O0` (override optimization level), and `-- <args...>` to forward runtime arguments to `b.run_target(...)`.
+
+## 12.6 Language Server (`she-lsp`) and Debugging
+
+- **LSP**: `lsp/she_lsp.she` + `lsp/lsp_io.c` implement a self-hosted Language Server Protocol server providing in-process diagnostics on unsaved buffers, completion (`.`, `::`, `#`), signature help, hover documentation, go-to-definition, find references, workspace rename, document/workspace symbols, folding ranges, canonical formatting, and auto-import code actions.
+- **Debugging**: Passing `-g` to `shec build` emits DWARF debug metadata compatible with `lldb` and `gdb`.
+- **API Documentation**: Running `make docs` extracts `///` doc comments from `std/` into `docs/api/index.html` and `docs/api/README.md`.
+
+---
+
+Previous: [Chapter 11 — Metaprogramming, Attributes, and Reflection](11-metaprogramming-and-reflection.md) | Back to [Table of Contents](README.md)

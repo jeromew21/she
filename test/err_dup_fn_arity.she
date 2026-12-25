@@ -1,0 +1,3 @@
+fn foo(x: Int) Int { return x; }
+fn foo(x: Int, y: Int) Int { return x + y; }
+fn main() Int { return foo(1); }

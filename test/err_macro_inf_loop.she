@@ -1,0 +1,12 @@
+macro fn spin() Int {
+    i := 0;
+    while true {
+        i = i + 1;
+    }
+    return i;
+}
+
+fn main() {
+    x := #spin();
+    println(x);
+}

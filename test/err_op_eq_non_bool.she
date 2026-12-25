@@ -1,0 +1,7 @@
+V :: struct { x: Int }
+fn V::op_eq(a: V, b: V) Int { return a.x - b.x; }
+fn main() Int {
+    v: V = { .x = 1 };
+    if v == v { return 1; }
+    return 0;
+}

@@ -74,10 +74,16 @@ fn Char::is_space(c: Char) Bool {
 }
 
 extern fn she_str_from_int(n: Int) String;
+extern fn she_str_from_double(v: Double) String;
 
 /// Converts an integer `n` to its decimal string representation.
 fn String::from_int(n: Int) String {
     return she_str_from_int(n);
+}
+
+/// Converts a `Double` `v` to its string representation.
+fn String::from_double(v: Double) String {
+    return she_str_from_double(v);
 }
 
 fn String::from_bool(b: Bool) String {

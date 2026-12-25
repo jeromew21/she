@@ -1,0 +1,1 @@
+error: operator method `op_eq` must return `Bool`

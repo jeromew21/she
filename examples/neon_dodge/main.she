@@ -1,8 +1,7 @@
 /// examples/neon_dodge/main.she - Hot-reloading 2D Neon Dodge host runner
-/// Build:
-///   ./build/shec build examples/neon_dodge/main.she -o examples/neon_dodge/neon_dodge std/she_raylib.c -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
-/// Run:
-///   ./examples/neon_dodge/neon_dodge
+/// Build & Run (macOS & Linux):
+///   cd examples/neon_dodge && ../../build/shec run build.she -- run
+/// (or from repo root: ./build/shec run examples/neon_dodge/build.she -- run)
 /// While running, edit `examples/neon_dodge/game.she` and save — the game recompiles & hot-reloads live!
 import "std/str.she";
 import "std/fs.she";
@@ -13,7 +12,10 @@ import "std/raylib.she";
 import "state.she";
 
 fn find_shec_bin() String {
+    env_shec := Os::getenv("SHE_BUILD_SHEC") ?? "";
+    if env_shec != "" { return env_shec; }
     if Fs::exists("./build/shec") { return "./build/shec"; }
+    if Fs::exists("../../build/shec") { return "../../build/shec"; }
     return "shec";
 }
 

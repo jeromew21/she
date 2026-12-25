@@ -1,0 +1,5 @@
+fn take(xs: [Double]) Int { return xs.length(); }
+fn main() Int {
+    xs: [f32] = [];
+    return take(xs);
+}

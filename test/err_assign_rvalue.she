@@ -1,0 +1,6 @@
+P :: cstruct { x: Int }
+fn make() P { p: P = { .x = 1 }; return p; }
+fn main() Int {
+    make().x = 2;
+    return 0;
+}

@@ -1,0 +1,6 @@
+fn mutate(xs: [Int]) { xs[0] = 99; }
+fn main() Int {
+    xs: [Int const] = [1, 2, 3];
+    mutate(xs);
+    return 0;
+}

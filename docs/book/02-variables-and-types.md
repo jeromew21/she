@@ -1,0 +1,119 @@
+# 2. Variables, Types, and Operators
+
+`she` is statically typed: every variable, parameter, and expression has a known type at compile time. There are no implicit narrowing conversions and no implicit truthiness conversions in conditions.
+
+## 2.1 Variable Declarations and Constants
+
+Variables are introduced either with type inference (`:=`) or with an explicit type annotation (`: Type = expr`).
+
+```she
+count := 42;             // inferred as Int
+ratio: Double = 0.75;    // explicit type annotation
+uninitialized: Int;      // zero-initialized (0)
+```
+
+Compile-time constants are declared with `: const = <expr>` or with a postfix `const` qualifier `: Type const = <expr>`. Constants cannot be reassigned and may be used in fixed-size array lengths and other constant contexts.
+
+```she
+BUFFER_SIZE: const = 1024;
+PI_APPROX: Double const = 3.1415926535;
+```
+
+### Read-Only `const` Qualifiers
+
+The postfix `const` qualifier also applies to container elements, tuple slots, struct fields, and references/slices (`[T const]`, `(A, B const)`, `field: T const`, `Ref[T const]`, `Slice[T const]`):
+
+```she
+xs: [Int const] = [1, 2, 3]; // `xs` may be reassigned, but `xs[0] = 9` and `xs.append(4)` are rejected
+pair: (Int, Int const) = (1, 2);
+pair.0 = 9;                  // ok; `pair.1 = 9` is a compile-time error
+```
+
+A read-only container (`[T const]`, `Ref[T const]`, `Slice[T const]`) cannot be passed where a mutable container (`[T]`, `Ref[T]`, `Slice[T]`) is expected.
+
+Top-level global variables are **file-private** by default. Prefixing a global declaration with `public` exports it to importing modules:
+
+```she
+internal_counter := 0;       // visible only in this file
+public max_retries: const = 5;
+```
+
+## 2.2 Primitive Types
+
+| Type | Width / Representation | Description |
+| --- | --- | --- |
+| `Int` | 64-bit signed integer | Default integer type for integer literals. |
+| `i32` | 32-bit signed integer | Fixed-width 32-bit signed integer (common in C FFI). |
+| `u8`, `u16`, `u32` | 8 / 16 / 32-bit unsigned | Fixed-width unsigned integers. |
+| `f32` | 32-bit IEEE 754 | Single-precision floating-point number. |
+| `Double` | 64-bit IEEE 754 | Default type for floating-point literals. |
+| `Bool` | 1-byte (`true` / `false`) | Boolean value; required by `if`, `while`, `and`, `or`, `!`. |
+| `Char` | 32-bit Unicode scalar value | Character literal (`'a'`, `'\n'`, `'\u{00E9}'`). |
+| `String` | Immutable UTF-8 byte sequence | String literal (`"text"`). |
+| `Void` | Zero-sized unit type | Absence of a value (omitted on void function signatures). |
+
+### Character and Byte Literals
+
+- Single-quoted literals (`'a'`, `'\n'`, `'\x41'`, `'\u{03BB}'`) have type `Char`.
+- Byte literals prefixed with `b` (`b'a'`, `b'\n'`, `b'\xFF'`) have type `u8`.
+
+```she
+ch: Char = '\u{03BB}';
+code: Int = ch as Int;
+letter: Char = 65 as Char; // 'A'
+byte: u8 = b'\x7F';
+```
+
+## 2.3 Explicit Type Conversions (`as`)
+
+Numeric types, `Char`, `Bool`, and `enum` values are converted explicitly using the `as` operator:
+
+```she
+n: Int = 7;
+d: Double = n as Double;
+f: f32 = d as f32;
+b: u8 = (n & 255) as u8;
+```
+
+Implicit conversions between distinct numeric widths (for example, `Int` to `Double` or `i32` to `Int`) are rejected by the type checker.
+
+## 2.4 Operators
+
+### Arithmetic and Compound Assignment
+`+`, `-`, `*`, `/`, `%`, unary `-`, and compound assignments `+=`, `-=`, `*=`, `/=`, `%=`.
+
+### Comparison
+`==`, `!=`, `<`, `<=`, `>`, `>=`. Comparisons produce `Bool`. Structural equality (`==`, `!=`) is supported on primitives, strings, enums, fixed-size arrays, tuples, and structs.
+
+### Logical Operators
+Logical conjunction, disjunction, and negation use `and`, `or`, and `!`. Both `and` and `or` short-circuit left-to-right and require `Bool` operands.
+
+### Bitwise Operators
+`&` (AND), `|` (OR), `^` (XOR), `~` (bitwise NOT), `<<` (left shift), `>>` (right shift).
+
+```she
+mask := (1 << 4) | (1 << 1);
+cleared := mask & ~2;
+```
+
+## 2.5 Tuples and Destructuring
+
+A tuple groups a fixed sequence of heterogeneous values. Elements are accessed by zero-based index (`.0`, `.1`, ...) or unpacked via destructuring declarations.
+
+```she
+fn divmod(a: Int, b: Int) (Int, Int) {
+    return (a / b, a % b);
+}
+
+pair := divmod(17, 5);
+println(pair.0, pair.1); // 3 2
+
+q, r := divmod(17, 5);
+println(q, r);           // 3 2
+
+_, rem := divmod(17, 5); // `_` discards an unwanted element
+```
+
+---
+
+Previous: [Chapter 1 — Getting Started](01-getting-started.md) | Next: [Chapter 3 — Control Flow and Scope](03-control-flow.md)

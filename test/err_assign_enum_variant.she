@@ -1,0 +1,5 @@
+Color :: enum { Red, Blue }
+fn main() Int {
+    Color::Red = Color::Blue;
+    return 0;
+}

@@ -1,0 +1,4 @@
+A :: struct { xs: [A; 2] }
+C :: distinct D;
+D :: struct { c: C }
+fn main() Int { return 0; }

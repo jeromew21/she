@@ -1,0 +1,161 @@
+import "std/math.she";
+import "std/vec.she";
+import "std/mat.she";
+
+fn approx(a: Double, b: Double) Bool {
+    return Math::abs_f(a - b) < 0.000001;
+}
+
+fn mat2_approx(a: Mat2, b: Mat2) Bool {
+    for i in 0..4 {
+        if !approx(a.m[i], b.m[i]) { return false; }
+    }
+    return true;
+}
+
+fn mat3_approx(a: Mat3, b: Mat3) Bool {
+    for i in 0..9 {
+        if !approx(a.m[i], b.m[i]) { return false; }
+    }
+    return true;
+}
+
+fn mat4_approx(a: Mat4, b: Mat4) Bool {
+    for i in 0..16 {
+        if !approx(a.m[i], b.m[i]) { return false; }
+    }
+    return true;
+}
+
+fn main() Int {
+    // --- Vec4 ---
+    v1 := Vec4::new(1.0, 2.0, 3.0, 4.0);
+    v2 := v1;
+    v2.x = 99.0;
+    println("vec4_copy:", v1.x == 1.0 and v2.x == 99.0);
+
+    a := Vec4::new(1.0, 2.0, 3.0, 4.0);
+    b := Vec4::new(2.0, 3.0, 4.0, 5.0);
+    println("vec4_add:", (a + b) == Vec4::new(3.0, 5.0, 7.0, 9.0));
+    println("vec4_sub:", (b - a) == Vec4::new(1.0, 1.0, 1.0, 1.0));
+    println("vec4_mul:", (a * 2.0) == Vec4::new(2.0, 4.0, 6.0, 8.0));
+    println("vec4_div:", (Vec4::new(2.0, 4.0, 6.0, 8.0) / 2.0) == a);
+    println("vec4_neg:", (-a) == Vec4::new(-1.0, -2.0, -3.0, -4.0));
+    println("vec4_neq:", a != b);
+    println("vec4_dot:", approx(a.dot(b), 40.0));
+
+    u := Vec4::new(0.0, 3.0, 4.0, 0.0);
+    println("vec4_len:", approx(u.len_sq(), 25.0) and approx(u.len(), 5.0));
+    un := u.normalized();
+    println("vec4_norm:", approx(un.y, 0.6) and approx(un.z, 0.8) and approx(un.len(), 1.0));
+    vl := a.lerp(b, 0.5);
+    println("vec4_lerp:", approx(vl.x, 1.5) and approx(vl.w, 4.5));
+    v3 := a.xyz();
+    println("vec4_xyz:", v3.x == 1.0 and v3.y == 2.0 and v3.z == 3.0);
+
+    // --- Mat2 ---
+    m2a := Mat2::new(1.0, 2.0, 3.0, 4.0);
+    m2copy := m2a;
+    m2copy.m[0] = 99.0;
+    println("mat2_copy:", m2a.at(0, 0) == 1.0 and m2copy.at(0, 0) == 99.0);
+    println("mat2_id:", m2a * Mat2::identity() == m2a and Mat2::identity() * m2a == m2a);
+    println("mat2_zero:", m2a + Mat2::zero() == m2a);
+    println("mat2_arith:", (m2a + m2a) == Mat2::new(2.0, 4.0, 6.0, 8.0) and (m2a - m2a) == Mat2::zero() and (-m2a) == Mat2::new(-1.0, -2.0, -3.0, -4.0));
+    println("mat2_tr:", m2a.transpose() == Mat2::new(1.0, 3.0, 2.0, 4.0));
+    println("mat2_det:", approx(m2a.det(), -2.0));
+
+    rot90 := Mat2::rotate(PI / 2.0);
+    rv2 := rot90.mul_vec2(Vec2::new(1.0, 0.0));
+    println("mat2_rot:", approx(rv2.x, 0.0) and approx(rv2.y, 1.0));
+    sv2 := Mat2::scale(2.0, 3.0).mul_vec2(Vec2::new(4.0, 5.0));
+    println("mat2_scale:", approx(sv2.x, 8.0) and approx(sv2.y, 15.0));
+
+    if inv2 := m2a.inverse() {
+        println("mat2_inv:", mat2_approx(m2a * inv2, Mat2::identity()));
+    } else {
+        println("mat2_inv:false");
+    }
+    sing2 := Mat2::new(1.0, 2.0, 2.0, 4.0);
+    println("mat2_sing:", sing2.inverse() == null);
+
+    // --- Mat3 ---
+    m3 := Mat3::from_rows(
+        Vec3::new(1.0, 2.0, 3.0),
+        Vec3::new(0.0, 1.0, 4.0),
+        Vec3::new(5.0, 6.0, 0.0)
+    );
+    println("mat3_id:", m3 * Mat3::identity() == m3 and m3.at(2, 1) == 6.0);
+    println("mat3_tr:", m3.transpose().at(1, 2) == 6.0 and m3.transpose().at(2, 0) == 3.0);
+    println("mat3_det:", approx(m3.det(), 1.0));
+    if inv3 := m3.inverse() {
+        println("mat3_inv:", mat3_approx(m3 * inv3, Mat3::identity()));
+    } else {
+        println("mat3_inv:false");
+    }
+    sing3 := Mat3::from_rows(
+        Vec3::new(1.0, 2.0, 3.0),
+        Vec3::new(2.0, 4.0, 6.0),
+        Vec3::new(7.0, 8.0, 9.0)
+    );
+    println("mat3_sing:", sing3.inverse() == null);
+
+    // 2D affine transform: scale(2, 3), then rotate 90 deg, then translate(10, 20)
+    t2d := Mat3::translate_2d(10.0, 20.0) * Mat3::rotate_2d(PI / 2.0) * Mat3::scale_2d(2.0, 3.0);
+    p2 := t2d.transform_point_2d(Vec2::new(1.0, 2.0));
+    // (1,2) -> scale (2,6) -> rot90 (-6,2) -> translate (4,22)
+    println("mat3_2d:", approx(p2.x, 4.0) and approx(p2.y, 22.0));
+
+    // 3D rotations
+    rx := Mat3::rotate_x(PI / 2.0).mul_vec3(Vec3::new(0.0, 1.0, 0.0));
+    ry := Mat3::rotate_y(PI / 2.0).mul_vec3(Vec3::new(0.0, 0.0, 1.0));
+    rz := Mat3::rotate_z(PI / 2.0).mul_vec3(Vec3::new(1.0, 0.0, 0.0));
+    println("mat3_rot3d:",
+        approx(rx.x, 0.0) and approx(rx.y, 0.0) and approx(rx.z, 1.0) and
+        approx(ry.x, 1.0) and approx(ry.y, 0.0) and approx(ry.z, 0.0) and
+        approx(rz.x, 0.0) and approx(rz.y, 1.0) and approx(rz.z, 0.0));
+
+    // --- Mat4 ---
+    trs := Mat4::translate(10.0, 20.0, 30.0) * Mat4::rotate_z(PI / 2.0) * Mat4::scale(2.0, 3.0, 4.0);
+    println("mat4_id:", trs * Mat4::identity() == trs);
+    tp := trs.transform_point(Vec3::new(1.0, 2.0, 3.0));
+    // (1,2,3) -> scale (2,6,12) -> rotZ90 (-6,2,12) -> translate (4,22,42)
+    println("mat4_point:", approx(tp.x, 4.0) and approx(tp.y, 22.0) and approx(tp.z, 42.0));
+    td := trs.transform_dir(Vec3::new(1.0, 2.0, 3.0));
+    // ignores translation -> (-6, 2, 12)
+    println("mat4_dir:", approx(td.x, -6.0) and approx(td.y, 2.0) and approx(td.z, 12.0));
+
+    v4t := trs.mul_vec4(Vec4::new(1.0, 2.0, 3.0, 1.0));
+    println("mat4_vec4:", approx(v4t.x, 4.0) and approx(v4t.y, 22.0) and approx(v4t.z, 42.0) and approx(v4t.w, 1.0));
+    println("mat4_det:", approx(trs.det(), 24.0));
+    if inv4 := trs.inverse() {
+        println("mat4_inv:", mat4_approx(trs * inv4, Mat4::identity()));
+    } else {
+        println("mat4_inv:false");
+    }
+    println("mat4_sing:", Mat4::zero().inverse() == null);
+
+    // Perspective, Ortho, LookAt
+    persp := Mat4::perspective(PI / 2.0, 1.0, 1.0, 100.0);
+    if inv_p := persp.inverse() {
+        println("mat4_persp:", mat4_approx(persp * inv_p, Mat4::identity()));
+    } else {
+        println("mat4_persp:false");
+    }
+
+    orth := Mat4::ortho(-10.0, 10.0, -10.0, 10.0, 0.0, 10.0);
+    op := orth.transform_point(Vec3::new(0.0, 0.0, -5.0));
+    println("mat4_ortho:", approx(op.x, 0.0) and approx(op.y, 0.0) and approx(op.z, 0.0));
+
+    view := Mat4::look_at(
+        Vec3::new(0.0, 0.0, 5.0),
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0)
+    );
+    eye_v := view.transform_point(Vec3::new(0.0, 0.0, 5.0));
+    tgt_v := view.transform_point(Vec3::new(0.0, 0.0, 0.0));
+    println("mat4_lookat:",
+        approx(eye_v.x, 0.0) and approx(eye_v.y, 0.0) and approx(eye_v.z, 0.0) and
+        approx(tgt_v.x, 0.0) and approx(tgt_v.y, 0.0) and approx(tgt_v.z, -5.0));
+
+    return 0;
+}

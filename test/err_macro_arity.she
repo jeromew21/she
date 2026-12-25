@@ -1,0 +1,8 @@
+macro fn add2(a: Int, b: Int) Int {
+    return a + b;
+}
+
+fn main() {
+    x := #add2(1);
+    println(x);
+}
