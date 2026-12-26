@@ -1,0 +1,20 @@
+import "std/map.she";
+
+Point :: struct { x: Int, y: Int }
+Msg :: union { Ping, Data: Int }
+
+fn takes_slice(s: Slice[Int]) Int {
+    return s.len;
+}
+
+fn main() {
+    p1: Point = { .x = 1, .z = 3 };
+    p2: Point = { .x = 1 };
+    m := Msg::Ping;
+    match m {
+        Msg::Ping(bad) => println(bad),
+        Msg::Data(d) => println(d),
+    }
+    mp: Map[String] = {};
+    _ := takes_slice([1, 2]);
+}

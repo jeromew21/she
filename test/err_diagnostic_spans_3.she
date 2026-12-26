@@ -1,0 +1,15 @@
+fn apply(f: fn(Int) Int, x: Int) Int {
+    return f(x);
+}
+
+fn main() {
+    apply(fn(x: Int) String { return "hi"; }, 5);
+    b := true;
+    b += false;
+    for x in 0.."abc" {
+        println(x);
+    }
+    p, q := (1, 2, 3);
+    println(p, q);
+    d := #embed(123);
+}

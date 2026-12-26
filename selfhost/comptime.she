@@ -1586,7 +1586,17 @@ fn ct_expand_directive(nid: Int) Int {
             return nd;
         }
         arg_env := ct_env_new();
-        pval := ct_as_str(ct_eval_expr(node.children[0], arg_env));
+        arg_v := ct_eval_expr(node.children[0], arg_env);
+        pval := "";
+        is_str_arg := false;
+        match arg_v {
+            CtVal::Str(s) => { pval = s; is_str_arg = true; }
+            _ => {}
+        }
+        if !is_str_arg {
+            ct_error_node_help(node.children[0], "#embed_bytes expects a `String` path", "expected `String`", "pass a string literal path like `\"assets/data.bin\"`");
+            return nd;
+        }
         resolved := ct_resolve_path(pval);
         if !Fs::exists(resolved) {
             ct_error_node_help(nid, "#embed_bytes: file not found `" + pval + "`", "file not found", "check the path relative to the current source file");
@@ -1609,7 +1619,17 @@ fn ct_expand_directive(nid: Int) Int {
             return new_node(NK_STRING, line);
         }
         arg_env := ct_env_new();
-        pval := ct_as_str(ct_eval_expr(node.children[0], arg_env));
+        arg_v := ct_eval_expr(node.children[0], arg_env);
+        pval := "";
+        is_str_arg := false;
+        match arg_v {
+            CtVal::Str(s) => { pval = s; is_str_arg = true; }
+            _ => {}
+        }
+        if !is_str_arg {
+            ct_error_node_help(node.children[0], "#embed expects a `String` path", "expected `String`", "pass a string literal path like `\"assets/data.txt\"`");
+            return new_node(NK_STRING, line);
+        }
         resolved := ct_resolve_path(pval);
         if !Fs::exists(resolved) {
             ct_error_node_help(nid, "#embed: file not found `" + pval + "`", "file not found", "check the path relative to the current source file");

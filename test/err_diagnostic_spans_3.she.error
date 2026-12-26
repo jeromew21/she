@@ -1,0 +1,8 @@
+expected `fn(Int) Int`, found `fn(Int) String`
+^^^^^^^^^^^
+compound assignment is not supported for `Bool`
+range bounds must be `Int`
+^^^^^ found `Int` .. `String`
+range bounds must be `Int` (e.g. `0..n`)
+destructuring arity mismatch
+#embed expects a `String` path

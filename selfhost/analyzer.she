@@ -841,6 +841,9 @@ fn clone_ast(nid: Int) Int {
         .flag2 = src.flag2,
         .parts = cparts,
         .field_names = cfnames,
+        .field_lines = src.field_lines,
+        .field_cols = src.field_cols,
+        .field_lens = src.field_lens,
         .binding_names = cbnames,
         .field_consts = cfconsts,
         .children = cchildren,
@@ -1090,6 +1093,24 @@ fn explain_interface_mismatch(concrete_ty: Int, iid: Int) {
     }
 }
 
+fn diag_type_name(ty: Int) String {
+    if ty < 0 or ty >= types.length() { return "?"; }
+    if types[ty].kind == TKIND_FN {
+        fn_name := "fn(";
+        for pi, pty in types[ty].parts {
+            if pi > 0 { fn_name = fn_name + ", "; }
+            fn_name = fn_name + diag_type_name(pty);
+        }
+        fn_name = fn_name + ")";
+        ret_ty := types[ty].elem_ty;
+        if ret_ty >= 0 and ret_ty != TY_VOID and ret_ty < types.length() {
+            fn_name = fn_name + " " + diag_type_name(ret_ty);
+        }
+        return fn_name;
+    }
+    return types[ty].name;
+}
+
 fn an_type_mismatch_err_2(rhs_nid: Int, msg: String, expected: Int, actual: Int, note_msg: String, note_nid: Int, fallback_help: String) {
     if expected >= 0 and types[expected].kind == TKIND_INTERFACE {
         iid := types[expected].ref_id;
@@ -1101,7 +1122,7 @@ fn an_type_mismatch_err_2(rhs_nid: Int, msg: String, expected: Int, actual: Int,
     }
     label := "";
     if expected >= 0 and actual >= 0 {
-        label = "expected `" + types[expected].name + "`, found `" + types[actual].name + "`";
+        label = "expected `" + diag_type_name(expected) + "`, found `" + diag_type_name(actual) + "`";
     }
     help := fallback_help;
     if help == "" and expected >= 0 and actual >= 0 {
@@ -1120,7 +1141,7 @@ fn an_type_mismatch_err_2(rhs_nid: Int, msg: String, expected: Int, actual: Int,
         } else if types[actual].kind == TKIND_RESULT and types[expected].kind != TKIND_RESULT {
             help = "unwrap the error union with `try` or `catch`";
         } else if types[actual].kind == TKIND_OPT and types[expected].kind != TKIND_OPT {
-            help = "check for `null` first, or use `f?(...)`";
+            help = "check for `null` first, or use `?? default`";
         } else if types[expected].kind == TKIND_TUPLE and types[actual].kind == TKIND_TUPLE and types[expected].parts.length() != types[actual].parts.length() {
             help = "expected " + String::from_int(types[expected].parts.length()) + "-element tuple, found " + String::from_int(types[actual].parts.length());
         } else if types[expected].kind == TKIND_LIST and types[actual].kind == TKIND_ARRAY {
@@ -3428,7 +3449,16 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     }
                 }
                 if fidx < 0 {
-                    an_error_2(node.children[i], "struct `" + st.name + "` has no field `" + fname + "`", "unknown field", "struct `" + st.name + "` defined here:", st.def_node, suggest_from_list(fname, st.field_names));
+                    if i < node.field_cols.length() {
+                        an_had_error = true;
+                        if an_err_count < 20 {
+                            sdef := ast_nodes[st.def_node];
+                            diag_emit_2("error", "struct `" + st.name + "` has no field `" + fname + "`", node.file, node.field_lines[i], node.field_cols[i], node.field_lens[i], "unknown field", "struct `" + st.name + "` defined here:", sdef.file, sdef.line, sdef.col, sdef.span_len, suggest_from_list(fname, st.field_names));
+                            an_err_count = an_err_count + 1;
+                        }
+                    } else {
+                        an_error_2(node.children[i], "struct `" + st.name + "` has no field `" + fname + "`", "unknown field", "struct `" + st.name + "` defined here:", st.def_node, suggest_from_list(fname, st.field_names));
+                    }
                 } else {
                     if provided[fidx] {
                         an_error_node(node.children[i], "duplicate field `" + fname + "` in struct literal for `" + st.name + "`", "duplicate field", "");
@@ -4977,6 +5007,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                             bit_c_help = "use `and` / `or` for `Bool` values";
                         }
                         an_error_node(node.a, "bitwise compound assignment requires an integer target", "found `" + types[lt].name + "`", bit_c_help);
+                    } else if lt == rt {
+                        an_error_node(node.a, "compound assignment is not supported for `" + types[lt].name + "`", "unsupported operator on `" + types[lt].name + "`", "");
                     } else {
                         an_type_mismatch_err(node.b, "type mismatch in compound assignment", lt, rt, "");
                     }
@@ -5239,6 +5271,7 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                             arm_bsym = add_sym(pat.text_val2, vty, false, false, false, false, arm_id);
                         } else if found_v {
                             an_error_2(pat_id, "union variant `" + vname + "` does not have a payload", "unexpected payload binding", "union `" + u.name + "` defined here:", u.def_node, "");
+                            arm_bsym = add_sym(pat.text_val2, TY_ERROR, false, false, false, false, arm_id);
                         }
                     }
                 }
@@ -5307,6 +5340,7 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                     }
                     if pat.text_val2 != "" {
                         an_error_2(pat_id, "enum variant `" + vname + "` does not have a payload", "unexpected payload binding", "enum `" + en.name + "` defined here:", en.def_node, "");
+                        add_sym(pat.text_val2, TY_ERROR, false, false, false, false, arm_id);
                     }
                 }
             }
@@ -5935,10 +5969,20 @@ fn analyze_stmt(nid: Int) {
             }
             if types[init_ty].kind != TKIND_TUPLE {
                 an_error_node(node.b, "destructuring declaration requires a tuple value", "found `" + types[init_ty].name + "`", "");
+                for bname in node.binding_names {
+                    if bname != "_" {
+                        add_sym(bname, TY_ERROR, is_c, false, false, false, nid);
+                    }
+                }
                 return;
             }
             if types[init_ty].parts.length() != node.binding_names.length() {
                 an_error_node(nid, "destructuring arity mismatch", "expected " + String::from_int(node.binding_names.length()) + " element(s), found " + String::from_int(types[init_ty].parts.length()), "");
+                for bname in node.binding_names {
+                    if bname != "_" {
+                        add_sym(bname, TY_ERROR, is_c, false, false, false, nid);
+                    }
+                }
                 return;
             }
             if node.d == 1 and scopes.length() > 1 {
@@ -6076,7 +6120,17 @@ fn analyze_stmt(nid: Int) {
             end_ty := analyze_expr(node.b, TY_INT);
             if it_ty != TY_ERROR and end_ty != TY_ERROR {
                 if it_ty != TY_INT or end_ty != TY_INT {
-                    an_error_node(node.a, "range bounds must be `Int`", "found `" + types[it_ty].name + "` .. `" + types[end_ty].name + "`", "cast narrower integer bounds with `as Int`");
+                    bad_node := node.a;
+                    bad_ty := it_ty;
+                    if it_ty == TY_INT {
+                        bad_node = node.b;
+                        bad_ty = end_ty;
+                    }
+                    r_help := "range bounds must be `Int` (e.g. `0..n`)";
+                    if is_int_like_ty(bad_ty) {
+                        r_help = "cast narrower integer bounds with `as Int`";
+                    }
+                    an_error_node(bad_node, "range bounds must be `Int`", "found `" + types[it_ty].name + "` .. `" + types[end_ty].name + "`", r_help);
                 }
             }
             val_ty = TY_INT;
