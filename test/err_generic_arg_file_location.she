@@ -1,0 +1,11 @@
+import "std/csv.she";
+import "std/reflect.she";
+
+Row :: struct {
+    name: String,
+}
+
+fn main() {
+    x := Reflect::type_name[row]();
+    println(x);
+}

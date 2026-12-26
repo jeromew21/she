@@ -2348,6 +2348,7 @@ fn expr_to_type_node(eid: Int) Int {
         tn := new_node(NK_TYPE, en.line);
         ast_nodes[tn].col = en.col;
         ast_nodes[tn].span_len = en.span_len;
+        ast_nodes[tn].file = en.file;
         full := "";
         for i, p in en.parts {
             if i > 0 { full = full + "::"; }
@@ -2360,6 +2361,7 @@ fn expr_to_type_node(eid: Int) Int {
         tn := new_node(NK_TYPE, en.line);
         ast_nodes[tn].col = en.col;
         ast_nodes[tn].span_len = en.span_len;
+        ast_nodes[tn].file = en.file;
         elem := expr_to_type_node(en.children[0]);
         ast_nodes[tn].a = elem;
         if en.flag2 {
@@ -2371,6 +2373,7 @@ fn expr_to_type_node(eid: Int) Int {
         tn := new_node(NK_TYPE, en.line);
         ast_nodes[tn].col = en.col;
         ast_nodes[tn].span_len = en.span_len;
+        ast_nodes[tn].file = en.file;
         for c in en.children {
             ast_nodes[tn].children.append(expr_to_type_node(c));
         }
@@ -2384,7 +2387,9 @@ fn expr_to_type_node(eid: Int) Int {
         return base;
     }
     an_error_node(eid, "expected type argument", "expected type", "");
-    return new_node(NK_TYPE, en.line);
+    rn := new_node(NK_TYPE, en.line);
+    ast_nodes[rn].file = en.file;
+    return rn;
 }
 
 fn unify_type_pattern(pat_nid: Int, actual_ty: Int, tparams: [String], inferred: [Int]) {
@@ -2571,6 +2576,7 @@ fn instantiate_generic_fn(def_nid: Int, targs: [Int], call_nid: Int) Int {
     analyze_stmt(cloned_nid);
     cur_mod_idx = prev_mod;
     an_cur_file = saved_file;
+    ast_cur_file = saved_file;
     an_defer_depth = saved_defer;
     an_loop_labels = saved_labels;
     an_loop_depth = saved_loop;
@@ -3687,6 +3693,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     cur_a := node.a;
                     for pi, pnm in path_names {
                         mid := new_node(NK_MEMBER, node.line);
+                        ast_nodes[mid].file = node.file;
                         ast_nodes[mid].a = cur_a;
                         ast_nodes[mid].text_val = pnm;
                         ast_nodes[mid].type_id = path_tys[pi];
@@ -4013,6 +4020,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     cur_a := cnode.a;
                     for pi, pnm in u_names {
                         mid := new_node(NK_MEMBER, node.line);
+                        ast_nodes[mid].file = node.file;
                         ast_nodes[mid].a = cur_a;
                         ast_nodes[mid].text_val = pnm;
                         ast_nodes[mid].type_id = u_tys[pi];
@@ -6138,6 +6146,7 @@ fn analyze_modules(progs: [Int]) {
     // Pass 0: Expand top-level `#if` directives before type/function registration
     for prog in progs {
         an_cur_file = ast_nodes[prog].text_val;
+        ast_cur_file = an_cur_file;
         expanded_top: [Int] = [];
         expand_top_level_if_list(ast_nodes[prog].children, expanded_top);
         ast_nodes[prog].children = expanded_top;
@@ -6435,6 +6444,7 @@ fn analyze_modules(progs: [Int]) {
     for mod_idx, prog in progs {
         cur_mod_idx = mod_idx;
         an_cur_file = ast_nodes[prog].text_val;
+        ast_cur_file = an_cur_file;
         for nid in ast_nodes[prog].children {
             n := ast_nodes[nid];
             if n.kind == NK_FN {
@@ -6519,6 +6529,7 @@ fn analyze_modules(progs: [Int]) {
     for mod_idx, prog in progs {
         cur_mod_idx = mod_idx;
         an_cur_file = ast_nodes[prog].text_val;
+        ast_cur_file = an_cur_file;
         for nid in ast_nodes[prog].children {
             n := ast_nodes[nid];
             if n.kind == NK_STRUCT_DEF and n.type_params.length() == 0 {
@@ -6551,6 +6562,7 @@ fn analyze_modules(progs: [Int]) {
     for mod_idx, prog in progs {
         cur_mod_idx = mod_idx;
         an_cur_file = ast_nodes[prog].text_val;
+        ast_cur_file = an_cur_file;
         for nid in ast_nodes[prog].children {
             analyze_stmt(nid);
         }
@@ -6559,5 +6571,6 @@ fn analyze_modules(progs: [Int]) {
         check_all_value_cycles(pass2_struct_cnt);
     }
     an_cur_file = "";
+    ast_cur_file = "";
     cur_mod_idx = -1;
 }
