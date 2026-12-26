@@ -2202,7 +2202,7 @@ fn resolve_type_node(nid: Int) Int {
                                 return TY_ERROR;
                             }
                             if is_resolving_alias(nm) {
-                                an_error_node(nid, "cyclic type alias `" + nm + "`", "type alias refers to itself", "");
+                                an_error_node(nid, "cyclic type alias `" + nm + "`", "type alias refers to itself", "break the cycle, or use a `struct` or `union` for recursive types");
                                 return TY_ERROR;
                             }
                             alias_resolving_stack.append(nm);
@@ -2258,7 +2258,7 @@ fn resolve_type_node(nid: Int) Int {
                                         return TY_ERROR;
                                     }
                                     if is_resolving_alias(nm) {
-                                        an_error_node(nid, "cyclic type alias `" + nm + "`", "type alias refers to itself", "");
+                                        an_error_node(nid, "cyclic type alias `" + nm + "`", "type alias refers to itself", "break the cycle, or use a `struct` or `union` for recursive types");
                                         return TY_ERROR;
                                     }
                                     alias_resolving_stack.append(nm);
@@ -3503,7 +3503,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     }
                 } else {
                     bit_help := "";
-                    if lt == rt and types[lt].kind == TKIND_DISTINCT and !distincts[types[lt].ref_id].allow_arith {
+                    if lt == TY_BOOL or rt == TY_BOOL {
+                        bit_help = "use `and` / `or` for `Bool` logical operations";
+                    } else if lt == rt and types[lt].kind == TKIND_DISTINCT and !distincts[types[lt].ref_id].allow_arith {
                         bit_help = "annotate `" + types[lt].name + "` with `@[arithmetic]` to enable bitwise operators";
                     }
                     an_error_node(nid, "bitwise operators require integer operands", "found `" + types[lt].name + "` and `" + types[rt].name + "`", bit_help);
@@ -4797,7 +4799,15 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     }
                 }
                 if !ok_comp {
-                    an_type_mismatch_err(node.b, "type mismatch in compound assignment", lt, rt, "");
+                    if is_bit_op and !is_int_like_ty(lt) {
+                        bit_c_help := "bitwise compound assignments (`&=`, `|=`, `^=`, `<<=`, `>>=`) only work on integer types (`Int`, `i32`, `u8`, `u16`, `u32`)";
+                        if lt == TY_BOOL {
+                            bit_c_help = "use `and` / `or` for `Bool` values";
+                        }
+                        an_error_node(node.a, "bitwise compound assignment requires an integer target", "found `" + types[lt].name + "`", bit_c_help);
+                    } else {
+                        an_type_mismatch_err(node.b, "type mismatch in compound assignment", lt, rt, "");
+                    }
                 }
                 ty = lt;
             } else {
@@ -4821,7 +4831,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
         gm_new := find_gen_fn("Map::new");
         gm_set := find_gen_fn("Map::set");
         if gm_struct < 0 or gm_new < 0 or gm_set < 0 {
-            an_error_node(nid, "`Map` literal requires `std/map`", "`Map` is not imported", "add `import \"std/map\";` at the top of the file");
+            an_error_node(nid, "`Map` literal requires `std/map`", "`Map` is not imported", "add `import \"std/map.she\";` at the top of the file");
             ty = TY_ERROR;
         } else {
             kt := -1;
@@ -5225,7 +5235,7 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                         if lo_n.kind != NK_CHAR or hi_n.kind != NK_CHAR {
                             an_error_node(pat_id, "range pattern on `Char` requires character bounds", "expected `'a'..='z'`", "");
                         } else if (pat.flag and lo_n.int_val > hi_n.int_val) or (!pat.flag and lo_n.int_val >= hi_n.int_val) {
-                            an_error_node(pat_id, "empty character range pattern", "lower bound exceeds upper bound", "");
+                            an_error_node(pat_id, "empty character range pattern", "lower bound exceeds upper bound", "swap the bounds so the start is less than or equal to the end");
                         }
                     } else if is_int_like_ty(subj_ty) {
                         lo_ok := lo_n.kind == NK_INT or lo_n.kind == NK_BYTE;
@@ -5233,7 +5243,7 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                         if !lo_ok or !hi_ok {
                             an_error_node(pat_id, "range pattern on `" + types[subj_ty].name + "` requires integer bounds", "expected integer literals", "");
                         } else if (pat.flag and lo_n.int_val > hi_n.int_val) or (!pat.flag and lo_n.int_val >= hi_n.int_val) {
-                            an_error_node(pat_id, "empty integer range pattern", "lower bound exceeds upper bound", "");
+                            an_error_node(pat_id, "empty integer range pattern", "lower bound exceeds upper bound", "swap the bounds so the start is less than or equal to the end");
                         }
                     } else {
                         an_error_node(pat_id, "range pattern is only supported on integer types and `Char`", "found `" + types[subj_ty].name + "`", "");
@@ -5349,7 +5359,11 @@ fn reconcile_if_branch_types(then_id: Int, else_id: Int, t_ty: Int, e_ty: Int, e
     if t_ty == TY_ERROR or e_ty == TY_ERROR { return TY_ERROR; }
     if types_compatible(t_ty, e_ty) { return t_ty; }
     if types_compatible(e_ty, t_ty) { return e_ty; }
-    an_type_mismatch_err_2(else_id, "`if` expression branch type mismatch", t_ty, e_ty, "`then` branch has type `" + types[t_ty].name + "`:", then_id, "both branches of an `if` expression must have compatible types");
+    if_help := "both branches of an `if` expression must have compatible types";
+    if t_ty == TY_VOID or e_ty == TY_VOID {
+        if_help = "omit the trailing `;` on the final expression in the block so it produces a value";
+    }
+    an_type_mismatch_err_2(else_id, "`if` expression branch type mismatch", t_ty, e_ty, "`then` branch has type `" + types[t_ty].name + "`:", then_id, if_help);
     return TY_ERROR;
 }
 
@@ -5624,11 +5638,17 @@ fn analyze_stmt(nid: Int) {
             an_error_node(nid, "`break`/`continue` used outside of a loop", "not inside a loop", "`break` and `continue` can only be used inside `for` or `while` loops");
         } else if node.text_val != "" {
             found_lbl := false;
+            avail_lbls: [String] = [];
             for ll in an_loop_labels {
                 if ll == node.text_val { found_lbl = true; }
+                if ll != "" { avail_lbls.append(ll); }
             }
             if !found_lbl {
-                an_error_node(nid, "unknown loop label `" + node.text_val + "`", "no enclosing loop with this label", "label an enclosing loop with `" + node.text_val + ": for ...` or `" + node.text_val + ": while ...`");
+                lbl_help := suggest_from_list(node.text_val, avail_lbls);
+                if lbl_help == "" {
+                    lbl_help = "label an enclosing loop with `" + node.text_val + ": for ...` or `" + node.text_val + ": while ...`";
+                }
+                an_error_node(nid, "unknown loop label `" + node.text_val + "`", "no enclosing loop with this label", lbl_help);
             }
         }
         return;

@@ -416,6 +416,7 @@ fn tokenize(src: String) [Tok] {
                         i = i + 1;
                         val := 0;
                         digits := 0;
+                        bad_digit := false;
                         while i < n {
                             ch := char_code_at(src, i);
                             if ch == 95 {
@@ -426,12 +427,17 @@ fn tokenize(src: String) [Tok] {
                                     val = (val << 4) | hv;
                                     digits = digits + 1;
                                     i = i + 1;
+                                } else if is_alpha_code(ch) or is_digit_code(ch) {
+                                    bad_digit = true;
+                                    i = i + 1;
                                 } else {
                                     break;
                                 }
                             }
                         }
-                        if digits == 0 {
+                        if bad_digit {
+                            tokens.append(make_tok(TK_ERROR, "Invalid digit in hex literal (valid digits: 0-9, a-f, A-F).", line));
+                        } else if digits == 0 {
                             tokens.append(make_tok(TK_ERROR, "Invalid hex literal: expected at least one hex digit after '0x'.", line));
                         } else {
                             tokens.append(make_tok(TK_INT, String::from_int(val), line));
@@ -442,6 +448,7 @@ fn tokenize(src: String) [Tok] {
                         i = i + 1;
                         val := 0;
                         digits := 0;
+                        bad_digit := false;
                         while i < n {
                             ch := char_code_at(src, i);
                             if ch == 95 {
@@ -450,11 +457,16 @@ fn tokenize(src: String) [Tok] {
                                 val = (val << 1) | (ch - 48);
                                 digits = digits + 1;
                                 i = i + 1;
+                            } else if is_alpha_code(ch) or is_digit_code(ch) {
+                                bad_digit = true;
+                                i = i + 1;
                             } else {
                                 break;
                             }
                         }
-                        if digits == 0 {
+                        if bad_digit {
+                            tokens.append(make_tok(TK_ERROR, "Invalid digit in binary literal (valid digits: 0-1).", line));
+                        } else if digits == 0 {
                             tokens.append(make_tok(TK_ERROR, "Invalid binary literal: expected at least one binary digit after '0b'.", line));
                         } else {
                             tokens.append(make_tok(TK_INT, String::from_int(val), line));
@@ -465,6 +477,7 @@ fn tokenize(src: String) [Tok] {
                         i = i + 1;
                         val := 0;
                         digits := 0;
+                        bad_digit := false;
                         while i < n {
                             ch := char_code_at(src, i);
                             if ch == 95 {
@@ -473,11 +486,16 @@ fn tokenize(src: String) [Tok] {
                                 val = (val << 3) | (ch - 48);
                                 digits = digits + 1;
                                 i = i + 1;
+                            } else if is_alpha_code(ch) or is_digit_code(ch) {
+                                bad_digit = true;
+                                i = i + 1;
                             } else {
                                 break;
                             }
                         }
-                        if digits == 0 {
+                        if bad_digit {
+                            tokens.append(make_tok(TK_ERROR, "Invalid digit in octal literal (valid digits: 0-7).", line));
+                        } else if digits == 0 {
                             tokens.append(make_tok(TK_ERROR, "Invalid octal literal: expected at least one octal digit after '0o'.", line));
                         } else {
                             tokens.append(make_tok(TK_INT, String::from_int(val), line));

@@ -2792,6 +2792,9 @@ fn handle_code_action(id: Json, params: Json) {
         d := diags.at(di);
         if d.is_null() { break; }
         msg := j_str(d.get("message"), "");
+        if msg.contains("requires `std/map`") {
+            add_import_action(uri, text, "std/map.she", ins_line, seen_mods, out);
+        }
         sym := extract_quoted_sym(msg);
         if sym != "" {
             cands: [String] = [sym];

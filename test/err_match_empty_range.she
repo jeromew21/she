@@ -1,0 +1,6 @@
+x := 5;
+s := match x {
+    10..=5 => "bad",
+    _ => "ok",
+};
+println(s);
