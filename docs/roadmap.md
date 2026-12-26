@@ -24,11 +24,11 @@ This roadmap tracks what is already built and the remaining milestones on the pa
 - **0.1 Release & 0.2 Development**: The `0.1.0` Language Book & API docs are frozen (`docs/api/0.1.0/`); `0.2.0` adds `--emit-macros`, compile-time `Reflect::*` in macros, `@[default]`, and `--static` musl Linux builds.
 - **Cross-Platform CI/CD & Official Releases**: GitHub Actions CI across macOS, Linux (x64 glibc clang + `--static` musl), and Windows (x64 Ninja + clang) with bootstrap verification, ASan/UBSan smoke tests, and automated GitHub Release uploads (`shec`, `she-lsp`, and `libshe_runtime` archives on passing CI `latest` and `v*` tags).
 - **Interactive Docs & Language Guide**: Complete Language Book (`docs/book/`), searchable API Reference (`docs/api/index.html` via `cmake --build build --target docs`), versioned snapshots (`0.1.0` / `0.2.0`), and GitHub Pages hosting (`docs/index.html`).
+- **Language & Stdlib Stability Guarantees**: Documented stability guarantees for syntax, semantics, C FFI ABI (`@[export_c]`, `Dl::call_c*`, `cstruct`, `extern fn`), and `std/*` APIs in [`docs/stability.md`](stability.md) (building on the `0.1` freeze).
 
 ---
 
 ## Planned for 1.0
 
-- [x] **Language & Stdlib Stability Guarantees**: Documented stability guarantees for syntax, semantics, C FFI ABI (`@[export_c]`, `Dl::call_c*`, `cstruct`, `extern fn`), and `std/*` APIs in [`docs/stability.md`](stability.md) (building on the `0.1` freeze).
 - [ ] **Package Management**: Lightweight dependency resolution (path/git/registry) integrated into `std/build.she`.
 - [ ] **WebAssembly & Emscripten Target (`--target=emscripten` / WASI)**: 32-bit/64-bit Wasm LLVM codegen, Wasm-safe GC root scanning, and browser builds (including Raylib/WebGL demos and an in-browser playground).

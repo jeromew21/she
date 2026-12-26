@@ -792,6 +792,7 @@ function renderInlineMd(text) {
     let target = href;
     if (href === "README.md") target = "#book";
     else if (href === "../api/README.md") target = "#";
+    else if (href === "stability.md") target = "../stability.md";
     else if (/^\d{2}-[a-z0-9-]+\.md$/.test(href)) target = "#book/" + href.slice(0, -3);
     if (target.startsWith("#")) return `<a href="${target}">${label}</a>`;
     return `<a href="${target}" target="_blank" rel="noopener">${label}</a>`;
