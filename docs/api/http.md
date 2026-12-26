@@ -96,7 +96,7 @@ HttpUrl :: struct {
 }
 ```
 
-_Defined at [`std/http.she:737`](https://github.com/jeromew21/she/blob/main/std/http.she#L737)_
+_Defined at [`std/http.she:750`](https://github.com/jeromew21/she/blob/main/std/http.she#L750)_
 
 ### `HttpClient` (Struct)
 
@@ -109,7 +109,7 @@ HttpClient :: struct {
 }
 ```
 
-_Defined at [`std/http.she:975`](https://github.com/jeromew21/she/blob/main/std/http.she#L975)_
+_Defined at [`std/http.she:988`](https://github.com/jeromew21/she/blob/main/std/http.she#L988)_
 
 ## Functions
 
@@ -255,7 +255,7 @@ _Defined at [`std/http.she:473`](https://github.com/jeromew21/she/blob/main/std/
 fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String
 ```
 
-_Defined at [`std/http.she:558`](https://github.com/jeromew21/she/blob/main/std/http.she#L558)_
+_Defined at [`std/http.she:564`](https://github.com/jeromew21/she/blob/main/std/http.she#L564)_
 
 ### `http_parse_request`
 
@@ -263,7 +263,7 @@ _Defined at [`std/http.she:558`](https://github.com/jeromew21/she/blob/main/std/
 fn http_parse_request(raw: String) HttpRequest
 ```
 
-_Defined at [`std/http.she:605`](https://github.com/jeromew21/she/blob/main/std/http.she#L605)_
+_Defined at [`std/http.she:618`](https://github.com/jeromew21/she/blob/main/std/http.she#L618)_
 
 ### `http_parse_response`
 
@@ -271,7 +271,7 @@ _Defined at [`std/http.she:605`](https://github.com/jeromew21/she/blob/main/std/
 fn http_parse_response(raw: String) HttpResponse
 ```
 
-_Defined at [`std/http.she:684`](https://github.com/jeromew21/she/blob/main/std/http.she#L684)_
+_Defined at [`std/http.she:697`](https://github.com/jeromew21/she/blob/main/std/http.she#L697)_
 
 ### `http_parse_url`
 
@@ -279,7 +279,7 @@ _Defined at [`std/http.she:684`](https://github.com/jeromew21/she/blob/main/std/
 fn http_parse_url(url: String) HttpUrl
 ```
 
-_Defined at [`std/http.she:745`](https://github.com/jeromew21/she/blob/main/std/http.she#L745)_
+_Defined at [`std/http.she:758`](https://github.com/jeromew21/she/blob/main/std/http.she#L758)_
 
 ### `Http::request`
 
@@ -287,7 +287,7 @@ _Defined at [`std/http.she:745`](https://github.com/jeromew21/she/blob/main/std/
 fn Http::request(method: String, url: String, headers: Map[String, String], body: String) HttpResponse
 ```
 
-_Defined at [`std/http.she:777`](https://github.com/jeromew21/she/blob/main/std/http.she#L777)_
+_Defined at [`std/http.she:790`](https://github.com/jeromew21/she/blob/main/std/http.she#L790)_
 
 ### `Http::get`
 
@@ -313,7 +313,7 @@ if res.error == "" {
 fn Http::get(url: String) HttpResponse
 ```
 
-_Defined at [`std/http.she:851`](https://github.com/jeromew21/she/blob/main/std/http.she#L851)_
+_Defined at [`std/http.she:864`](https://github.com/jeromew21/she/blob/main/std/http.she#L864)_
 
 ### `Http::post`
 
@@ -321,7 +321,7 @@ _Defined at [`std/http.she:851`](https://github.com/jeromew21/she/blob/main/std/
 fn Http::post(url: String, content_type: String, body: String) HttpResponse
 ```
 
-_Defined at [`std/http.she:855`](https://github.com/jeromew21/she/blob/main/std/http.she#L855)_
+_Defined at [`std/http.she:868`](https://github.com/jeromew21/she/blob/main/std/http.she#L868)_
 
 ### `HttpServer::listen_addr`
 
@@ -329,7 +329,7 @@ _Defined at [`std/http.she:855`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpServer::listen_addr(host: String, port: Int) HttpServer
 ```
 
-_Defined at [`std/http.she:859`](https://github.com/jeromew21/she/blob/main/std/http.she#L859)_
+_Defined at [`std/http.she:872`](https://github.com/jeromew21/she/blob/main/std/http.she#L872)_
 
 ### `HttpServer::listen`
 
@@ -346,7 +346,7 @@ srv.serve(fn(req: HttpRequest) HttpResponse {
 fn HttpServer::listen(port: Int) HttpServer
 ```
 
-_Defined at [`std/http.she:881`](https://github.com/jeromew21/she/blob/main/std/http.she#L881)_
+_Defined at [`std/http.she:894`](https://github.com/jeromew21/she/blob/main/std/http.she#L894)_
 
 ### `HttpServer::port`
 
@@ -354,7 +354,7 @@ _Defined at [`std/http.she:881`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpServer::port(srv: HttpServer) Int
 ```
 
-_Defined at [`std/http.she:885`](https://github.com/jeromew21/she/blob/main/std/http.she#L885)_
+_Defined at [`std/http.she:898`](https://github.com/jeromew21/she/blob/main/std/http.she#L898)_
 
 ### `HttpServer::close`
 
@@ -362,7 +362,7 @@ _Defined at [`std/http.she:885`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpServer::close(srv: HttpServer)
 ```
 
-_Defined at [`std/http.she:889`](https://github.com/jeromew21/she/blob/main/std/http.she#L889)_
+_Defined at [`std/http.she:902`](https://github.com/jeromew21/she/blob/main/std/http.she#L902)_
 
 ### `HttpServer::accept_and_handle`
 
@@ -370,7 +370,7 @@ _Defined at [`std/http.she:889`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpServer::accept_and_handle(srv: HttpServer, handler: fn(HttpRequest) HttpResponse) Bool
 ```
 
-_Defined at [`std/http.she:897`](https://github.com/jeromew21/she/blob/main/std/http.she#L897)_
+_Defined at [`std/http.she:910`](https://github.com/jeromew21/she/blob/main/std/http.she#L910)_
 
 ### `HttpServer::serve_n`
 
@@ -378,7 +378,7 @@ _Defined at [`std/http.she:897`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpServer::serve_n(srv: HttpServer, count: Int, handler: fn(HttpRequest) HttpResponse)
 ```
 
-_Defined at [`std/http.she:916`](https://github.com/jeromew21/she/blob/main/std/http.she#L916)_
+_Defined at [`std/http.she:929`](https://github.com/jeromew21/she/blob/main/std/http.she#L929)_
 
 ### `HttpServer::serve`
 
@@ -386,7 +386,7 @@ _Defined at [`std/http.she:916`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpServer::serve(srv: HttpServer, handler: fn(HttpRequest) HttpResponse)
 ```
 
-_Defined at [`std/http.she:943`](https://github.com/jeromew21/she/blob/main/std/http.she#L943)_
+_Defined at [`std/http.she:956`](https://github.com/jeromew21/she/blob/main/std/http.she#L956)_
 
 ### `HttpClient::new`
 
@@ -394,7 +394,7 @@ _Defined at [`std/http.she:943`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpClient::new(base_url: String) HttpClient
 ```
 
-_Defined at [`std/http.she:982`](https://github.com/jeromew21/she/blob/main/std/http.she#L982)_
+_Defined at [`std/http.she:995`](https://github.com/jeromew21/she/blob/main/std/http.she#L995)_
 
 ### `HttpClient::close`
 
@@ -402,7 +402,7 @@ _Defined at [`std/http.she:982`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpClient::close(c: HttpClient)
 ```
 
-_Defined at [`std/http.she:988`](https://github.com/jeromew21/she/blob/main/std/http.she#L988)_
+_Defined at [`std/http.she:1001`](https://github.com/jeromew21/she/blob/main/std/http.she#L1001)_
 
 ### `HttpClient::request`
 
@@ -410,7 +410,7 @@ _Defined at [`std/http.she:988`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map[String, String], body: String) HttpResponse
 ```
 
-_Defined at [`std/http.she:995`](https://github.com/jeromew21/she/blob/main/std/http.she#L995)_
+_Defined at [`std/http.she:1008`](https://github.com/jeromew21/she/blob/main/std/http.she#L1008)_
 
 ### `HttpClient::get`
 
@@ -418,7 +418,7 @@ _Defined at [`std/http.she:995`](https://github.com/jeromew21/she/blob/main/std/
 fn HttpClient::get(c: HttpClient, path: String) HttpResponse
 ```
 
-_Defined at [`std/http.she:1053`](https://github.com/jeromew21/she/blob/main/std/http.she#L1053)_
+_Defined at [`std/http.she:1066`](https://github.com/jeromew21/she/blob/main/std/http.she#L1066)_
 
 ### `HttpClient::post`
 
@@ -426,4 +426,4 @@ _Defined at [`std/http.she:1053`](https://github.com/jeromew21/she/blob/main/std
 fn HttpClient::post(c: HttpClient, path: String, content_type: String, body: String) HttpResponse
 ```
 
-_Defined at [`std/http.she:1057`](https://github.com/jeromew21/she/blob/main/std/http.she#L1057)_
+_Defined at [`std/http.she:1070`](https://github.com/jeromew21/she/blob/main/std/http.she#L1070)_
