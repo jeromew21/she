@@ -74,13 +74,16 @@ private fn re_match_short(code: Int, c: Int) Bool {
     return false;
 }
 
-private fn re_parse_alt(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
+private fn re_parse_alt_d(pat: String, pos: [Int], nodes: [ReNode], depth: Int) Int ! Error {
+    if depth > 128 {
+        return Error::new("regex nesting depth exceeds maximum (128)");
+    }
     alts: [Int] = [];
-    alts.append(try re_parse_seq(pat, pos, nodes));
+    alts.append(try re_parse_seq_d(pat, pos, nodes, depth));
     n := pat.length();
     while pos[0] < n and pat.byte_at(pos[0]) == 124 { // '|'
         pos[0] += 1;
-        alts.append(try re_parse_seq(pat, pos, nodes));
+        alts.append(try re_parse_seq_d(pat, pos, nodes, depth));
     }
     if alts.length() == 1 { return alts[0]; }
     id := re_new_node(nodes, RE_ALT);
@@ -88,7 +91,11 @@ private fn re_parse_alt(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
     return id;
 }
 
-private fn re_parse_seq(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
+private fn re_parse_alt(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
+    return try re_parse_alt_d(pat, pos, nodes, 0);
+}
+
+private fn re_parse_seq_d(pat: String, pos: [Int], nodes: [ReNode], depth: Int) Int ! Error {
     items: [Int] = [];
     n := pat.length();
     while pos[0] < n {
@@ -96,7 +103,7 @@ private fn re_parse_seq(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
         if c == 124 or c == 41 { // '|' or ')'
             break;
         }
-        items.append(try re_parse_rep(pat, pos, nodes));
+        items.append(try re_parse_rep_d(pat, pos, nodes, depth));
     }
     if items.length() == 1 { return items[0]; }
     id := re_new_node(nodes, RE_SEQ);
@@ -109,7 +116,11 @@ private fn re_parse_uint(pat: String, pos: [Int]) Int ! Error {
     start := pos[0];
     val := 0;
     while pos[0] < n and re_is_digit(pat.byte_at(pos[0])) {
-        val = val * 10 + (pat.byte_at(pos[0]) - 48);
+        d := pat.byte_at(pos[0]) - 48;
+        if val > (1000000 - d) / 10 {
+            return Error::new("quantifier exceeds maximum limit (1000000)");
+        }
+        val = val * 10 + d;
         pos[0] += 1;
     }
     if pos[0] == start {
@@ -118,8 +129,8 @@ private fn re_parse_uint(pat: String, pos: [Int]) Int ! Error {
     return val;
 }
 
-private fn re_parse_rep(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
-    atom := try re_parse_atom(pat, pos, nodes);
+private fn re_parse_rep_d(pat: String, pos: [Int], nodes: [ReNode], depth: Int) Int ! Error {
+    atom := try re_parse_atom_d(pat, pos, nodes, depth);
     n := pat.length();
     while pos[0] < n {
         c := pat.byte_at(pos[0]);
@@ -223,7 +234,7 @@ private fn re_parse_class(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error 
     return Error::new("unclosed `[...]` character class");
 }
 
-private fn re_parse_atom(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
+private fn re_parse_atom_d(pat: String, pos: [Int], nodes: [ReNode], depth: Int) Int ! Error {
     n := pat.length();
     if pos[0] >= n {
         return Error::new("unexpected end of regex");
@@ -231,7 +242,7 @@ private fn re_parse_atom(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error {
     c := pat.byte_at(pos[0]);
     if c == 40 { // '('
         pos[0] += 1;
-        inner := try re_parse_alt(pat, pos, nodes);
+        inner := try re_parse_alt_d(pat, pos, nodes, depth + 1);
         if pos[0] >= n or pat.byte_at(pos[0]) != 41 {
             return Error::new("unclosed `(` in regex");
         }

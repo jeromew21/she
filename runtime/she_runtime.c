@@ -2046,7 +2046,10 @@ SheString *she_str_slice(const SheString *s, int64_t start, int64_t end) {
     if (lo == 0 && hi == s->length) {
         return (SheString *)s;
     }
-    return she_str_from_cstr(s->data + lo, hi - lo);
+    const volatile SheString *keep_s = s;
+    SheString *res = she_str_from_cstr(s->data + lo, hi - lo);
+    (void)keep_s;
+    return res;
 }
 
 int64_t she_str_index_of_from(const SheString *s, const SheString *sub, int64_t start) {
@@ -2300,7 +2303,7 @@ void she_list_append(SheList *list, const void *elem_ptr) {
     if (list->count >= list->capacity) {
         int64_t new_cap = list->capacity == 0 ? 8 : list->capacity * 2;
         if (list->capacity > INT64_MAX / 2 ||
-            (list->elem_size > 0 && (uint64_t)new_cap > SIZE_MAX / (size_t)list->elem_size)) {
+            (list->elem_size > 0 && (uint64_t)new_cap > (uint64_t)INT64_MAX / (uint64_t)list->elem_size)) {
             fprintf(stderr, "Runtime error: list capacity overflow\n");
             exit(1);
         }
@@ -2550,8 +2553,18 @@ void she_assert_fail(const SheString *file, int64_t line, const SheString *msg) 
     exit(1);
 }
 
+static int she_path_is_valid(const SheString *path) {
+    if (!path || !path->data || path->length < 0) {
+        return 0;
+    }
+    if (path->length > 0 && memchr(path->data, '\0', (size_t)path->length) != NULL) {
+        return 0;
+    }
+    return 1;
+}
+
 int8_t she_fs_exists(const SheString *path) {
-    if (!path || !path->data) {
+    if (!she_path_is_valid(path)) {
         return 0;
     }
     she_stat_t st;
@@ -2559,7 +2572,7 @@ int8_t she_fs_exists(const SheString *path) {
 }
 
 int64_t she_fs_mtime(const SheString *path) {
-    if (!path || !path->data) {
+    if (!she_path_is_valid(path)) {
         return -1;
     }
     she_stat_t st;
@@ -3066,7 +3079,7 @@ SheString *she_os_cwd(void) {
 }
 
 int8_t she_os_chdir(const SheString *path) {
-    if (!path || !path->data) {
+    if (!she_path_is_valid(path)) {
         return 0;
     }
 #ifdef _WIN32
@@ -3077,7 +3090,7 @@ int8_t she_os_chdir(const SheString *path) {
 }
 
 int8_t she_os_mkdir(const SheString *path) {
-    if (!path || !path->data) {
+    if (!she_path_is_valid(path)) {
         return 0;
     }
 #ifdef _WIN32
@@ -3089,7 +3102,7 @@ int8_t she_os_mkdir(const SheString *path) {
 
 SheList *she_os_listdir(const SheString *path) {
     SheList *list = she_list_new((int64_t)sizeof(SheString *), 0);
-    if (!path || !path->data) {
+    if (!she_path_is_valid(path)) {
         return list;
     }
 #ifdef _WIN32

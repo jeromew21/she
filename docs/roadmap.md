@@ -19,17 +19,18 @@ This roadmap tracks what is already built and the remaining milestones on the pa
   - Canonical formatter (`shec fmt`, shared with `she-lsp` via `selfhost/fmt.she`).
   - Language server (`build/she-lsp` with in-process diagnostics, formatting, auto-imports, workspace rename, hover docs, signature help, references, folding), VS Code extension (`vscode-she`), full DWARF debug info (`-g`), and searchable API docs & Language Book (`tools/docgen.she`).
 - **Standard Library & Verification**:
-  - 30 stdlib modules (797 public symbols) covering matrices/vectors (`std/mat.she`, `std/vec.she`), fibers, channels, OS threads, HTTP/HTTPS/WebSockets/WSS (native TLS via `libssl`), `Pulse` web framework (`std/pulse.she`), opt-in JSON/Serde, async `Logger` (`std/log.she`), regex, reflection, dynamic loading (`std/dl.she`), and Raylib bindings.
-  - 293 regression/interaction tests + compiler, `match`, malformed-input, and stdlib security fuzzers.
+  - 42 stdlib modules (1006 public symbols) covering matrices/vectors (`std/mat.she`, `std/vec.she`), fibers, channels, OS threads, HTTP/HTTPS/WebSockets/WSS (native TLS via `libssl`), `Pulse` web framework (`std/pulse.she`), opt-in JSON/Serde, async `Logger` (`std/log.she`), regex, reflection, dynamic loading (`std/dl.she`), and Raylib bindings.
+  - 311+ compiler, stdlib, interaction, and fuzz tests (`test/run_tests.sh`) with fixed-point bootstrap verification.
+- **0.1 Feature Freeze**: The `0.1` language feature set is frozen; post-0.1 ideas are tracked in [`docs/post-0.1-features.md`](post-0.1-features.md).
 
 ---
 
 ## Planned for 1.0
 
-- [ ] **Cross-Platform CI Matrix**: Automated build + `make bootstrap` + `make test` on macOS (arm64), Linux (x64/arm64, glibc + optional `--static` musl), and Windows (x64).
+- [ ] **Cross-Platform CI Matrix**: Automated build + `cmake --build build --target bootstrap` + `cmake --build build --target test` on macOS (arm64), Linux (x64/arm64, glibc + optional `--static` musl), and Windows (x64).
 - [ ] **Expanded Fuzzing & Stress Testing**: Multi-threaded GC stress tests and deeper generics/slice/optional fuzzing.
-- [ ] **Language & Stdlib Freeze**: Documented stability guarantees for syntax, semantics, C FFI ABI, and `std/*` APIs.
+- [ ] **Language & Stdlib Stability Guarantees**: Documented stability guarantees for syntax, semantics, C FFI ABI, and `std/*` APIs (building on the `0.1` freeze).
 - [ ] **Package Management**: Lightweight dependency resolution (path/git/registry) integrated into `std/build.she`.
-- [ ] **Interactive Docs & Language Guide**: Complete Language Tour & Cookbook alongside the API Reference (`shec doc` + hosted web docs).
+- [ ] **Interactive Docs & Language Guide**: Complete Language Tour & Cookbook alongside the API Reference (`cmake --build build --target docs` + hosted web docs).
 - [ ] **WebAssembly & Emscripten Target (`--target=emscripten` / WASI)**: 32-bit/64-bit Wasm LLVM codegen, Wasm-safe GC root scanning, and browser builds (including Raylib/WebGL demos and an in-browser playground).
 - [ ] **Official Release Binaries**: Prebuilt `shec`, `she-lsp`, and `libshe_runtime` archives for macOS, Linux, and Windows.

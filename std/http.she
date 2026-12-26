@@ -507,12 +507,14 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
                     db := v.byte_at(di);
                     if db < 48 or db > 57 { is_digits = false; break; }
                 }
-                if is_digits {
-                    cl := Int::parse(v) catch 0;
-                    if cl >= 0 and cl <= 67108864 {
-                        content_len = cl;
-                    }
+                if !is_digits {
+                    return "";
                 }
+                cl := Int::parse(v) catch { return ""; };
+                if cl < 0 or cl > 67108864 {
+                    return "";
+                }
+                content_len = cl;
             }
             if k == "transfer-encoding" and v.to_lower().contains("chunked") {
                 is_chunked = true;
@@ -520,7 +522,11 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
         }
     }
 
-    if content_len >= 0 {
+    if is_chunked and content_len >= 0 {
+        return "";
+    }
+
+    if content_len >= 0 and !is_chunked {
         need := body_start + content_len;
         while buf.length() < need {
             chunk := http_io_read(fd, is_tls, 4096);
@@ -565,6 +571,7 @@ private fn http_hex_to_int(s: String) Int {
     if semi >= 0 {
         clean = clean.slice(0, semi).trim();
     }
+    if clean.length() == 0 { return -1; }
     val := 0;
     for i in 0..clean.length() {
         c := clean.byte_at(i);
@@ -576,7 +583,10 @@ private fn http_hex_to_int(s: String) Int {
         } else if c >= 65 and c <= 70 {
             d = c - 55;
         } else {
-            break;
+            return -1;
+        }
+        if val > (67108864 - d) / 16 {
+            return -1;
         }
         val = val * 16 + d;
     }
@@ -593,9 +603,12 @@ private fn http_decode_chunked(raw: String) String {
         if crlf_idx < 0 { break; }
         sz := http_hex_to_int(raw.slice(pos, crlf_idx));
         pos = crlf_idx + 2;
-        if sz <= 0 { break; }
+        if sz <= 0 or sz > 67108864 { break; }
+        if sz > n - pos {
+            parts.append(raw.slice(pos, n));
+            break;
+        }
         end := pos + sz;
-        if end > n { end = n; }
         parts.append(raw.slice(pos, end));
         pos = end + 2;
     }

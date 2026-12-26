@@ -96,7 +96,7 @@ Only four functions are globally available without an import:
 | `exit` | `fn exit(code: Int) Void` | Terminates the process immediately with exit status `code`. |
 | `assert` | `fn assert(cond: Bool, msg?: String) Void` | Checks `cond` at runtime; prints `file:line` and optional `msg` to stderr and exits with code 1 on failure. |
 
-See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`cmake --build build --target docs` to regenerate), and [`docs/roadmap.md`](docs/roadmap.md).
+See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`cmake --build build --target docs` to regenerate), [`docs/roadmap.md`](docs/roadmap.md), and [`docs/post-0.1-features.md`](docs/post-0.1-features.md) (`0.1` is feature-frozen).
 
 | Module | Contents |
 | --- | --- |
@@ -199,7 +199,7 @@ std/         Standard library
 lsp/         Self-hosted LSP server (she_lsp.she + lsp_io.c)
 vscode-she/  VS Code / Antigravity extension
 tools/       docgen.she API documentation generator
-docs/        Language Book (docs/book/), generated API docs (docs/api/), and roadmap.md
+docs/        Language Book (docs/book/), generated API docs (docs/api/), roadmap.md, and post-0.1-features.md
 examples/    Example programs
 test/        Compiler and stdlib test suite (run_tests.sh)
 ```
