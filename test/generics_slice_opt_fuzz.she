@@ -1,0 +1,116 @@
+import "std/error.she";
+import "std/str.she";
+
+Summarizable :: interface {
+    fn score(self) Int;
+}
+
+Metric :: struct {
+    name: String,
+    val: Int,
+}
+
+fn Metric::score(self: Metric) Int {
+    return self.val;
+}
+
+OptChain :: struct {
+    label: String,
+    child: ?OptChain,
+    weight: ?Int,
+}
+
+Holder[T: Summarizable] :: struct {
+    items: [T],
+    fallback: ?T,
+    counter: Ref[Int],
+}
+
+OptMetricRes :: union {
+    OkVal: ?Metric,
+    NoneVal,
+}
+
+fn slice_map_sum[T: Summarizable](sl: Slice[T], f: fn(Int) Int) Int {
+    total := 0;
+    for i in 0..sl.length() {
+        total += f(sl[i].score());
+    }
+    return total;
+}
+
+fn slice_find_opt[T: Summarizable](sl: Slice[T], min_score: Int) ?T {
+    for i in 0..sl.length() {
+        if sl[i].score() >= min_score {
+            return sl[i];
+        }
+    }
+    return null;
+}
+
+fn parse_and_scale(sl: Slice[Int], idx: Int, scale: Int) Int ! Error {
+    if idx < 0 or idx >= sl.length() {
+        return Error::new("index out of range");
+    }
+    return sl[idx] * scale;
+}
+
+fn chain_weight(c: ?OptChain) Int {
+    return c?.child?.weight ?? -1;
+}
+
+fn main() {
+    // 1. Generic Holder with Slice[Metric], Ref[Int], and ?Metric
+    metrics := [
+        Metric{ .name = "a", .val = 10 },
+        Metric{ .name = "b", .val = 25 },
+        Metric{ .name = "c", .val = 40 },
+        Metric{ .name = "d", .val = 5 },
+    ];
+    h: Holder[Metric] = {
+        .items = metrics,
+        .fallback = Metric{ .name = "fb", .val = 99 },
+        .counter = Ref::new(0),
+    };
+
+    // Mutate through sub-slice + generic closure over Slice[T]
+    sub := h.items.view(1, 3);
+    sub[0].val += 5; // b becomes 30
+    s1 := slice_map_sum[Metric](sub, fn(x: Int) Int {
+        h.counter.val += 1;
+        return x * 2;
+    });
+    println("slice_sum:", s1, h.counter.val);
+
+    // 2. Optional find on Slice[T] + ?? fallback + generic union
+    all_sl := h.items.as_slice();
+    head_sl := h.items.view(0, 2);
+    found := slice_find_opt[Metric](all_sl, 35) ?? h.fallback ?? Metric{ .name = "z", .val = 0 };
+    miss := slice_find_opt[Metric](head_sl, 100);
+    wrapped: OptMetricRes = if miss != null {
+        OptMetricRes::OkVal(miss)
+    } else {
+        OptMetricRes::NoneVal
+    };
+    w_score := match wrapped {
+        OkVal(om) => om?.score() ?? -1,
+        NoneVal => -2,
+    };
+    println("opt:", found.name, found.score(), w_score);
+
+    // 3. Chained ?. + ?? on nested optional structs
+    c1: OptChain = {
+        .label = "root",
+        .child = OptChain{ .label = "leaf", .child = null, .weight = 77 },
+        .weight = 1,
+    };
+    c2: OptChain = { .label = "solo", .child = null, .weight = 2 };
+    println("chain:", chain_weight(c1), chain_weight(c2), chain_weight(null));
+
+    // 4. Error union + Slice[Int] + try/catch
+    nums := [2, 4, 6, 8];
+    nsl := nums.view(1, 4); // [4, 6, 8]
+    ok_v := parse_and_scale(nsl, 2, 3) catch -1;
+    err_v := parse_and_scale(nsl, 9, 3) catch -99;
+    println("err:", ok_v, err_v);
+}

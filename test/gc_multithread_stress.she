@@ -1,0 +1,96 @@
+import "std/task.she";
+import "std/gc.she";
+import "std/str.she";
+import "std/fmt.she";
+import "std/map.she";
+
+GcTreeNode :: struct {
+    id: Int,
+    tag: String,
+    nums: [Int],
+    next: ?GcTreeNode,
+}
+
+fn make_chain(seed: Int, depth: Int) GcTreeNode {
+    cur: ?GcTreeNode = null;
+    for d in 0..depth {
+        node := GcTreeNode{
+            .id = seed * 100 + d,
+            .tag = Fmt::sprintf("t_%d_%d", seed, d),
+            .nums = [seed, d, seed + d],
+            .next = cur,
+        };
+        cur = node;
+    }
+    if head := cur {
+        return head;
+    }
+    return GcTreeNode{ .id = 0, .tag = "empty", .nums = [], .next = null };
+}
+
+fn sum_chain(head: GcTreeNode) Int {
+    total := 0;
+    cur: ?GcTreeNode = head;
+    while node := cur {
+        total += node.id;
+        for x in node.nums {
+            total += x;
+        }
+        if node.tag.length() > 0 {
+            total += 1;
+        }
+        cur = node.next;
+    }
+    return total;
+}
+
+fn main() {
+    total_checksum := AtomicInt::new(0);
+    gc_triggers := AtomicInt::new(0);
+
+    // 8 worker threads churning structs, lists, maps, Refs, Slices, and Strings
+    // while triggering concurrent Gc::collect() safepoints.
+    Thread::parallel_for(8, 8, fn(tid: Int, _end: Int) {
+        retained: [GcTreeNode] = [];
+        for k in 0..8 {
+            retained.append(make_chain(tid * 10 + k, 4));
+        }
+
+        // Heavy transient allocation + Ref/Slice/Map churn
+        m := Map::new[String, [Int]]();
+        for iter in 0..400 {
+            box := Ref::new(iter + tid);
+            arr := [iter, iter + 1, iter + 2, box.val];
+            sl := arr[1..3];
+            sl[0] = sl[0] + 10;
+
+            sb := StringBuilder::new();
+            sb.push("k_");
+            sb.push(String::from_int(iter % 16));
+            key := sb.to_string();
+            m.set(key, [sl[0], sl[1]]);
+
+            // Allocate and drop transient chains
+            tmp := make_chain(iter, 3);
+            if tmp.id >= 0 and iter % 80 == 0 {
+                Gc::collect();
+                gc_triggers.add(1);
+            }
+        }
+
+        // Verify all retained roots & map entries survived GC intact
+        local_sum := 0;
+        for chain in retained {
+            local_sum += sum_chain(chain);
+        }
+        if v := m.get("k_0") {
+            if v.length() == 2 {
+                local_sum += 1;
+            }
+        }
+        total_checksum.add(local_sum);
+    });
+
+    println("checksum:", total_checksum.get());
+    println("gc_ok:", gc_triggers.get() >= 40);
+}

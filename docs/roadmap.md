@@ -29,7 +29,7 @@ This roadmap tracks what is already built and the remaining milestones on the pa
 ## Planned for 1.0
 
 - [x] **Cross-Platform CI Matrix**: Automated build + `cmake --build build --target bootstrap` + `cmake --build build --target test` on macOS, Linux (x64 glibc + `--static` musl), and Windows (x64).
-- [ ] **Expanded Fuzzing & Stress Testing**: Multi-threaded GC stress tests and deeper generics/slice/optional fuzzing.
+- [x] **Expanded Fuzzing & Stress Testing**: Multi-threaded GC stress tests (`test/gc_multithread_stress.she`, `test/conc_78_gc_under_threads.she`) and deeper generics/slice/optional fuzzing (`test/generics_slice_opt_fuzz.she`, `test/n7_core_features_fuzz.she`).
 - [ ] **Language & Stdlib Stability Guarantees**: Documented stability guarantees for syntax, semantics, C FFI ABI, and `std/*` APIs (building on the `0.1` freeze).
 - [ ] **Package Management**: Lightweight dependency resolution (path/git/registry) integrated into `std/build.she`.
 - [ ] **Interactive Docs & Language Guide**: Complete Language Tour & Cookbook alongside the API Reference (`cmake --build build --target docs` + hosted web docs).
