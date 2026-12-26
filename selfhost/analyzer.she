@@ -175,13 +175,21 @@ fn an_error_node(nid: Int, msg: String, label: String, help: String) {
     an_had_error = true;
     if an_err_count < 15 {
         an_err_count = an_err_count + 1;
+        eff_help := help;
+        if mexp := ct_macro_expansions.get(nid) {
+            if eff_help == "" {
+                eff_help = mexp;
+            } else {
+                eff_help = eff_help + " (" + mexp + ")";
+            }
+        }
         if nid >= 0 and nid < ast_nodes.length() {
             nd := ast_nodes[nid];
             f := nd.file;
             if f == "" { f = an_cur_file; }
-            diag_emit("error", msg, f, nd.line, nd.col, nd.span_len, label, help);
+            diag_emit("error", msg, f, nd.line, nd.col, nd.span_len, label, eff_help);
         } else {
-            diag_emit("error", msg, an_cur_file, 1, 1, 1, label, help);
+            diag_emit("error", msg, an_cur_file, 1, 1, 1, label, eff_help);
         }
     }
 }
@@ -240,7 +248,15 @@ fn an_error_2(nid: Int, msg: String, label: String, note_msg: String, note_nid: 
             ncol = nnd.col;
             nslen = nnd.span_len;
         }
-        diag_emit_2("error", msg, f, ln, col, slen, label, note_msg, nf, nln, ncol, nslen, help);
+        eff_help := help;
+        if mexp := ct_macro_expansions.get(nid) {
+            if eff_help == "" {
+                eff_help = mexp;
+            } else {
+                eff_help = eff_help + " (" + mexp + ")";
+            }
+        }
+        diag_emit_2("error", msg, f, ln, col, slen, label, note_msg, nf, nln, ncol, nslen, eff_help);
     }
 }
 
@@ -6098,6 +6114,7 @@ fn check_all_value_cycles(start_sid: Int) {
 
 fn sync_ct_type_infos() {
     ct_type_infos = Map::new[String, CtTypeInfo]();
+    ct_macro_expansions = Map::new[Int, String]();
     for st in structs {
         kind := "struct";
         if st.is_cstruct { kind = "cstruct"; }
@@ -6194,6 +6211,7 @@ fn analyze_modules(progs: [Int]) {
     an_had_error = false;
     ct_macro_fns = Map::new[String, Int]();
     ct_type_infos = Map::new[String, CtTypeInfo]();
+    ct_macro_expansions = Map::new[Int, String]();
     ct_had_error = false;
     an_cur_ret_ty = TY_VOID;
     an_loop_depth = 0;

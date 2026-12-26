@@ -1,0 +1,12 @@
+Row :: struct {
+    name: String,
+}
+
+macro fn bad_set(obj: Expr) Stmt {
+    return Ast::assign(Ast::member(obj, "name"), Ast::int(0));
+}
+
+fn main() {
+    r: Row = { .name = "ok" };
+    #bad_set(r);
+}

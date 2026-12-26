@@ -37,6 +37,7 @@ CtTypeInfo :: struct {
 }
 
 public ct_type_infos := Map::new[String, CtTypeInfo]();
+public ct_macro_expansions := Map::new[Int, String]();
 
 CtEnv :: struct {
     vars: [Map[String, CtVal]],
@@ -1638,13 +1639,27 @@ fn ct_expand_directive(nid: Int) Int {
                     avals.append(ct_eval_expr(c, arg_env));
                 }
             }
+            start_ast_len := ast_nodes.length();
             res := ct_exec_fn(fn_nid, avals, nid);
             expanded := ct_ast_node_to_expr(res, line);
+            exp_str := ct_ast_to_str(expanded);
             if ct_emit_macros {
                 f := node.file;
                 if f == "" { f = ct_cur_file; }
                 println("// macro #" + dname + " at " + f + ":" + String::from_int(node.line) + ":" + String::from_int(node.col));
-                println(ct_ast_to_str(expanded));
+                println(exp_str);
+            }
+            exp_note := exp_str;
+            if String::length(exp_note) > 200 {
+                exp_note = String::slice(exp_note, 0, 200) + "...";
+            }
+            macro_msg := "in macro #" + dname + " expanded to: " + exp_note;
+            for idx in start_ast_len..ast_nodes.length() {
+                ast_nodes[idx].line = node.line;
+                ast_nodes[idx].col = node.col;
+                ast_nodes[idx].span_len = node.span_len;
+                if node.file != "" { ast_nodes[idx].file = node.file; }
+                ct_macro_expansions.set(idx, macro_msg);
             }
             return expanded;
         }
