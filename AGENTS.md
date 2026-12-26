@@ -115,7 +115,23 @@ Compare all results against the prior release baseline and flag/investigate any 
 
 ---
 
-## 5. Repository Map
+## 5. Fuzz & Security Testing (On-Demand & Minor Releases Only)
+
+> Run on-demand or before cutting a new minor release (e.g., `0.1`, `0.2`), rather than on every commit.
+
+1. **Combinatorial Feature Interaction Fuzzing ($n$ choose $k$)**:
+   - Systematically test $\binom{n}{k}$ combinations of orthogonal language features together (e.g., generics + bounds, interfaces, `distinct`, `const`, `?T`/`?.`/`??`, `T ! E`/`try`/`catch`, `Ref[T]`, `Slice[T]`, `[T; N]`, closures, `defer`, `match` guards/ranges, `for` loops, compound assignments) to catch parser, analyzer, and LLVM codegen edge cases (`test/*_interactions.she`, `test/n7_core_features_fuzz.she`).
+2. **Type-System & Human-Error Fuzzing (Crucial)**:
+   - Fuzz realistic, human-like mistakes — wrong argument counts/types, unsatisfied interface bounds, mutating `const` bindings, unhandled `?T` or `T ! E`, invalid `Slice`/`Ref` conversions, bad `match` exhaustiveness, and broken syntax.
+   - Verify `shec` and `she-lsp` **never crash, hang, or emit invalid LLVM IR**, and always produce clean, accurate diagnostics (exact caret span, `note:`, and `help:`).
+3. **Malformed-Input & Lexer/Parser/LSP Fuzzing**:
+   - Feed mutated/corrupted `.she` inputs (unclosed blocks/strings/comments, deep nesting, invalid UTF-8, oversized literals, truncated files) into `shec`, `shec fmt`, and `she-lsp` to confirm graceful recovery without crashes, infinite loops, or OOMs.
+4. **Runtime & Stdlib Security Fuzzing**:
+   - Fuzz `runtime/she_runtime.c` and untrusted-input modules (`std/json.she`, `std/regex.she`, `std/http.she`, `std/path.she`, `std/str.she`) for bounds safety, integer overflows, path traversal, and GC/memory safety (compile runtime with `-fsanitize=address,undefined` when investigating C-level issues).
+
+---
+
+## 6. Repository Map
 
 | Path | Purpose |
 | --- | --- |
