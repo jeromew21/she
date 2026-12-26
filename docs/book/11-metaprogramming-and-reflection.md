@@ -163,6 +163,7 @@ Declarations (structs, struct fields, functions) may carry compile-time metadata
 | `@[link_name = "sym"]` | `extern fn` | Binds the declaration to external C symbol `sym`. |
 | `@[unsafe]` | `fn` | Suppresses raw-pointer (`Ptr[T]`) safety warnings inside the function body. |
 | `@[arithmetic]` | `distinct` | Opts a numeric `distinct` type into same-type arithmetic, ordering, and bitwise operators. |
+| `@[default]` | `struct`, `cstruct` | Synthesizes zero/empty defaults for fields without an explicit `= ...` default (`0`, `false`, `""`, `null`, `[]`, tuples, arrays, and `@[default]` structs); fails at compile time if any field lacks a well-defined default. |
 
 User-defined attributes (such as `@[json]`, `@[json = "alias"]`, `@[json_skip]`, `@[serde]`, `@[serde_skip]`, `@[secret]`, `@[debug_skip]`, `@[required]`, `@[env = "PORT"]`) are preserved in reflection metadata and inspected by the compiler and standard library.
 

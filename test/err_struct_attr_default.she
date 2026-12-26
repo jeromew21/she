@@ -1,0 +1,13 @@
+Kind :: union {
+    A,
+    B: Int,
+}
+
+@[default]
+Bad :: struct {
+    kind: Kind,
+}
+
+fn main() {
+    b: Bad = {};
+}

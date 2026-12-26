@@ -1,0 +1,39 @@
+@[default]
+Inner :: struct {
+    x: Int,
+    tag: String = "init",
+}
+
+@[default]
+Row :: struct {
+    name: String,
+    count: Int,
+    score: Double,
+    active: Bool,
+    note: ?String,
+    items: [Int],
+    pair: (Int, String),
+    fixed: [Int; 3],
+    inner: Inner,
+    explicit: Int = 99,
+}
+
+@[default]
+Box[T] :: struct {
+    val: T,
+}
+
+fn main() {
+    r: Row = {};
+    println(r.name == "");
+    println(r.count, r.score, r.active);
+    println(r.note == null);
+    println(r.items.length());
+    println(r.pair.0, r.pair.1 == "");
+    println(r.fixed[0], r.fixed[1], r.fixed[2]);
+    println(r.inner.x, r.inner.tag);
+    println(r.explicit);
+
+    b: Box[String] = {};
+    println(b.val == "");
+}
