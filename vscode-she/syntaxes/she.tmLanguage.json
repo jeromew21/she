@@ -88,14 +88,44 @@
         }
       ]
     },
+    "union-bracket-type": {
+      "begin": "\\[",
+      "end": "\\]",
+      "patterns": [
+        { "include": "#union-bracket-type" },
+        { "include": "#union-payload" },
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#keywords" },
+        { "include": "#types" },
+        { "include": "#numbers" },
+        { "include": "#operators" }
+      ]
+    },
     "union-payload": {
       "begin": "\\(",
       "end": "\\)",
       "patterns": [
         { "include": "#union-payload" },
+        { "include": "#union-bracket-type" },
         { "include": "#comments" },
         { "include": "#strings" },
         { "include": "#directives" },
+        { "include": "#keywords" },
+        { "include": "#types" },
+        { "include": "#numbers" },
+        { "include": "#operators" }
+      ]
+    },
+    "union-type": {
+      "begin": ":",
+      "end": "(?=,|\\})",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#directives" },
+        { "include": "#union-payload" },
+        { "include": "#union-bracket-type" },
         { "include": "#keywords" },
         { "include": "#types" },
         { "include": "#numbers" },
@@ -112,6 +142,7 @@
         { "include": "#comments" },
         { "include": "#strings" },
         { "include": "#directives" },
+        { "include": "#union-type" },
         { "include": "#union-payload" },
         { "include": "#numbers" },
         { "include": "#operators" },
