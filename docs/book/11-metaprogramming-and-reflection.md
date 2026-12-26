@@ -165,8 +165,10 @@ Declarations (structs, struct fields, functions) may carry compile-time metadata
 | `@[unsafe]` | `fn` | Suppresses raw-pointer (`Ptr[T]`) safety warnings inside the function body. |
 | `@[arithmetic]` | `distinct` | Opts a numeric `distinct` type into same-type arithmetic, ordering, and bitwise operators. |
 | `@[default]` | `struct`, `cstruct` | Synthesizes zero/empty defaults for fields without an explicit `= ...` default (`0`, `false`, `""`, `null`, `[]`, tuples, arrays, and `@[default]` structs); fails at compile time if any field lacks a well-defined default. |
+| `@[secret]` | `struct` / `cstruct` field | Keeps the field in debug formatting (`println`, `Fmt::debug`, `%v`), but redacts its value to `<redacted>`. |
+| `@[debug_skip]` | `struct` / `cstruct` field | Omits the field completely from debug formatting (`println`, `Fmt::debug`, `%v`). |
 
-User-defined attributes (such as `@[json]`, `@[json = "alias"]`, `@[json_skip]`, `@[serde]`, `@[serde_skip]`, `@[secret]`, `@[debug_skip]`, `@[required]`, `@[env = "PORT"]`) are preserved in reflection metadata and inspected by the compiler and standard library.
+User-defined attributes (such as `@[json]`, `@[json = "alias"]`, `@[json_skip]`, `@[serde]`, `@[serde_skip]`, `@[required]`, `@[env = "PORT"]`) are preserved in reflection metadata and inspected by the compiler and standard library.
 
 ## 11.4 Reflection (`std/reflect.she`) and Universal Debug Formatting
 
@@ -177,7 +179,10 @@ User-defined attributes (such as `@[json]`, `@[json = "alias"]`, `@[json_skip]`,
 - `Reflect::elem_type[T]()` returns the inner/element type name for container, wrapper, and `distinct` types; `Reflect::array_len[T]()` returns `N` for `[T; N]`.
 - `Reflect::get_*` and `Reflect::set_*` read and write typed struct fields by field index.
 - `Reflect::enum_name(e)` and `Reflect::enum_variants[E]()` inspect enum values and variant lists.
-- `Reflect::debug_str(val)` / `Reflect::pretty_str(val)` (also exposed as `Fmt::debug(val)` / `Fmt::pretty(val)`, `%v` / `%#v`, and `print` / `println`) format any value in `she` syntax with zero opt-in, redacting `@[secret]` fields to `<redacted>` and omitting `@[debug_skip]` fields.
+- `Reflect::debug_str(val)` / `Reflect::pretty_str(val)` (also exposed as `Fmt::debug(val)` / `Fmt::pretty(val)`, `%v` / `%#v`, and `print` / `println`) format any value in `she` syntax with zero opt-in:
+  - `@[secret]` keeps the field name visible and redacts its value to `<redacted>` (ideal for tokens, passwords, and API keys).
+  - `@[debug_skip]` omits the field completely from debug output (ideal for large buffers or noisy internal state).
+  - Cyclic references are guarded automatically (`<cycle>`).
 
 ```she
 import "std/reflect.she";
@@ -190,6 +195,8 @@ Config :: struct {
     host: String = "localhost",
     @[secret]
     secret: String = "hidden",
+    @[debug_skip]
+    internal_cache: [Int] = [1, 2, 3],
 }
 
 Role :: enum { Admin, Member, Guest }
@@ -202,6 +209,7 @@ fn main() {
     println(Reflect::enum_name(Role::Admin)); // "Admin"
     println(Reflect::enum_variants[Role]());  // ["Admin", "Member", "Guest"]
     println(Config{.port = 3000});            // Config { .port = 3000, .host = "localhost", .secret = <redacted> }
+    Fmt::printf("%#v\n", Config{.port = 3000}); // pretty multi-line debug format
 }
 ```
 
