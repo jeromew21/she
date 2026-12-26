@@ -20,7 +20,7 @@ Non-boolean expressions such as `if n { ... }` or `if opt { ... }` are compile-t
 
 ### `if` as an Expression
 
-`if` may also be used as an expression when an `else` branch is provided and both branches produce compatible types (or diverge via `return`/`break`/`continue`/`exit`). The last expression in each block (without a trailing `;`) is its value:
+`if` may also be used as an expression when an `else` branch is provided and all branches produce compatible types (or diverge via `return`/`break`/`continue`/`exit`). The last expression in each block (without a trailing `;`) is its value:
 
 ```she
 label := if n < 0 { "negative" } else if n == 0 { "zero" } else { "positive" };

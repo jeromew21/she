@@ -1,0 +1,62 @@
+import "std/list.she";
+import "std/str.she";
+
+fn test_return_unwind(log: [String]) Int {
+    defer log.append("fn_defer_1");
+    outer: for i in 0..3 {
+        defer log.append("outer_" + String::from_int(i));
+        for j in 0..3 {
+            defer log.append("inner_" + String::from_int(i) + "_" + String::from_int(j));
+            if i == 1 and j == 1 {
+                return 99;
+            }
+        }
+    }
+    return 0;
+}
+
+fn main() {
+    log: [String] = [];
+
+    // 1. Labeled continue + labeled break across nested for/while with LIFO defers
+    outer: for i in 0..3 {
+        defer log.append("o_end_" + String::from_int(i));
+        k := 0;
+        while k < 3 {
+            defer log.append("w_" + String::from_int(i) + "_" + String::from_int(k));
+            k += 1;
+            if i == 0 and k == 2 {
+                continue outer;
+            }
+            if i == 2 and k == 1 {
+                break outer;
+            }
+        }
+    }
+    println(log.join(","));
+
+    // 2. Return from deeply nested labeled loops unwinds inner, outer, and fn defers in LIFO order
+    rlog: [String] = [];
+    ret := test_return_unwind(rlog);
+    println(ret, rlog.join(","));
+
+    // 3. Labeled break/continue inside match & if-expr with defers
+    mlog: [String] = [];
+    top: for i in 0..4 {
+        defer mlog.append("top_" + String::from_int(i));
+        x := if i == 0 {
+            defer mlog.append("arm0");
+            10
+        } else if i == 1 {
+            defer mlog.append("arm1_cont");
+            continue top;
+        } else if i == 2 {
+            defer mlog.append("arm2_brk");
+            break top;
+        } else {
+            0
+        };
+        mlog.append("val_" + String::from_int(x));
+    }
+    println(mlog.join(","));
+}
