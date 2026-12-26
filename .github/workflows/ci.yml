@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (arm64)
+            os: macos-14
+            cmake_args: ""
+          - name: Linux (x64, clang)
+            os: ubuntu-24.04
+            cmake_args: "-DCMAKE_C_COMPILER=clang"
+          - name: Windows (x64, Ninja + clang)
+            os: windows-latest
+            cmake_args: "-G Ninja -DCMAKE_C_COMPILER=clang"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libssl-dev
+
+      - name: Setup Windows toolchain
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Ninja on Windows
+        if: runner.os == 'Windows'
+        run: choco install ninja -y
+
+      - name: Configure CMake
+        run: cmake -B build ${{ matrix.cmake_args }}
+
+      - name: Build shec and she-lsp
+        run: cmake --build build
+
+      - name: Verify Stage 2 == Stage 3 bootstrap
+        run: cmake --build build --target bootstrap
+
+      - name: Check shec --version
+        shell: bash
+        run: ./build/shec --version
+
+      - name: Run test suite
+        shell: bash
+        run: cmake --build build --target test
+
+      - name: Check docs are up to date (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cmake --build build --target docs
+          git diff --exit-code docs/api/
+
+      - name: ASan/UBSan security smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ./build/shec build test/sec_regex_http_path_test.she -o /tmp/sec_reg --emit-ll
+          clang -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -Iruntime /tmp/sec_reg.ll runtime/she_runtime.c -lm -lpthread -o /tmp/sec_reg_asan
+          /tmp/sec_reg_asan

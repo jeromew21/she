@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-artifacts:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            os: macos-14
+            cmake_args: ""
+            ext: ""
+            archive: tar.gz
+          - target: linux-x64
+            os: ubuntu-24.04
+            cmake_args: "-DCMAKE_C_COMPILER=clang"
+            ext: ""
+            archive: tar.gz
+          - target: windows-x64
+            os: windows-latest
+            cmake_args: "-G Ninja -DCMAKE_C_COMPILER=clang"
+            ext: ".exe"
+            archive: zip
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libssl-dev
+
+      - name: Setup Windows toolchain
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Ninja on Windows
+        if: runner.os == 'Windows'
+        run: choco install ninja -y
+
+      - name: Configure and build
+        run: |
+          cmake -B build ${{ matrix.cmake_args }}
+          cmake --build build
+          cmake --build build --target bootstrap
+
+      - name: Run test suite
+        shell: bash
+        run: cmake --build build --target test
+
+      - name: Package release archive
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG="she-${TAG}-${{ matrix.target }}"
+          mkdir -p "dist/${PKG}/bin" "dist/${PKG}/lib/she" "dist/${PKG}/docs"
+          cp "build/shec${{ matrix.ext }}" "dist/${PKG}/bin/"
+          cp "build/she-lsp${{ matrix.ext }}" "dist/${PKG}/bin/"
+          if [ -f build/libshe_runtime.a ]; then
+            cp build/libshe_runtime.a "dist/${PKG}/lib/she/"
+          elif [ -f build/she_runtime.lib ]; then
+            cp build/she_runtime.lib "dist/${PKG}/lib/she/"
+          fi
+          cp -r std "dist/${PKG}/lib/she/std"
+          cp -r docs/api "dist/${PKG}/docs/api"
+          cp -r docs/book "dist/${PKG}/docs/book"
+          cp README.md "dist/${PKG}/"
+          if [ "${{ matrix.archive }}" = "tar.gz" ]; then
+            tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+          else
+            (cd dist && 7z a -tzip "${PKG}.zip" "${PKG}")
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: she-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+
+  publish-release:
+    needs: build-artifacts
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd artifacts
+          sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/*.tar.gz
+            artifacts/*.zip
+            artifacts/SHA256SUMS.txt
