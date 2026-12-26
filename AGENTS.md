@@ -11,7 +11,7 @@ This file defines the design philosophy, build conventions, and maintenance chec
   - Value semantics for `struct` and `[T; N]`, explicit heap indirection (`Ref[T]`), zero-copy mutable views (`Slice[T]`), and explicit unsafe FFI (`cstruct`, `Ptr[T]`, `@[unsafe]`).
   - Explicit error handling (`?T`, `T ! E`, `try`, `catch`, `??`, `?.`) — no hidden exceptions.
 - **Friendly, actionable diagnostics.** Every compiler error should point to the exact span with a clear message, a secondary `note:` span when another declaration is involved, and a concrete `help:` suggestion for common misuse.
-- **0.1 Feature Freeze.** The `0.1` language feature set is frozen. Focus on correctness, compiler/runtime stability, diagnostics, tooling, stdlib quality, and docs. Do not add new language syntax or features unless explicitly asked; record future ideas in `docs/post-0.1-features.md`.
+- **0.1 Feature Freeze.** The `0.1` language feature set is frozen. Focus on correctness, compiler/runtime stability, diagnostics, tooling, stdlib quality, and docs. Do not add new language syntax or features unless explicitly asked.
 
 ### Features Not to Suggest
 - **String interpolation / format strings** (e.g., `f"..."`, `"${x}"`) — intentionally excluded as noisy/ugly. Use `Fmt::sprintf` (`std/fmt.she`), `StringBuilder`, or explicit `+` concatenation.
@@ -142,6 +142,6 @@ Compare all results against the prior release baseline and flag/investigate any 
 | `std/` | Standard library modules |
 | `lsp/` | Language server (`she_lsp.she`, `lsp_io.c`) built to `build/she-lsp` |
 | `test/` | Regression tests (`run_tests.sh`) and fuzzers |
-| `docs/` | Language Book (`docs/book/`), generated API docs (`docs/api/`), `roadmap.md`, `post-0.1-features.md` |
+| `docs/` | Language Book (`docs/book/`), generated API docs (`docs/api/`), `roadmap.md`, `stability.md` |
 | `tools/` | Documentation generator (`docgen.she`) and helper tooling |
 | `vscode-she/` | VS Code extension and TextMate grammar |
