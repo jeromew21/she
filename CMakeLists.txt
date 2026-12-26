@@ -4,6 +4,10 @@ project(she C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
+if(WIN32)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+endif()
+
 if(MSVC AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR
         "Bootstrapping she requires Clang to compile bootstrap/shec.ll. "

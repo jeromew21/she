@@ -22,7 +22,7 @@ jobs:
             cmake_args: "-DCMAKE_C_COMPILER=clang"
           - name: Windows (x64, Ninja + clang)
             os: windows-latest
-            cmake_args: "-G Ninja -DCMAKE_C_COMPILER=clang"
+            cmake_args: "-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang"
 
     steps:
       - name: Checkout

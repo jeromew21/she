@@ -28,7 +28,7 @@ jobs:
             archive: tar.gz
           - target: windows-x64
             os: windows-latest
-            cmake_args: "-G Ninja -DCMAKE_C_COMPILER=clang"
+            cmake_args: "-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang"
             ext: ".exe"
             archive: zip
 
