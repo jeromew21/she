@@ -517,10 +517,6 @@ fn emit_default_val(tid: Int) String {
     return ll_zero(tid);
 }
 
-fn hex_digit(v: Int) String {
-    return HEX_DIGITS[v];
-}
-
 fn escape_llvm_str(s: String) String {
     n := s.length();
     first_esc := -1;
@@ -7603,10 +7599,6 @@ fn emit_register_global_roots(ptr_expr: String, tid: Int) {
         }
         return;
     }
-}
-
-fn generate_llvm_ir(progs: [Int]) String {
-    return generate_llvm_ir_chunks(progs, 1)[0];
 }
 
 fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {

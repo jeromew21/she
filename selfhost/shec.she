@@ -93,10 +93,6 @@ fn path_dir(p: String) String {
     return p.slice(0, last);
 }
 
-fn is_loaded(p: String) Bool {
-    return loaded_map.has(p);
-}
-
 fn resolve_import_path(cur_file: String, imp: String) String {
     dir := path_dir(cur_file);
     cand := dir + "/" + imp;
@@ -122,26 +118,14 @@ fn resolve_import_path(cur_file: String, imp: String) String {
 }
 
 g_cur_parse_path := "";
-g_parsed_prog := -1;
-
 fn parse_src_helper(src: String) Int {
     toks := tokenize(src);
     return parse_program(toks, g_cur_parse_path);
 }
 
-fn set_parsed_prog_helper(v: Int) {
-    g_parsed_prog = v;
-}
-
-g_load_state := 0;
-fn set_load_state(v: Int) { g_load_state = v; }
-
 fn load_module_dfs(path: String) Bool {
-    st_opt := loaded_map.get(path);
-    if st_opt != null {
-        g_load_state = 0;
-        set_load_state?(st_opt);
-        if g_load_state == 1 {
+    if st := loaded_map.get(path) {
+        if st == 1 {
             println("[Error] Circular import detected: " + path);
             return false;
         }
