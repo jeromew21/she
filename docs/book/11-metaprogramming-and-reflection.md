@@ -170,7 +170,7 @@ Declarations (structs, struct fields, functions) may carry compile-time metadata
 
 User-defined attributes (such as `@[json]`, `@[json = "alias"]`, `@[json_skip]`, `@[serde]`, `@[serde_skip]`, `@[required]`, `@[env = "PORT"]`) are preserved in reflection metadata and inspected by the compiler and standard library.
 
-## 11.4 Reflection (`std/reflect.she`) and Universal Debug Formatting
+## 11.4 Reflection (`std/reflect.she`)
 
 `std/reflect.she` exposes compile-time type metadata across all `she` types:
 
@@ -179,10 +179,6 @@ User-defined attributes (such as `@[json]`, `@[json = "alias"]`, `@[json_skip]`,
 - `Reflect::elem_type[T]()` returns the inner/element type name for container, wrapper, and `distinct` types; `Reflect::array_len[T]()` returns `N` for `[T; N]`.
 - `Reflect::get_*` and `Reflect::set_*` read and write typed struct fields by field index.
 - `Reflect::enum_name(e)` and `Reflect::enum_variants[E]()` inspect enum values and variant lists.
-- `Reflect::debug_str(val)` / `Reflect::pretty_str(val)` (also exposed as `Fmt::debug(val)` / `Fmt::pretty(val)`, `%v` / `%#v`, and `print` / `println`) format any value in `she` syntax with zero opt-in:
-  - `@[secret]` keeps the field name visible and redacts its value to `<redacted>` (ideal for tokens, passwords, and API keys).
-  - `@[debug_skip]` omits the field completely from debug output (ideal for large buffers or noisy internal state).
-  - Cyclic references are guarded automatically (`<cycle>`).
 
 ```she
 import "std/reflect.she";
@@ -193,10 +189,6 @@ Config :: struct {
     port: Int = 8080,
     @[json]
     host: String = "localhost",
-    @[secret]
-    secret: String = "hidden",
-    @[debug_skip]
-    internal_cache: [Int] = [1, 2, 3],
 }
 
 Role :: enum { Admin, Member, Guest }
@@ -208,12 +200,46 @@ fn main() {
     }
     println(Reflect::enum_name(Role::Admin)); // "Admin"
     println(Reflect::enum_variants[Role]());  // ["Admin", "Member", "Guest"]
-    println(Config{.port = 3000});            // Config { .port = 3000, .host = "localhost", .secret = <redacted> }
-    Fmt::printf("%#v\n", Config{.port = 3000}); // pretty multi-line debug format
 }
 ```
 
-## 11.5 Opt-In JSON and Binary Serialization
+## 11.5 Universal Debug Formatting (`@[secret]`, `@[debug_skip]`)
+
+Every `she` value can be formatted in `she` syntax with zero opt-in via:
+
+- `print(val)` / `println(val)`
+- `Fmt::debug(val)` / `Fmt::pretty(val)` and `%v` / `%#v` in `Fmt::printf` / `Fmt::sprintf` (`std/fmt.she`)
+- `Reflect::debug_str(val)` / `Reflect::pretty_str(val)` (`std/reflect.she`)
+
+Field visibility and redaction are controlled per field:
+
+- **`@[secret]`**: Keeps the field name visible and redacts its value to `<redacted>` (ideal for tokens, passwords, and API keys).
+- **`@[debug_skip]`**: Omits the field completely from debug output (ideal for large buffers or noisy internal state).
+- **Cycle safety**: Cyclic references are detected and rendered as `<cycle>`.
+
+```she
+import "std/fmt.she";
+
+ApiClient :: struct {
+    endpoint: String,
+    @[secret]
+    api_key: String,
+    @[debug_skip]
+    internal_cache: [Int],
+}
+
+fn main() {
+    client := ApiClient{
+        .endpoint = "https://api.example.com",
+        .api_key = "sk-live-123",
+        .internal_cache = [1, 2, 3],
+    };
+    println(client);               // ApiClient { .endpoint = "https://api.example.com", .api_key = <redacted> }
+    Fmt::printf("%#v\n", client);  // pretty multi-line debug format
+}
+```
+
+## 11.6 Opt-In JSON and Binary Serialization
 
 Both `std/json.she` and `std/serde.she` follow the same **opt-in by default, opt-out with a struct attribute** convention:
 
