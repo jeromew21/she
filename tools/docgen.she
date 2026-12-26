@@ -1053,7 +1053,16 @@ function renderSymCard(m, it, showMod, isSelected) {
 
 function switchVersion(ver) {
   if (!ver || ver === DOCS_VERSION) return;
-  location.href = `../${encodeURIComponent(ver)}/index.html${location.hash}`;
+  const inVerDir = DOCS_VERSIONS.some(v => location.pathname.includes(`/${v}/`));
+  if (inVerDir) {
+    if (ver === DOCS_VERSIONS[0]) {
+      location.href = `../index.html${location.hash}`;
+    } else {
+      location.href = `../${encodeURIComponent(ver)}/index.html${location.hash}`;
+    }
+  } else {
+    location.href = `./${encodeURIComponent(ver)}/index.html${location.hash}`;
+  }
 }
 (function initVersionSelect() {
   const sel = document.getElementById("verSel");
