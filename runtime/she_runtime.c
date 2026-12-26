@@ -1,4 +1,7 @@
 #ifdef _WIN32
+#ifndef _CRT_RAND_S
+#define _CRT_RAND_S
+#endif
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -3110,9 +3113,9 @@ SheList *she_os_listdir(const SheString *path) {
     char *pattern = (char *)she_xmalloc(plen + 4);
     memcpy(pattern, path->data, plen);
     if (plen > 0 && (pattern[plen - 1] == '/' || pattern[plen - 1] == '\\')) {
-        strcpy(pattern + plen, "*");
+        memcpy(pattern + plen, "*", 2);
     } else {
-        strcpy(pattern + plen, "\\*");
+        memcpy(pattern + plen, "\\*", 3);
     }
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA(pattern, &fd);
