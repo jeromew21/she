@@ -1,6 +1,6 @@
 # `std/reflect.she`
 
-std/reflect.she - Compile-time reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting
+std/reflect.she - Compile-time & runtime reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting
 
 ```she
 import "std/reflect.she";
@@ -260,13 +260,23 @@ fn Reflect::field_name[T](idx: Int) String
 
 _Defined at [`std/reflect.she:153`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L153)_
 
+### `Reflect::field_names[T]`
+
+Returns all field names of struct/cstruct `T` in declaration order.
+
+```she
+fn Reflect::field_names[T]() [String]
+```
+
+_Defined at [`std/reflect.she:158`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L158)_
+
 ### `Reflect::field_type[T]`
 
 ```she
 fn Reflect::field_type[T](idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:157`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L157)_
+_Defined at [`std/reflect.she:169`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L169)_
 
 ### `Reflect::field_tag[T]`
 
@@ -274,7 +284,7 @@ _Defined at [`std/reflect.she:157`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::field_tag[T](idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:161`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L161)_
+_Defined at [`std/reflect.she:173`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L173)_
 
 ### `Reflect::get_int[T]`
 
@@ -282,7 +292,7 @@ _Defined at [`std/reflect.she:161`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::get_int[T](obj: T, idx: Int) Int
 ```
 
-_Defined at [`std/reflect.she:165`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L165)_
+_Defined at [`std/reflect.she:177`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L177)_
 
 ### `Reflect::get_double[T]`
 
@@ -290,7 +300,7 @@ _Defined at [`std/reflect.she:165`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::get_double[T](obj: T, idx: Int) Double
 ```
 
-_Defined at [`std/reflect.she:169`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L169)_
+_Defined at [`std/reflect.she:181`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L181)_
 
 ### `Reflect::get_bool[T]`
 
@@ -298,7 +308,7 @@ _Defined at [`std/reflect.she:169`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::get_bool[T](obj: T, idx: Int) Bool
 ```
 
-_Defined at [`std/reflect.she:173`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L173)_
+_Defined at [`std/reflect.she:185`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L185)_
 
 ### `Reflect::get_str[T]`
 
@@ -306,7 +316,7 @@ _Defined at [`std/reflect.she:173`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::get_str[T](obj: T, idx: Int) String
 ```
 
-_Defined at [`std/reflect.she:177`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L177)_
+_Defined at [`std/reflect.she:189`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L189)_
 
 ### `Reflect::get_int_list[T]`
 
@@ -314,7 +324,7 @@ _Defined at [`std/reflect.she:177`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::get_int_list[T](obj: T, idx: Int) [Int]
 ```
 
-_Defined at [`std/reflect.she:181`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L181)_
+_Defined at [`std/reflect.she:193`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L193)_
 
 ### `Reflect::get_str_list[T]`
 
@@ -322,7 +332,7 @@ _Defined at [`std/reflect.she:181`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::get_str_list[T](obj: T, idx: Int) [String]
 ```
 
-_Defined at [`std/reflect.she:185`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L185)_
+_Defined at [`std/reflect.she:197`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L197)_
 
 ### `Reflect::set_int[T]`
 
@@ -330,7 +340,7 @@ _Defined at [`std/reflect.she:185`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::set_int[T](obj: T, idx: Int, val: Int)
 ```
 
-_Defined at [`std/reflect.she:189`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L189)_
+_Defined at [`std/reflect.she:201`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L201)_
 
 ### `Reflect::set_double[T]`
 
@@ -338,7 +348,7 @@ _Defined at [`std/reflect.she:189`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::set_double[T](obj: T, idx: Int, val: Double)
 ```
 
-_Defined at [`std/reflect.she:193`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L193)_
+_Defined at [`std/reflect.she:205`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L205)_
 
 ### `Reflect::set_bool[T]`
 
@@ -346,7 +356,7 @@ _Defined at [`std/reflect.she:193`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::set_bool[T](obj: T, idx: Int, val: Bool)
 ```
 
-_Defined at [`std/reflect.she:197`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L197)_
+_Defined at [`std/reflect.she:209`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L209)_
 
 ### `Reflect::set_str[T]`
 
@@ -354,7 +364,7 @@ _Defined at [`std/reflect.she:197`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::set_str[T](obj: T, idx: Int, val: String)
 ```
 
-_Defined at [`std/reflect.she:201`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L201)_
+_Defined at [`std/reflect.she:213`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L213)_
 
 ### `Reflect::set_int_list[T]`
 
@@ -362,7 +372,7 @@ _Defined at [`std/reflect.she:201`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::set_int_list[T](obj: T, idx: Int, val: [Int])
 ```
 
-_Defined at [`std/reflect.she:205`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L205)_
+_Defined at [`std/reflect.she:217`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L217)_
 
 ### `Reflect::set_str_list[T]`
 
@@ -370,7 +380,7 @@ _Defined at [`std/reflect.she:205`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::set_str_list[T](obj: T, idx: Int, val: [String])
 ```
 
-_Defined at [`std/reflect.she:209`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L209)_
+_Defined at [`std/reflect.she:221`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L221)_
 
 ### `Reflect::of[T]`
 
@@ -378,7 +388,7 @@ _Defined at [`std/reflect.she:209`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::of[T]() TypeMeta
 ```
 
-_Defined at [`std/reflect.she:213`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L213)_
+_Defined at [`std/reflect.she:225`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L225)_
 
 ### `FieldMeta::attr`
 
@@ -388,7 +398,7 @@ Returns the value of attribute `key` from `@[key = val, ...]`, or `""` if absent
 fn FieldMeta::attr(f: FieldMeta, key: String) String
 ```
 
-_Defined at [`std/reflect.she:266`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L266)_
+_Defined at [`std/reflect.she:278`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L278)_
 
 ### `FieldMeta::has_attr`
 
@@ -398,7 +408,7 @@ Returns `true` if attribute `key` is present on the field.
 fn FieldMeta::has_attr(f: FieldMeta, key: String) Bool
 ```
 
-_Defined at [`std/reflect.she:271`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L271)_
+_Defined at [`std/reflect.she:283`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L283)_
 
 ### `TypeMeta::attr`
 
@@ -408,7 +418,7 @@ Returns the value of attribute `key` on the struct, or `""` if absent.
 fn TypeMeta::attr(t: TypeMeta, key: String) String
 ```
 
-_Defined at [`std/reflect.she:276`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L276)_
+_Defined at [`std/reflect.she:288`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L288)_
 
 ### `TypeMeta::has_attr`
 
@@ -418,7 +428,7 @@ Returns `true` if attribute `key` is present on the struct.
 fn TypeMeta::has_attr(t: TypeMeta, key: String) Bool
 ```
 
-_Defined at [`std/reflect.she:281`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L281)_
+_Defined at [`std/reflect.she:293`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L293)_
 
 ### `Reflect::json_quote_str`
 
@@ -426,7 +436,7 @@ _Defined at [`std/reflect.she:281`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::json_quote_str(s: String) String
 ```
 
-_Defined at [`std/reflect.she:286`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L286)_
+_Defined at [`std/reflect.she:298`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L298)_
 
 ### `Reflect::bin_write_i64`
 
@@ -434,7 +444,7 @@ _Defined at [`std/reflect.she:286`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::bin_write_i64(bytes: [Int], v: Int)
 ```
 
-_Defined at [`std/reflect.she:348`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L348)_
+_Defined at [`std/reflect.she:360`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L360)_
 
 ### `Reflect::bin_read_i64`
 
@@ -442,7 +452,7 @@ _Defined at [`std/reflect.she:348`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::bin_read_i64(bytes: [Int], pos: Ptr[Int]) Int
 ```
 
-_Defined at [`std/reflect.she:358`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L358)_
+_Defined at [`std/reflect.she:370`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L370)_
 
 ### `Reflect::bin_read_count`
 
@@ -450,7 +460,7 @@ _Defined at [`std/reflect.she:358`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::bin_read_count(bytes: [Int], pos: Ptr[Int]) Int
 ```
 
-_Defined at [`std/reflect.she:376`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L376)_
+_Defined at [`std/reflect.she:388`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L388)_
 
 ### `Reflect::bin_write_double`
 
@@ -458,7 +468,7 @@ _Defined at [`std/reflect.she:376`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::bin_write_double(bytes: [Int], v: Double)
 ```
 
-_Defined at [`std/reflect.she:386`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L386)_
+_Defined at [`std/reflect.she:398`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L398)_
 
 ### `Reflect::bin_read_double`
 
@@ -466,7 +476,7 @@ _Defined at [`std/reflect.she:386`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::bin_read_double(bytes: [Int], pos: Ptr[Int]) Double
 ```
 
-_Defined at [`std/reflect.she:391`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L391)_
+_Defined at [`std/reflect.she:403`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L403)_
 
 ### `Reflect::bin_write_bool`
 
@@ -474,7 +484,7 @@ _Defined at [`std/reflect.she:391`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::bin_write_bool(bytes: [Int], v: Bool)
 ```
 
-_Defined at [`std/reflect.she:395`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L395)_
+_Defined at [`std/reflect.she:407`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L407)_
 
 ### `Reflect::bin_read_bool`
 
@@ -482,7 +492,7 @@ _Defined at [`std/reflect.she:395`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::bin_read_bool(bytes: [Int], pos: Ptr[Int]) Bool
 ```
 
-_Defined at [`std/reflect.she:400`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L400)_
+_Defined at [`std/reflect.she:412`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L412)_
 
 ### `Reflect::bin_write_str`
 
@@ -490,7 +500,7 @@ _Defined at [`std/reflect.she:400`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::bin_write_str(bytes: [Int], s: String)
 ```
 
-_Defined at [`std/reflect.she:411`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L411)_
+_Defined at [`std/reflect.she:423`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L423)_
 
 ### `Reflect::bin_read_str`
 
@@ -498,4 +508,4 @@ _Defined at [`std/reflect.she:411`](https://github.com/jeromew21/she/blob/main/s
 fn Reflect::bin_read_str(bytes: [Int], pos: Ptr[Int]) String
 ```
 
-_Defined at [`std/reflect.she:423`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L423)_
+_Defined at [`std/reflect.she:435`](https://github.com/jeromew21/she/blob/main/std/reflect.she#L435)_

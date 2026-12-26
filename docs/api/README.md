@@ -46,7 +46,7 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/pulse.she`](pulse.md) | 38 | std/pulse.she - Flagship fiber-native Pulse web framework with routing, middleware, `Error` handling, and `@[...]` reflection binding |
 | [`std/rand.she`](rand.md) | 8 | std/rand.she - SplitMix64-seeded xorshift64* PRNG |
 | [`std/raylib.she`](raylib.md) | 169 | std/raylib.she - Raylib graphics, 3D, audio, and input bindings (link with `std/she_raylib.c` and `-lraylib`) |
-| [`std/reflect.she`](reflect.md) | 53 | std/reflect.she - Compile-time reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting |
+| [`std/reflect.she`](reflect.md) | 54 | std/reflect.she - Compile-time & runtime reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting |
 | [`std/regex.she`](regex.md) | 10 | std/regex.she - Regular expression engine and glob matching |
 | [`std/serde.she`](serde.md) | 20 | std/serde.she - Reflection-based binary struct serialization (`Serde`) and manual binary streams (`Codec`) |
 | [`std/set.she`](set.md) | 13 | std/set.she - Generic hash set `Set[T]` backed by `Map[T, Bool]` (supports UFCS via `Set::*`) |

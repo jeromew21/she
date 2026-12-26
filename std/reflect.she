@@ -1,4 +1,4 @@
-/// std/reflect.she - Compile-time reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting
+/// std/reflect.she - Compile-time & runtime reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting
 import "std/str.she";
 import "std/list.she";
 
@@ -152,6 +152,18 @@ fn Reflect::field_count[T]() Int {
 
 fn Reflect::field_name[T](idx: Int) String {
     return __builtin_reflect_field_name[T](idx);
+}
+
+/// Returns all field names of struct/cstruct `T` in declaration order.
+fn Reflect::field_names[T]() [String] {
+    n := Reflect::field_count[T]();
+    out: [String] = [];
+    i := 0;
+    while i < n {
+        out.append(Reflect::field_name[T](i));
+        i += 1;
+    }
+    return out;
 }
 
 fn Reflect::field_type[T](idx: Int) String {
