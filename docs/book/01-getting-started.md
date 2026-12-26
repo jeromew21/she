@@ -54,6 +54,7 @@ shec build hello.she -o hello
 | `-g` | Emits DWARF debug information (source lines, locals, parameters, structs). |
 | `--emit-ll` | Writes the generated LLVM IR to `<out>.ll` instead of linking. |
 | `--emit-macros` | Prints expanded `macro fn` AST results during compilation. |
+| `--static` | Links statically (uses `musl-gcc` on Linux). |
 | `--shared` | Links a dynamic library (`.dylib`, `.so`, or `.dll`). |
 | `-q`, `--quiet` | Suppresses build progress output. |
 | `--error-format=json` | Emits compiler diagnostics as single-line JSON records. |

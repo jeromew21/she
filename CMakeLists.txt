@@ -41,18 +41,42 @@ file(GLOB SHE_SELFHOST_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/selfh
 file(GLOB SHE_STD_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/std/*.she" "${CMAKE_CURRENT_SOURCE_DIR}/std/she_raylib.c")
 file(GLOB SHE_LSP_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lsp/*.she" "${CMAKE_CURRENT_SOURCE_DIR}/lsp/*.c")
 
+option(SHE_MUSL "Build static Linux binaries with musl-gcc" OFF)
+if(SHE_MUSL)
+    find_program(SHE_CLANG_BIN clang REQUIRED)
+    set(SHE_STAGE2_FLAGS "--static")
+endif()
+
 # Stage 1: compile bootstrap/shec.ll + she_runtime -> shec_boot
-add_custom_command(
-    OUTPUT "${SHEC_BOOT_EXE}"
-    COMMAND "${CMAKE_C_COMPILER}" -O2 -Wno-override-module
-        "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/shec.ll"
-        "$<TARGET_FILE:she_runtime>"
-        -o "${SHEC_BOOT_EXE}"
-        ${SHE_SYS_LIBS}
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/shec.ll" she_runtime
-    COMMENT "Linking bootstrap compiler (shec_boot)"
-    VERBATIM
-)
+if(SHE_MUSL)
+    set(SHEC_BOOT_OBJ "${CMAKE_CURRENT_BINARY_DIR}/shec_boot.o")
+    add_custom_command(
+        OUTPUT "${SHEC_BOOT_EXE}"
+        COMMAND "${SHE_CLANG_BIN}" -c -O2 -Wno-override-module
+            "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/shec.ll"
+            -o "${SHEC_BOOT_OBJ}"
+        COMMAND "${CMAKE_C_COMPILER}" -O2 -static
+            "${SHEC_BOOT_OBJ}"
+            "$<TARGET_FILE:she_runtime>"
+            -o "${SHEC_BOOT_EXE}"
+            ${SHE_SYS_LIBS}
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/shec.ll" she_runtime
+        COMMENT "Linking bootstrap compiler (shec_boot, musl static)"
+        VERBATIM
+    )
+else()
+    add_custom_command(
+        OUTPUT "${SHEC_BOOT_EXE}"
+        COMMAND "${CMAKE_C_COMPILER}" -O2 -Wno-override-module
+            "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/shec.ll"
+            "$<TARGET_FILE:she_runtime>"
+            -o "${SHEC_BOOT_EXE}"
+            ${SHE_SYS_LIBS}
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/shec.ll" she_runtime
+        COMMENT "Linking bootstrap compiler (shec_boot)"
+        VERBATIM
+    )
+endif()
 
 set(SHE_CC_ENV "${CMAKE_C_COMPILER}")
 set(SHE_STAGE2_OPT "")
@@ -64,15 +88,31 @@ if(WIN32)
 endif()
 
 # Stage 2: self-host compile selfhost/shec.she -> shec
-add_custom_command(
-    OUTPUT "${SHEC_EXE}"
-    COMMAND "${CMAKE_COMMAND}" -E env "CC=${SHE_CC_ENV}"
-        "${SHEC_BOOT_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${SHEC_EXE}" ${SHE_STAGE2_OPT}
-    DEPENDS "${SHEC_BOOT_EXE}" ${SHE_SELFHOST_SRCS} ${SHE_STD_SRCS}
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    COMMENT "Building self-hosted compiler (shec)"
-    VERBATIM
-)
+if(SHE_MUSL)
+    set(SHEC_STAGE2_LL "${CMAKE_CURRENT_BINARY_DIR}/shec_stage2.ll")
+    set(SHEC_STAGE2_OBJ "${CMAKE_CURRENT_BINARY_DIR}/shec_stage2.o")
+    add_custom_command(
+        OUTPUT "${SHEC_EXE}"
+        COMMAND "${SHEC_BOOT_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${CMAKE_CURRENT_BINARY_DIR}/shec_stage2" --emit-ll
+        COMMAND "${SHE_CLANG_BIN}" -c -O2 -Wno-override-module "${SHEC_STAGE2_LL}" -o "${SHEC_STAGE2_OBJ}"
+        COMMAND "${CMAKE_C_COMPILER}" -O2 -static "${SHEC_STAGE2_OBJ}" "$<TARGET_FILE:she_runtime>" -o "${SHEC_EXE}" ${SHE_SYS_LIBS}
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${SHEC_STAGE2_LL}" "${SHEC_STAGE2_OBJ}"
+        DEPENDS "${SHEC_BOOT_EXE}" ${SHE_SELFHOST_SRCS} ${SHE_STD_SRCS}
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Building self-hosted compiler (shec, musl static)"
+        VERBATIM
+    )
+else()
+    add_custom_command(
+        OUTPUT "${SHEC_EXE}"
+        COMMAND "${CMAKE_COMMAND}" -E env "CC=${SHE_CC_ENV}"
+            "${SHEC_BOOT_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${SHEC_EXE}" ${SHE_STAGE2_OPT}
+        DEPENDS "${SHEC_BOOT_EXE}" ${SHE_SELFHOST_SRCS} ${SHE_STD_SRCS}
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Building self-hosted compiler (shec)"
+        VERBATIM
+    )
+endif()
 
 add_custom_target(shec_bin ALL DEPENDS "${SHEC_EXE}")
 
@@ -104,18 +144,34 @@ set(SHEC_S2_EXE "${CMAKE_CURRENT_BINARY_DIR}/shec_s2${CMAKE_EXECUTABLE_SUFFIX}")
 set(SHEC_S2_LL "${CMAKE_CURRENT_BINARY_DIR}/shec_s2.ll")
 set(SHEC_S3_LL "${CMAKE_CURRENT_BINARY_DIR}/shec_s3.ll")
 
-add_custom_target(bootstrap
-    COMMAND "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${CMAKE_CURRENT_BINARY_DIR}/shec_s2" --emit-ll
-    COMMAND "${CMAKE_C_COMPILER}" -O0 -Wno-override-module
-        "${SHEC_S2_LL}" "$<TARGET_FILE:she_runtime>" -o "${SHEC_S2_EXE}" ${SHE_SYS_LIBS}
-    COMMAND "${SHEC_S2_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${CMAKE_CURRENT_BINARY_DIR}/shec_s3" --emit-ll
-    COMMAND "${CMAKE_COMMAND}" -E compare_files "${SHEC_S2_LL}" "${SHEC_S3_LL}"
-    COMMAND "${CMAKE_COMMAND}" -E rm -f "${SHEC_S2_EXE}" "${SHEC_S2_LL}" "${SHEC_S3_LL}"
-    DEPENDS shec_bin
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    COMMENT "Verifying Stage 2 == Stage 3 bootstrap"
-    VERBATIM
-)
+if(SHE_MUSL)
+    set(SHEC_S2_OBJ "${CMAKE_CURRENT_BINARY_DIR}/shec_s2.o")
+    add_custom_target(bootstrap
+        COMMAND "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${CMAKE_CURRENT_BINARY_DIR}/shec_s2" --emit-ll
+        COMMAND "${SHE_CLANG_BIN}" -c -O0 -Wno-override-module "${SHEC_S2_LL}" -o "${SHEC_S2_OBJ}"
+        COMMAND "${CMAKE_C_COMPILER}" -O0 -static "${SHEC_S2_OBJ}" "$<TARGET_FILE:she_runtime>" -o "${SHEC_S2_EXE}" ${SHE_SYS_LIBS}
+        COMMAND "${SHEC_S2_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${CMAKE_CURRENT_BINARY_DIR}/shec_s3" --emit-ll
+        COMMAND "${CMAKE_COMMAND}" -E compare_files "${SHEC_S2_LL}" "${SHEC_S3_LL}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${SHEC_S2_EXE}" "${SHEC_S2_LL}" "${SHEC_S2_OBJ}" "${SHEC_S3_LL}"
+        DEPENDS shec_bin
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Verifying Stage 2 == Stage 3 bootstrap (musl static)"
+        VERBATIM
+    )
+else()
+    add_custom_target(bootstrap
+        COMMAND "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${CMAKE_CURRENT_BINARY_DIR}/shec_s2" --emit-ll
+        COMMAND "${CMAKE_C_COMPILER}" -O0 -Wno-override-module
+            "${SHEC_S2_LL}" "$<TARGET_FILE:she_runtime>" -o "${SHEC_S2_EXE}" ${SHE_SYS_LIBS}
+        COMMAND "${SHEC_S2_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${CMAKE_CURRENT_BINARY_DIR}/shec_s3" --emit-ll
+        COMMAND "${CMAKE_COMMAND}" -E compare_files "${SHEC_S2_LL}" "${SHEC_S3_LL}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${SHEC_S2_EXE}" "${SHEC_S2_LL}" "${SHEC_S3_LL}"
+        DEPENDS shec_bin
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Verifying Stage 2 == Stage 3 bootstrap"
+        VERBATIM
+    )
+endif()
 
 # Test suite
 add_custom_target(test

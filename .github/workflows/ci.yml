@@ -20,9 +20,15 @@ jobs:
           - name: Linux (x64, clang)
             os: ubuntu-24.04
             cmake_args: "-DCMAKE_C_COMPILER=clang"
+            musl: false
+          - name: Linux (x64, musl static)
+            os: ubuntu-24.04
+            cmake_args: "-DCMAKE_C_COMPILER=musl-gcc -DSHE_MUSL=ON"
+            musl: true
           - name: Windows (x64, Ninja + clang)
             os: windows-latest
             cmake_args: "-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang"
+            musl: false
 
     steps:
       - name: Checkout
@@ -32,7 +38,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang libssl-dev
+          sudo apt-get install -y clang libssl-dev musl-tools
 
       - name: Setup Windows toolchain
         if: runner.os == 'Windows'
@@ -56,17 +62,35 @@ jobs:
         run: ./build/shec --version
 
       - name: Run test suite
+        if: ${{ !matrix.musl }}
         shell: bash
         run: cmake --build build --target test
 
+      - name: Verify musl static binaries (Linux musl)
+        if: ${{ matrix.musl }}
+        shell: bash
+        run: |
+          file build/shec
+          file build/shec | grep -q "statically linked"
+          ./build/shec build test/n6_all_features.she -o /tmp/n6_musl --static
+          file /tmp/n6_musl | grep -q "statically linked"
+          /tmp/n6_musl
+
+      - name: Check --static musl build from glibc shec (Linux clang)
+        if: runner.os == 'Linux' && !matrix.musl
+        run: |
+          ./build/shec build test/struct_attr_default.she -o /tmp/static_test --static
+          file /tmp/static_test | grep -q "statically linked"
+          /tmp/static_test
+
       - name: Check docs are up to date (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !matrix.musl
         run: |
           cmake --build build --target docs
           git diff --exit-code docs/api/
 
       - name: ASan/UBSan security smoke test (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !matrix.musl
         run: |
           ./build/shec build test/sec_regex_http_path_test.she -o /tmp/sec_reg --emit-ll
           clang -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
