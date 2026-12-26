@@ -54,10 +54,15 @@ add_custom_command(
     VERBATIM
 )
 
+set(SHE_CC_ENV "${CMAKE_C_COMPILER}")
+if(WIN32)
+    get_filename_component(SHE_CC_ENV "${CMAKE_C_COMPILER}" NAME)
+endif()
+
 # Stage 2: self-host compile selfhost/shec.she -> shec
 add_custom_command(
     OUTPUT "${SHEC_EXE}"
-    COMMAND "${CMAKE_COMMAND}" -E env "CC=${CMAKE_C_COMPILER}"
+    COMMAND "${CMAKE_COMMAND}" -E env "CC=${SHE_CC_ENV}"
         "${SHEC_BOOT_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${SHEC_EXE}"
     DEPENDS "${SHEC_BOOT_EXE}" ${SHE_SELFHOST_SRCS} ${SHE_STD_SRCS}
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -80,7 +85,7 @@ add_custom_command(
 
 add_custom_command(
     OUTPUT "${SHE_LSP_EXE}"
-    COMMAND "${CMAKE_COMMAND}" -E env "CC=${CMAKE_C_COMPILER}"
+    COMMAND "${CMAKE_COMMAND}" -E env "CC=${SHE_CC_ENV}"
         "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/lsp/she_lsp.she" -o "${SHE_LSP_EXE}" "${SHE_LSP_IO_OBJ}"
     DEPENDS "${SHEC_EXE}" "${SHE_LSP_IO_OBJ}" ${SHE_LSP_SRCS} ${SHE_STD_SRCS}
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

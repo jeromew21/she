@@ -671,6 +671,7 @@ fn main_driver() Int {
         default_cc = "clang";
     }
     cc_bin := Os::getenv("CC") ?? default_cc;
+    cc_q := shec_sh_quote_(cc_bin);
     sys_libs := "";
     if plat == "linux" {
         sys_libs = " -lpthread -lm";
@@ -717,7 +718,7 @@ fn main_driver() Int {
                     rt_lto_o := obj_cache_dir + "/rt_" + rt_hash + ".o";
                     if !Fs::exists(rt_lto_o) {
                         rt_tmp_o := obj_cache_dir + "/rt_" + rt_hash + "." + String::from_int(__builtin_time_now_ms()) + ".tmp.o";
-                        rt_cmd := cc_bin + " " + opt_flag + " -flto=thin -c " + shec_sh_quote_(rt_c) + " -o " + shec_sh_quote_(rt_tmp_o);
+                        rt_cmd := cc_q + " " + opt_flag + " -flto=thin -c " + shec_sh_quote_(rt_c) + " -o " + shec_sh_quote_(rt_tmp_o);
                         if Os::exec(rt_cmd) == 0 {
                             Os::rename(rt_tmp_o, rt_lto_o) catch {};
                         } else {
@@ -760,7 +761,7 @@ fn main_driver() Int {
                 tmp_os.append(tmp_o);
                 cache_targets.append(cached_o);
                 chunk_os.append(shec_sh_quote_(cached_o));
-                c_cmds.append(cc_bin + " " + opt_flag + pic_flag + lto_flag + " -c -Wno-override-module " + shec_sh_quote_(c_ll) + " -o " + shec_sh_quote_(tmp_o));
+                c_cmds.append(cc_q + " " + opt_flag + pic_flag + lto_flag + " -c -Wno-override-module " + shec_sh_quote_(c_ll) + " -o " + shec_sh_quote_(tmp_o));
             }
         }
         if c_cmds.length() > 0 {
@@ -776,7 +777,7 @@ fn main_driver() Int {
         }
         if rc == 0 {
             obj_args := String::join(chunk_os, " ");
-            l_cmd := cc_bin + " " + opt_flag + lto_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
+            l_cmd := cc_q + " " + opt_flag + lto_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
             rc = Os::exec(l_cmd);
         } else {
             for t_o in tmp_os {
@@ -784,7 +785,7 @@ fn main_driver() Int {
             }
         }
     } else if chunks.length() == 1 {
-        cmd := cc_bin + " " + opt_flag + pic_flag + link_mode_flags + " -Wno-override-module " + shec_sh_quote_(ll_path) + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
+        cmd := cc_q + " " + opt_flag + pic_flag + link_mode_flags + " -Wno-override-module " + shec_sh_quote_(ll_path) + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
         rc = Os::exec(cmd);
         Os::remove(ll_path) catch {};
     } else {
@@ -805,12 +806,12 @@ fn main_driver() Int {
             chunk_lls.append(c_ll);
             chunk_os.append(c_o);
             chunk_os_q.append(shec_sh_quote_(c_o));
-            c_cmds.append(cc_bin + " " + opt_flag + pic_flag + " -c -Wno-override-module " + shec_sh_quote_(c_ll) + " -o " + shec_sh_quote_(c_o));
+            c_cmds.append(cc_q + " " + opt_flag + pic_flag + " -c -Wno-override-module " + shec_sh_quote_(c_ll) + " -o " + shec_sh_quote_(c_o));
         }
         rc = Os::exec_parallel(c_cmds);
         if rc == 0 {
             obj_args := String::join(chunk_os_q, " ");
-            l_cmd := cc_bin + " " + opt_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
+            l_cmd := cc_q + " " + opt_flag + link_mode_flags + " -Wno-override-module " + obj_args + link_rt + " -o " + shec_sh_quote_(out_path) + extra_args + sys_libs;
             rc = Os::exec(l_cmd);
         }
         for k in 0..n_chunks {
