@@ -1,0 +1,55 @@
+_ := 100;
+_ := "top-level wildcard";
+
+fn side_effect(n: Int) Int {
+    return n * 2;
+}
+
+fn ignore_two(_: Int, _: String) Int {
+    return 42;
+}
+
+fn may_fail(flag: Bool) Int ! String {
+    if flag { return 7; }
+    return "fail";
+}
+
+fn test_catch() Int {
+    x1 := may_fail(false) catch _ { return -1; };
+    _ := x1;
+    x2 := may_fail(false) catch _ { return -2; };
+    return x2;
+}
+
+fn main() {
+    _ := side_effect(1);
+    _ := side_effect(2);
+    _: Int = 10;
+    _: String = "abc";
+    _: const = 99;
+    _: const = "xyz";
+
+    _, a, _ := (10, 20, 30);
+    assert(a == 20, "tuple destructuring with multiple _");
+
+    assert(ignore_two(1, "x") == 42, "fn with multiple _ params");
+
+    f := fn(_: Int, _: String) Int {
+        _ := 1;
+        _ := 2;
+        return 7;
+    };
+    assert(f(1, "a") == 7, "closure with multiple _ params and locals");
+
+    count := 0;
+    for _, _ in [10, 20, 30] {
+        _ := 1;
+        _ := 2;
+        count += 1;
+    }
+    assert(count == 3, "for loop with _, _");
+
+    assert(test_catch() == -1, "multiple catch _");
+
+    println("wildcard_redef ok");
+}

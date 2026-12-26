@@ -1544,35 +1544,37 @@ fn add_sym(name: String, type_id: Int, is_const: Bool, is_fn: Bool, is_extern: B
     is_glob := scopes.length() == 1;
     is_priv_fn := is_glob and is_fn and !is_extern and !is_builtin and cur_mod_idx >= 0 and fn_node >= 0 and ast_nodes[fn_node].d == 1;
     is_priv_glob := (is_glob and !is_fn and !is_extern and !is_builtin and !next_decl_pub and cur_mod_idx >= 0) or is_priv_fn;
-    if is_priv_glob {
-        if mod_priv_maps[cur_mod_idx].has(name) {
-            eopt := mod_priv_maps[cur_mod_idx].get(name);
-            g_lookup_tmp = -1;
-            set_lookup_tmp?(eopt);
-            prev_nid := -1;
-            if g_lookup_tmp >= 0 { prev_nid = syms[g_lookup_tmp].fn_node; }
-            an_error_2(fn_node, "redefinition of `" + name + "`", "redefined here", "previously defined here:", prev_nid, "");
-            return g_lookup_tmp;
-        }
-    } else if is_glob {
-        if global_sym_map.has(name) {
-            eopt := global_sym_map.get(name);
-            g_lookup_tmp = -1;
-            set_lookup_tmp?(eopt);
-            if is_extern and g_lookup_tmp >= 0 and syms[g_lookup_tmp].is_extern and syms[g_lookup_tmp].type_id == type_id {
+    if name != "_" {
+        if is_priv_glob {
+            if mod_priv_maps[cur_mod_idx].has(name) {
+                eopt := mod_priv_maps[cur_mod_idx].get(name);
+                g_lookup_tmp = -1;
+                set_lookup_tmp?(eopt);
+                prev_nid := -1;
+                if g_lookup_tmp >= 0 { prev_nid = syms[g_lookup_tmp].fn_node; }
+                an_error_2(fn_node, "redefinition of `" + name + "`", "redefined here", "previously defined here:", prev_nid, "");
                 return g_lookup_tmp;
             }
-            prev_nid := -1;
-            if g_lookup_tmp >= 0 { prev_nid = syms[g_lookup_tmp].fn_node; }
-            an_error_2(fn_node, "redefinition of `" + name + "`", "redefined here", "previously defined here:", prev_nid, "");
-            return g_lookup_tmp;
-        }
-    } else {
-        sc := scopes[top];
-        for esid in sc {
-            if syms[esid].name == name {
-                an_error_2(fn_node, "redefinition of `" + name + "`", "redefined here", "previously defined here:", syms[esid].fn_node, "");
-                return esid;
+        } else if is_glob {
+            if global_sym_map.has(name) {
+                eopt := global_sym_map.get(name);
+                g_lookup_tmp = -1;
+                set_lookup_tmp?(eopt);
+                if is_extern and g_lookup_tmp >= 0 and syms[g_lookup_tmp].is_extern and syms[g_lookup_tmp].type_id == type_id {
+                    return g_lookup_tmp;
+                }
+                prev_nid := -1;
+                if g_lookup_tmp >= 0 { prev_nid = syms[g_lookup_tmp].fn_node; }
+                an_error_2(fn_node, "redefinition of `" + name + "`", "redefined here", "previously defined here:", prev_nid, "");
+                return g_lookup_tmp;
+            }
+        } else {
+            sc := scopes[top];
+            for esid in sc {
+                if syms[esid].name == name {
+                    an_error_2(fn_node, "redefinition of `" + name + "`", "redefined here", "previously defined here:", syms[esid].fn_node, "");
+                    return esid;
+                }
             }
         }
     }
@@ -1611,12 +1613,14 @@ fn add_sym(name: String, type_id: Int, is_const: Bool, is_fn: Bool, is_extern: B
         .is_captured = false,
     };
     syms.append(s);
-    if is_priv_glob {
-        mod_priv_maps[cur_mod_idx].set(name, id);
-    } else {
-        scopes[top].append(id);
-        if is_glob {
-            global_sym_map.set(name, id);
+    if name != "_" {
+        if is_priv_glob {
+            mod_priv_maps[cur_mod_idx].set(name, id);
+        } else {
+            scopes[top].append(id);
+            if is_glob {
+                global_sym_map.set(name, id);
+            }
         }
     }
     return id;
@@ -5922,9 +5926,11 @@ fn analyze_stmt(nid: Int) {
         cur_fn_scope_base.append(scopes.length());
         push_scope();
         for i, pname in node.field_names {
-            for prev_i in 0..i {
-                if node.field_names[prev_i] == pname {
-                    an_error_node(nid, "duplicate parameter `" + pname + "` in function `" + node.text_val + "`", "duplicate parameter", "");
+            if pname != "_" {
+                for prev_i in 0..i {
+                    if node.field_names[prev_i] == pname {
+                        an_error_node(nid, "duplicate parameter `" + pname + "` in function `" + node.text_val + "`", "duplicate parameter", "");
+                    }
                 }
             }
             pty := TY_ERROR;
@@ -6765,9 +6771,11 @@ fn analyze_modules(progs: [Int]) {
             n := ast_nodes[nid];
             if n.kind == NK_FN {
                 for pi, pname in n.field_names {
-                    for prev_i in 0..pi {
-                        if n.field_names[prev_i] == pname {
-                            an_error_node(nid, "duplicate parameter `" + pname + "` in function `" + n.text_val + "`", "duplicate parameter", "");
+                    if pname != "_" {
+                        for prev_i in 0..pi {
+                            if n.field_names[prev_i] == pname {
+                                an_error_node(nid, "duplicate parameter `" + pname + "` in function `" + n.text_val + "`", "duplicate parameter", "");
+                            }
                         }
                     }
                 }
