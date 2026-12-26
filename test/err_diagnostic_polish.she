@@ -1,0 +1,18 @@
+MyErr :: enum { Fail }
+
+fn might_fail() Int ! MyErr {
+    return 42;
+}
+
+fn id[T](x: T) T {
+    return x;
+}
+
+fn main() {
+    s := "héllo" + 1;
+    x := might_fail() catch e {
+        "wrong"
+    };
+    y := id[Int, String](1);
+    z := #unknown_macro(1);
+}

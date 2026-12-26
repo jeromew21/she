@@ -1,0 +1,9 @@
+cannot add `String` and `Int`
+^^^^^^^^^^^ cannot add `String` and `Int`
+test/err_diagnostic_polish.she:13:31
+block does not diverge
+test/err_diagnostic_polish.she:16:10
+wrong number of type arguments for `id`
+generic `id` declared here:
+unknown macro or directive `#unknown_macro`
+^^^^^^^^^^^^^^^^^^ unknown macro

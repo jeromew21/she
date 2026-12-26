@@ -2673,7 +2673,7 @@ fn check_type_bounds(call_nid: Int, def_nid: Int, targs: [Int]) Bool {
 fn instantiate_generic_fn(def_nid: Int, targs: [Int], call_nid: Int) Int {
     def := ast_nodes[def_nid];
     if targs.length() != def.type_params.length() {
-        an_error_node(def_nid, "wrong number of type arguments for `" + def.text_val + "`", "expected " + String::from_int(def.type_params.length()) + " type argument(s), found " + String::from_int(targs.length()), "");
+        an_error_2(call_nid, "wrong number of type arguments for `" + def.text_val + "`", "expected " + String::from_int(def.type_params.length()) + " type argument(s), found " + String::from_int(targs.length()), "generic `" + def.text_val + "` declared here:", def_nid, "");
         return -1;
     }
     if !check_type_bounds(call_nid, def_nid, targs) {
@@ -5887,7 +5887,7 @@ fn analyze_stmt(nid: Int) {
             if fty >= 0 and types[fty].kind == TKIND_FN and i < types[fty].parts.length() {
                 pty = types[fty].parts[i];
             }
-            psym := add_sym(pname, pty, false, false, false, false, node.children[i]);
+            psym := add_sym(pname, pty, ast_nodes[node.children[i]].flag, false, false, false, node.children[i]);
             // Store param sym_id in the param type node's sym_id
             ast_nodes[node.children[i]].sym_id = psym;
         }

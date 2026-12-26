@@ -1,0 +1,7 @@
+fn bump(n: Int const) {
+    n = n + 1;
+}
+
+fn main() {
+    bump(10);
+}

@@ -32,6 +32,6 @@ This roadmap tracks what is already built and the remaining milestones on the pa
 - [x] **Expanded Fuzzing & Stress Testing**: Multi-threaded GC stress tests (`test/gc_multithread_stress.she`, `test/conc_78_gc_under_threads.she`) and deeper generics/slice/optional fuzzing (`test/generics_slice_opt_fuzz.she`, `test/n7_core_features_fuzz.she`).
 - [ ] **Language & Stdlib Stability Guarantees**: Documented stability guarantees for syntax, semantics, C FFI ABI, and `std/*` APIs (building on the `0.1` freeze).
 - [ ] **Package Management**: Lightweight dependency resolution (path/git/registry) integrated into `std/build.she`.
-- [ ] **Interactive Docs & Language Guide**: Complete Language Tour & Cookbook alongside the API Reference (`cmake --build build --target docs` + hosted web docs).
+- [x] **Interactive Docs & Language Guide**: Complete Language Book (`docs/book/`), searchable API Reference (`docs/api/index.html` via `cmake --build build --target docs`), versioned snapshots (`0.1.0` / `0.2.0`), and GitHub Pages hosting (`docs/index.html`).
 - [ ] **WebAssembly & Emscripten Target (`--target=emscripten` / WASI)**: 32-bit/64-bit Wasm LLVM codegen, Wasm-safe GC root scanning, and browser builds (including Raylib/WebGL demos and an in-browser playground).
 - [x] **Official Release Binaries**: Prebuilt `shec`, `she-lsp`, and `libshe_runtime` archives for macOS, Linux (glibc + musl static), and Windows uploaded automatically to GitHub Releases.

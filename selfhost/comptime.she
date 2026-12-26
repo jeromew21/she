@@ -1670,6 +1670,6 @@ fn ct_expand_directive(nid: Int) Int {
             return expanded;
         }
     }
-    ct_error_node(nid, "Unknown macro or directive '#" + dname + "'.");
+    ct_error_node_help(nid, "unknown macro or directive `#" + dname + "`", "unknown macro", "");
     return new_node(NK_NULL, line);
 }

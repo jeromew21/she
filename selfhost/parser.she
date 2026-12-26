@@ -75,6 +75,15 @@ fn p_error(msg: String) {
     p_error_help(msg, "");
 }
 
+fn p_error_lex(t: Tok) {
+    p_had_error = true;
+    if !p_syncing and p_err_count < 15 {
+        diag_emit("error", t.lexeme, p_file, t.line, t.col, t.span_len, "invalid syntax", "");
+        p_err_count = p_err_count + 1;
+        p_syncing = true;
+    }
+}
+
 fn p_node(kind: Int, t: Tok) Int {
     id := new_node(kind, t.line);
     ast_nodes[id].col = t.col;
@@ -796,6 +805,7 @@ fn parse_primary() Int {
         dname := p_expect(TK_IDENT, "Expected directive or macro name after '#'.");
         n := p_node(NK_DIRECTIVE, t);
         ast_nodes[n].text_val = dname.lexeme;
+        p_merge_span_tok(n, n, dname);
         if p_match(TK_LPAREN) {
             if !p_check(TK_RPAREN) {
                 if dname.lexeme == "size_of" or dname.lexeme == "align_of" or dname.lexeme == "type_name" {
@@ -812,7 +822,8 @@ fn parse_primary() Int {
                     ast_nodes[n].children.append(parse_expr());
                 }
             }
-            p_expect(TK_RPAREN, "Expected ')' after directive arguments.");
+            rp := p_expect(TK_RPAREN, "Expected ')' after directive arguments.");
+            p_merge_span_tok(n, n, rp);
         }
         return n;
     }
@@ -896,7 +907,7 @@ fn parse_primary() Int {
     if t.kind == TK_EOF {
         p_error("unexpected end of file (expected expression)");
     } else if t.kind == TK_ERROR {
-        p_error("unexpected character `" + t.lexeme + "`");
+        p_error_lex(t);
     } else if t.kind == TK_RBRACE or t.kind == TK_RPAREN or t.kind == TK_RBRACKET or t.kind == TK_SEMICOLON or t.kind == TK_ELSE or t.kind == TK_CATCH or t.kind == TK_FAT_ARROW or t.kind == TK_COMMA {
         p_error("unexpected token `" + t.lexeme + "`");
     } else {
@@ -908,7 +919,7 @@ fn parse_primary() Int {
 
 fn parse_block() Int {
     t := p_expect(TK_LBRACE, "Expected '{'.");
-    n := new_node(NK_BLOCK, t.line);
+    n := p_node(NK_BLOCK, t);
     while !p_check(TK_RBRACE) and !p_check(TK_EOF) and !p_had_error {
         ast_nodes[n].children.append(parse_decl_or_stmt());
     }
@@ -1874,7 +1885,13 @@ fn parse_decl_or_stmt() Int {
         p_advance();
         return new_node(NK_BLOCK, t.line);
     }
-    if p_check(TK_RPAREN) or p_check(TK_RBRACKET) or p_check(TK_FAT_ARROW) or p_check(TK_ERROR) {
+    if p_check(TK_ERROR) {
+        t := p_cur();
+        p_error_lex(t);
+        p_advance();
+        return new_node(NK_BLOCK, t.line);
+    }
+    if p_check(TK_RPAREN) or p_check(TK_RBRACKET) or p_check(TK_FAT_ARROW) {
         t := p_cur();
         p_error("unexpected token `" + t.lexeme + "`");
         p_advance();
