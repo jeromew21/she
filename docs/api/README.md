@@ -20,7 +20,7 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | Module | Symbols | Description |
 | --- | ---: | --- |
 | [`std/build.she`](build.md) | 19 | std/build.she - Pure-she Zig-style build system |
-| [`std/cli.she`](cli.md) | 16 | std/cli.she - Command-line flag, subcommand, and `@[flag]` / `@[arg]` reflection-based argument parser |
+| [`std/cli.she`](cli.md) | 17 | std/cli.she - Command-line flag, subcommand, and `@[flag]` / `@[arg]` reflection-based argument parser |
 | [`std/compress.she`](compress.md) | 22 | std/compress.she - Pure-she RFC 1951 DEFLATE, RFC 1952 GZIP, RFC 1950 ZLIB, CRC-32, and Adler-32 |
 | [`std/crypto.she`](crypto.md) | 11 | std/crypto.she - Cryptographic hashing (SHA-256, SHA-512, HMAC-SHA256), OS CSPRNG, UUID v4, and constant-time compare |
 | [`std/csv.she`](csv.md) | 6 | std/csv.she - RFC 4180 CSV / TSV parser and serializer |
@@ -36,9 +36,9 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/http.she`](http.md) | 42 | std/http.she - Fiber-aware HTTP/1.1 & HTTPS/TLS Keep-Alive client and server |
 | [`std/io.she`](io.md) | 33 | std/io.she - Streaming I/O interfaces (`Reader`, `Writer`), files, buffered readers/writers, and standard streams |
 | [`std/json.she`](json.md) | 19 | std/json.she - JSON parser & serializer using `Map[String, Json]` (supports UFCS via `Json::*`) |
-| [`std/list.she`](list.md) | 30 | std/list.she - Generic and numeric list utilities (supports UFCS via `List::*`) |
+| [`std/list.she`](list.md) | 32 | std/list.she - Generic and numeric list utilities (supports UFCS via `List::*`) |
 | [`std/log.she`](log.md) | 41 | std/log.she - High-throughput async logger inspired by `spdlog` |
-| [`std/map.she`](map.md) | 8 | std/map.she - Generic open-addressing HashMap `Map[K, V]` (supports UFCS via `Map::*`) |
+| [`std/map.she`](map.md) | 12 | std/map.she - Generic open-addressing HashMap `Map[K, V]` (supports UFCS via `Map::*`) |
 | [`std/mat.she`](mat.md) | 63 | std/mat.she - Row-major 2x2, 3x3, and 4x4 value matrices (`cstruct`) for 2D/3D transforms and linear algebra |
 | [`std/math.she`](math.md) | 33 | std/math.she - Mathematical constants, integer/float helpers, and trig bindings |
 | [`std/net.she`](net.md) | 19 | std/net.she - Fiber-cooperative non-blocking TCP (`TcpListener`, `TcpStream`) and UDP (`UdpSocket`) networking |
@@ -50,9 +50,9 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/reflect.she`](reflect.md) | 54 | std/reflect.she - Compile-time & runtime reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting |
 | [`std/regex.she`](regex.md) | 10 | std/regex.she - Regular expression engine and glob matching |
 | [`std/serde.she`](serde.md) | 20 | std/serde.she - Reflection-based binary struct serialization (`Serde`) and manual binary streams (`Codec`) |
-| [`std/set.she`](set.md) | 13 | std/set.she - Generic hash set `Set[T]` backed by `Map[T, Bool]` (supports UFCS via `Set::*`) |
+| [`std/set.she`](set.md) | 14 | std/set.she - Generic hash set `Set[T]` backed by `Map[T, Bool]` (supports UFCS via `Set::*`) |
 | [`std/sqlite.she`](sqlite.md) | 23 | std/sqlite.she - Thin SQLite3 FFI bindings (link with `-lsqlite3`) |
-| [`std/str.she`](str.md) | 46 | std/str.she - String manipulation utilities (supports UFCS via `String::*`) |
+| [`std/str.she`](str.md) | 48 | std/str.she - String manipulation utilities (supports UFCS via `String::*`) |
 | [`std/task.she`](task.md) | 39 | std/task.she - Structured concurrency (`Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`) and OS `Thread`s |
 | [`std/template.she`](template.md) | 14 | std/template.she - HTML/text template engine with auto-escaping, conditionals, and loops |
 | [`std/testing.she`](testing.md) | 16 | std/testing.she - Unit testing assertions, test runner, and micro-benchmarking harness |

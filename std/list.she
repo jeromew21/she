@@ -15,6 +15,18 @@ fn List::length[T](xs: [T]) Int {
     return __builtin_list_length(xs);
 }
 
+/// Returns `true` if `xs` has no elements.
+fn List::is_empty[T](xs: [T]) Bool {
+    return __builtin_list_length(xs) == 0;
+}
+
+/// Removes all elements from `xs`.
+fn List::clear[T](xs: [T]) {
+    while __builtin_list_length(xs) > 0 {
+        __builtin_list_delete(xs, __builtin_list_length(xs) - 1);
+    }
+}
+
 /// Returns a shallow copy of `xs`.
 fn List::clone[T](xs: [T]) [T] {
     out: [T] = [];

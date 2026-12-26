@@ -7,6 +7,11 @@ fn String::length(s: String) Int {
     return __builtin_str_length(s);
 }
 
+/// Returns `true` if `s` is empty (`s.length() == 0`).
+fn String::is_empty(s: String) Bool {
+    return __builtin_str_length(s) == 0;
+}
+
 /// Returns the substring of `s` from `start` (inclusive) to `end` (exclusive).
 fn String::slice(s: String, start: Int, end: Int) String {
     return __builtin_str_slice(s, start, end);
@@ -442,6 +447,11 @@ fn StringBuilder::push_repeat(self: StringBuilder, s: String, count: Int) {
 }
 
 /// Returns the current accumulated byte length in O(1).
+fn StringBuilder::length(self: StringBuilder) Int {
+    return self.total_len;
+}
+
+/// Alias for `StringBuilder::length`.
 fn StringBuilder::len(self: StringBuilder) Int {
     return self.total_len;
 }

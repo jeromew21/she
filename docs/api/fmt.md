@@ -33,7 +33,7 @@ _Defined at [`std/fmt.she:126`](https://github.com/jeromew21/she/blob/main/std/f
 fn Fmt::printf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8])
 ```
 
-_Defined at [`std/fmt.she:407`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L407)_
+_Defined at [`std/fmt.she:417`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L417)_
 
 ### `Fmt::printf`
 
@@ -54,7 +54,7 @@ Fmt::printf("%-10s %05d %8.2f\n", "total", 42, 3.14159);
 fn Fmt::printf(fmt: String)
 ```
 
-_Defined at [`std/fmt.she:426`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L426)_
+_Defined at [`std/fmt.she:436`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L436)_
 
 ### `Fmt::sprintf`
 
@@ -75,7 +75,7 @@ msg := Fmt::sprintf("%-8s = %6.2f", "pi", 3.14159);
 fn Fmt::sprintf(fmt: String) String
 ```
 
-_Defined at [`std/fmt.she:442`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L442)_
+_Defined at [`std/fmt.she:452`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L452)_
 
 ### `Fmt::debug[T]`
 
@@ -85,7 +85,7 @@ Formats any value `val` into its compact `she` debug representation (e.g. `Point
 fn Fmt::debug[T](val: T) String
 ```
 
-_Defined at [`std/fmt.she:447`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L447)_
+_Defined at [`std/fmt.she:457`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L457)_
 
 ### `Fmt::pretty[T]`
 
@@ -95,4 +95,4 @@ Formats any value `val` into an indented multi-line `she` debug representation.
 fn Fmt::pretty[T](val: T) String
 ```
 
-_Defined at [`std/fmt.she:452`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L452)_
+_Defined at [`std/fmt.she:462`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L462)_

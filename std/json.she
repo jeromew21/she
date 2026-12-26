@@ -21,6 +21,28 @@ JsonParser :: struct {
     pos: Int,
     len: Int,
     depth: Int,
+    err: String,
+}
+
+private fn jp_set_err(p: JsonParser, msg: String) {
+    if p.err == "" {
+        p.err = msg + " at byte " + String::from_int(p.pos);
+    }
+}
+
+private fn jp_utf8_codepoint(cp: Int) String {
+    if cp >= 0 and cp < 128 {
+        return String::from_char_code(cp);
+    }
+    if cp < 2048 {
+        b0 := 192 | ((cp >> 6) & 31);
+        b1 := 128 | (cp & 63);
+        return String::from_char_code(b0) + String::from_char_code(b1);
+    }
+    b0 := 224 | ((cp >> 12) & 15);
+    b1 := 128 | ((cp >> 6) & 63);
+    b2 := 128 | (cp & 63);
+    return String::from_char_code(b0) + String::from_char_code(b1) + String::from_char_code(b2);
 }
 
 private fn jp_skip_ws(p: JsonParser) {
@@ -53,6 +75,7 @@ private fn jp_parse_str(p: JsonParser) String {
         p.pos += 1;
     }
     if p.pos >= p.len {
+        jp_set_err(p, "unterminated string");
         return p.src.slice(start, p.pos);
     }
     parts: [String] = [];
@@ -85,11 +108,10 @@ private fn jp_parse_str(p: JsonParser) String {
                     else { ok_hex = false; break; }
                 }
                 if ok_hex {
-                    if cp > 0 and cp < 128 {
-                        parts.append(String::from_char_code(cp));
-                    }
+                    parts.append(jp_utf8_codepoint(cp));
                     p.pos += 4;
                 } else {
+                    jp_set_err(p, "invalid \\u escape");
                     parts.append(esc);
                 }
             } else {
@@ -106,6 +128,7 @@ private fn jp_parse_str(p: JsonParser) String {
             parts.append(p.src.slice(seg_start, p.pos));
         }
     }
+    jp_set_err(p, "unterminated string");
     return String::join(parts, "");
 }
 
@@ -144,12 +167,19 @@ private fn jp_parse_val(p: JsonParser) Json {
             jp_skip_ws(p);
             if p.pos < p.len and p.src[p.pos] == "," {
                 p.pos += 1;
+                jp_skip_ws(p);
+                if p.pos < p.len and p.src[p.pos] == "]" {
+                    jp_set_err(p, "trailing comma in array");
+                    break;
+                }
             } else {
                 break;
             }
         }
         if p.pos < p.len and p.src[p.pos] == "]" {
             p.pos += 1;
+        } else {
+            jp_set_err(p, "expected ']'");
         }
         p.depth -= 1;
         return Json::Arr(arr);
@@ -167,24 +197,35 @@ private fn jp_parse_val(p: JsonParser) Json {
         while p.pos < p.len {
             jp_skip_ws(p);
             if p.pos >= p.len or p.src[p.pos] != q {
+                jp_set_err(p, "expected string key in object");
                 break;
             }
             key := jp_parse_str(p);
             jp_skip_ws(p);
             if p.pos < p.len and p.src[p.pos] == ":" {
                 p.pos += 1;
+            } else {
+                jp_set_err(p, "expected ':' after object key");
+                break;
             }
             val := jp_parse_val(p);
             obj.set(key, val);
             jp_skip_ws(p);
             if p.pos < p.len and p.src[p.pos] == "," {
                 p.pos += 1;
+                jp_skip_ws(p);
+                if p.pos < p.len and p.src[p.pos] == "}" {
+                    jp_set_err(p, "trailing comma in object");
+                    break;
+                }
             } else {
                 break;
             }
         }
         if p.pos < p.len and p.src[p.pos] == "}" {
             p.pos += 1;
+        } else {
+            jp_set_err(p, "expected '}'");
         }
         p.depth -= 1;
         return Json::Obj(obj);
@@ -201,20 +242,27 @@ private fn jp_parse_val(p: JsonParser) Json {
         }
     }
     if p.pos == digit_start {
+        jp_set_err(p, "unexpected token");
         if p.pos == start and p.pos < p.len {
             p.pos += 1;
         }
         return Json::Null;
     }
     int_end := p.pos;
+    if int_end - digit_start > 1 and p.src.byte_at(digit_start) == 48 {
+        jp_set_err(p, "leading zero in number");
+    }
     is_float := false;
-    // Parse optional fractional or exponent suffix if present
     if p.pos < p.len and p.src[p.pos] == "." {
         is_float = true;
         p.pos += 1;
+        frac_start := p.pos;
         while p.pos < p.len {
             c := String::char_code(p.src[p.pos]);
             if c >= 48 and c <= 57 { p.pos = p.pos + 1; } else { break; }
+        }
+        if p.pos == frac_start {
+            jp_set_err(p, "expected digit after decimal point");
         }
     }
     if p.pos < p.len and (p.src[p.pos] == "e" or p.src[p.pos] == "E") {
@@ -223,9 +271,13 @@ private fn jp_parse_val(p: JsonParser) Json {
         if p.pos < p.len and (p.src[p.pos] == "+" or p.src[p.pos] == "-") {
             p.pos += 1;
         }
+        exp_start := p.pos;
         while p.pos < p.len {
             c := String::char_code(p.src[p.pos]);
             if c >= 48 and c <= 57 { p.pos = p.pos + 1; } else { break; }
+        }
+        if p.pos == exp_start {
+            jp_set_err(p, "expected digit in exponent");
         }
     }
     if is_float {
@@ -241,7 +293,7 @@ private fn jp_parse_val(p: JsonParser) Json {
 /// port := doc.get("port").as_int() ?? 80;
 /// ```
 fn Json::parse(s: String) Json {
-    p: JsonParser = { .src = s, .pos = 0, .len = s.length(), .depth = 0 };
+    p: JsonParser = { .src = s, .pos = 0, .len = s.length(), .depth = 0, .err = "" };
     return jp_parse_val(p);
 }
 
@@ -252,18 +304,14 @@ fn Json::parse(s: String) Json {
 /// doc := try Json::try_parse("{\"port\": 8080}");
 /// ```
 fn Json::try_parse(s: String) Json ! Error {
-    p: JsonParser = { .src = s, .pos = 0, .len = s.length(), .depth = 0 };
+    p: JsonParser = { .src = s, .pos = 0, .len = s.length(), .depth = 0, .err = "" };
     jp_skip_ws(p);
     if p.pos >= p.len {
         return Error::new("unexpected end of JSON input");
     }
-    start_b := p.src.byte_at(p.pos);
     val := jp_parse_val(p);
-    if val.is_null() {
-        // Only valid if the input actually began with `null`
-        if start_b != 110 {
-            return Error::new("invalid JSON at byte " + String::from_int(p.pos));
-        }
+    if p.err != "" {
+        return Error::new(p.err);
     }
     jp_skip_ws(p);
     if p.pos < p.len {

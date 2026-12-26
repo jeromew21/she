@@ -1,0 +1,107 @@
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+import "std/set.she";
+import "std/fmt.she";
+import "std/json.she";
+import "std/fs.she";
+
+fn expect_json_err(src: String, label: String) {
+    _ := Json::try_parse(src) catch e {
+        return;
+    };
+    println("UNEXPECTED OK:", label, src);
+    assert(false, label);
+}
+
+fn run_all() Bool ! Error {
+    // 1. .length(), .is_empty(), .clear(), Map::values()
+    s := "";
+    assert(s.is_empty(), "empty str");
+    assert(!"abc".is_empty(), "non-empty str");
+    assert("abc".length() == 3, "str length");
+
+    sb := StringBuilder::new();
+    assert(sb.length() == 0, "sb empty length");
+    sb.push("hello");
+    assert(sb.length() == 5, "sb length");
+
+    xs: [Int] = [];
+    assert(xs.is_empty(), "list is_empty");
+    xs.append(10);
+    xs.append(20);
+    assert(xs.length() == 2 and !xs.is_empty(), "list non-empty");
+    xs.clear();
+    assert(xs.length() == 0 and xs.is_empty(), "list clear");
+
+    m := Map::new[String, Int]();
+    assert(m.is_empty() and m.length() == 0, "map empty");
+    m.set("a", 1);
+    m.set("b", 2);
+    assert(m.length() == 2 and !m.is_empty(), "map length");
+    vals := m.values();
+    assert(vals.length() == 2, "map values length");
+    sum := 0;
+    for v in vals {
+        sum += v;
+    }
+    assert(sum == 3, "map values sum");
+    m.clear();
+    assert(m.length() == 0 and m.is_empty(), "map clear");
+
+    st := Set::new[String]();
+    assert(st.length() == 0, "set empty length");
+    st.add("x");
+    st.add("y");
+    assert(st.length() == 2, "set length");
+
+    // 2. Fmt::sprintf %s precision
+    assert(Fmt::sprintf("%.3s", "hello") == "hel", "fmt %.3s");
+    assert(Fmt::sprintf("%6.3s", "hello") == "   hel", "fmt %6.3s");
+    assert(Fmt::sprintf("%-6.3s", "hello") == "hel   ", "fmt %-6.3s");
+    assert(Fmt::sprintf("%.0s", "hello") == "", "fmt %.0s");
+    assert(Fmt::sprintf("%.10s", "hi") == "hi", "fmt %.10s");
+
+    // 3. Json::try_parse Unicode + strict error handling
+    v1 := try Json::try_parse("\"caf\\u00e9\"");
+    assert(v1.as_str() == "café", "json unicode e-acute");
+    v2 := try Json::try_parse("\"\\u4e2d\\u0041\"");
+    assert(v2.as_str() == "中A", "json unicode bmp");
+
+    expect_json_err("\"unterminated", "unterminated str");
+    expect_json_err("[1, 2", "unclosed array");
+    expect_json_err("{\"a\": 1", "unclosed object");
+    expect_json_err("[1,]", "trailing comma array");
+    expect_json_err("{\"a\": 1,}", "trailing comma object");
+    expect_json_err("{\"a\" 1}", "missing colon");
+    expect_json_err("01", "leading zero");
+    expect_json_err("1.", "trailing dot");
+    expect_json_err("1e", "incomplete exp");
+    expect_json_err("1e+", "incomplete exp sign");
+    expect_json_err("-", "bare minus");
+    expect_json_err("n", "truncated null");
+    expect_json_err("tr", "truncated true");
+    expect_json_err("fa", "truncated false");
+    expect_json_err("123 abc", "trailing garbage");
+
+    // 4. Fs::read_file on empty and non-empty file
+    tmp_path := "/tmp/she_stdlib_stabilize_test.txt";
+    try Fs::write_file(tmp_path, "");
+    txt1 := try Fs::read_file(tmp_path);
+    assert(txt1 == "", "read empty");
+    try Fs::write_file(tmp_path, "hello she");
+    txt2 := try Fs::read_file(tmp_path);
+    assert(txt2 == "hello she", "read hello");
+
+    return true;
+}
+
+fn main() {
+    ok := run_all() catch e {
+        println("ERR:", e.message());
+        assert(false, "stdlib_stabilize");
+        return;
+    };
+    assert(ok, "stdlib_stabilize");
+    println("stdlib_stabilize ok");
+}

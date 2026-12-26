@@ -31,30 +31,65 @@ extern fn fs_fseek(f: Ptr[u8], offset: Int, whence: i32) i32;
 extern fn fs_ftell(f: Ptr[u8]) Int;
 
 @[unsafe]
+private fn fs_read_stream_buf(f: Ptr[u8], out_len: Ptr[Int]) Ptr[u8] {
+    cap := 4096;
+    len := 0;
+    buf := Ptr::alloc[u8](cap);
+    if buf.is_null() {
+        out_len.write(0);
+        return Ptr::nil[u8]();
+    }
+    while true {
+        if len + 4096 > cap {
+            new_cap := cap * 2;
+            nbuf := Ptr::alloc[u8](new_cap);
+            if nbuf.is_null() {
+                Ptr::free(buf);
+                out_len.write(0);
+                return Ptr::nil[u8]();
+            }
+            for ci in 0..len {
+                nbuf.offset(ci).write(buf.offset(ci).read());
+            }
+            Ptr::free(buf);
+            buf = nbuf;
+            cap = new_cap;
+        }
+        nread := fs_fread(buf.offset(len), 1, 4096, f);
+        if nread <= 0 { break; }
+        len += nread;
+    }
+    out_len.write(len);
+    return buf;
+}
+
+@[unsafe]
 private fn fs_read_file_raw(path: String) ?String {
     if path == "" { return null; }
     f := fs_fopen(Ptr::from_cstr(path), Ptr::from_cstr("rb"));
     if f.is_null() { return null; }
-    if fs_fseek(f, 0, 2 as i32) != 0 as i32 {
-        fs_fclose(f);
-        return null;
+    if fs_fseek(f, 0, 2 as i32) == 0 as i32 {
+        sz := fs_ftell(f);
+        if sz > 0 {
+            fs_fseek(f, 0, 0 as i32);
+            buf := Ptr::alloc[u8](sz + 1);
+            if buf.is_null() {
+                fs_fclose(f);
+                return null;
+            }
+            got := fs_fread(buf, 1, sz, f);
+            fs_fclose(f);
+            res := String::from_ptr(buf, got);
+            Ptr::free(buf);
+            return res;
+        }
     }
-    sz := fs_ftell(f);
-    if sz < 0 {
-        fs_fclose(f);
-        return null;
-    }
-    fs_fseek(f, 0, 0 as i32);
-    buf := Ptr::alloc[u8](sz + 1);
-    if buf.is_null() {
-        fs_fclose(f);
-        return null;
-    }
-    got := 0;
-    if sz > 0 {
-        got = fs_fread(buf, 1, sz, f);
-    }
+    len_ptr := Ptr::alloc[Int](1);
+    buf := fs_read_stream_buf(f, len_ptr);
+    got := len_ptr.read();
+    Ptr::free(len_ptr);
     fs_fclose(f);
+    if buf.is_null() { return null; }
     res := String::from_ptr(buf, got);
     Ptr::free(buf);
     return res;
@@ -80,26 +115,28 @@ private fn fs_read_bytes_raw(path: String) ?[Int] {
     if path == "" { return null; }
     f := fs_fopen(Ptr::from_cstr(path), Ptr::from_cstr("rb"));
     if f.is_null() { return null; }
-    if fs_fseek(f, 0, 2 as i32) != 0 as i32 {
-        fs_fclose(f);
-        return null;
-    }
-    sz := fs_ftell(f);
-    if sz < 0 {
-        fs_fclose(f);
-        return null;
-    }
-    fs_fseek(f, 0, 0 as i32);
-    buf := Ptr::alloc[u8](sz + 1);
-    if buf.is_null() {
-        fs_fclose(f);
-        return null;
-    }
+    buf := Ptr::nil[u8]();
     got := 0;
-    if sz > 0 {
-        got = fs_fread(buf, 1, sz, f);
+    if fs_fseek(f, 0, 2 as i32) == 0 as i32 {
+        sz := fs_ftell(f);
+        if sz > 0 {
+            fs_fseek(f, 0, 0 as i32);
+            buf = Ptr::alloc[u8](sz + 1);
+            if buf.is_null() {
+                fs_fclose(f);
+                return null;
+            }
+            got = fs_fread(buf, 1, sz, f);
+        }
+    }
+    if buf.is_null() {
+        len_ptr := Ptr::alloc[Int](1);
+        buf = fs_read_stream_buf(f, len_ptr);
+        got = len_ptr.read();
+        Ptr::free(len_ptr);
     }
     fs_fclose(f);
+    if buf.is_null() { return null; }
     list: [Int] = [];
     i := 0;
     while i < got {

@@ -44,13 +44,25 @@ fn Set::from_list[T](xs: [T]) Set[T]
 
 _Defined at [`std/set.she:20`](https://github.com/jeromew21/she/blob/main/std/set.she#L20)_
 
+### `Set::length[T]`
+
+Returns the number of elements in `s`.
+
+```she
+fn Set::length[T](s: Set[T]) Int
+```
+
+_Defined at [`std/set.she:29`](https://github.com/jeromew21/she/blob/main/std/set.she#L29)_
+
 ### `Set::len[T]`
+
+Alias for `Set::length`.
 
 ```she
 fn Set::len[T](s: Set[T]) Int
 ```
 
-_Defined at [`std/set.she:28`](https://github.com/jeromew21/she/blob/main/std/set.she#L28)_
+_Defined at [`std/set.she:34`](https://github.com/jeromew21/she/blob/main/std/set.she#L34)_
 
 ### `Set::is_empty[T]`
 
@@ -58,7 +70,7 @@ _Defined at [`std/set.she:28`](https://github.com/jeromew21/she/blob/main/std/se
 fn Set::is_empty[T](s: Set[T]) Bool
 ```
 
-_Defined at [`std/set.she:32`](https://github.com/jeromew21/she/blob/main/std/set.she#L32)_
+_Defined at [`std/set.she:38`](https://github.com/jeromew21/she/blob/main/std/set.she#L38)_
 
 ### `Set::add[T]`
 
@@ -66,7 +78,7 @@ _Defined at [`std/set.she:32`](https://github.com/jeromew21/she/blob/main/std/se
 fn Set::add[T](s: Set[T], val: T)
 ```
 
-_Defined at [`std/set.she:36`](https://github.com/jeromew21/she/blob/main/std/set.she#L36)_
+_Defined at [`std/set.she:42`](https://github.com/jeromew21/she/blob/main/std/set.she#L42)_
 
 ### `Set::has[T]`
 
@@ -74,7 +86,7 @@ _Defined at [`std/set.she:36`](https://github.com/jeromew21/she/blob/main/std/se
 fn Set::has[T](s: Set[T], val: T) Bool
 ```
 
-_Defined at [`std/set.she:40`](https://github.com/jeromew21/she/blob/main/std/set.she#L40)_
+_Defined at [`std/set.she:46`](https://github.com/jeromew21/she/blob/main/std/set.she#L46)_
 
 ### `Set::remove[T]`
 
@@ -82,7 +94,7 @@ _Defined at [`std/set.she:40`](https://github.com/jeromew21/she/blob/main/std/se
 fn Set::remove[T](s: Set[T], val: T) Bool
 ```
 
-_Defined at [`std/set.she:44`](https://github.com/jeromew21/she/blob/main/std/set.she#L44)_
+_Defined at [`std/set.she:50`](https://github.com/jeromew21/she/blob/main/std/set.she#L50)_
 
 ### `Set::clear[T]`
 
@@ -90,7 +102,7 @@ _Defined at [`std/set.she:44`](https://github.com/jeromew21/she/blob/main/std/se
 fn Set::clear[T](s: Set[T])
 ```
 
-_Defined at [`std/set.she:48`](https://github.com/jeromew21/she/blob/main/std/set.she#L48)_
+_Defined at [`std/set.she:54`](https://github.com/jeromew21/she/blob/main/std/set.she#L54)_
 
 ### `Set::to_list[T]`
 
@@ -98,7 +110,7 @@ _Defined at [`std/set.she:48`](https://github.com/jeromew21/she/blob/main/std/se
 fn Set::to_list[T](s: Set[T]) [T]
 ```
 
-_Defined at [`std/set.she:52`](https://github.com/jeromew21/she/blob/main/std/set.she#L52)_
+_Defined at [`std/set.she:58`](https://github.com/jeromew21/she/blob/main/std/set.she#L58)_
 
 ### `Set::unite[T]`
 
@@ -106,7 +118,7 @@ _Defined at [`std/set.she:52`](https://github.com/jeromew21/she/blob/main/std/se
 fn Set::unite[T](a: Set[T], b: Set[T]) Set[T]
 ```
 
-_Defined at [`std/set.she:56`](https://github.com/jeromew21/she/blob/main/std/set.she#L56)_
+_Defined at [`std/set.she:62`](https://github.com/jeromew21/she/blob/main/std/set.she#L62)_
 
 ### `Set::intersect[T]`
 
@@ -114,7 +126,7 @@ _Defined at [`std/set.she:56`](https://github.com/jeromew21/she/blob/main/std/se
 fn Set::intersect[T](a: Set[T], b: Set[T]) Set[T]
 ```
 
-_Defined at [`std/set.she:67`](https://github.com/jeromew21/she/blob/main/std/set.she#L67)_
+_Defined at [`std/set.she:73`](https://github.com/jeromew21/she/blob/main/std/set.she#L73)_
 
 ### `Set::diff[T]`
 
@@ -122,4 +134,4 @@ _Defined at [`std/set.she:67`](https://github.com/jeromew21/she/blob/main/std/se
 fn Set::diff[T](a: Set[T], b: Set[T]) Set[T]
 ```
 
-_Defined at [`std/set.she:77`](https://github.com/jeromew21/she/blob/main/std/set.she#L77)_
+_Defined at [`std/set.she:83`](https://github.com/jeromew21/she/blob/main/std/set.she#L83)_

@@ -19,7 +19,7 @@ WsConn :: struct {
 }
 ```
 
-_Defined at [`std/ws.she:8`](https://github.com/jeromew21/she/blob/main/std/ws.she#L8)_
+_Defined at [`std/ws.she:9`](https://github.com/jeromew21/she/blob/main/std/ws.she#L9)_
 
 ### `WsServer` (Struct)
 
@@ -31,7 +31,7 @@ WsServer :: struct {
 }
 ```
 
-_Defined at [`std/ws.she:15`](https://github.com/jeromew21/she/blob/main/std/ws.she#L15)_
+_Defined at [`std/ws.she:16`](https://github.com/jeromew21/she/blob/main/std/ws.she#L16)_
 
 ## Functions
 
@@ -41,7 +41,7 @@ _Defined at [`std/ws.she:15`](https://github.com/jeromew21/she/blob/main/std/ws.
 fn WsConn::send(ws: WsConn, msg: String) Bool
 ```
 
-_Defined at [`std/ws.she:228`](https://github.com/jeromew21/she/blob/main/std/ws.she#L228)_
+_Defined at [`std/ws.she:207`](https://github.com/jeromew21/she/blob/main/std/ws.she#L207)_
 
 ### `WsConn::close`
 
@@ -49,7 +49,7 @@ _Defined at [`std/ws.she:228`](https://github.com/jeromew21/she/blob/main/std/ws
 fn WsConn::close(ws: WsConn)
 ```
 
-_Defined at [`std/ws.she:232`](https://github.com/jeromew21/she/blob/main/std/ws.she#L232)_
+_Defined at [`std/ws.she:211`](https://github.com/jeromew21/she/blob/main/std/ws.she#L211)_
 
 ### `WsConn::recv`
 
@@ -57,7 +57,7 @@ _Defined at [`std/ws.she:232`](https://github.com/jeromew21/she/blob/main/std/ws
 fn WsConn::recv(ws: WsConn) ?String
 ```
 
-_Defined at [`std/ws.she:241`](https://github.com/jeromew21/she/blob/main/std/ws.she#L241)_
+_Defined at [`std/ws.she:220`](https://github.com/jeromew21/she/blob/main/std/ws.she#L220)_
 
 ### `Ws::connect`
 
@@ -74,7 +74,7 @@ ws.close();
 fn Ws::connect(url: String) WsConn ! Error
 ```
 
-_Defined at [`std/ws.she:319`](https://github.com/jeromew21/she/blob/main/std/ws.she#L319)_
+_Defined at [`std/ws.she:298`](https://github.com/jeromew21/she/blob/main/std/ws.she#L298)_
 
 ### `WsServer::listen_addr`
 
@@ -82,7 +82,7 @@ _Defined at [`std/ws.she:319`](https://github.com/jeromew21/she/blob/main/std/ws
 fn WsServer::listen_addr(host: String, port: Int) WsServer
 ```
 
-_Defined at [`std/ws.she:364`](https://github.com/jeromew21/she/blob/main/std/ws.she#L364)_
+_Defined at [`std/ws.she:343`](https://github.com/jeromew21/she/blob/main/std/ws.she#L343)_
 
 ### `WsServer::listen`
 
@@ -90,7 +90,7 @@ _Defined at [`std/ws.she:364`](https://github.com/jeromew21/she/blob/main/std/ws
 fn WsServer::listen(port: Int) WsServer
 ```
 
-_Defined at [`std/ws.she:372`](https://github.com/jeromew21/she/blob/main/std/ws.she#L372)_
+_Defined at [`std/ws.she:351`](https://github.com/jeromew21/she/blob/main/std/ws.she#L351)_
 
 ### `WsServer::port`
 
@@ -98,7 +98,7 @@ _Defined at [`std/ws.she:372`](https://github.com/jeromew21/she/blob/main/std/ws
 fn WsServer::port(srv: WsServer) Int
 ```
 
-_Defined at [`std/ws.she:376`](https://github.com/jeromew21/she/blob/main/std/ws.she#L376)_
+_Defined at [`std/ws.she:355`](https://github.com/jeromew21/she/blob/main/std/ws.she#L355)_
 
 ### `WsServer::close`
 
@@ -106,7 +106,7 @@ _Defined at [`std/ws.she:376`](https://github.com/jeromew21/she/blob/main/std/ws
 fn WsServer::close(srv: WsServer)
 ```
 
-_Defined at [`std/ws.she:380`](https://github.com/jeromew21/she/blob/main/std/ws.she#L380)_
+_Defined at [`std/ws.she:359`](https://github.com/jeromew21/she/blob/main/std/ws.she#L359)_
 
 ### `WsServer::serve_n`
 
@@ -114,7 +114,7 @@ _Defined at [`std/ws.she:380`](https://github.com/jeromew21/she/blob/main/std/ws
 fn WsServer::serve_n(srv: WsServer, count: Int, handler: fn(WsConn))
 ```
 
-_Defined at [`std/ws.she:388`](https://github.com/jeromew21/she/blob/main/std/ws.she#L388)_
+_Defined at [`std/ws.she:367`](https://github.com/jeromew21/she/blob/main/std/ws.she#L367)_
 
 ### `WsServer::serve`
 
@@ -122,4 +122,4 @@ _Defined at [`std/ws.she:388`](https://github.com/jeromew21/she/blob/main/std/ws
 fn WsServer::serve(srv: WsServer, handler: fn(WsConn))
 ```
 
-_Defined at [`std/ws.she:428`](https://github.com/jeromew21/she/blob/main/std/ws.she#L428)_
+_Defined at [`std/ws.she:407`](https://github.com/jeromew21/she/blob/main/std/ws.she#L407)_

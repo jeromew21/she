@@ -16,7 +16,7 @@ ServerArgs :: struct {
 }
 
 cfg: ServerArgs = {};
-cfg = try Cli::bind(Os::args(), cfg);
+cfg = try Cli::bind(Os::args()[1..], cfg);
 ```
 
 ```she
@@ -113,7 +113,7 @@ _Defined at [`std/cli.she:74`](https://github.com/jeromew21/she/blob/main/std/cl
 
 ### `FlagSet::parse`
 
-Parses an argument list (typically `Os::args()` or a slice of arguments; skips `argv[0]` if it matches `prog_name` or doesn't start with `-` when `skip_first` is true).
+Parses a list of arguments (pass `Os::args()[1..]` to skip the executable name).
 
 ```she
 fn FlagSet::parse(fs: FlagSet, argv: [String]) Bool ! Error
@@ -192,6 +192,16 @@ fn Cli::bind[T](argv: [String], out: T) T ! Error
 
 _Defined at [`std/cli.she:256`](https://github.com/jeromew21/she/blob/main/std/cli.she#L256)_
 
+### `Cli::bind_args[T]`
+
+Convenience wrapper for `Cli::bind(Os::args()[1..], out)`.
+
+```she
+fn Cli::bind_args[T](out: T) T ! Error
+```
+
+_Defined at [`std/cli.she:390`](https://github.com/jeromew21/she/blob/main/std/cli.she#L390)_
+
 ### `Cli::usage[T]`
 
 Generates a `--help` usage string from a struct's `@[flag]`, `@[short]`, `@[arg]`, and `@[help]` attributes.
@@ -200,4 +210,4 @@ Generates a `--help` usage string from a struct's `@[flag]`, `@[short]`, `@[arg]
 fn Cli::usage[T](prog_name: String, description: String) String
 ```
 
-_Defined at [`std/cli.she:390`](https://github.com/jeromew21/she/blob/main/std/cli.she#L390)_
+_Defined at [`std/cli.she:399`](https://github.com/jeromew21/she/blob/main/std/cli.she#L399)_

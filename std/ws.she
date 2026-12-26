@@ -4,6 +4,7 @@ import "std/str.she";
 import "std/list.she";
 import "std/http.she";
 import "std/error.she";
+import "std/crypto.she";
 
 WsConn :: struct {
     fd: Int,
@@ -164,26 +165,8 @@ private fn ws_read_exact(fd: Int, is_tls: Bool, count: Int) String {
     return buf;
 }
 
-g_ws_rng_state_ := 0;
-
-private fn ws_rand_byte() Int {
-    if g_ws_rng_state_ == 0 {
-        g_ws_rng_state_ = (__builtin_time_now_ms() * 6364136223846793005) ^ (__builtin_os_pid() * 1442695040888963407) ^ 2654435761;
-        if g_ws_rng_state_ == 0 { g_ws_rng_state_ = 88172645463325252; }
-    }
-    x := g_ws_rng_state_;
-    x ^= x << 13;
-    x ^= x >> 7;
-    x ^= x << 17;
-    g_ws_rng_state_ = x;
-    return (x >> 8) & 0xFF;
-}
-
 private fn ws_gen_key() String {
-    raw: [Int] = [];
-    for _ in 0..16 {
-        raw.append(ws_rand_byte());
-    }
+    raw := Crypto::random_bytes(16) catch [77, 117, 115, 116, 82, 97, 110, 100, 111, 109, 87, 83, 75, 101, 121, 33];
     return ws_base64(raw);
 }
 
@@ -210,12 +193,8 @@ private fn ws_send_frame(ws: WsConn, opcode: Int, payload: String) Bool {
 
     body := payload;
     if ws.is_client {
-        m0 := ws_rand_byte();
-        m1 := ws_rand_byte();
-        m2 := ws_rand_byte();
-        m3 := ws_rand_byte();
-        hdr = hdr + String::from_char_code(m0) + String::from_char_code(m1) + String::from_char_code(m2) + String::from_char_code(m3);
-        mkey := [m0, m1, m2, m3];
+        mkey := Crypto::random_bytes(4) catch [19, 55, 171, 205];
+        hdr = hdr + String::from_char_code(mkey[0]) + String::from_char_code(mkey[1]) + String::from_char_code(mkey[2]) + String::from_char_code(mkey[3]);
         mparts: [String] = [];
         for i in 0..plen {
             mparts.append(String::from_char_code(payload.byte_at(i) ^ mkey[i % 4]));

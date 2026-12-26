@@ -25,8 +25,14 @@ fn Set::from_list[T](xs: [T]) Set[T] {
     return s;
 }
 
+/// Returns the number of elements in `s`.
+fn Set::length[T](s: Set[T]) Int {
+    return s.map.length();
+}
+
+/// Alias for `Set::length`.
 fn Set::len[T](s: Set[T]) Int {
-    return s.map.len();
+    return s.map.length();
 }
 
 fn Set::is_empty[T](s: Set[T]) Bool {

@@ -34,8 +34,19 @@ fn Map::new[K, V]() Map[K, V] {
     return m;
 }
 
+/// Returns the number of entries in `m`.
+fn Map::length[K, V](m: Map[K, V]) Int {
+    return m.len_val;
+}
+
+/// Alias for `Map::length`.
 fn Map::len[K, V](m: Map[K, V]) Int {
     return m.len_val;
+}
+
+/// Returns `true` if `m` contains no entries.
+fn Map::is_empty[K, V](m: Map[K, V]) Bool {
+    return m.len_val == 0;
 }
 
 private fn map_rehash[K, V](m: Map[K, V]) {
@@ -180,11 +191,35 @@ fn Map::delete[K, V](m: Map[K, V], key: K) Bool {
     return true;
 }
 
+/// Removes all entries from `m`.
+fn Map::clear[K, V](m: Map[K, V]) {
+    m.keys = [];
+    m.vals = [];
+    m.alive = [];
+    for i in 0..m.cap_val {
+        m.buckets[i] = -1;
+    }
+    m.len_val = 0;
+    m.used_val = 0;
+}
+
+/// Returns a list of all active keys in `m`.
 fn Map::keys[K, V](m: Map[K, V]) [K] {
     out: [K] = [];
     for i in 0..m.keys.length() {
         if m.alive[i] {
             out.append(m.keys[i]);
+        }
+    }
+    return out;
+}
+
+/// Returns a list of all active values in `m`.
+fn Map::values[K, V](m: Map[K, V]) [V] {
+    out: [V] = [];
+    for i in 0..m.vals.length() {
+        if m.alive[i] {
+            out.append(m.vals[i]);
         }
     }
     return out;

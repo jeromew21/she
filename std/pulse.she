@@ -207,7 +207,10 @@ fn RequestContext::bind[T](req_context: RequestContext, out: T) T ! Error {
             if field.type_name == "String" {
                 Reflect::set_str(out, field_pos, raw);
             } else if field.type_name == "Int" {
-                Reflect::set_int(out, field_pos, Int::parse(raw) catch 0);
+                parsed_i := Int::parse(raw) catch {
+                    return PulseError::bad_request("invalid integer for field `" + field.name + "`");
+                };
+                Reflect::set_int(out, field_pos, parsed_i);
             } else if field.type_name == "Bool" {
                 Reflect::set_bool(out, field_pos, raw == "true" or raw == "1");
             }
@@ -217,7 +220,7 @@ fn RequestContext::bind[T](req_context: RequestContext, out: T) T ! Error {
             if field.type_name == "String" and Reflect::get_str(out, field_pos) == "" {
                 return PulseError::bad_request("missing required field: " + field.name);
             }
-            if field.type_name == "Int" and Reflect::get_int(out, field_pos) == 0 {
+            if field.type_name == "Int" and !has_raw and Reflect::get_int(out, field_pos) == 0 {
                 return PulseError::bad_request("missing required field: " + field.name);
             }
         }
@@ -410,7 +413,11 @@ private fn pulse_error_response(err: Error) HttpResponse {
         status = 401;
     } else if msg.contains("forbidden") {
         status = 403;
-    } else if msg.contains("invalid") or msg.contains("missing required") or msg.contains("empty JSON") {
+    } else if msg.contains("conflict") {
+        status = 409;
+    } else if msg.contains("too many") {
+        status = 429;
+    } else if msg.contains("invalid") or msg.contains("missing required") or msg.contains("empty JSON") or msg.contains("bad request") {
         status = 400;
     }
     body: PulseErrBody_ = { .error = msg, .status = status };
