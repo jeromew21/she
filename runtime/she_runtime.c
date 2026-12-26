@@ -3215,7 +3215,23 @@ int64_t she_os_exec(const SheString *cmd) {
     }
 #ifdef _WIN32
     she_gc_enter_blocking();
-    int st = system(cmd->data);
+    int st;
+    if (cmd->data[0] == '"') {
+        size_t clen = strlen(cmd->data);
+        char *wrapped = (char *)malloc(clen + 3);
+        if (!wrapped) {
+            she_gc_leave_blocking();
+            return -1;
+        }
+        wrapped[0] = '"';
+        memcpy(wrapped + 1, cmd->data, clen);
+        wrapped[clen + 1] = '"';
+        wrapped[clen + 2] = '\0';
+        st = system(wrapped);
+        free(wrapped);
+    } else {
+        st = system(cmd->data);
+    }
     she_gc_leave_blocking();
     if (st < 0) {
         return -1;

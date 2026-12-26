@@ -671,7 +671,10 @@ fn main_driver() Int {
         default_cc = "clang";
     }
     cc_bin := Os::getenv("CC") ?? default_cc;
-    cc_q := shec_sh_quote_(cc_bin);
+    cc_q := cc_bin;
+    if plat != "windows" or cc_bin.contains(" ") {
+        cc_q = shec_sh_quote_(cc_bin);
+    }
     sys_libs := "";
     if plat == "linux" {
         sys_libs = " -lpthread -lm";
