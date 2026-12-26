@@ -2299,33 +2299,47 @@ SheList *she_list_new(int64_t elem_size, int64_t initial_count) {
     return list;
 }
 
-void she_list_append(SheList *list, const void *elem_ptr) {
-    if (!list) {
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static void she_list_append_grow(SheList *list) {
+    int64_t new_cap = list->capacity == 0 ? 8 : list->capacity * 2;
+    if (list->capacity > INT64_MAX / 2 ||
+        (list->elem_size > 0 && (uint64_t)new_cap > (uint64_t)INT64_MAX / (uint64_t)list->elem_size)) {
+        fprintf(stderr, "Runtime error: list capacity overflow\n");
+        exit(1);
+    }
+    size_t new_bytes = (size_t)new_cap * (size_t)list->elem_size;
+    uint8_t *new_data = (list->elem_size >= (int64_t)sizeof(void *))
+        ? (uint8_t *)she_alloc((int64_t)new_bytes)
+        : (uint8_t *)she_alloc_atomic((int64_t)new_bytes);
+    if (list->count > 0 && list->data != NULL) {
+        memcpy(new_data, list->data, (size_t)list->count * (size_t)list->elem_size);
+    }
+    list->capacity = new_cap;
+    list->data = new_data;
+}
+
+void she_list_append(SheList * restrict list, const void * restrict elem_ptr) {
+    if (__builtin_expect(!list, 0)) {
         return;
     }
-    if (list->count >= list->capacity) {
-        int64_t new_cap = list->capacity == 0 ? 8 : list->capacity * 2;
-        if (list->capacity > INT64_MAX / 2 ||
-            (list->elem_size > 0 && (uint64_t)new_cap > (uint64_t)INT64_MAX / (uint64_t)list->elem_size)) {
-            fprintf(stderr, "Runtime error: list capacity overflow\n");
-            exit(1);
-        }
-        size_t new_bytes = (size_t)new_cap * (size_t)list->elem_size;
-        uint8_t *new_data = (list->elem_size >= (int64_t)sizeof(void *))
-            ? (uint8_t *)she_alloc((int64_t)new_bytes)
-            : (uint8_t *)she_alloc_atomic((int64_t)new_bytes);
-        if (list->count > 0 && list->data != NULL) {
-            memcpy(new_data, list->data, (size_t)list->count * (size_t)list->elem_size);
-        }
-        list->capacity = new_cap;
-        list->data = new_data;
+    if (__builtin_expect(list->count >= list->capacity, 0)) {
+        she_list_append_grow(list);
     }
-    if (list->elem_size == 8) {
+    int64_t esz = list->elem_size;
+    if (esz == 8) {
         uint64_t v;
         memcpy(&v, elem_ptr, 8);
         ((uint64_t *)list->data)[list->count] = v;
+    } else if (esz == 1) {
+        list->data[list->count] = *(const uint8_t *)elem_ptr;
+    } else if (esz == 4) {
+        uint32_t v;
+        memcpy(&v, elem_ptr, 4);
+        ((uint32_t *)list->data)[list->count] = v;
     } else {
-        memcpy(list->data + list->count * list->elem_size, elem_ptr, (size_t)list->elem_size);
+        memcpy(list->data + list->count * esz, elem_ptr, (size_t)esz);
     }
     list->count++;
 }
@@ -2335,34 +2349,59 @@ static void runtime_abort(int64_t line, const char *msg) {
     exit(1);
 }
 
-void she_list_get(const SheList *list, int64_t idx, void *out_ptr, int64_t line) {
-    if (!list || idx < 0 || idx >= list->count) {
-        char buf[128];
-        snprintf(buf, sizeof(buf), "List index %lld out of bounds (length %lld)",
-                 (long long)idx, (long long)(list ? list->count : 0));
-        runtime_abort(line, buf);
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline, noreturn))
+#endif
+static void she_list_oob_abort(const SheList *list, int64_t idx, int64_t line) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "List index %lld out of bounds (length %lld)",
+             (long long)idx, (long long)(list ? list->count : 0));
+    runtime_abort(line, buf);
+    exit(1);
+}
+
+void she_list_get(const SheList * restrict list, int64_t idx, void * restrict out_ptr, int64_t line) {
+    if (__builtin_expect(!list || (uint64_t)idx >= (uint64_t)list->count, 0)) {
+        she_list_oob_abort(list, idx, line);
     }
-    if (list->elem_size == 8) {
+    int64_t esz = list->elem_size;
+    if (esz == 8) {
         uint64_t v = ((const uint64_t *)list->data)[idx];
         memcpy(out_ptr, &v, 8);
+    } else if (esz == 1) {
+        *(uint8_t *)out_ptr = list->data[idx];
+    } else if (esz == 4) {
+        uint32_t v = ((const uint32_t *)list->data)[idx];
+        memcpy(out_ptr, &v, 4);
+    } else if (esz == 2) {
+        uint16_t v = ((const uint16_t *)list->data)[idx];
+        memcpy(out_ptr, &v, 2);
     } else {
-        memcpy(out_ptr, list->data + idx * list->elem_size, (size_t)list->elem_size);
+        memcpy(out_ptr, list->data + idx * esz, (size_t)esz);
     }
 }
 
-void she_list_set(SheList *list, int64_t idx, const void *in_ptr, int64_t line) {
-    if (!list || idx < 0 || idx >= list->count) {
-        char buf[128];
-        snprintf(buf, sizeof(buf), "List index %lld out of bounds (length %lld)",
-                 (long long)idx, (long long)(list ? list->count : 0));
-        runtime_abort(line, buf);
+void she_list_set(SheList * restrict list, int64_t idx, const void * restrict in_ptr, int64_t line) {
+    if (__builtin_expect(!list || (uint64_t)idx >= (uint64_t)list->count, 0)) {
+        she_list_oob_abort(list, idx, line);
     }
-    if (list->elem_size == 8) {
+    int64_t esz = list->elem_size;
+    if (esz == 8) {
         uint64_t v;
         memcpy(&v, in_ptr, 8);
         ((uint64_t *)list->data)[idx] = v;
+    } else if (esz == 1) {
+        list->data[idx] = *(const uint8_t *)in_ptr;
+    } else if (esz == 4) {
+        uint32_t v;
+        memcpy(&v, in_ptr, 4);
+        ((uint32_t *)list->data)[idx] = v;
+    } else if (esz == 2) {
+        uint16_t v;
+        memcpy(&v, in_ptr, 2);
+        ((uint16_t *)list->data)[idx] = v;
     } else {
-        memcpy(list->data + idx * list->elem_size, in_ptr, (size_t)list->elem_size);
+        memcpy(list->data + idx * esz, in_ptr, (size_t)esz);
     }
 }
 
