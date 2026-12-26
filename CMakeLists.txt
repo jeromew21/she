@@ -55,15 +55,19 @@ add_custom_command(
 )
 
 set(SHE_CC_ENV "${CMAKE_C_COMPILER}")
+set(SHE_STAGE2_OPT "")
 if(WIN32)
     get_filename_component(SHE_CC_ENV "${CMAKE_C_COMPILER}" NAME)
+    # Stage-0 bootstrap/shec.ll enables ThinLTO at -O2/-O3 when CC contains "clang",
+    # which fails with MSVC link.exe on Windows; use -O1 for Stage-1 bootstrap.
+    set(SHE_STAGE2_OPT "-O1")
 endif()
 
 # Stage 2: self-host compile selfhost/shec.she -> shec
 add_custom_command(
     OUTPUT "${SHEC_EXE}"
     COMMAND "${CMAKE_COMMAND}" -E env "CC=${SHE_CC_ENV}"
-        "${SHEC_BOOT_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${SHEC_EXE}"
+        "${SHEC_BOOT_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/selfhost/shec.she" -o "${SHEC_EXE}" ${SHE_STAGE2_OPT}
     DEPENDS "${SHEC_BOOT_EXE}" ${SHE_SELFHOST_SRCS} ${SHE_STD_SRCS}
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Building self-hosted compiler (shec)"

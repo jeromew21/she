@@ -700,7 +700,7 @@ fn main_driver() Int {
         } else if plat == "linux" {
             link_mode_flags = " -Wl,--export-dynamic";
         }
-        if use_obj_cache and !debug_mode and (opt_flag == "-O2" or opt_flag == "-O3") and (plat == "macos" or cc_bin.contains("clang")) {
+        if use_obj_cache and !debug_mode and (opt_flag == "-O2" or opt_flag == "-O3") and (plat == "macos" or (plat == "linux" and cc_bin.contains("clang"))) {
             rt_c := "";
             if Fs::exists("runtime/she_runtime.c") {
                 rt_c = "runtime/she_runtime.c";
