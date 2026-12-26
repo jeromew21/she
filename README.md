@@ -1,5 +1,7 @@
 # `she`
 
+[![CI](https://github.com/jeromew21/she/actions/workflows/ci.yml/badge.svg)](https://github.com/jeromew21/she/actions/workflows/ci.yml)
+
 `she` is a statically typed, garbage-collected, self-hosted programming language. It compiles to LLVM IR, links against a pure-C runtime (`runtime/she_runtime.c`), and produces native binaries on macOS, Linux, and Windows (`x86_64` and `arm64`).
 
 See the [Language Book](docs/book/README.md) for a structured guide covering core and advanced language features.
