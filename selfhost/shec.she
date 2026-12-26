@@ -708,6 +708,9 @@ fn main_driver() Int {
                 link_mode_flags = " -static";
             } else {
                 link_mode_flags = " -Wl,--export-dynamic";
+                if cc_bin.contains("clang") and Os::exec(cc_q + " -fuse-ld=lld -Wl,--version >/dev/null 2>&1") == 0 {
+                    link_mode_flags = link_mode_flags + " -fuse-ld=lld";
+                }
             }
         } else if plat == "windows" {
             link_mode_flags = " -Wl,/STACK:8388608";
