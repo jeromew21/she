@@ -32,6 +32,12 @@ jobs:
             ext: ""
             archive: tar.gz
             musl: false
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+            cmake_args: "-DCMAKE_C_COMPILER=clang"
+            ext: ""
+            archive: tar.gz
+            musl: false
           - target: linux-x64-musl
             os: ubuntu-24.04
             cmake_args: "-DCMAKE_C_COMPILER=musl-gcc -DSHE_MUSL=ON"
