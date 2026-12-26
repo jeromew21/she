@@ -1,0 +1,7 @@
+import "selfhost/fmt.she";
+
+src := "import \"std/str.she\";\nimport \"std/list.she\";\n\nPoint::struct{x:Int,y:Int,}\nfn add( a:Int,b:Int )Int{\n    p:=Point{.x=a+1,.y=-b};\n    if !(a==0) and a>0{\n        xs:=[1,2,3];\n        s:=xs[0..2];\n        return p.x+p.y+xs[ 0 ];\n    }\n    return 0;\n}\n";
+
+formatted := format_she_source(src, 4);
+assert(formatted == format_she_source(formatted, 4));
+println(formatted);

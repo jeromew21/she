@@ -4,6 +4,325 @@ import "std/str.she";
 import "std/list.she";
 import "std/map.she";
 
+private FT_IDENT: const = 1;
+private FT_NUM: const = 2;
+private FT_STR: const = 3;
+private FT_OP: const = 4;
+private FT_CMT: const = 5;
+
+FmtTok :: struct {
+    kind: Int,
+    text: String,
+}
+
+private fn fmt_is_alpha(c: Int) Bool {
+    return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or c == 95;
+}
+
+private fn fmt_is_digit(c: Int) Bool {
+    return c >= 48 and c <= 57;
+}
+
+private fn fmt_is_alnum(c: Int) Bool {
+    return fmt_is_alpha(c) or fmt_is_digit(c);
+}
+
+private fn fmt_is_keyword(s: String) Bool {
+    return s == "fn" or s == "macro" or s == "if" or s == "else" or s == "while" or s == "for" or s == "in" or s == "match" or s == "return" or s == "break" or s == "continue" or s == "defer" or s == "try" or s == "catch" or s == "and" or s == "or" or s == "as" or s == "struct" or s == "cstruct" or s == "union" or s == "enum" or s == "interface" or s == "distinct" or s == "type" or s == "using" or s == "public" or s == "private" or s == "extern" or s == "import" or s == "const" or s == "true" or s == "false" or s == "null";
+}
+
+private fn fmt_is_unary_prev_op(t: FmtTok) Bool {
+    if t.kind == FT_IDENT {
+        return fmt_is_keyword(t.text);
+    }
+    if t.kind != FT_OP { return false; }
+    s := t.text;
+    return s == "(" or s == "[" or s == "{" or s == "," or s == ";" or s == ":" or s == "=" or s == ":=" or s == "+=" or s == "-=" or s == "*=" or s == "/=" or s == "%=" or s == "&=" or s == "|=" or s == "^=" or s == "<<=" or s == ">>=" or s == "=>" or s == ".." or s == "..=" or s == "??" or s == "==" or s == "!=" or s == "<" or s == "<=" or s == ">" or s == ">=" or s == "+" or s == "-" or s == "*" or s == "/" or s == "%" or s == "&" or s == "|" or s == "^" or s == "<<" or s == ">>" or s == "!" or s == "~";
+}
+
+private fn fmt_tokenize_line(line: String, in_ml_str: [Bool], cmt_depth: [Int]) [FmtTok] {
+    toks: [FmtTok] = [];
+    n := line.length();
+    i := 0;
+    while i < n {
+        c := line.byte_at(i);
+        if c == 32 or c == 9 or c == 13 {
+            i += 1;
+            continue;
+        }
+        // Line comment
+        if c == 47 and i + 1 < n and line.byte_at(i + 1) == 47 {
+            t: FmtTok = { .kind = FT_CMT, .text = line.slice(i, n) };
+            toks.append(t);
+            break;
+        }
+        // Block comment (supports nesting)
+        if c == 47 and i + 1 < n and line.byte_at(i + 1) == 42 {
+            start := i;
+            i += 2;
+            depth := 1;
+            while i < n and depth > 0 {
+                if line.byte_at(i) == 47 and i + 1 < n and line.byte_at(i + 1) == 42 {
+                    depth += 1;
+                    i += 2;
+                } else if line.byte_at(i) == 42 and i + 1 < n and line.byte_at(i + 1) == 47 {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            if depth > 0 {
+                cmt_depth[0] = depth;
+            }
+            t: FmtTok = { .kind = FT_CMT, .text = line.slice(start, i) };
+            toks.append(t);
+            continue;
+        }
+        // Byte literal b'...'
+        if c == 98 and i + 1 < n and line.byte_at(i + 1) == 39 {
+            start := i;
+            i += 2;
+            while i < n {
+                if line.byte_at(i) == 92 {
+                    i += 2;
+                } else if line.byte_at(i) == 39 {
+                    i += 1;
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+            t: FmtTok = { .kind = FT_STR, .text = line.slice(start, i) };
+            toks.append(t);
+            continue;
+        }
+        // String or multiline string literal
+        if c == 34 {
+            start := i;
+            if i + 2 < n and line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
+                i += 3;
+                closed := false;
+                while i + 2 < n {
+                    if line.byte_at(i) == 34 and line.byte_at(i + 1) == 34 and line.byte_at(i + 2) == 34 {
+                        i += 3;
+                        closed = true;
+                        break;
+                    }
+                    i += 1;
+                }
+                if !closed {
+                    i = n;
+                    in_ml_str[0] = true;
+                }
+            } else {
+                i += 1;
+                while i < n {
+                    if line.byte_at(i) == 92 {
+                        i += 2;
+                    } else if line.byte_at(i) == 34 {
+                        i += 1;
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+            t: FmtTok = { .kind = FT_STR, .text = line.slice(start, i) };
+            toks.append(t);
+            continue;
+        }
+        // Char literal
+        if c == 39 {
+            start := i;
+            i += 1;
+            while i < n {
+                if line.byte_at(i) == 92 {
+                    i += 2;
+                } else if line.byte_at(i) == 39 {
+                    i += 1;
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+            t: FmtTok = { .kind = FT_STR, .text = line.slice(start, i) };
+            toks.append(t);
+            continue;
+        }
+        // Identifier or keyword
+        if fmt_is_alpha(c) {
+            start := i;
+            i += 1;
+            while i < n and fmt_is_alnum(line.byte_at(i)) {
+                i += 1;
+            }
+            t: FmtTok = { .kind = FT_IDENT, .text = line.slice(start, i) };
+            toks.append(t);
+            continue;
+        }
+        // Number literal (decimal, hex, binary, octal, underscores, float)
+        if fmt_is_digit(c) {
+            start := i;
+            i += 1;
+            while i < n {
+                nc := line.byte_at(i);
+                if fmt_is_alnum(nc) or nc == 95 {
+                    i += 1;
+                } else if nc == 46 and i + 1 < n and fmt_is_digit(line.byte_at(i + 1)) {
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            t: FmtTok = { .kind = FT_NUM, .text = line.slice(start, i) };
+            toks.append(t);
+            continue;
+        }
+        // Multi-char operators (3-char first, then 2-char, then 1-char)
+        if i + 2 < n {
+            s3 := line.slice(i, i + 3);
+            if s3 == "..=" or s3 == "<<=" or s3 == ">>=" {
+                t: FmtTok = { .kind = FT_OP, .text = s3 };
+                toks.append(t);
+                i += 3;
+                continue;
+            }
+        }
+        if i + 1 < n {
+            s2 := line.slice(i, i + 2);
+            if s2 == "::" or s2 == ":=" or s2 == ".." or s2 == "=>" or s2 == "??" or s2 == "?." or s2 == "==" or s2 == "!=" or s2 == "<=" or s2 == ">=" or s2 == "<<" or s2 == ">>" or s2 == "+=" or s2 == "-=" or s2 == "*=" or s2 == "/=" or s2 == "%=" or s2 == "&=" or s2 == "|=" or s2 == "^=" or s2 == "@[" {
+                t: FmtTok = { .kind = FT_OP, .text = s2 };
+                toks.append(t);
+                i += 2;
+                continue;
+            }
+        }
+        t: FmtTok = { .kind = FT_OP, .text = line.slice(i, i + 1) };
+        toks.append(t);
+        i += 1;
+    }
+    return toks;
+}
+
+private fn fmt_is_type_decl_rhs(t: FmtTok) Bool {
+    if t.kind != FT_IDENT { return false; }
+    s := t.text;
+    return s == "struct" or s == "cstruct" or s == "union" or s == "enum" or s == "interface" or s == "distinct" or s == "type";
+}
+
+private fn fmt_is_fn_sig_line(toks: [FmtTok]) Bool {
+    if toks.length() == 0 { return false; }
+    s0 := toks[0].text;
+    if s0 == "fn" or s0 == "macro" or s0 == "extern" { return true; }
+    if s0 == "private" and toks.length() > 1 and toks[1].text == "fn" { return true; }
+    return false;
+}
+
+private fn fmt_needs_space(toks: [FmtTok], idx: Int, in_block_hdr: Bool) Bool {
+    prev := toks[idx - 1];
+    cur := toks[idx];
+    if cur.kind == FT_CMT or prev.kind == FT_CMT { return true; }
+    if cur.text == "," or cur.text == ";" or cur.text == ")" or cur.text == "]" { return false; }
+    if prev.text == "(" or prev.text == "[" or prev.text == "@[" or prev.text == "#" { return false; }
+    if cur.text == "::" {
+        if idx + 1 < toks.length() and fmt_is_type_decl_rhs(toks[idx + 1]) { return true; }
+        return false;
+    }
+    if prev.text == "::" {
+        if fmt_is_type_decl_rhs(cur) { return true; }
+        return false;
+    }
+    if prev.text == "?." or cur.text == "?." { return false; }
+    if prev.text == ".." or cur.text == ".." or prev.text == "..=" or cur.text == "..=" { return false; }
+    if cur.text == ":" { return false; }
+    if prev.text == ":" or prev.text == "," or prev.text == ";" { return true; }
+    if cur.text == "." {
+        if (prev.kind == FT_IDENT and !fmt_is_keyword(prev.text)) or prev.text == ")" or prev.text == "]" or prev.kind == FT_STR or prev.kind == FT_NUM {
+            return false;
+        }
+        return true;
+    }
+    if prev.text == "." { return false; }
+    if cur.text == "?" {
+        if idx + 1 < toks.length() and toks[idx + 1].text == "(" { return false; }
+        return true;
+    }
+    if prev.text == "?" { return false; }
+    if prev.text == "~" { return false; }
+    if prev.text == "!" or prev.text == "-" {
+        if idx == 1 or fmt_is_unary_prev_op(toks[idx - 2]) {
+            return false;
+        }
+        return true;
+    }
+    if cur.text == "(" {
+        if prev.text == ")" and fmt_is_fn_sig_line(toks) {
+            return true;
+        }
+        if (prev.kind == FT_IDENT and (!fmt_is_keyword(prev.text) or prev.text == "fn")) or prev.text == ")" or prev.text == "]" {
+            return false;
+        }
+        return true;
+    }
+    if cur.text == "[" {
+        if prev.text == ")" and fmt_is_fn_sig_line(toks) {
+            return true;
+        }
+        if (prev.kind == FT_IDENT and !fmt_is_keyword(prev.text)) or prev.text == ")" or prev.text == "]" {
+            return false;
+        }
+        return true;
+    }
+    if cur.text == "{" {
+        if prev.text == "}" or prev.text == ")" or prev.text == "=>" or prev.text == "=" or prev.text == ":=" or prev.text == ":" or prev.text == "," or (prev.kind == FT_IDENT and fmt_is_keyword(prev.text)) {
+            return true;
+        }
+        if in_block_hdr and !(idx + 1 < toks.length() and toks[idx + 1].text == ".") {
+            return true;
+        }
+        if prev.kind == FT_IDENT or prev.text == "]" {
+            return false;
+        }
+        return true;
+    }
+    if prev.text == "{" {
+        if cur.text == "}" { return false; }
+        return true;
+    }
+    if cur.text == "}" { return true; }
+    return true;
+}
+
+private fn fmt_format_line_horizontal(line: String, in_ml_str: [Bool], cmt_depth: [Int]) String {
+    was_ml := in_ml_str[0];
+    was_cmt := cmt_depth[0] > 0;
+    toks := fmt_tokenize_line(line, in_ml_str, cmt_depth);
+    if was_ml or was_cmt {
+        return line;
+    }
+    if toks.length() == 0 { return ""; }
+    in_block_hdr := false;
+    for tk in toks {
+        if tk.kind == FT_IDENT {
+            s := tk.text;
+            if s == "if" or s == "else" or s == "while" or s == "for" or s == "match" or s == "fn" or s == "struct" or s == "cstruct" or s == "union" or s == "enum" or s == "interface" or s == "catch" or s == "defer" {
+                in_block_hdr = true;
+                break;
+            }
+        }
+    }
+    sb := StringBuilder::new();
+    sb.push(toks[0].text);
+    for i in 1..toks.length() {
+        if fmt_needs_space(toks, i, in_block_hdr) {
+            sb.push(" ");
+        }
+        sb.push(toks[i].text);
+    }
+    return sb.to_string();
+}
+
 fn format_line_brace_delta(line: String, in_ml_str: [Bool]) (Int, Int) {
     // Returns (leading_close_count, net_brace_delta) while tracking strings, chars, comments, and `"""`.
     n := line.length();
@@ -104,12 +423,29 @@ private fn fmt_str_gt(a: String, b: String) Bool {
     return na > nb;
 }
 
+private fn fmt_advance_block_comment(line: String, cmt_depth: [Int]) {
+    n := line.length();
+    i := 0;
+    while i < n and cmt_depth[0] > 0 {
+        if line.byte_at(i) == 47 and i + 1 < n and line.byte_at(i + 1) == 42 {
+            cmt_depth[0] += 1;
+            i += 2;
+        } else if line.byte_at(i) == 42 and i + 1 < n and line.byte_at(i + 1) == 47 {
+            cmt_depth[0] -= 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+}
+
 fn format_she_source(src: String, tab_size: Int) String {
     nl := String::from_char_code(10);
     lines := src.split(nl);
     out_lines: [String] = [];
     indent := 0;
     in_ml_str := [false];
+    cmt_depth := [0];
     blank_run := 0;
 
     unit := "";
@@ -137,6 +473,13 @@ fn format_she_source(src: String, tab_size: Int) String {
             continue;
         }
 
+        if cmt_depth[0] > 0 {
+            out_lines.append(clean);
+            fmt_advance_block_comment(clean, cmt_depth);
+            blank_run = 0;
+            continue;
+        }
+
         tr := clean.trim();
         if tr == "" {
             if out_lines.length() > 0 and blank_run == 0 {
@@ -151,11 +494,14 @@ fn format_she_source(src: String, tab_size: Int) String {
         cur_indent := indent - lead_closes;
         if cur_indent < 0 { cur_indent = 0; }
 
+        tok_ml := [false];
+        formatted_tr := fmt_format_line_horizontal(tr, tok_ml, cmt_depth);
+
         pad := "";
         for _ in 0..cur_indent {
             pad = pad + unit;
         }
-        out_lines.append(pad + tr);
+        out_lines.append(pad + formatted_tr);
 
         indent += delta;
         if indent < 0 { indent = 0; }
