@@ -57,6 +57,7 @@ cmake --build build --target docs       # Regenerate docs/api/ from std/ and doc
    cmake --build build --target docs
    ```
 2. Keep `README.md` and `docs/book/` accurate whenever CLI flags, build commands, or language behavior change.
+3. **Version bumps**: Keep version strings in sync across `selfhost/shec.she` (`SHEC_VERSION`), `lsp/she_lsp.she` (`serverInfo.version`), `tools/docgen.she` (`DOCS_VERSION` and `DOCS_VERSIONS_CSV` for the frontend version selector), and `vscode-she/package.json` (`version`), then regenerate docs via `cmake --build build --target docs`.
 
 ### Testing & Committing
 1. Add targeted regression tests in `test/` for every bug fix or behavior change (including negative/error-message tests where appropriate).
