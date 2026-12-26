@@ -108,6 +108,7 @@ Inside `macro fn` bodies, the evaluator also provides:
 - `Comptime::read_file(path: String) String` — Reads a file relative to the current source file at compile time.
 - `Comptime::file_exists(path: String) Bool` — Tests whether a file exists at compile time.
 - `Comptime::error(msg: String)` — Emits a compile-time error at the macro invocation site.
+- `Reflect::*` — Compile-time type reflection inside `macro fn`s (`Reflect::of[T]()`, `Reflect::field_count[T]()`, `Reflect::field_names[T]()`, `Reflect::field_name[T](i)`, `Reflect::field_type[T](i)`, `Reflect::field_tag[T](i)`, `Reflect::type_kind[T]()`, `Reflect::type_attrs[T]()`, `Reflect::enum_variants[T]()`, `Reflect::union_variants[T]()`). Target types can be passed via `[T]`, an `Expr` identifier, or a `String`.
 
 ### Example: Compile-Time Loop Unrolling
 

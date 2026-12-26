@@ -13,8 +13,30 @@ CtVal :: union {
     Str: String,
     Ast: Int,
     List: [CtVal],
+    Struct: Map[String, CtVal],
     Void,
 }
+
+CtFieldInfo :: struct {
+    name: String,
+    type_name: String,
+    attrs: String,
+}
+
+CtVariantInfo :: struct {
+    name: String,
+    type_name: String,
+}
+
+CtTypeInfo :: struct {
+    name: String,
+    kind: String,
+    attrs: String,
+    fields: [CtFieldInfo],
+    variants: [CtVariantInfo],
+}
+
+public ct_type_infos := Map::new[String, CtTypeInfo]();
 
 CtEnv :: struct {
     vars: [Map[String, CtVal]],
@@ -197,6 +219,7 @@ fn ct_val_kind_name(v: CtVal) String {
         Str(_) => return "String",
         Ast(_) => return "Expr",
         List(_) => return "List",
+        Struct(_) => return "Struct",
         Void => return "Void",
     }
     return "Void";
@@ -750,6 +773,121 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
         }
         return CtVal::Ast(nd);
     }
+    if name.starts_with("Reflect::") and args.length() >= 1 {
+        tname := ct_as_str(args[0]);
+        if name == "Reflect::type_name" {
+            return CtVal::Str(tname);
+        }
+        if name == "Reflect::type_kind" {
+            if ti := ct_type_infos.get(tname) {
+                return CtVal::Str(ti.kind);
+            }
+            if tname.starts_with("[") {
+                if tname.contains(";") { return CtVal::Str("array"); }
+                return CtVal::Str("list");
+            }
+            if tname.starts_with("?") { return CtVal::Str("optional"); }
+            if tname.starts_with("(") { return CtVal::Str("tuple"); }
+            return CtVal::Str("primitive");
+        }
+        if name == "Reflect::type_attrs" {
+            if ti := ct_type_infos.get(tname) {
+                return CtVal::Str(ti.attrs);
+            }
+            return CtVal::Str("");
+        }
+        if name == "Reflect::field_count" {
+            if ti := ct_type_infos.get(tname) {
+                return CtVal::Int(ti.fields.length());
+            }
+            return CtVal::Int(0);
+        }
+        if name == "Reflect::field_names" {
+            out: [CtVal] = [];
+            if ti := ct_type_infos.get(tname) {
+                for f in ti.fields { out.append(CtVal::Str(f.name)); }
+            }
+            return CtVal::List(out);
+        }
+        if name == "Reflect::field_name" and args.length() >= 2 {
+            idx := ct_as_int(args[1]);
+            if ti := ct_type_infos.get(tname) {
+                if idx >= 0 and idx < ti.fields.length() {
+                    return CtVal::Str(ti.fields[idx].name);
+                }
+            }
+            return CtVal::Str("");
+        }
+        if name == "Reflect::field_type" and args.length() >= 2 {
+            idx := ct_as_int(args[1]);
+            if ti := ct_type_infos.get(tname) {
+                if idx >= 0 and idx < ti.fields.length() {
+                    return CtVal::Str(ti.fields[idx].type_name);
+                }
+            }
+            return CtVal::Str("");
+        }
+        if name == "Reflect::field_tag" and args.length() >= 2 {
+            idx := ct_as_int(args[1]);
+            if ti := ct_type_infos.get(tname) {
+                if idx >= 0 and idx < ti.fields.length() {
+                    return CtVal::Str(ti.fields[idx].attrs);
+                }
+            }
+            return CtVal::Str("");
+        }
+        if name == "Reflect::enum_count" or name == "Reflect::union_count" {
+            if ti := ct_type_infos.get(tname) {
+                return CtVal::Int(ti.variants.length());
+            }
+            return CtVal::Int(0);
+        }
+        if (name == "Reflect::enum_variant_name" or name == "Reflect::union_variant_name") and args.length() >= 2 {
+            idx := ct_as_int(args[1]);
+            if ti := ct_type_infos.get(tname) {
+                if idx >= 0 and idx < ti.variants.length() {
+                    return CtVal::Str(ti.variants[idx].name);
+                }
+            }
+            return CtVal::Str("");
+        }
+        if name == "Reflect::union_variant_type" and args.length() >= 2 {
+            idx := ct_as_int(args[1]);
+            if ti := ct_type_infos.get(tname) {
+                if idx >= 0 and idx < ti.variants.length() {
+                    return CtVal::Str(ti.variants[idx].type_name);
+                }
+            }
+            return CtVal::Str("");
+        }
+        if name == "Reflect::enum_variants" or name == "Reflect::union_variants" {
+            out: [CtVal] = [];
+            if ti := ct_type_infos.get(tname) {
+                for v in ti.variants { out.append(CtVal::Str(v.name)); }
+            }
+            return CtVal::List(out);
+        }
+        if name == "Reflect::of" {
+            tm := Map::new[String, CtVal]();
+            tm.set("name", CtVal::Str(tname));
+            tm_attrs := "";
+            tm_fields: [CtVal] = [];
+            if ti := ct_type_infos.get(tname) {
+                tm.set("name", CtVal::Str(ti.name));
+                tm_attrs = ti.attrs;
+                for f in ti.fields {
+                    fm := Map::new[String, CtVal]();
+                    fm.set("name", CtVal::Str(f.name));
+                    fm.set("type_name", CtVal::Str(f.type_name));
+                    fm.set("attrs", CtVal::Str(f.attrs));
+                    tm_fields.append(CtVal::Struct(fm));
+                }
+            }
+            tm.set("attrs", CtVal::Str(tm_attrs));
+            tm.set("fields", CtVal::List(tm_fields));
+            return CtVal::Struct(tm);
+        }
+    }
     return null;
 }
 
@@ -1020,6 +1158,28 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
         }
         return CtVal::Void;
     }
+    if k == NK_MEMBER {
+        ov := ct_eval_expr(node.a, env);
+        match ov {
+            Struct(m) => {
+                vopt := m.get(node.text_val);
+                if vopt != null { return ct_unwrap_val(vopt); }
+            },
+            _ => {},
+        }
+        return CtVal::Void;
+    }
+    if k == NK_MEMBER {
+        ov := ct_eval_expr(node.a, env);
+        match ov {
+            Struct(m) => {
+                vopt := m.get(node.text_val);
+                if vopt != null { return ct_unwrap_val(vopt); }
+            },
+            _ => {},
+        }
+        return CtVal::Void;
+    }
     if k == NK_SUBSCRIPT {
         ov := ct_eval_expr(node.a, env);
         idx := ct_as_int(ct_eval_expr(node.b, env));
@@ -1175,6 +1335,28 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
             }
             ct_error_node(nid, "Unsupported comptime method '." + mname + "()' on `" + ct_val_kind_name(obj_v) + "`.");
             return CtVal::Void;
+        } else if cnode.kind == NK_SUBSCRIPT {
+            sub_base := ast_nodes[cnode.a];
+            if sub_base.kind == NK_IDENT {
+                cname = String::join(sub_base.parts, "::");
+                if cname == "" { cname = sub_base.text_val; }
+                if cname.starts_with("Reflect::") {
+                    targ_id := -1;
+                    if cnode.children.length() > 0 { targ_id = cnode.children[0]; }
+                    else if cnode.b >= 0 { targ_id = cnode.b; }
+                    tname := ct_ast_to_str(targ_id);
+                    if targ_id >= 0 and ast_nodes[targ_id].kind == NK_IDENT and ast_nodes[targ_id].parts.length() == 1 {
+                        vopt := ct_get(env, ast_nodes[targ_id].parts[0]);
+                        if vopt != null { tname = ct_as_str(ct_unwrap_val(vopt)); }
+                    }
+                    avals: [CtVal] = [CtVal::Str(tname)];
+                    for a in node.children {
+                        avals.append(ct_eval_expr(a, env));
+                    }
+                    bres := ct_call_builtin(cname, avals, node.line);
+                    if bres != null { return ct_unwrap_val(bres); }
+                }
+            }
         }
         avals: [CtVal] = [];
         for a in node.children {

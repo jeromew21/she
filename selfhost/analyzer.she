@@ -6096,6 +6096,66 @@ fn check_all_value_cycles(start_sid: Int) {
     }
 }
 
+fn sync_ct_type_infos() {
+    ct_type_infos = Map::new[String, CtTypeInfo]();
+    for st in structs {
+        kind := "struct";
+        if st.is_cstruct { kind = "cstruct"; }
+        flist: [CtFieldInfo] = [];
+        for i, fname in st.field_names {
+            ftname := "";
+            if i < st.field_types.length() and st.field_types[i] >= 0 and st.field_types[i] < types.length() {
+                ftname = types[st.field_types[i]].name;
+            }
+            ftag := "";
+            if i < st.field_tags.length() {
+                ftag = st.field_tags[i];
+            }
+            flist.append(CtFieldInfo { .name = fname, .type_name = ftname, .attrs = ftag });
+        }
+        info: CtTypeInfo = {
+            .name = st.name,
+            .kind = kind,
+            .attrs = st.attrs,
+            .fields = flist,
+            .variants = [],
+        };
+        ct_type_infos.set(st.name, info);
+    }
+    for un in unions {
+        vlist: [CtVariantInfo] = [];
+        for i, vname in un.variant_names {
+            vtname := "";
+            if i < un.variant_types.length() and un.variant_types[i] >= 0 and un.variant_types[i] < types.length() {
+                vtname = types[un.variant_types[i]].name;
+            }
+            vlist.append(CtVariantInfo { .name = vname, .type_name = vtname });
+        }
+        info: CtTypeInfo = {
+            .name = un.name,
+            .kind = "union",
+            .attrs = "",
+            .fields = [],
+            .variants = vlist,
+        };
+        ct_type_infos.set(un.name, info);
+    }
+    for en in enums {
+        vlist: [CtVariantInfo] = [];
+        for vname in en.variant_names {
+            vlist.append(CtVariantInfo { .name = vname, .type_name = "" });
+        }
+        info: CtTypeInfo = {
+            .name = en.name,
+            .kind = "enum",
+            .attrs = "",
+            .fields = [],
+            .variants = vlist,
+        };
+        ct_type_infos.set(en.name, info);
+    }
+}
+
 fn analyze_modules(progs: [Int]) {
     init_types();
     structs = [];
@@ -6133,6 +6193,7 @@ fn analyze_modules(progs: [Int]) {
     cur_fn_scope_base = [];
     an_had_error = false;
     ct_macro_fns = Map::new[String, Int]();
+    ct_type_infos = Map::new[String, CtTypeInfo]();
     ct_had_error = false;
     an_cur_ret_ty = TY_VOID;
     an_loop_depth = 0;
@@ -6557,6 +6618,8 @@ fn analyze_modules(progs: [Int]) {
             }
         }
     }
+
+    sync_ct_type_infos();
 
     // Pass 4: Analyze all statements across all modules in order
     for mod_idx, prog in progs {

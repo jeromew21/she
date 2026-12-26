@@ -1,0 +1,50 @@
+import "std/reflect.she";
+
+Row :: struct {
+    name: String,
+    age: String,
+}
+
+Color :: enum {
+    Red,
+    Green,
+    Blue,
+}
+
+Shape :: union {
+    Empty,
+    Circle: Int,
+}
+
+macro fn fill_tag(obj: Expr, row_ty: Expr, tag: String) Stmt {
+    stmts: [Stmt] = [];
+    meta := Reflect::of[row_ty]();
+    for f in meta.fields {
+        stmts.append(Ast::assign(Ast::member(obj, f.name), Ast::string(tag + ":" + f.name + ":" + f.type_name)));
+    }
+    return Ast::block(stmts);
+}
+
+macro fn count_fields(ty: Expr) Int {
+    return Reflect::field_count[ty]();
+}
+
+macro fn enum_list(ty: Expr) String {
+    vs := Reflect::enum_variants[ty]();
+    return vs.join(",");
+}
+
+macro fn union_list(ty: Expr) String {
+    vs := Reflect::union_variants[ty]();
+    return vs.join(",");
+}
+
+fn main() {
+    r: Row = { .name = "", .age = "" };
+    #fill_tag(r, Row, "ok");
+    println(r.name);
+    println(r.age);
+    println(#count_fields(Row));
+    println(#enum_list(Color));
+    println(#union_list(Shape));
+}
