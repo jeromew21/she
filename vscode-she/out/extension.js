@@ -266,7 +266,28 @@ function activate(context) {
             ".",
             ":",
             "#"
-        )
+        ),
+        vscode.languages.registerDocumentFormattingEditProvider("she", {
+            async provideDocumentFormattingEdits(doc, options) {
+                const res = await sendRequest("textDocument/formatting", {
+                    textDocument: { uri: doc.uri.toString() },
+                    options: {
+                        tabSize: options.tabSize,
+                        insertSpaces: options.insertSpaces,
+                    },
+                });
+                if (!Array.isArray(res)) return [];
+                return res.map((ed) => {
+                    const r = new vscode.Range(
+                        ed.range.start.line,
+                        ed.range.start.character,
+                        ed.range.end.line,
+                        ed.range.end.character
+                    );
+                    return vscode.TextEdit.replace(r, ed.newText);
+                });
+            },
+        })
     );
 }
 

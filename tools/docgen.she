@@ -651,10 +651,14 @@ const MODS = """ + safe_json + """;
 const BOOK = """ + safe_book_json + """;
 const ROADMAP_MD = """ + safe_roadmap_json + """;
 const TYPE_MAP = {};
+function symHash(modName, symName) {
+  return symName ? `${encodeURIComponent(modName)}/${encodeURIComponent(symName)}` : encodeURIComponent(modName);
+}
+
 for (const m of MODS) {
   for (const it of m.items) {
     if (it.kind !== "Function" && it.kind !== "Constant") {
-      TYPE_MAP[it.name] = m.mod_name + "/" + it.name;
+      TYPE_MAP[it.name] = symHash(m.mod_name, it.name);
     }
   }
 }
@@ -1008,7 +1012,7 @@ function goHome() {
 function openMod(modName, symName) {
   activeMod = modName;
   document.getElementById("q").value = "";
-  location.hash = symName ? `${modName}/${symName}` : modName;
+  location.hash = symHash(modName, symName);
   render();
   if (symName) {
     setTimeout(() => {
@@ -1208,7 +1212,7 @@ function render() {
       `<div class="mod-header"><h2>Search Results</h2><span class="nav-count">${matches.length} match(es)</span></div>` +
       (shown.length ? shown.map((x, idx) => renderSymCard(x.m, x.it, true, idx === selectedIdx)).join("") : `<p class="doc">No matching symbols.</p>`);
     document.getElementById("toc").innerHTML = `<div class="toc-title">Top Matches</div>` +
-      shown.slice(0, 25).map(x => `<a class="toc-link" href="#${esc(x.m.mod_name)}/${esc(x.it.name)}">${esc(x.it.name)}</a>`).join("");
+      shown.slice(0, 25).map(x => `<a class="toc-link" href="#${esc(symHash(x.m.mod_name, x.it.name))}">${esc(x.it.name)}</a>`).join("");
     return;
   }
 
@@ -1230,7 +1234,11 @@ function render() {
   const headerDoc = m.header_doc ? `<div class="sym">${renderDoc(m.header_doc)}</div>` : "";
   document.getElementById("content").innerHTML = header + headerDoc + m.items.map(it => renderSymCard(m, it, false, false)).join("");
   document.getElementById("toc").innerHTML = `<div class="toc-title">On this page</div>` +
-    m.items.map(it => `<a class="toc-link" href="#${esc(m.mod_name)}/${esc(it.name)}">${esc(it.name)}</a>`).join("");
+    m.items.map(it => `<a class="toc-link" href="#${esc(symHash(m.mod_name, it.name))}">${esc(it.name)}</a>`).join("");
+}
+
+function decodeHashPart(s) {
+  try { return decodeURIComponent(s); } catch (_) { return s; }
 }
 
 function handleHash() {
@@ -1242,12 +1250,19 @@ function handleHash() {
     window.scrollTo(0, 0);
     return;
   }
-  const parts = h.split("/");
-  activeMod = parts[0];
+  const slashIdx = h.indexOf("/");
+  const rawMod = slashIdx >= 0 ? h.slice(0, slashIdx) : h;
+  const rawSym = slashIdx >= 0 ? h.slice(slashIdx + 1) : "";
+  activeMod = decodeHashPart(rawMod);
+  const symName = rawSym ? decodeHashPart(rawSym) : "";
+  if (symName) {
+    document.getElementById("q").value = "";
+    activeKind = "All";
+  }
   render();
-  if (parts[1]) {
+  if (symName) {
     setTimeout(() => {
-      const el = document.getElementById("sym-" + parts[1]);
+      const el = document.getElementById("sym-" + symName);
       if (el) el.scrollIntoView({ block: "start" });
     }, 20);
   }
