@@ -1,0 +1,26 @@
+Kind :: union {
+    A,
+    B: Int,
+}
+
+NoDef :: struct {
+    x: Int,
+}
+
+@[default]
+Box[T] :: struct {
+    val: T,
+}
+
+@[default]
+BadEdges :: struct {
+    tup: (Int, Kind),
+    arr: [NoDef; 2],
+    ref_f: Ref[Int],
+    fn_f: fn(Int) Int,
+    boxed: Box[Kind],
+}
+
+fn main() {
+    b: BadEdges = {};
+}
