@@ -2865,7 +2865,7 @@ fn handle_initialize(id: Json, params: Json) {
 
     info := Map::new[String, Json]();
     info.set("name", Json::Str("she-lsp"));
-    info.set("version", Json::Str("0.2.0"));
+    info.set("version", Json::Str("0.1.0"));
 
     res := Map::new[String, Json]();
     res.set("capabilities", Json::Obj(caps));

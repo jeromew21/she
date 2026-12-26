@@ -45,6 +45,7 @@ shec build app.she --color=never      # Color mode: auto (default), always, neve
 shec fmt <file.she|dir>               # Format source files in-place (--check, --stdout)
 shec build                            # Build project defined in build.she
 shec test                             # Run project or repo tests
+shec --version                        # Print compiler version
 shec --help                           # Show CLI options (or build.she steps)
 ```
 

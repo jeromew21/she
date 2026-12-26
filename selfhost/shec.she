@@ -424,9 +424,16 @@ fn run_fmt_command(args: [String]) Int {
     return 0;
 }
 
+SHEC_VERSION: const = "0.1.0";
+
 fn main_driver() Int {
     args := Os::args();
     g_exe_path = resolve_exe_path(args[0]);
+
+    if args.length() >= 2 and (args[1] == "--version" or args[1] == "-V") {
+        println("shec " + SHEC_VERSION);
+        return 0;
+    }
 
     if args.length() >= 2 and args[1] == "fmt" {
         return run_fmt_command(args);
@@ -507,6 +514,10 @@ fn main_driver() Int {
             println("  --error-format=json    Emit diagnostics as single-line JSON objects");
             println("  --color=auto|always|never  Control ANSI color output (respects NO_COLOR)");
             println("  -q, --quiet            Suppress build progress output");
+            println("  -V, --version          Print compiler version");
+            return 0;
+        } else if a == "-V" or a == "--version" {
+            println("shec " + SHEC_VERSION);
             return 0;
         } else if a == "-o" and i + 1 < args.length() {
             out_path = args[i + 1];
