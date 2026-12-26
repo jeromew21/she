@@ -36,6 +36,10 @@
           "match": "b?'(?:[^'\\\\]|\\\\.)+'"
         },
         {
+          "name": "string.quoted.double.raw.she",
+          "match": "r\"[^\"\\n]*\""
+        },
+        {
           "name": "string.quoted.triple.she",
           "begin": "\"\"\"",
           "end": "\"\"\"",
@@ -190,7 +194,7 @@
       "patterns": [
         {
           "name": "storage.type.primitive.she",
-          "match": "\\b(Int|Double|Bool|String|Char|Void|Any|Error|Ref|Slice|Ptr|Self|f32|u8|u16|u32|i32|Ast|Expr|Stmt)\\b"
+          "match": "\\b(Int|Double|Bool|String|Char|Void|Any|Error|Ref|Slice|Ptr|Self|f32|u8|u16|u32|i32|u64|i8|i16|Ast|Expr|Stmt)\\b"
         },
         {
           "name": "entity.name.type.she",
@@ -214,7 +218,7 @@
         },
         {
           "name": "constant.numeric.float.she",
-          "match": "\\b[0-9][0-9_]*\\.[0-9][0-9_]*\\b"
+          "match": "\\b[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?[eE][+-]?[0-9][0-9_]*\\b|\\b[0-9][0-9_]*\\.[0-9][0-9_]*\\b"
         },
         {
           "name": "constant.numeric.integer.she",

@@ -2,7 +2,7 @@
 
 ## 5.1 Strings (`String`)
 
-A `String` is an immutable UTF-8 byte sequence. Strings support concatenation (`+`), structural equality (`==`, `!=`), byte length (`.length()`), slicing (`[start..end]`, `[..end]`, `[start..]`), and multiline dedented literals (`"""..."""`).
+A `String` is an immutable UTF-8 byte sequence. Strings support concatenation (`+`), structural equality (`==`, `!=`), byte length (`.length()`), slicing (`[start..end]`, `[start..=end]`, `[..end]`, `[..=end]`, `[start..]`), Unicode escapes (`"\u{1F600}"`), single-line raw literals (`r"\d+\.\d+"`), and multiline dedented literals (`"""..."""`).
 
 ```she
 import "std/str.she";

@@ -63,8 +63,8 @@ fn dbg_new_id() String {
 fn dbg_type_bits(tid: Int) Int {
     if tid < 0 { return 64; }
     k := types[tid].kind;
-    if k == TKIND_BOOL or k == TKIND_U8 { return 8; }
-    if k == TKIND_U16 { return 16; }
+    if k == TKIND_BOOL or k == TKIND_U8 or k == TKIND_I8 { return 8; }
+    if k == TKIND_U16 or k == TKIND_I16 { return 16; }
     if k == TKIND_F32 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_CHAR { return 32; }
     return 64;
 }
@@ -113,9 +113,27 @@ fn dbg_type_id(tid: Int) String {
         cg_dbg_type_cache[tid] = id;
         return id;
     }
+    if k == TKIND_I8 {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "i8" + q + ", size: 8, encoding: DW_ATE_signed)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
     if k == TKIND_U16 {
         id := dbg_new_id();
         cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "u16" + q + ", size: 16, encoding: DW_ATE_unsigned)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_I16 {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "i16" + q + ", size: 16, encoding: DW_ATE_signed)");
+        cg_dbg_type_cache[tid] = id;
+        return id;
+    }
+    if k == TKIND_U64 {
+        id := dbg_new_id();
+        cg_dbg_defs.append(id + " = !DIBasicType(name: " + q + "u64" + q + ", size: 64, encoding: DW_ATE_unsigned)");
         cg_dbg_type_cache[tid] = id;
         return id;
     }
@@ -356,12 +374,12 @@ fn ll_type_uncached(tid: Int) String {
     k := t.kind;
     if k == TKIND_DISTINCT { return ll_type(distincts[t.ref_id].base_ty); }
     if k == TKIND_VOID { return "void"; }
-    if k == TKIND_INT { return "i64"; }
+    if k == TKIND_INT or k == TKIND_U64 { return "i64"; }
     if k == TKIND_DOUBLE { return "double"; }
     if k == TKIND_BOOL { return "i1"; }
     if k == TKIND_F32 { return "float"; }
-    if k == TKIND_U8 { return "i8"; }
-    if k == TKIND_U16 { return "i16"; }
+    if k == TKIND_U8 or k == TKIND_I8 { return "i8"; }
+    if k == TKIND_U16 or k == TKIND_I16 { return "i16"; }
     if k == TKIND_U32 or k == TKIND_I32 or k == TKIND_CHAR { return "i32"; }
     if k == TKIND_STRUCT and structs[t.ref_id].is_cstruct {
         return "%struct." + sanitize_ir(structs[t.ref_id].name);
@@ -426,7 +444,7 @@ fn ll_zero(tid: Int) String {
     if tid < 0 { return "0"; }
     k := types[tid].kind;
     if k == TKIND_DISTINCT { return ll_zero(distincts[types[tid].ref_id].base_ty); }
-    if k == TKIND_INT or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_CHAR { return "0"; }
+    if k == TKIND_INT or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_U64 or k == TKIND_I8 or k == TKIND_I16 or k == TKIND_CHAR { return "0"; }
     if k == TKIND_DOUBLE or k == TKIND_F32 { return "0.0"; }
     if k == TKIND_BOOL { return "false"; }
     if k == TKIND_STRUCT and structs[types[tid].ref_id].is_cstruct { return "zeroinitializer"; }
@@ -601,7 +619,7 @@ fn emit_sizeof(tid: Int) String {
 }
 
 fn is_int_k(k: Int) Bool {
-    return k == TKIND_INT or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32;
+    return k == TKIND_INT or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_U64 or k == TKIND_I8 or k == TKIND_I16;
 }
 
 fn ensure_iface_vtable(actual_ty: Int, iface_ty: Int) String {
@@ -722,14 +740,14 @@ fn coerce_val(val: String, val_ty: Int, target_ty: Int) String {
     }
     if is_int_k(vk) and is_int_k(tk) {
         cur := val;
-        if vk != TKIND_INT {
+        if vk != TKIND_INT and vk != TKIND_U64 {
             w := next_tmp();
             op := "zext";
-            if vk == TKIND_I32 { op = "sext"; }
+            if vk == TKIND_I8 or vk == TKIND_I16 or vk == TKIND_I32 { op = "sext"; }
             emit("  " + w + " = " + op + " " + ll_type(val_ty) + " " + cur + " to i64");
             cur = w;
         }
-        if tk != TKIND_INT {
+        if tk != TKIND_INT and tk != TKIND_U64 {
             n := next_tmp();
             emit("  " + n + " = trunc i64 " + cur + " to " + ll_type(target_ty));
             return n;
@@ -899,14 +917,14 @@ fn ensure_dbg_str_fn(tid: Int) String {
 
     if tk == TKIND_VOID {
         emit("  ret ptr " + intern_str_lit("void"));
-    } else if tk == TKIND_INT {
+    } else if tk == TKIND_INT or tk == TKIND_U64 {
         r := next_tmp();
         emit("  " + r + " = call ptr @she_int_to_str(i64 %val)");
         emit("  ret ptr " + r);
-    } else if tk == TKIND_I32 {
+    } else if tk == TKIND_I8 or tk == TKIND_I16 or tk == TKIND_I32 {
         e := next_tmp();
         r := next_tmp();
-        emit("  " + e + " = sext i32 %val to i64");
+        emit("  " + e + " = sext " + lt + " %val to i64");
         emit("  " + r + " = call ptr @she_int_to_str(i64 " + e + ")");
         emit("  ret ptr " + r);
     } else if tk == TKIND_U8 or tk == TKIND_U16 or tk == TKIND_U32 {
@@ -2576,6 +2594,13 @@ fn emit_expr(nid: Int) String {
         return node.text_val;
     }
     if k == NK_FLOAT {
+        if !node.text_val.contains(".") {
+            ep := node.text_val.index_of("e");
+            if ep < 0 { ep = node.text_val.index_of("E"); }
+            if ep > 0 {
+                return node.text_val.slice(0, ep) + ".0" + node.text_val.slice(ep, node.text_val.length());
+            }
+        }
         return node.text_val;
     }
     if k == NK_BOOL {
@@ -2602,14 +2627,14 @@ fn emit_expr(nid: Int) String {
         if is_int_like_ty(src_ty) and (dst_ll == "double" or dst_ll == "float") {
             t := next_tmp();
             op := "sitofp";
-            if src_ty == TY_U8 or src_ty == TY_U16 or src_ty == TY_U32 { op = "uitofp"; }
+            if src_ty == TY_U8 or src_ty == TY_U16 or src_ty == TY_U32 or src_ty == TY_U64 { op = "uitofp"; }
             emit("  " + t + " = " + op + " " + src_ll + " " + v + " to " + dst_ll);
             return t;
         }
         if (src_ll == "double" or src_ll == "float") and is_int_like_ty(ty) {
             t := next_tmp();
             op := "fptosi";
-            if ty == TY_U8 or ty == TY_U16 or ty == TY_U32 { op = "fptoui"; }
+            if ty == TY_U8 or ty == TY_U16 or ty == TY_U32 or ty == TY_U64 { op = "fptoui"; }
             emit("  " + t + " = " + op + " " + src_ll + " " + v + " to " + dst_ll);
             return t;
         }
@@ -2650,11 +2675,13 @@ fn emit_expr(nid: Int) String {
         if is_int_like_ty(src_ty) and is_int_like_ty(ty) {
             t := next_tmp();
             sw := 64;
-            if src_ty == TY_U8 { sw = 8; } else if src_ty == TY_U16 { sw = 16; } else if src_ty == TY_U32 or src_ty == TY_I32 { sw = 32; }
+            if src_ty == TY_U8 or src_ty == TY_I8 { sw = 8; } else if src_ty == TY_U16 or src_ty == TY_I16 { sw = 16; } else if src_ty == TY_U32 or src_ty == TY_I32 { sw = 32; }
             dw := 64;
-            if ty == TY_U8 { dw = 8; } else if ty == TY_U16 { dw = 16; } else if ty == TY_U32 or ty == TY_I32 { dw = 32; }
+            if ty == TY_U8 or ty == TY_I8 { dw = 8; } else if ty == TY_U16 or ty == TY_I16 { dw = 16; } else if ty == TY_U32 or ty == TY_I32 { dw = 32; }
             if dw < sw {
                 emit("  " + t + " = trunc " + src_ll + " " + v + " to " + dst_ll);
+            } else if dw == sw {
+                return v;
             } else {
                 op := "sext";
                 if src_ty == TY_U8 or src_ty == TY_U16 or src_ty == TY_U32 { op = "zext"; }
@@ -2982,10 +3009,11 @@ fn emit_expr(nid: Int) String {
             lv = coerce_val(lv, eff_lty, eff_ty);
             rv = coerce_val(rv, eff_rty, eff_ty);
             iop := "add";
+            is_u_div := (eff_ty == TY_U8 or eff_ty == TY_U16 or eff_ty == TY_U32 or eff_ty == TY_U64);
             if node.op == OP_SUB { iop = "sub"; }
             if node.op == OP_MUL { iop = "mul"; }
-            if node.op == OP_DIV { iop = "sdiv"; }
-            if node.op == OP_MOD { iop = "srem"; }
+            if node.op == OP_DIV { if is_u_div { iop = "udiv"; } else { iop = "sdiv"; } }
+            if node.op == OP_MOD { if is_u_div { iop = "urem"; } else { iop = "srem"; } }
             r := next_tmp();
             emit("  " + r + " = " + iop + " " + ll_type(eff_ty) + " " + lv + ", " + rv);
             return r;
@@ -3001,7 +3029,7 @@ fn emit_expr(nid: Int) String {
             if node.op == OP_BIT_XOR { bop = "xor"; }
             if node.op == OP_SHL { bop = "shl"; }
             if node.op == OP_SHR {
-                if eff_ty == TY_U8 or eff_ty == TY_U16 or eff_ty == TY_U32 {
+                if eff_ty == TY_U8 or eff_ty == TY_U16 or eff_ty == TY_U32 or eff_ty == TY_U64 {
                     bop = "lshr";
                 } else {
                     bop = "ashr";
@@ -3089,18 +3117,18 @@ fn emit_expr(nid: Int) String {
             if node.op == OP_GT { pred = "ugt"; }
             if node.op == OP_GEQ { pred = "uge"; }
             emit("  " + r + " = icmp " + pred + " i32 " + lv + ", " + rv);
-        } else if (eff_lty_c == TY_U8 or eff_lty_c == TY_U16 or eff_lty_c == TY_U32) and eff_lty_c == eff_rty_c {
+        } else if (eff_lty_c == TY_U8 or eff_lty_c == TY_U16 or eff_lty_c == TY_U32 or eff_lty_c == TY_U64) and eff_lty_c == eff_rty_c {
             pred := "ult";
             if node.op == OP_LEQ { pred = "ule"; }
             if node.op == OP_GT { pred = "ugt"; }
             if node.op == OP_GEQ { pred = "uge"; }
             emit("  " + r + " = icmp " + pred + " " + ll_type(eff_lty_c) + " " + lv + ", " + rv);
-        } else if eff_lty_c == TY_I32 and eff_rty_c == TY_I32 {
+        } else if (eff_lty_c == TY_I8 or eff_lty_c == TY_I16 or eff_lty_c == TY_I32) and eff_lty_c == eff_rty_c {
             pred := "slt";
             if node.op == OP_LEQ { pred = "sle"; }
             if node.op == OP_GT { pred = "sgt"; }
             if node.op == OP_GEQ { pred = "sge"; }
-            emit("  " + r + " = icmp " + pred + " i32 " + lv + ", " + rv);
+            emit("  " + r + " = icmp " + pred + " " + ll_type(eff_lty_c) + " " + lv + ", " + rv);
         } else {
             lv = coerce_val(lv, eff_lty_c, TY_INT);
             rv = coerce_val(rv, eff_rty_c, TY_INT);
@@ -3122,7 +3150,14 @@ fn emit_expr(nid: Int) String {
             elem_ty := types[oty].elem_ty;
             arr_ll := ll_type(oty);
             ev := String::from_int(nlen);
-            if node.c >= 0 { ev = emit_expr(node.c); }
+            if node.c >= 0 {
+                ev = emit_expr(node.c);
+                if node.flag {
+                    ev_p1 := next_tmp();
+                    emit("  " + ev_p1 + " = add i64 " + ev + ", 1");
+                    ev = ev_p1;
+                }
+            }
             arr_slot := next_tmp();
             emit_alloca("  " + arr_slot + " = alloca " + arr_ll);
             emit("  store " + arr_ll + " " + ov + ", ptr " + arr_slot);
@@ -3164,6 +3199,11 @@ fn emit_expr(nid: Int) String {
         ev := "";
         if node.c >= 0 {
             ev = emit_expr(node.c);
+            if node.flag {
+                ev_p1 := next_tmp();
+                emit("  " + ev_p1 + " = add i64 " + ev + ", 1");
+                ev = ev_p1;
+            }
         } else {
             if oty == TY_STRING {
                 ev = emit_str_len(ov);
@@ -3643,7 +3683,7 @@ fn emit_expr(nid: Int) String {
                 } else {
                     rv2 := coerce_val(rv, eff_rty, eff_lty);
                     int_ll := ll_type(eff_lty);
-                    is_u := (eff_lty == TY_U8 or eff_lty == TY_U16 or eff_lty == TY_U32);
+                    is_u := (eff_lty == TY_U8 or eff_lty == TY_U16 or eff_lty == TY_U32 or eff_lty == TY_U64);
                     if node.op == OP_ADD { emit("  " + res + " = add " + int_ll + " " + old_v + ", " + rv2); }
                     if node.op == OP_SUB { emit("  " + res + " = sub " + int_ll + " " + old_v + ", " + rv2); }
                     if node.op == OP_MUL { emit("  " + res + " = mul " + int_ll + " " + old_v + ", " + rv2); }
@@ -3714,7 +3754,7 @@ fn emit_expr(nid: Int) String {
             } else {
                 rv2 := coerce_val(rv, eff_rty2, eff_lty2);
                 int_ll := ll_type(eff_lty2);
-                is_u := (eff_lty2 == TY_U8 or eff_lty2 == TY_U16 or eff_lty2 == TY_U32);
+                is_u := (eff_lty2 == TY_U8 or eff_lty2 == TY_U16 or eff_lty2 == TY_U32 or eff_lty2 == TY_U64);
                 if node.op == OP_ADD { emit("  " + res + " = add " + int_ll + " " + old_v + ", " + rv2); }
                 if node.op == OP_SUB { emit("  " + res + " = sub " + int_ll + " " + old_v + ", " + rv2); }
                 if node.op == OP_MUL { emit("  " + res + " = mul " + int_ll + " " + old_v + ", " + rv2); }
@@ -4161,14 +4201,14 @@ fn ensure_json_write_fn(tid: Int, opt_in_only: Bool) String {
             emit("  " + s + " = call ptr @she_int_to_str(i64 %val)");
             emit_json_append_str("%parts", s);
             emit("  ret void");
-        } else if tk == TKIND_I32 {
+        } else if tk == TKIND_I8 or tk == TKIND_I16 or tk == TKIND_I32 {
             e := next_tmp();
             s := next_tmp();
-            emit("  " + e + " = sext i32 %val to i64");
+            emit("  " + e + " = sext " + lt + " %val to i64");
             emit("  " + s + " = call ptr @she_int_to_str(i64 " + e + ")");
             emit_json_append_str("%parts", s);
             emit("  ret void");
-        } else if tk == TKIND_U8 or tk == TKIND_U16 or tk == TKIND_U32 {
+        } else if tk == TKIND_U8 or tk == TKIND_U16 or tk == TKIND_U32 or tk == TKIND_U64 {
             e := next_tmp();
             s := next_tmp();
             emit("  " + e + " = zext " + lt + " %val to i64");
@@ -5063,8 +5103,8 @@ fn cstruct_collect_fields(tid: Int, out_sz: [Int], out_align: [Int], out_kinds: 
     out_kinds.append(k);
     sz := 8;
     al := 8;
-    if k == TKIND_U8 or k == TKIND_BOOL { sz = 1; al = 1; }
-    if k == TKIND_U16 { sz = 2; al = 2; }
+    if k == TKIND_U8 or k == TKIND_I8 or k == TKIND_BOOL { sz = 1; al = 1; }
+    if k == TKIND_U16 or k == TKIND_I16 { sz = 2; al = 2; }
     if k == TKIND_F32 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_CHAR { sz = 4; al = 4; }
     off := out_sz[0];
     rem := off - (off / al) * al;
@@ -6738,7 +6778,7 @@ fn emit_match_node(nid: Int, is_expr: Bool) String {
                 } else if pat.kind == NK_RANGE_PAT {
                     lo_v := ast_nodes[pat.a].int_val;
                     hi_v := ast_nodes[pat.b].int_val;
-                    is_u := (subj_ty == TY_U8 or subj_ty == TY_U16 or subj_ty == TY_U32);
+                    is_u := (subj_ty == TY_U8 or subj_ty == TY_U16 or subj_ty == TY_U32 or subj_ty == TY_U64);
                     ge_op := "sge";
                     hi_op := "sle";
                     if is_u {
@@ -7264,14 +7304,18 @@ fn emit_stmt(nid: Int) {
             if isym.is_captured {
                 emit_alloca("  %" + isym.ir_name + " = alloca ptr");
             } else {
-                emit_alloca("  %" + isym.ir_name + " = alloca i64");
+                emit_alloca("  %" + isym.ir_name + " = alloca " + ll_type(isym.type_id));
             }
         }
 
         is_range := node.b >= 0;
         it_val := emit_expr(node.a);
         it_ty := ast_nodes[node.a].type_id;
+        is_map := !is_range and types[it_ty].kind == TKIND_STRUCT and structs[types[it_ty].ref_id].gen_base == "Map" and structs[types[it_ty].ref_id].type_args.length() == 2;
         arr_fe_slot := "";
+        map_keys_lp := "";
+        map_vals_lp := "";
+        map_alive_lp := "";
         end_val := "";
         if is_range {
             emit("  store i64 " + it_val + ", ptr " + iptr);
@@ -7280,6 +7324,21 @@ fn emit_stmt(nid: Int) {
             emit("  store i64 0, ptr " + iptr);
             if it_ty == TY_STRING {
                 end_val = emit_str_len(it_val);
+            } else if is_map {
+                st_ll := "%struct." + sanitize_ir(structs[types[it_ty].ref_id].name);
+                kp := next_tmp();
+                emit("  " + kp + " = getelementptr inbounds " + st_ll + ", ptr " + it_val + ", i32 0, i32 0");
+                map_keys_lp = next_tmp();
+                emit("  " + map_keys_lp + " = load ptr, ptr " + kp);
+                vp := next_tmp();
+                emit("  " + vp + " = getelementptr inbounds " + st_ll + ", ptr " + it_val + ", i32 0, i32 1");
+                map_vals_lp = next_tmp();
+                emit("  " + map_vals_lp + " = load ptr, ptr " + vp);
+                ap := next_tmp();
+                emit("  " + ap + " = getelementptr inbounds " + st_ll + ", ptr " + it_val + ", i32 0, i32 2");
+                map_alive_lp = next_tmp();
+                emit("  " + map_alive_lp + " = load ptr, ptr " + ap);
+                end_val = emit_list_len(map_keys_lp);
             } else if types[it_ty].kind == TKIND_ARRAY {
                 arr_fe_slot = next_tmp();
                 emit_alloca("  " + arr_fe_slot + " = alloca " + ll_type(it_ty));
@@ -7314,12 +7373,27 @@ fn emit_stmt(nid: Int) {
         emit("  br i1 " + cmp + ", label %" + body_lbl + ", label %" + end_lbl);
         emit_label(body_lbl);
 
+        if is_map {
+            adp := next_tmp();
+            emit("  " + adp + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + map_alive_lp + ", i32 0, i32 3");
+            adata := next_tmp();
+            emit("  " + adata + " = load ptr, ptr " + adp);
+            aep := next_tmp();
+            emit("  " + aep + " = getelementptr inbounds i1, ptr " + adata + ", i64 " + idx);
+            is_al := next_tmp();
+            emit("  " + is_al + " = load i1, ptr " + aep);
+            al_lbl := next_lbl("fe_map_alive");
+            emit("  br i1 " + is_al + ", label %" + al_lbl + ", label %" + step_lbl);
+            emit_label(al_lbl);
+        }
+
         if node.d >= 0 {
             isym := syms[node.d];
             iaddr := "%" + isym.ir_name;
             if isym.is_captured {
+                isz := emit_sizeof(isym.type_id);
                 icell := next_tmp();
-                emit("  " + icell + " = call ptr @she_alloc(i64 8)");
+                emit("  " + icell + " = call ptr @she_alloc(i64 " + isz + ")");
                 emit("  store ptr " + icell + ", ptr %" + isym.ir_name);
                 iaddr = icell;
             }
@@ -7327,6 +7401,16 @@ fn emit_stmt(nid: Int) {
                 zidx := next_tmp();
                 emit("  " + zidx + " = sub i64 " + idx + ", " + it_val);
                 emit("  store i64 " + zidx + ", ptr " + iaddr);
+            } else if is_map {
+                kdp := next_tmp();
+                emit("  " + kdp + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + map_keys_lp + ", i32 0, i32 3");
+                kdata := next_tmp();
+                emit("  " + kdata + " = load ptr, ptr " + kdp);
+                kep := next_tmp();
+                emit("  " + kep + " = getelementptr inbounds " + ll_type(isym.type_id) + ", ptr " + kdata + ", i64 " + idx);
+                kv := next_tmp();
+                emit("  " + kv + " = load " + ll_type(isym.type_id) + ", ptr " + kep);
+                emit("  store " + ll_type(isym.type_id) + " " + kv + ", ptr " + iaddr);
             } else {
                 emit("  store i64 " + idx + ", ptr " + iaddr);
             }
@@ -7341,6 +7425,18 @@ fn emit_stmt(nid: Int) {
         }
         if is_range {
             emit("  store i64 " + idx + ", ptr " + vaddr);
+        } else if is_map {
+            src_lp := map_keys_lp;
+            if node.text_val2 != "" { src_lp = map_vals_lp; }
+            vdp := next_tmp();
+            emit("  " + vdp + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + src_lp + ", i32 0, i32 3");
+            vdata := next_tmp();
+            emit("  " + vdata + " = load ptr, ptr " + vdp);
+            vep := next_tmp();
+            emit("  " + vep + " = getelementptr inbounds " + ll_type(vsym.type_id) + ", ptr " + vdata + ", i64 " + idx);
+            vv := next_tmp();
+            emit("  " + vv + " = load " + ll_type(vsym.type_id) + ", ptr " + vep);
+            emit("  store " + ll_type(vsym.type_id) + " " + vv + ", ptr " + vaddr);
         } else if it_ty == TY_STRING {
             ch := next_tmp();
             emit("  " + ch + " = call ptr @she_str_at(ptr " + it_val + ", i64 " + idx + ")");

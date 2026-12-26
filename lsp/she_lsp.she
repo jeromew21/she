@@ -480,7 +480,7 @@ fn ensure_stdlib_indexed() {
             sc := s.name.index_of("::");
             if sc > 0 {
                 ns := s.name.slice(0, sc);
-                if ns != "Int" and ns != "Double" and ns != "Bool" and ns != "String" and ns != "Char" and ns != "Void" and ns != "u8" and ns != "u16" and ns != "u32" and ns != "i32" and ns != "f32" and ns != "Ref" and ns != "Slice" {
+                if ns != "Int" and ns != "Double" and ns != "Bool" and ns != "String" and ns != "Char" and ns != "Void" and ns != "u8" and ns != "u16" and ns != "u32" and ns != "i32" and ns != "u64" and ns != "i8" and ns != "i16" and ns != "f32" and ns != "Ref" and ns != "Slice" {
                     if !g_std_sym_mod.has(ns) {
                         g_std_sym_mod.set(ns, "std/" + f);
                     }
@@ -790,6 +790,9 @@ fn builtin_hover(word: String) String {
     if word == "u16" { return "`u16` — Unsigned 16-bit integer."; }
     if word == "u32" { return "`u32` — Unsigned 32-bit integer."; }
     if word == "i32" { return "`i32` — Signed 32-bit integer."; }
+    if word == "u64" { return "`u64` — Unsigned 64-bit integer."; }
+    if word == "i8" { return "`i8` — Signed 8-bit integer."; }
+    if word == "i16" { return "`i16` — Signed 16-bit integer."; }
     if word == "f32" { return "`f32` — 32-bit floating-point number."; }
     if word == "Int" { return "`Int` — 64-bit signed integer."; }
     if word == "Double" { return "`Double` — 64-bit floating-point number."; }
@@ -1701,7 +1704,7 @@ fn handle_completion(id: Json, params: Json) {
         seen.set(kw, true);
     }
 
-    prim_tys := ["Int", "Double", "Bool", "String", "Char", "Void", "u8", "u16", "u32", "i32", "f32", "Ref", "Slice", "Ptr"];
+    prim_tys := ["Int", "Double", "Bool", "String", "Char", "Void", "u8", "u16", "u32", "i32", "u64", "i8", "i16", "f32", "Ref", "Slice", "Ptr"];
     for pt in prim_tys {
         items.append(make_comp_item(pt, 25, "primitive type"));
         seen.set(pt, true);

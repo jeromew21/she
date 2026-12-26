@@ -43,8 +43,8 @@ public max_retries: const = 5;
 | Type | Width / Representation | Description |
 | --- | --- | --- |
 | `Int` | 64-bit signed integer | Default integer type for integer literals. |
-| `i32` | 32-bit signed integer | Fixed-width 32-bit signed integer (common in C FFI). |
-| `u8`, `u16`, `u32` | 8 / 16 / 32-bit unsigned | Fixed-width unsigned integers. |
+| `i8`, `i16`, `i32` | 8 / 16 / 32-bit signed | Fixed-width signed integers (useful for binary formats and C FFI). |
+| `u8`, `u16`, `u32`, `u64` | 8 / 16 / 32 / 64-bit unsigned | Fixed-width unsigned integers. |
 | `f32` | 32-bit IEEE 754 | Single-precision floating-point number. |
 | `Double` | 64-bit IEEE 754 | Default type for floating-point literals. |
 | `Bool` | 1-byte (`true` / `false`) | Boolean value; required by `if`, `while`, `and`, `or`, `!`. |
@@ -55,7 +55,8 @@ public max_retries: const = 5;
 ### Numeric, Character, and Byte Literals
 
 - Integer literals support decimal (`1_000_000`), hexadecimal (`0xFF`, `0X10_00`), binary (`0b1010_0101`), and octal (`0o755`) forms, with optional `_` digit separators.
-- Floating-point literals also support `_` digit separators (`3.141_592`, `1_000.50`).
+- Floating-point literals support `_` digit separators (`3.141_592`, `1_000.50`) and scientific exponent notation (`1e5`, `1.5e-3`, `2.0E+10`).
+- Double-quoted strings support `\n`, `\t`, `\r`, `\0`, `\"`, `\\`, `\xHH`, and Unicode escapes `\u{1F600}`. Single-line raw strings (`r"\d+\.\d+"`) treat backslashes literally.
 - Single-quoted literals (`'a'`, `'\n'`, `'\x41'`, `'\u{03BB}'`) have type `Char`.
 - Byte literals prefixed with `b` (`b'a'`, `b'\n'`, `b'\xFF'`) have type `u8`.
 

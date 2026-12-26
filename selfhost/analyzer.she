@@ -36,6 +36,9 @@ public TKIND_SLICE: const = 25;
 public TKIND_SELF: const = 26;
 public TKIND_PTR: const = 27;
 public TKIND_DISTINCT: const = 28;
+public TKIND_U64: const = 29;
+public TKIND_I8: const = 30;
+public TKIND_I16: const = 31;
 
 TypeInfo :: struct {
     kind: Int,
@@ -165,6 +168,9 @@ public TY_I32: const = 11;
 public TY_CHAR: const = 12;
 public TY_ERROR: const = 13;
 public TY_SELF: const = 14;
+public TY_U64: const = 15;
+public TY_I8: const = 16;
+public TY_I16: const = 17;
 in_interface_sig := false;
 
 fn an_error_node(nid: Int, msg: String, label: String, help: String) {
@@ -362,7 +368,7 @@ fn suggest_method_name(prefix: String, target: String) String {
     return "";
 }
 
-PRIMITIVE_TYPE_NAMES: [String; 11] const = ["Int", "Double", "Bool", "String", "Char", "Void", "f32", "u8", "u16", "u32", "i32"];
+PRIMITIVE_TYPE_NAMES: [String; 14] const = ["Int", "Double", "Bool", "String", "Char", "Void", "f32", "u8", "u16", "u32", "i32", "u64", "i8", "i16"];
 
 fn suggest_type_name(target: String) String {
     cands: [String] = [];
@@ -399,6 +405,9 @@ fn init_types() {
     t12: TypeInfo = { .kind = TKIND_CHAR, .elem_ty = -1, .ref_id = -1, .name = "Char", .parts = [], .elem_const = false, .part_consts = [] };
     t13: TypeInfo = { .kind = TKIND_ERROR, .elem_ty = -1, .ref_id = -1, .name = "<error>", .parts = [], .elem_const = false, .part_consts = [] };
     t14: TypeInfo = { .kind = TKIND_SELF, .elem_ty = -1, .ref_id = -1, .name = "Self", .parts = [], .elem_const = false, .part_consts = [] };
+    t15: TypeInfo = { .kind = TKIND_U64, .elem_ty = -1, .ref_id = -1, .name = "u64", .parts = [], .elem_const = false, .part_consts = [] };
+    t16: TypeInfo = { .kind = TKIND_I8, .elem_ty = -1, .ref_id = -1, .name = "i8", .parts = [], .elem_const = false, .part_consts = [] };
+    t17: TypeInfo = { .kind = TKIND_I16, .elem_ty = -1, .ref_id = -1, .name = "i16", .parts = [], .elem_const = false, .part_consts = [] };
     types.append(t0);
     types.append(t1);
     types.append(t2);
@@ -414,6 +423,9 @@ fn init_types() {
     types.append(t12);
     types.append(t13);
     types.append(t14);
+    types.append(t15);
+    types.append(t16);
+    types.append(t17);
 }
 
 fn make_list_type_c(elem_ty: Int, elem_const: Bool) Int {
@@ -1146,7 +1158,7 @@ fn validate_json_serializable(nid: Int, tid: Int, opt_in_only: Bool, path: Strin
     if visited.has(tid) { return true; }
     t := types[tid];
     tk := t.kind;
-    if tk == TKIND_INT or tk == TKIND_DOUBLE or tk == TKIND_BOOL or tk == TKIND_STRING or tk == TKIND_CHAR or tk == TKIND_F32 or tk == TKIND_U8 or tk == TKIND_U16 or tk == TKIND_U32 or tk == TKIND_I32 or tk == TKIND_ENUM {
+    if tk == TKIND_INT or tk == TKIND_DOUBLE or tk == TKIND_BOOL or tk == TKIND_STRING or tk == TKIND_CHAR or tk == TKIND_F32 or tk == TKIND_U8 or tk == TKIND_U16 or tk == TKIND_U32 or tk == TKIND_I32 or tk == TKIND_U64 or tk == TKIND_I8 or tk == TKIND_I16 or tk == TKIND_ENUM {
         return true;
     }
     if tk == TKIND_OPT or tk == TKIND_LIST or tk == TKIND_ARRAY or tk == TKIND_SLICE or tk == TKIND_REF or tk == TKIND_DISTINCT {
@@ -1379,7 +1391,7 @@ fn satisfies_interface(concrete_ty: Int, iid: Int) Bool {
 }
 
 fn is_int_like_ty(t: Int) Bool {
-    return t == TY_INT or t == TY_U8 or t == TY_U16 or t == TY_U32 or t == TY_I32;
+    return t == TY_INT or t == TY_U8 or t == TY_U16 or t == TY_U32 or t == TY_I32 or t == TY_U64 or t == TY_I8 or t == TY_I16;
 }
 
 fn is_float_like_ty(t: Int) Bool {
@@ -1392,11 +1404,14 @@ fn types_compatible(expected: Int, actual: Int) Bool {
     if expected == TY_ERROR or actual == TY_ERROR { return true; }
     if expected == TY_ANY { return actual != TY_VOID; }
     if is_int_like_ty(expected) and is_int_like_ty(actual) {
-        if expected == TY_INT { return true; }
+        if expected == TY_INT { return actual != TY_U64; }
+        if expected == TY_U64 { return actual == TY_U8 or actual == TY_U16 or actual == TY_U32 or actual == TY_U64; }
         if expected == TY_U32 { return actual == TY_U8 or actual == TY_U16 or actual == TY_U32; }
-        if expected == TY_I32 { return actual == TY_U8 or actual == TY_U16 or actual == TY_I32; }
+        if expected == TY_I32 { return actual == TY_U8 or actual == TY_U16 or actual == TY_I8 or actual == TY_I16 or actual == TY_I32; }
         if expected == TY_U16 { return actual == TY_U8 or actual == TY_U16; }
+        if expected == TY_I16 { return actual == TY_U8 or actual == TY_I8 or actual == TY_I16; }
         if expected == TY_U8 { return actual == TY_U8; }
+        if expected == TY_I8 { return actual == TY_I8; }
         return false;
     }
     if is_float_like_ty(expected) and is_float_like_ty(actual) { return true; }
@@ -1856,7 +1871,7 @@ fn is_c_abi_safe_type(tid: Int) Bool {
     if tid < 0 or tid >= types.length() { return false; }
     t := types[tid];
     k := t.kind;
-    if k == TKIND_INT or k == TKIND_DOUBLE or k == TKIND_BOOL or k == TKIND_F32 or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_CHAR or k == TKIND_ENUM or k == TKIND_PTR {
+    if k == TKIND_INT or k == TKIND_DOUBLE or k == TKIND_BOOL or k == TKIND_F32 or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_U64 or k == TKIND_I8 or k == TKIND_I16 or k == TKIND_CHAR or k == TKIND_ENUM or k == TKIND_PTR {
         return true;
     }
     if k == TKIND_DISTINCT {
@@ -1880,7 +1895,7 @@ fn type_has_default(tid: Int) Bool {
     if tid < 0 { return false; }
     t := types[tid];
     k := t.kind;
-    if k == TKIND_INT or k == TKIND_DOUBLE or k == TKIND_BOOL or k == TKIND_STRING or k == TKIND_CHAR or k == TKIND_F32 or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_OPT {
+    if k == TKIND_INT or k == TKIND_DOUBLE or k == TKIND_BOOL or k == TKIND_STRING or k == TKIND_CHAR or k == TKIND_F32 or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_U64 or k == TKIND_I8 or k == TKIND_I16 or k == TKIND_OPT {
         return true;
     }
     if k == TKIND_ARRAY {
@@ -1924,7 +1939,7 @@ fn synthesize_default_expr(ft: Int, span_nid: Int, depth: Int) Int {
     if ft < 0 or depth > 16 { return -1; }
     t := types[ft];
     k := t.kind;
-    if k == TKIND_INT or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 {
+    if k == TKIND_INT or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_U64 or k == TKIND_I8 or k == TKIND_I16 {
         d := synth_node_at(NK_INT, span_nid);
         ast_nodes[d].int_val = 0;
         ast_nodes[d].text_val = "0";
@@ -2200,11 +2215,14 @@ fn resolve_type_node(nid: Int) Int {
         if nm == "u16" { base = TY_U16; }
         if nm == "u32" { base = TY_U32; }
         if nm == "i32" { base = TY_I32; }
-        if (nm == "Int" or nm == "Double" or nm == "Bool" or nm == "String" or nm == "Char" or nm == "Void" or nm == "f32" or nm == "u8" or nm == "u16" or nm == "u32" or nm == "i32") and node.type_args.length() > 0 {
+        if nm == "u64" { base = TY_U64; }
+        if nm == "i8" { base = TY_I8; }
+        if nm == "i16" { base = TY_I16; }
+        if (nm == "Int" or nm == "Double" or nm == "Bool" or nm == "String" or nm == "Char" or nm == "Void" or nm == "f32" or nm == "u8" or nm == "u16" or nm == "u32" or nm == "i32" or nm == "u64" or nm == "i8" or nm == "i16") and node.type_args.length() > 0 {
             an_error_node(nid, "primitive type `" + nm + "` does not take type arguments", "unexpected type arguments", "");
             return TY_ERROR;
         }
-        if nm != "Int" and nm != "Double" and nm != "Bool" and nm != "String" and nm != "Char" and nm != "Void" and nm != "f32" and nm != "u8" and nm != "u16" and nm != "u32" and nm != "i32" {
+        if nm != "Int" and nm != "Double" and nm != "Bool" and nm != "String" and nm != "Char" and nm != "Void" and nm != "f32" and nm != "u8" and nm != "u16" and nm != "u32" and nm != "i32" and nm != "u64" and nm != "i8" and nm != "i16" {
             if node.type_args.length() > 0 {
                 targs: [Int] = [];
                 has_err_targ := false;
@@ -2819,8 +2837,8 @@ fn type_align_of(tid: Int) Int {
     t := types[tid];
     k := t.kind;
     if k == TKIND_DISTINCT { return type_align_of(distincts[t.ref_id].base_ty); }
-    if k == TKIND_VOID or k == TKIND_U8 or k == TKIND_BOOL { return 1; }
-    if k == TKIND_U16 { return 2; }
+    if k == TKIND_VOID or k == TKIND_U8 or k == TKIND_I8 or k == TKIND_BOOL { return 1; }
+    if k == TKIND_U16 or k == TKIND_I16 { return 2; }
     if k == TKIND_U32 or k == TKIND_I32 or k == TKIND_F32 or k == TKIND_CHAR { return 4; }
     if k == TKIND_ARRAY { return type_align_of(t.elem_ty); }
     if k == TKIND_TUPLE {
@@ -2866,8 +2884,8 @@ fn type_size_of(tid: Int) Int {
     k := t.kind;
     if k == TKIND_DISTINCT { return type_size_of(distincts[t.ref_id].base_ty); }
     if k == TKIND_VOID { return 0; }
-    if k == TKIND_U8 or k == TKIND_BOOL { return 1; }
-    if k == TKIND_U16 { return 2; }
+    if k == TKIND_U8 or k == TKIND_I8 or k == TKIND_BOOL { return 1; }
+    if k == TKIND_U16 or k == TKIND_I16 { return 2; }
     if k == TKIND_U32 or k == TKIND_I32 or k == TKIND_F32 or k == TKIND_CHAR { return 4; }
     if k == TKIND_ARRAY { return t.ref_id * type_size_of(t.elem_ty); }
     if k == TKIND_TUPLE {
@@ -6129,6 +6147,9 @@ fn analyze_stmt(nid: Int) {
     if k == NK_FOR_EACH {
         it_ty := analyze_expr(node.a, -1);
         val_ty := TY_INT;
+        is_map := false;
+        map_k_ty := TY_ERROR;
+        map_v_ty := TY_ERROR;
         if node.b >= 0 {
             end_ty := analyze_expr(node.b, TY_INT);
             if it_ty != TY_ERROR and end_ty != TY_ERROR {
@@ -6155,6 +6176,15 @@ fn analyze_stmt(nid: Int) {
             val_ty = types[types[it_ty].elem_ty].elem_ty;
         } else if it_ty == TY_STRING {
             val_ty = TY_STRING;
+        } else if types[it_ty].kind == TKIND_STRUCT and structs[types[it_ty].ref_id].gen_base == "Map" and structs[types[it_ty].ref_id].type_args.length() == 2 {
+            is_map = true;
+            map_k_ty = structs[types[it_ty].ref_id].type_args[0];
+            map_v_ty = structs[types[it_ty].ref_id].type_args[1];
+            if node.text_val2 != "" {
+                val_ty = map_v_ty;
+            } else {
+                val_ty = map_k_ty;
+            }
         } else {
             it_help := "";
             if is_int_like_ty(it_ty) {
@@ -6167,9 +6197,9 @@ fn analyze_stmt(nid: Int) {
                 it_decl = syms[ast_nodes[node.a].sym_id].fn_node;
             }
             if it_decl >= 0 {
-                an_error_2(node.a, "cannot iterate over value of type `" + types[it_ty].name + "`", "expected list, `String`, or `start..end` range", "declared here with type `" + types[it_ty].name + "`:", it_decl, it_help);
+                an_error_2(node.a, "cannot iterate over value of type `" + types[it_ty].name + "`", "expected list, `Map`, `String`, or `start..end` range", "declared here with type `" + types[it_ty].name + "`:", it_decl, it_help);
             } else {
-                an_error_node(node.a, "cannot iterate over value of type `" + types[it_ty].name + "`", "expected list, `String`, or `start..end` range", it_help);
+                an_error_node(node.a, "cannot iterate over value of type `" + types[it_ty].name + "`", "expected list, `Map`, `String`, or `start..end` range", it_help);
             }
         }
         push_scope();
@@ -6178,7 +6208,9 @@ fn analyze_stmt(nid: Int) {
                 if node.text_val2 == node.text_val {
                     an_error_node(nid, "duplicate loop variable `" + node.text_val + "`", "duplicate binding name", "");
                 }
-                isym := add_sym(node.text_val2, TY_INT, true, false, false, false, nid);
+                idx_ty := TY_INT;
+                if is_map { idx_ty = map_k_ty; }
+                isym := add_sym(node.text_val2, idx_ty, true, false, false, false, nid);
                 ast_nodes[nid].d = isym;
             } else {
                 ast_nodes[nid].d = -1;

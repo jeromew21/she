@@ -159,7 +159,7 @@ fn parse_type_params() [String] {
     tps: [String] = [];
     last_type_bounds = [];
     if p_match(TK_LBRACKET) {
-        while true {
+        while !p_check(TK_RBRACKET) and !p_check(TK_EOF) {
             tp := p_expect(TK_IDENT, "Expected type parameter name.");
             tps.append(tp.lexeme);
             bstr := "";
@@ -215,6 +215,7 @@ fn parse_type() Int {
         if !p_check(TK_RPAREN) {
             ast_nodes[n].children.append(parse_type());
             while p_match(TK_COMMA) {
+                if p_check(TK_RPAREN) { break; }
                 ast_nodes[n].children.append(parse_type());
             }
         }
@@ -229,6 +230,7 @@ fn parse_type() Int {
     if !p_check(TK_RPAREN) {
         ast_nodes[n].children.append(parse_type());
         while p_match(TK_COMMA) {
+            if p_check(TK_RPAREN) { break; }
             ast_nodes[n].children.append(parse_type());
         }
     }
@@ -237,9 +239,12 @@ fn parse_type() Int {
     id := p_expect(TK_IDENT, "Expected type name.");
     ast_nodes[n].text_val = id.lexeme;
     if p_match(TK_LBRACKET) {
-        ast_nodes[n].type_args.append(parse_type());
-        while p_match(TK_COMMA) {
+        if !p_check(TK_RBRACKET) {
             ast_nodes[n].type_args.append(parse_type());
+            while p_match(TK_COMMA) {
+                if p_check(TK_RBRACKET) { break; }
+                ast_nodes[n].type_args.append(parse_type());
+            }
         }
         rb := p_expect(TK_RBRACKET, "Expected ']' after type arguments.");
         p_merge_span_tok(n, n, rb);
@@ -545,6 +550,7 @@ fn parse_postfix() Int {
             if !p_check(TK_RPAREN) {
                 ast_nodes[n].children.append(parse_expr());
                 while p_match(TK_COMMA) {
+                    if p_check(TK_RPAREN) { break; }
                     ast_nodes[n].children.append(parse_expr());
                 }
             }
@@ -566,6 +572,7 @@ fn parse_postfix() Int {
             if !p_check(TK_RPAREN) {
                 ast_nodes[n].children.append(parse_expr());
                 while p_match(TK_COMMA) {
+                    if p_check(TK_RPAREN) { break; }
                     ast_nodes[n].children.append(parse_expr());
                 }
             }
@@ -580,26 +587,41 @@ fn parse_postfix() Int {
                 sn := p_node(NK_SLICE, t);
                 ast_nodes[sn].a = expr;
                 ast_nodes[sn].b = -1;
+                ast_nodes[sn].flag = false;
                 if !p_check(TK_RBRACKET) {
                     ast_nodes[sn].c = parse_expr();
                 }
                 rb := p_expect(TK_RBRACKET, "Expected ']' after slice.");
                 p_merge_span_tok(sn, expr, rb);
                 expr = sn;
+            } else if p_match(TK_DOT_DOT_EQUAL) {
+                sn := p_node(NK_SLICE, t);
+                ast_nodes[sn].a = expr;
+                ast_nodes[sn].b = -1;
+                ast_nodes[sn].flag = true;
+                ast_nodes[sn].c = parse_expr();
+                rb := p_expect(TK_RBRACKET, "Expected ']' after inclusive slice.");
+                p_merge_span_tok(sn, expr, rb);
+                expr = sn;
             } else {
                 first_item := -1;
                 is_slice := false;
+                is_incl_slice := false;
                 if !p_check(TK_RBRACKET) and !p_check(TK_QUESTION) {
                     first_item = parse_expr();
                     if p_match(TK_DOT_DOT) {
                         is_slice = true;
+                    } else if p_match(TK_DOT_DOT_EQUAL) {
+                        is_slice = true;
+                        is_incl_slice = true;
                     }
                 }
                 if is_slice {
                     sn := p_node(NK_SLICE, t);
                     ast_nodes[sn].a = expr;
                     ast_nodes[sn].b = first_item;
-                    if !p_check(TK_RBRACKET) {
+                    ast_nodes[sn].flag = is_incl_slice;
+                    if is_incl_slice or !p_check(TK_RBRACKET) {
                         ast_nodes[sn].c = parse_expr();
                     }
                     rb := p_expect(TK_RBRACKET, "Expected ']' after slice.");
@@ -611,6 +633,7 @@ fn parse_postfix() Int {
                     if first_item >= 0 {
                         ast_nodes[n].children.append(first_item);
                         while p_match(TK_COMMA) {
+                            if p_check(TK_RBRACKET) { break; }
                             if p_check(TK_QUESTION) {
                                 p_advance();
                                 sub_ty := parse_type();
@@ -749,7 +772,7 @@ fn parse_primary() Int {
         p_expect(TK_LPAREN, "Expected '(' after 'fn'.");
         if !p_check(TK_RPAREN) {
             cont_p := true;
-            while cont_p {
+            while cont_p and !p_check(TK_RPAREN) and !p_check(TK_EOF) {
                 pname := p_expect(TK_IDENT, "Expected parameter name.");
                 p_expect(TK_COLON, "Expected ':' after parameter name.");
                 pty := parse_type();
@@ -857,9 +880,12 @@ fn parse_primary() Int {
         if p_match(TK_COMMA) {
             n := new_node(NK_TUPLE, t.line);
             ast_nodes[n].children.append(first);
-            ast_nodes[n].children.append(parse_expr());
-            while p_match(TK_COMMA) {
+            if !p_check(TK_RPAREN) {
                 ast_nodes[n].children.append(parse_expr());
+                while p_match(TK_COMMA) {
+                    if p_check(TK_RPAREN) { break; }
+                    ast_nodes[n].children.append(parse_expr());
+                }
             }
             p_expect(TK_RPAREN, "Expected ')' after tuple.");
             return n;
@@ -965,7 +991,7 @@ fn parse_fn_decl(is_extern: Bool) Int {
     p_expect(TK_LPAREN, "Expected '(' after function name.");
     if !p_check(TK_RPAREN) {
         cont := true;
-        while cont {
+        while cont and !p_check(TK_RPAREN) and !p_check(TK_EOF) {
             pname := p_expect(TK_IDENT, "Expected parameter name.");
             p_expect(TK_COLON, "Expected ':' after parameter name.");
             pty := parse_type();

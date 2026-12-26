@@ -56,8 +56,7 @@ _Defined at [`std/regex.she:34`](https://github.com/jeromew21/she/blob/main/std/
 Compiles a regular expression pattern, or returns an `Error`.
 
 ```she
-re := try Regex::compile("[0-9]+");
-m := re.find("order #42");
+re := try Regex::compile(r"\d+");
 if m := re.find("order #42") { println(m.text); }
 ```
 
@@ -65,7 +64,7 @@ if m := re.find("order #42") { println(m.text); }
 fn Regex::compile(pattern: String) Regex ! Error
 ```
 
-_Defined at [`std/regex.she:305`](https://github.com/jeromew21/she/blob/main/std/regex.she#L305)_
+_Defined at [`std/regex.she:304`](https://github.com/jeromew21/she/blob/main/std/regex.she#L304)_
 
 ### `Regex::find`
 
@@ -75,7 +74,7 @@ Finds the first match of `re` in `s`, or `null` if not found.
 fn Regex::find(re: Regex, s: String) ?RegexMatch
 ```
 
-_Defined at [`std/regex.she:452`](https://github.com/jeromew21/she/blob/main/std/regex.she#L452)_
+_Defined at [`std/regex.she:451`](https://github.com/jeromew21/she/blob/main/std/regex.she#L451)_
 
 ### `Regex::is_match`
 
@@ -85,7 +84,7 @@ Returns `true` if `re` matches anywhere in `s`.
 fn Regex::is_match(re: Regex, s: String) Bool
 ```
 
-_Defined at [`std/regex.she:467`](https://github.com/jeromew21/she/blob/main/std/regex.she#L467)_
+_Defined at [`std/regex.she:466`](https://github.com/jeromew21/she/blob/main/std/regex.she#L466)_
 
 ### `Regex::find_all`
 
@@ -95,7 +94,7 @@ Returns all non-overlapping matches of `re` in `s`.
 fn Regex::find_all(re: Regex, s: String) [RegexMatch]
 ```
 
-_Defined at [`std/regex.she:472`](https://github.com/jeromew21/she/blob/main/std/regex.she#L472)_
+_Defined at [`std/regex.she:471`](https://github.com/jeromew21/she/blob/main/std/regex.she#L471)_
 
 ### `Regex::replace`
 
@@ -105,7 +104,7 @@ Replaces the first match of `re` in `s` with `repl`.
 fn Regex::replace(re: Regex, s: String, repl: String) String
 ```
 
-_Defined at [`std/regex.she:496`](https://github.com/jeromew21/she/blob/main/std/regex.she#L496)_
+_Defined at [`std/regex.she:495`](https://github.com/jeromew21/she/blob/main/std/regex.she#L495)_
 
 ### `Regex::replace_all`
 
@@ -115,7 +114,7 @@ Replaces all non-overlapping matches of `re` in `s` with `repl`.
 fn Regex::replace_all(re: Regex, s: String, repl: String) String
 ```
 
-_Defined at [`std/regex.she:504`](https://github.com/jeromew21/she/blob/main/std/regex.she#L504)_
+_Defined at [`std/regex.she:503`](https://github.com/jeromew21/she/blob/main/std/regex.she#L503)_
 
 ### `glob_match`
 
@@ -125,4 +124,4 @@ Matches `text` against a shell-style glob pattern (`*`, `?`, `[abc]`, `[a-z]`, `
 fn glob_match(pattern: String, text: String) Bool
 ```
 
-_Defined at [`std/regex.she:519`](https://github.com/jeromew21/she/blob/main/std/regex.she#L519)_
+_Defined at [`std/regex.she:518`](https://github.com/jeromew21/she/blob/main/std/regex.she#L518)_

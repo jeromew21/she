@@ -52,9 +52,12 @@ The following syntactic constructs are **stable** and will not break across `1.x
 | `she` Type | C Type (`<stdint.h>` / `<stdbool.h>`) | Size (64-bit) | Alignment |
 | --- | --- | --- | --- |
 | `Int` | `int64_t` | 8 | 8 |
+| `u64` | `uint64_t` | 8 | 8 |
 | `i32` | `int32_t` | 4 | 4 |
 | `u32` | `uint32_t` | 4 | 4 |
+| `i16` | `int16_t` | 2 | 2 |
 | `u16` | `uint16_t` | 2 | 2 |
+| `i8` | `int8_t` | 1 | 1 |
 | `u8` | `uint8_t` | 1 | 1 |
 | `Bool` | `bool` (`_Bool`) | 1 | 1 |
 | `f32` | `float` | 4 | 4 |

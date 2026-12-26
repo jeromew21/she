@@ -49,7 +49,7 @@ while i < 5 {
 
 ### `for` Loops
 
-`for` iterates over half-open integer ranges (`start..end`, `end` exclusive), inclusive integer ranges (`start..=end`, `end` inclusive), dynamic lists (`[T]`), fixed-size arrays (`[T; N]`), slices (`Slice[T]`), `Ref[[T; N]]`, and UTF-8 strings (`String`, yielding single-character strings):
+`for` iterates over half-open integer ranges (`start..end`, `end` exclusive), inclusive integer ranges (`start..=end`, `end` inclusive), dynamic lists (`[T]`), fixed-size arrays (`[T; N]`), slices (`Slice[T]`), `Ref[[T; N]]`, `Map[K, V]` (`for k, v in m` or `for k in m`), and UTF-8 strings (`String`, yielding single-character strings):
 
 ```she
 // Half-open range: 0, 1, 2, 3, 4
@@ -71,6 +71,12 @@ for x in xs {
 // Index-and-element iteration
 for idx, x in xs {
     println(idx, x);
+}
+
+// Map key-value iteration
+scores := Map{ "alice": 10, "bob": 20 };
+for k, v in scores {
+    println(k, v);
 }
 ```
 

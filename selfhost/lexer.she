@@ -403,6 +403,20 @@ fn tokenize(src: String) [Tok] {
                             tokens.append(make_tok(TK_BYTE, String::from_int(bval), bline));
                         }
                     }
+                } else if lex == "r" and i < n and char_code_at(src, i) == 34 {
+                    i = i + 1;
+                    rline := line;
+                    rstart := i;
+                    while i < n and char_code_at(src, i) != 34 and char_code_at(src, i) != 10 {
+                        i = i + 1;
+                    }
+                    if i >= n or char_code_at(src, i) != 34 {
+                        tokens.append(make_tok(TK_ERROR, "Unterminated raw string literal.", rline));
+                    } else {
+                        rlex := src.slice(rstart, i);
+                        i = i + 1;
+                        tokens.append(make_tok(TK_STRING, rlex, rline));
+                    }
                 } else {
                     tokens.append(make_tok(keyword_kind(lex), lex, line));
                 }
@@ -533,11 +547,36 @@ fn tokenize(src: String) [Tok] {
                             }
                         }
                     }
+                    bad_exp := false;
+                    if i < n and (char_code_at(src, i) == 101 or char_code_at(src, i) == 69) {
+                        is_float = true;
+                        i = i + 1;
+                        if i < n and (char_code_at(src, i) == 43 or char_code_at(src, i) == 45) {
+                            i = i + 1;
+                        }
+                        exp_digits := 0;
+                        cont3 := true;
+                        while cont3 and i < n {
+                            nc := char_code_at(src, i);
+                            if is_digit_code(nc) {
+                                exp_digits = exp_digits + 1;
+                                i = i + 1;
+                            } else if nc == 95 {
+                                has_us = true;
+                                i = i + 1;
+                            } else {
+                                cont3 = false;
+                            }
+                        }
+                        if exp_digits == 0 { bad_exp = true; }
+                    }
                     lex := src.slice(start, i);
                     if has_us {
                         lex = lex.replace("_", "");
                     }
-                    if is_float {
+                    if bad_exp {
+                        tokens.append(make_tok(TK_ERROR, "Invalid exponent in float literal: expected at least one digit.", line));
+                    } else if is_float {
                         tokens.append(make_tok(TK_FLOAT, lex, line));
                     } else {
                         tokens.append(make_tok(TK_INT, lex, line));
@@ -731,6 +770,23 @@ fn tokenize(src: String) [Tok] {
                                     } else {
                                         if serr == "" { serr = "Incomplete hex escape in string literal."; }
                                         i = i + 2;
+                                    }
+                                } else if esc == 117 and i + 2 < n and char_code_at(src, i + 2) == 123 {
+                                    i = i + 3;
+                                    uval := 0;
+                                    udigits := 0;
+                                    while i < n and char_code_at(src, i) != 125 and udigits < 8 {
+                                        hv := hex_val_code(char_code_at(src, i));
+                                        if hv < 0 { break; }
+                                        uval = uval * 16 + hv;
+                                        udigits = udigits + 1;
+                                        i = i + 1;
+                                    }
+                                    if udigits == 0 or i >= n or char_code_at(src, i) != 125 or uval > 1114111 {
+                                        if serr == "" { serr = "Invalid unicode escape in string literal."; }
+                                    } else {
+                                        i = i + 1;
+                                        lex = lex + String::from_char(uval as Char);
                                     }
                                 } else {
                                     if esc == 10 {
