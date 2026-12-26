@@ -1,0 +1,14 @@
+Item :: struct {
+    val: Int,
+}
+
+macro fn debug_set(obj: Expr, field: Expr, rhs: Expr) Stmt {
+    println("dbg:", obj, field, rhs);
+    return Ast::assign(Ast::member(obj, field), rhs);
+}
+
+fn main() {
+    it: Item = { .val = 10 };
+    #debug_set(it, val, 42);
+    println(it.val);
+}

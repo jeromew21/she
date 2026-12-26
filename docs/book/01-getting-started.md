@@ -53,6 +53,7 @@ shec build hello.she -o hello
 | `-O0`, `-O1`, `-O2`, `-O3` | Selects the LLVM optimization level (`-O2` and `-O3` enable ThinLTO). |
 | `-g` | Emits DWARF debug information (source lines, locals, parameters, structs). |
 | `--emit-ll` | Writes the generated LLVM IR to `<out>.ll` instead of linking. |
+| `--emit-macros` | Prints expanded `macro fn` AST results during compilation. |
 | `--shared` | Links a dynamic library (`.dylib`, `.so`, or `.dll`). |
 | `-q`, `--quiet` | Suppresses build progress output. |
 | `--error-format=json` | Emits compiler diagnostics as single-line JSON records. |

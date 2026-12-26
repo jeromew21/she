@@ -439,6 +439,7 @@ fn print_shec_help() {
     println("Options:");
     println("  -o <output>              Write output binary (or <output>.ll with --emit-ll)");
     println("  --emit-ll                Emit LLVM IR without linking");
+    println("  --emit-macros            Print macro expansions during compilation");
     println("  --shared                 Build a shared library (.dylib/.so/.dll)");
     println("  -g                       Include DWARF debug info");
     println("  -O0, -O1, -O2, -O3       Set optimization level (default: -O2, -O0 for run)");
@@ -502,6 +503,7 @@ fn main_driver() Int {
         out_path = "a.exe";
     }
     emit_ll := false;
+    emit_macros := false;
     shared_mode := false;
     run_mode := false;
     debug_mode := false;
@@ -536,6 +538,9 @@ fn main_driver() Int {
             i = i + 2;
         } else if a == "--emit-ll" {
             emit_ll = true;
+            i = i + 1;
+        } else if a == "--emit-macros" {
+            emit_macros = true;
             i = i + 1;
         } else if a == "--shared" {
             shared_mode = true;
@@ -590,7 +595,7 @@ fn main_driver() Int {
         return 1;
     }
 
-    show_progress := !run_mode and !diag_json_mode and !quiet_mode and diag_color_mode != -1 and __builtin_stderr_isatty();
+    show_progress := !run_mode and !diag_json_mode and !quiet_mode and !emit_macros and diag_color_mode != -1 and __builtin_stderr_isatty();
     t_build_start := __builtin_time_now_ms();
 
     ast_nodes = [];
@@ -612,6 +617,7 @@ fn main_driver() Int {
         progress_update("[2/4] Typechecking " + String::from_int(ordered_progs.length()) + " module(s)...");
     }
     ct_is_debug = debug_mode or opt_flag == "-O0" or (run_mode and !has_opt);
+    ct_emit_macros = emit_macros;
     analyze_modules(ordered_progs);
     if an_had_error {
         if show_progress { progress_stop(); }
