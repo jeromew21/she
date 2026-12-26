@@ -1359,6 +1359,21 @@ fn main() {
     Fs::write_file("docs/api/README.md", render_index_md(mods)) catch {};
     Fs::write_file("docs/api/search-index.json", modules_to_json(mods)) catch {};
     Fs::write_file("docs/api/index.html", render_index_html(mods, chapters)) catch {};
+    Fs::write_file("docs/.nojekyll", "") catch {};
+    Fs::write_file("docs/index.html", """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>she Documentation</title>
+<meta http-equiv="refresh" content="0; url=./api/index.html">
+<script>location.replace("./api/index.html" + location.hash);</script>
+</head>
+<body>
+<p>Redirecting to <a href="./api/index.html">she Documentation</a>...</p>
+</body>
+</html>
+""") catch {};
 
     total_syms := 0;
     for m in mods { total_syms = total_syms + m.items.length(); }
