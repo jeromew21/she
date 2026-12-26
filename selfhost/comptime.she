@@ -54,28 +54,16 @@ public ct_is_debug := false;
 public ct_emit_macros := false;
 public ct_had_error := false;
 
-g_ct_tmp_str := "";
-fn ct_set_tmp_str(s: String) Int { g_ct_tmp_str = s; return 1; }
 fn ct_unwrap_str(opt: ?String) String {
-    g_ct_tmp_str = "";
-    ct_set_tmp_str?(opt);
-    return g_ct_tmp_str;
+    return opt ?? "";
 }
 
-g_ct_tmp_int := -1;
-fn ct_set_tmp_int(x: Int) Int { g_ct_tmp_int = x; return 1; }
 fn ct_unwrap_int(opt: ?Int) Int {
-    g_ct_tmp_int = -1;
-    ct_set_tmp_int?(opt);
-    return g_ct_tmp_int;
+    return opt ?? -1;
 }
 
-g_ct_tmp_val := CtVal::Void;
-fn ct_set_tmp_val(v: CtVal) Int { g_ct_tmp_val = v; return 1; }
 fn ct_unwrap_val(opt: ?CtVal) CtVal {
-    g_ct_tmp_val = CtVal::Void;
-    ct_set_tmp_val?(opt);
-    return g_ct_tmp_val;
+    return opt ?? CtVal::Void;
 }
 
 fn ct_double_to_str(d: Double) String {

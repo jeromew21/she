@@ -140,11 +140,6 @@ type_param_names: [[String]] = [];
 type_param_vals: [[Int]] = [];
 cur_fn_stack: [Int] = [];
 cur_fn_scope_base: [Int] = [];
-g_lookup_tmp := -1;
-
-fn set_lookup_tmp(v: Int) {
-    g_lookup_tmp = v;
-}
 
 public an_had_error := false;
 an_err_count := 0;
@@ -563,11 +558,7 @@ fn make_fn_type(params: [Int], ret_ty: Int) Int {
 }
 
 fn find_struct(name: String) Int {
-    opt := struct_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    return g_lookup_tmp;
+    return struct_map.get(name) ?? -1;
 }
 
 fn resolve_using_field(sid: Int, fname: String, depth: Int, out_names: [String], out_tys: [Int]) Int {
@@ -645,26 +636,15 @@ fn resolve_using_method(sid: Int, mname: String, depth: Int, out_names: [String]
 }
 
 fn find_union(name: String) Int {
-    opt := union_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    return g_lookup_tmp;
+    return union_map.get(name) ?? -1;
 }
 
 fn find_enum(name: String) Int {
-    opt := enum_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    return g_lookup_tmp;
+    return enum_map.get(name) ?? -1;
 }
 
 fn find_distinct(name: String) Int {
-    if v := distinct_map.get(name) {
-        return v;
-    }
-    return -1;
+    return distinct_map.get(name) ?? -1;
 }
 
 fn distinct_root_ty(tid: Int) Int {
@@ -678,35 +658,19 @@ fn distinct_root_ty(tid: Int) Int {
 }
 
 fn find_interface(name: String) Int {
-    opt := interface_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    return g_lookup_tmp;
+    return interface_map.get(name) ?? -1;
 }
 
 fn find_gen_struct(name: String) Int {
-    opt := gen_struct_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    return g_lookup_tmp;
+    return gen_struct_map.get(name) ?? -1;
 }
 
 fn find_gen_union(name: String) Int {
-    opt := gen_union_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    return g_lookup_tmp;
+    return gen_union_map.get(name) ?? -1;
 }
 
 fn find_type_alias(name: String) Int {
-    opt := type_alias_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    return g_lookup_tmp;
+    return type_alias_map.get(name) ?? -1;
 }
 
 fn is_resolving_alias(name: String) Bool {
@@ -718,26 +682,15 @@ fn is_resolving_alias(name: String) Bool {
 
 fn find_gen_fn(name: String) Int {
     if cur_mod_idx >= 0 and cur_mod_idx < mod_priv_gen_fns.length() {
-        popt := mod_priv_gen_fns[cur_mod_idx].get(name);
-        if popt != null {
-            g_lookup_tmp = -1;
-            set_lookup_tmp?(popt);
-            return g_lookup_tmp;
+        if pv := mod_priv_gen_fns[cur_mod_idx].get(name) {
+            return pv;
         }
     }
-    opt := gen_fn_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    return g_lookup_tmp;
+    return gen_fn_map.get(name) ?? -1;
 }
 
 fn find_inst_fn(name: String) Int {
-    opt := inst_fn_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    return g_lookup_tmp;
+    return inst_fn_map.get(name) ?? -1;
 }
 
 fn push_type_params(names: [String], vals: [Int]) {
@@ -1560,27 +1513,21 @@ fn add_sym(name: String, type_id: Int, is_const: Bool, is_fn: Bool, is_extern: B
     is_priv_glob := (is_glob and !is_fn and !is_extern and !is_builtin and !next_decl_pub and cur_mod_idx >= 0) or is_priv_fn;
     if name != "_" {
         if is_priv_glob {
-            if mod_priv_maps[cur_mod_idx].has(name) {
-                eopt := mod_priv_maps[cur_mod_idx].get(name);
-                g_lookup_tmp = -1;
-                set_lookup_tmp?(eopt);
+            if prev_id := mod_priv_maps[cur_mod_idx].get(name) {
                 prev_nid := -1;
-                if g_lookup_tmp >= 0 { prev_nid = syms[g_lookup_tmp].fn_node; }
+                if prev_id >= 0 { prev_nid = syms[prev_id].fn_node; }
                 an_error_2(fn_node, "redefinition of `" + name + "`", "redefined here", "previously defined here:", prev_nid, "");
-                return g_lookup_tmp;
+                return prev_id;
             }
         } else if is_glob {
-            if global_sym_map.has(name) {
-                eopt := global_sym_map.get(name);
-                g_lookup_tmp = -1;
-                set_lookup_tmp?(eopt);
-                if is_extern and g_lookup_tmp >= 0 and syms[g_lookup_tmp].is_extern and syms[g_lookup_tmp].type_id == type_id {
-                    return g_lookup_tmp;
+            if prev_id := global_sym_map.get(name) {
+                if is_extern and prev_id >= 0 and syms[prev_id].is_extern and syms[prev_id].type_id == type_id {
+                    return prev_id;
                 }
                 prev_nid := -1;
-                if g_lookup_tmp >= 0 { prev_nid = syms[g_lookup_tmp].fn_node; }
+                if prev_id >= 0 { prev_nid = syms[prev_id].fn_node; }
                 an_error_2(fn_node, "redefinition of `" + name + "`", "redefined here", "previously defined here:", prev_nid, "");
-                return g_lookup_tmp;
+                return prev_id;
             }
         } else {
             sc := scopes[top];
@@ -1772,20 +1719,16 @@ fn lookup_sym(name: String) Int {
         s_idx = s_idx - 1;
     }
     if cur_mod_idx >= 0 and cur_mod_idx < mod_priv_maps.length() {
-        popt := mod_priv_maps[cur_mod_idx].get(name);
-        if popt != null {
-            g_lookup_tmp = -1;
-            set_lookup_tmp?(popt);
-            if g_lookup_tmp >= 0 { syms[g_lookup_tmp].is_used = true; }
-            return g_lookup_tmp;
+        if psid := mod_priv_maps[cur_mod_idx].get(name) {
+            if psid >= 0 { syms[psid].is_used = true; }
+            return psid;
         }
     }
-    opt := global_sym_map.get(name);
-    if opt == null { return -1; }
-    g_lookup_tmp = -1;
-    set_lookup_tmp?(opt);
-    if g_lookup_tmp >= 0 { syms[g_lookup_tmp].is_used = true; }
-    return g_lookup_tmp;
+    if gsid := global_sym_map.get(name) {
+        if gsid >= 0 { syms[gsid].is_used = true; }
+        return gsid;
+    }
+    return -1;
 }
 
 fn register_builtin(name: String, params: [Int], ret_ty: Int) {
@@ -2774,11 +2717,8 @@ fn instantiate_generic_fn(def_nid: Int, targs: [Int], call_nid: Int) Int {
     an_defer_depth = 0;
     prev_mod := cur_mod_idx;
     if !is_priv_gen {
-        gmod_opt := gen_fn_mods.get(ast_nodes[def_nid].text_val);
-        if gmod_opt != null {
-            g_lookup_tmp = cur_mod_idx;
-            set_lookup_tmp?(gmod_opt);
-            cur_mod_idx = g_lookup_tmp;
+        if gmod := gen_fn_mods.get(ast_nodes[def_nid].text_val) {
+            cur_mod_idx = gmod;
         }
     }
     analyze_stmt(cloned_nid);

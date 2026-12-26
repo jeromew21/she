@@ -163,8 +163,6 @@ fn new_node(kind: Int, line: Int) Int {
 // =========================================================================
 
 public diag_sources := Map::new[String, String]();
-g_diag_tmp_src := "";
-fn diag_set_tmp_src(s: String) Int { g_diag_tmp_src = s; return 1; }
 
 fn diag_register_source(file: String, src: String) {
     if file != "" {
@@ -174,11 +172,8 @@ fn diag_register_source(file: String, src: String) {
 
 fn diag_lookup_source(file: String) String {
     if file == "" { return ""; }
-    opt := diag_sources.get(file);
-    if opt != null {
-        g_diag_tmp_src = "";
-        diag_set_tmp_src?(opt);
-        return g_diag_tmp_src;
+    if cached := diag_sources.get(file) {
+        return cached;
     }
     loaded := Fs::read_file(file) catch "";
     if loaded != "" {
