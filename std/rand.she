@@ -55,8 +55,16 @@ fn Rand::next_int() Int {
 /// ```
 fn Rand::range(lo: Int, hi: Int) Int {
     if hi <= lo { return lo; }
-    span := hi - lo;
     max_v: const = 0x7FFF_FFFF_FFFF_FFFF;
+    if lo < 0 and hi > max_v + lo {
+        // Span exceeds signed 64-bit max; rejection-sample directly in [lo, hi)
+        r := (Rand::next_int() << 1) ^ (Rand::next_int() & 1);
+        while r < lo or r >= hi {
+            r = (Rand::next_int() << 1) ^ (Rand::next_int() & 1);
+        }
+        return r;
+    }
+    span := hi - lo;
     rem := max_v - (max_v / span) * span;
     limit := max_v - rem;
     r := Rand::next_int();

@@ -1,0 +1,25 @@
+import "std/time.she";
+import "std/path.she";
+import "std/rand.she";
+
+fn iso_valid(s: String) Bool {
+    dt := Time::parse_iso(s) catch {
+        return false;
+    };
+    return dt.year > 0;
+}
+
+fn main() {
+    bad_feb := !iso_valid("2026-02-31T00:00:00Z");
+    bad_apr := !iso_valid("2026-04-31T00:00:00Z");
+    ok_leap := iso_valid("2024-02-29T12:00:00Z");
+    println("iso_ok:", bad_feb, bad_apr, ok_leap);
+
+    println("dir:", Path::dir("a/b/"));
+    println("base:", Path::base("a/b/"));
+    println("root:", Path::base("/"));
+
+    Rand::seed(42);
+    r := Rand::range(-100, 100);
+    println("rand_ok:", r >= -100 and r < 100);
+}

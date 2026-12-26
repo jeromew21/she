@@ -1,0 +1,27 @@
+V :: struct { x: Int }
+fn V::op_add(a: Int, b: V) V {
+    return { .x = a + b.x };
+}
+
+CS :: cstruct {
+    name: String,
+}
+
+A :: struct { id: Int }
+B :: struct { id: Int }
+C :: struct {
+    using a: A,
+    using b: B,
+}
+
+@[default]
+fn bad_fn() Int {
+    return 1;
+}
+
+fn main() {
+    v1: V = { .x = 1 };
+    v2: V = { .x = 2 };
+    _ := v1 + v2;
+    _ := bad_fn();
+}

@@ -89,7 +89,7 @@ fn TestContext::ne[T](c: TestContext, actual: T, unexpected: T, msg: String) {
 fn TestContext::approx(c: TestContext, actual: Double, expected: Double, eps: Double, msg: String) {
     diff := actual - expected;
     if diff < 0.0 { diff = 0.0 - diff; }
-    if diff > eps {
+    if !(diff <= eps) {
         c.fail("approx failed (" + String::from_double(actual) + " vs " + String::from_double(expected) + "): " + msg);
     }
 }

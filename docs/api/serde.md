@@ -240,7 +240,7 @@ _Defined at [`std/serde.she:308`](https://github.com/jeromew21/she/blob/main/std
 Reads binary bytes from `path` and deserializes them into `obj`, returning an `Error` on failure.
 
 ```she
-fn Serde::from_file[T](path: String, obj: T) ! Error
+fn Serde::from_file[T](path: String, obj: T) T ! Error
 ```
 
 _Defined at [`std/serde.she:314`](https://github.com/jeromew21/she/blob/main/std/serde.she#L314)_

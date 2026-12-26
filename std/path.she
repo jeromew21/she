@@ -24,31 +24,42 @@ fn Path::is_abs(p: String) Bool {
     return false;
 }
 
+private fn path_strip_trailing(p: String) String {
+    n := String::length(p);
+    while n > 1 and (p[n - 1] == "/" or p[n - 1] == "\\") {
+        n -= 1;
+    }
+    return p[..n];
+}
+
 /// Returns the parent directory of `p` (or `"."` / `"/"`).
 fn Path::dir(p: String) String {
+    clean := path_strip_trailing(p);
     last := -1;
-    for i in 0..String::length(p) {
-        ch := p[i];
+    for i in 0..String::length(clean) {
+        ch := clean[i];
         if ch == "/" or ch == "\\" {
             last = i;
         }
     }
     if last < 0 { return "."; }
     if last == 0 { return "/"; }
-    return p[..last];
+    return clean[..last];
 }
 
 /// Returns the final path component (filename) of `p`.
 fn Path::base(p: String) String {
+    clean := path_strip_trailing(p);
+    if clean == "/" or clean == "\\" { return "/"; }
     last := -1;
-    for i in 0..String::length(p) {
-        ch := p[i];
+    for i in 0..String::length(clean) {
+        ch := clean[i];
         if ch == "/" or ch == "\\" {
             last = i;
         }
     }
-    if last < 0 { return p; }
-    return p[last + 1..];
+    if last < 0 { return clean; }
+    return clean[last + 1..];
 }
 
 /// Returns the file extension (including leading `.`) or `""`.

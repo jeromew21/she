@@ -76,7 +76,7 @@ Returns a uniform `Double` in `[0.0, 1.0)`.
 fn Rand::float() Double
 ```
 
-_Defined at [`std/rand.she:70`](https://github.com/jeromew21/she/blob/main/std/rand.she#L70)_
+_Defined at [`std/rand.she:78`](https://github.com/jeromew21/she/blob/main/std/rand.she#L78)_
 
 ### `Rand::range_f`
 
@@ -86,7 +86,7 @@ Returns a uniform `Double` in `[lo, hi)`.
 fn Rand::range_f(lo: Double, hi: Double) Double
 ```
 
-_Defined at [`std/rand.she:76`](https://github.com/jeromew21/she/blob/main/std/rand.she#L76)_
+_Defined at [`std/rand.she:84`](https://github.com/jeromew21/she/blob/main/std/rand.she#L84)_
 
 ### `Rand::chance`
 
@@ -96,4 +96,4 @@ Returns `true` with `percent`% probability (`0..100`).
 fn Rand::chance(percent: Int) Bool
 ```
 
-_Defined at [`std/rand.she:82`](https://github.com/jeromew21/she/blob/main/std/rand.she#L82)_
+_Defined at [`std/rand.she:90`](https://github.com/jeromew21/she/blob/main/std/rand.she#L90)_

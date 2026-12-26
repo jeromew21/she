@@ -3615,7 +3615,11 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 op_sym := resolve_struct_op_sym(lt, mname, rt, nid);
                 if op_sym >= 0 and syms[op_sym].is_fn {
                     fty := syms[op_sym].type_id;
-                    if mname == "op_cmp" {
+                    if types[fty].parts.length() == 2 and !types_compatible(types[fty].parts[0], lt) {
+                        an_error_2(nid, "operator method `" + mname + "` first parameter must be `" + types[lt].name + "`", "found `" + types[types[fty].parts[0]].name + "`", "defined here:", syms[op_sym].fn_node, "");
+                        ty = TY_ERROR;
+                        handled_op = true;
+                    } else if mname == "op_cmp" {
                         if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) {
                             if types[fty].elem_ty == TY_INT {
                                 ast_nodes[nid].sym_id = op_sym;
@@ -4918,6 +4922,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
         }
     }
     if k == NK_FN {
+        if has_attr_key(node.attrs, "default") {
+            an_error_node(nid, "`@[default]` is only allowed on `struct` declarations", "invalid `@[default]` on function", "");
+        }
         analyze_stmt(nid);
         ty = ast_nodes[nid].type_id;
     }
@@ -4987,7 +4994,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         op_sym := resolve_struct_op_sym(lt, mname, rt, nid);
                         if op_sym >= 0 and syms[op_sym].is_fn {
                             fty := syms[op_sym].type_id;
-                            if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) and types_compatible(lt, types[fty].elem_ty) {
+                            if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[0], lt) and types_compatible(types[fty].parts[1], rt) and types_compatible(lt, types[fty].elem_ty) {
                                 ast_nodes[nid].sym_id = op_sym;
                                 ok_comp = true;
                             }
@@ -5860,6 +5867,9 @@ fn analyze_stmt(nid: Int) {
         return;
     }
     if k == NK_FN {
+        if has_attr_key(node.attrs, "default") {
+            an_error_node(nid, "`@[default]` is only allowed on `struct` declarations", "invalid `@[default]` on function", "");
+        }
         if node.flag or node.flag2 {
             if cur_fn_stack.length() > 0 {
                 an_error_node(nid, "`extern`/`macro` declaration is not allowed inside a function", "move this declaration to top level", "");
@@ -6634,6 +6644,12 @@ fn analyze_modules(progs: [Int]) {
                         if ft == TY_VOID {
                             an_error_node(n.children[i], "struct field `" + fnm + "` cannot have type `Void`", "invalid field type", "");
                         }
+                        if structs[sid].is_cstruct and ft >= 0 and ft != TY_ERROR {
+                            fk := types[ft].kind;
+                            if fk == TKIND_STRING or fk == TKIND_LIST or fk == TKIND_REF or fk == TKIND_SLICE or fk == TKIND_INTERFACE or fk == TKIND_UNION or fk == TKIND_FN or (fk == TKIND_STRUCT and !structs[types[ft].ref_id].is_cstruct) {
+                                an_error_node(n.children[i], "`cstruct` field `" + fnm + "` cannot have GC-managed type `" + types[ft].name + "`", "unsupported `cstruct` field type", "use a `struct` instead of `cstruct`, or use C-ABI types (`Ptr[T]`, primitives, `[T; N]`, `cstruct`)");
+                            }
+                        }
                         structs[sid].field_types.append(ft);
                         structs[sid].field_consts.append(n.field_consts[i]);
                         def_id := -1;
@@ -6651,6 +6667,23 @@ fn analyze_modules(progs: [Int]) {
                             is_u = true;
                             if ft < 0 or (ft != TY_ERROR and types[ft].kind != TKIND_STRUCT) {
                                 an_error_node(n.children[i], "`using` field `" + fnm + "` must have a struct type", "expected struct type", "");
+                            } else if ft >= 0 and types[ft].kind == TKIND_STRUCT {
+                                usid := types[ft].ref_id;
+                                for j in 0..i {
+                                    if structs[sid].field_using[j] {
+                                        pft := structs[sid].field_types[j];
+                                        if pft >= 0 and types[pft].kind == TKIND_STRUCT {
+                                            pusid := types[pft].ref_id;
+                                            for ufn in structs[usid].field_names {
+                                                for pufn in structs[pusid].field_names {
+                                                    if ufn == pufn {
+                                                        an_error_node(n.children[i], "ambiguous `using` field `" + ufn + "` in struct `" + structs[sid].name + "`", "collides with `using` field `" + structs[sid].field_names[j] + "`", "rename one of the fields or access via `." + fnm + "." + ufn + "`");
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         structs[sid].field_using.append(is_u);

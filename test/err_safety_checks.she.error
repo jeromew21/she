@@ -1,0 +1,4 @@
+operator method `op_add` first parameter must be `V`
+`cstruct` field `name` cannot have GC-managed type `String`
+ambiguous `using` field `id` in struct `C`
+`@[default]` is only allowed on `struct` declarations

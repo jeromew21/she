@@ -409,13 +409,14 @@ fn render_index_md(mods: [DocModule]) String {
     out.append("");
     out.append("## Global Builtins");
     out.append("");
-    out.append("Only three functions are globally available without an import:");
+    out.append("Only four functions are globally available without an import:");
     out.append("");
     out.append("| Builtin | Signature | Description |");
     out.append("| --- | --- | --- |");
     out.append("| `print` | `fn print(vals: Any...) Void` | Prints one or more values to stdout without a trailing newline. |");
     out.append("| `println` | `fn println(vals: Any...) Void` | Prints one or more values to stdout followed by a newline. |");
     out.append("| `exit` | `fn exit(code: Int) Void` | Terminates the process immediately with exit status `code`. |");
+    out.append("| `assert` | `fn assert(cond: Bool, msg?: String) Void` | Checks `cond` at runtime; prints `file:line` and optional `msg` to stderr and exits with code 1 on failure. |");
     out.append("");
     out.append("Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.md); line input (`Os::input`) lives in [`std/os.she`](os.md); `Int::parse` and `Double::parse` live in [`std/str.she`](str.md).");
     out.append("");

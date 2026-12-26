@@ -40,6 +40,8 @@ shec build app.she -o app             # Compile to a native binary (-O2 default)
 shec build app.she -o app -O0         # Optimization level (-O0..-O3)
 shec build app.she -o app -g          # Emit full DWARF debug info (locals, params, structs, lines)
 shec build app.she -o app --emit-ll   # Emit LLVM IR (app.ll)
+shec build app.she -o app --emit-macros # Print expanded macro ASTs
+shec build app.she -o app --static    # Link statically with musl-gcc (Linux)
 shec build mod.she -o mod.dylib --shared # Build a shared library (.dylib/.so/.dll)
 shec build app.she -q                 # Suppress build progress output (--quiet)
 shec build app.she --error-format=json # Emit diagnostics as single-line JSON
@@ -99,7 +101,7 @@ Only four functions are globally available without an import:
 | `exit` | `fn exit(code: Int) Void` | Terminates the process immediately with exit status `code`. |
 | `assert` | `fn assert(cond: Bool, msg?: String) Void` | Checks `cond` at runtime; prints `file:line` and optional `msg` to stderr and exits with code 1 on failure. |
 
-See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`cmake --build build --target docs` to regenerate), [`docs/roadmap.md`](docs/roadmap.md), and [`docs/post-0.1-features.md`](docs/post-0.1-features.md) (`0.1` is feature-frozen).
+See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`cmake --build build --target docs` to regenerate), [`docs/roadmap.md`](docs/roadmap.md), and [`docs/post-0.1-features.md`](docs/post-0.1-features.md) (`0.1` is frozen; current development is `0.2.0`).
 
 | Module | Contents |
 | --- | --- |

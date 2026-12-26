@@ -48,7 +48,7 @@ Returns the parent directory of `p` (or `"."` / `"/"`).
 fn Path::dir(p: String) String
 ```
 
-_Defined at [`std/path.she:28`](https://github.com/jeromew21/she/blob/main/std/path.she#L28)_
+_Defined at [`std/path.she:36`](https://github.com/jeromew21/she/blob/main/std/path.she#L36)_
 
 ### `Path::base`
 
@@ -58,7 +58,7 @@ Returns the final path component (filename) of `p`.
 fn Path::base(p: String) String
 ```
 
-_Defined at [`std/path.she:42`](https://github.com/jeromew21/she/blob/main/std/path.she#L42)_
+_Defined at [`std/path.she:51`](https://github.com/jeromew21/she/blob/main/std/path.she#L51)_
 
 ### `Path::ext`
 
@@ -68,7 +68,7 @@ Returns the file extension (including leading `.`) or `""`.
 fn Path::ext(p: String) String
 ```
 
-_Defined at [`std/path.she:55`](https://github.com/jeromew21/she/blob/main/std/path.she#L55)_
+_Defined at [`std/path.she:66`](https://github.com/jeromew21/she/blob/main/std/path.she#L66)_
 
 ### `Path::join`
 
@@ -88,7 +88,7 @@ print(Path::ext(p));                // ".she"
 fn Path::join(a: String, b: String) String
 ```
 
-_Defined at [`std/path.she:78`](https://github.com/jeromew21/she/blob/main/std/path.she#L78)_
+_Defined at [`std/path.she:89`](https://github.com/jeromew21/she/blob/main/std/path.she#L89)_
 
 ### `Path::join_all`
 
@@ -104,7 +104,7 @@ p := Path::join_all(["src", "app", "main.she"]);
 fn Path::join_all(parts: [String]) String
 ```
 
-_Defined at [`std/path.she:96`](https://github.com/jeromew21/she/blob/main/std/path.she#L96)_
+_Defined at [`std/path.she:107`](https://github.com/jeromew21/she/blob/main/std/path.she#L107)_
 
 ### `Path::normalize`
 
@@ -121,4 +121,4 @@ clean := Path::normalize("src//app/../lib/./util.she"); // "src/lib/util.she"
 fn Path::normalize(p: String) String
 ```
 
-_Defined at [`std/path.she:118`](https://github.com/jeromew21/she/blob/main/std/path.she#L118)_
+_Defined at [`std/path.she:129`](https://github.com/jeromew21/she/blob/main/std/path.she#L129)_

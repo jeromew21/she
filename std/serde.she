@@ -311,7 +311,7 @@ fn Serde::to_file[T](path: String, obj: T) ! Error {
 }
 
 /// Reads binary bytes from `path` and deserializes them into `obj`, returning an `Error` on failure.
-fn Serde::from_file[T](path: String, obj: T) ! Error {
+fn Serde::from_file[T](path: String, obj: T) T ! Error {
     bs := try Fs::read_bytes(path);
-    Serde::from_bytes[T](bs, obj);
+    return Serde::from_bytes[T](bs, obj);
 }
