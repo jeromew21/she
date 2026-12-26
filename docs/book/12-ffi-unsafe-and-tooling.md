@@ -102,7 +102,7 @@ Command-line overrides include `-Dforce` (ignore mtime cache), `-Dopt=-O0` (over
 
 - **LSP**: `lsp/she_lsp.she` + `lsp/lsp_io.c` implement a self-hosted Language Server Protocol server providing in-process diagnostics on unsaved buffers, completion (`.`, `::`, `#`), signature help, hover documentation, go-to-definition, find references, workspace rename, document/workspace symbols, folding ranges, canonical formatting, and auto-import code actions.
 - **Debugging**: Passing `-g` to `shec build` emits DWARF debug metadata compatible with `lldb` and `gdb`.
-- **API Documentation**: Running `make docs` extracts `///` doc comments from `std/` into `docs/api/index.html` and `docs/api/README.md`.
+- **API Documentation**: Running `cmake --build build --target docs` extracts `///` doc comments from `std/` into `docs/api/index.html` and `docs/api/README.md`.
 
 ---
 

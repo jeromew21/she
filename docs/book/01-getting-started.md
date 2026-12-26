@@ -4,25 +4,19 @@
 
 ## 1.1 Building the Toolchain
 
-The compiler requires a C compiler (`clang`) and either `make` or `cmake`.
-
-### Make (macOS and Linux)
-
-```sh
-make            # Builds build/libshe_runtime.a and build/shec
-make bootstrap  # Verifies Stage 2 and Stage 3 emit identical LLVM IR
-make test       # Runs the compiler and standard library test suite
-make install    # Installs shec, libshe_runtime.a, and std/ to ~/.local
-```
-
-### CMake (Windows, macOS, and Linux)
-
-On Windows, Clang is required because `cl.exe` does not compile LLVM IR (`bootstrap/shec.ll`).
+The compiler requires `cmake` and `clang` (on Windows, `cl.exe` does not compile LLVM IR in `bootstrap/shec.ll`). CMake builds `libshe_runtime.a`, `shec`, and `she-lsp` into `build/`:
 
 ```sh
 cmake -B build
 cmake --build build
-cmake --install build --prefix ~/.local
+```
+
+Add `build/` to your `PATH` so `shec` and `she-lsp` are available directly. Additional targets:
+
+```sh
+cmake --build build --target bootstrap  # Verifies Stage 2 and Stage 3 emit identical LLVM IR
+cmake --build build --target test       # Runs the compiler and standard library test suite
+cmake --build build --target docs       # Generates API docs into docs/api/
 ```
 
 ## 1.2 Writing and Running a Program
@@ -93,7 +87,7 @@ All other facilities—including string parsing, formatted output, file I/O, map
 // Single-line comment
 
 /// Documentation comment attached to the immediately following declaration.
-/// Extracted by the documentation generator (`make docs`) and LSP hover.
+/// Extracted by the documentation generator (`cmake --build build --target docs`) and LSP hover.
 
 /* Block comment.
    /* Block comments nest arbitrarily. */

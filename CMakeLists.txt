@@ -64,11 +64,21 @@ add_custom_command(
 add_custom_target(shec_bin ALL DEPENDS "${SHEC_EXE}")
 
 # Language server: she-lsp
+set(SHE_LSP_IO_OBJ "${CMAKE_CURRENT_BINARY_DIR}/lsp_io.o")
+add_custom_command(
+    OUTPUT "${SHE_LSP_IO_OBJ}"
+    COMMAND "${CMAKE_C_COMPILER}" -c -O2 -I"${CMAKE_CURRENT_SOURCE_DIR}/runtime"
+        "${CMAKE_CURRENT_SOURCE_DIR}/lsp/lsp_io.c" -o "${SHE_LSP_IO_OBJ}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lsp/lsp_io.c"
+    COMMENT "Compiling LSP I/O runtime (lsp_io.o)"
+    VERBATIM
+)
+
 add_custom_command(
     OUTPUT "${SHE_LSP_EXE}"
     COMMAND "${CMAKE_COMMAND}" -E env "CC=${CMAKE_C_COMPILER}"
-        "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/lsp/she_lsp.she" "${CMAKE_CURRENT_SOURCE_DIR}/lsp/lsp_io.c" -o "${SHE_LSP_EXE}"
-    DEPENDS "${SHEC_EXE}" ${SHE_LSP_SRCS} ${SHE_STD_SRCS}
+        "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/lsp/she_lsp.she" -o "${SHE_LSP_EXE}" "${SHE_LSP_IO_OBJ}"
+    DEPENDS "${SHEC_EXE}" "${SHE_LSP_IO_OBJ}" ${SHE_LSP_SRCS} ${SHE_STD_SRCS}
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Building she-lsp"
     VERBATIM
@@ -91,6 +101,15 @@ add_custom_target(bootstrap
     DEPENDS shec_bin
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Verifying Stage 2 == Stage 3 bootstrap"
+    VERBATIM
+)
+
+# Test suite
+add_custom_target(test
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/test/run_tests.sh" "${SHEC_EXE}"
+    DEPENDS shec_bin
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Running compiler and stdlib test suite"
     VERBATIM
 )
 

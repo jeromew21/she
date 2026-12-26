@@ -4,23 +4,9 @@
 
 See the [Language Book](docs/book/README.md) for a structured guide covering core and advanced language features.
 
-## Building & Installing
+## Building
 
-### Using Make (macOS / Linux)
-
-Requires `clang` (or `cc`) and `make`.
-
-```sh
-make            # Build runtime (build/libshe_runtime.a) and compiler (build/shec)
-make bootstrap  # Verify Stage 2 == Stage 3 LLVM IR
-make test       # Run the compiler and stdlib test suite
-make docs       # Generate API docs into docs/api/
-make install    # Install to ~/.local (or PREFIX=...)
-```
-
-### Using CMake (Windows / macOS / Linux)
-
-CMake builds `she_runtime`, `shec`, and `she-lsp`. On Windows, Clang is required (`cl.exe` cannot compile `bootstrap/shec.ll`).
+Requires `cmake` and `clang` (on Windows, `cl.exe` cannot compile `bootstrap/shec.ll`). CMake builds `build/libshe_runtime.a`, `build/shec`, and `build/she-lsp` into `build/`:
 
 ```sh
 # macOS / Linux
@@ -36,12 +22,12 @@ cmake -B build -T ClangCL
 cmake --build build --config Release
 ```
 
-Additional CMake targets:
+Add `build/` to your `PATH` so `shec` and `she-lsp` resolve directly to the built binaries. Additional CMake targets:
 
 ```sh
 cmake --build build --target bootstrap  # Verify Stage 2 == Stage 3 LLVM IR
+cmake --build build --target test       # Run the compiler and stdlib test suite
 cmake --build build --target docs       # Generate API docs into docs/api/
-cmake --install build --prefix ~/.local # Install shec, she-lsp, runtime, and std/
 ```
 
 ## CLI
@@ -110,7 +96,7 @@ Only four functions are globally available without an import:
 | `exit` | `fn exit(code: Int) Void` | Terminates the process immediately with exit status `code`. |
 | `assert` | `fn assert(cond: Bool, msg?: String) Void` | Checks `cond` at runtime; prints `file:line` and optional `msg` to stderr and exits with code 1 on failure. |
 
-See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`make docs` to regenerate), and [`docs/roadmap.md`](docs/roadmap.md).
+See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`cmake --build build --target docs` to regenerate), and [`docs/roadmap.md`](docs/roadmap.md).
 
 | Module | Contents |
 | --- | --- |
