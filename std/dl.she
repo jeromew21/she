@@ -5,6 +5,11 @@ extern fn she_dl_open(path: String) Int;
 extern fn she_dl_sym(handle: Int, name: String) Int;
 extern fn she_dl_close(handle: Int);
 extern fn she_dl_error() String;
+extern fn she_dl_call_c0(fn_addr: Int) Int;
+extern fn she_dl_call_c1(fn_addr: Int, a0: Int) Int;
+extern fn she_dl_call_c2(fn_addr: Int, a0: Int, a1: Int) Int;
+extern fn she_dl_call_c3(fn_addr: Int, a0: Int, a1: Int, a2: Int) Int;
+extern fn she_dl_call_c4(fn_addr: Int, a0: Int, a1: Int, a2: Int, a3: Int) Int;
 
 /// Handle to a dynamically loaded shared library (`.dylib` / `.so` / `.dll`).
 Dl :: struct {
@@ -28,9 +33,34 @@ fn Dl::sym(lib: Dl, name: String) Int {
     return she_dl_sym(lib.handle, name);
 }
 
-/// Invokes a 1-argument exported function at `fn_addr` with `arg0`, returning its `Int` result.
+/// Invokes a 1-argument `@[export]` `she`-ABI function at `fn_addr` with `arg0`, returning its `Int` result.
 fn Dl::call1[T](fn_addr: Int, arg0: T) Int {
     return __builtin_dl_call1(fn_addr, arg0);
+}
+
+/// Invokes a 0-argument `@[export_c]` / C-ABI function at `fn_addr`, returning its `Int` result.
+fn Dl::call_c0(fn_addr: Int) Int {
+    return she_dl_call_c0(fn_addr);
+}
+
+/// Invokes a 1-argument `@[export_c]` / C-ABI function at `fn_addr`, returning its `Int` result.
+fn Dl::call_c1(fn_addr: Int, a0: Int) Int {
+    return she_dl_call_c1(fn_addr, a0);
+}
+
+/// Invokes a 2-argument `@[export_c]` / C-ABI function at `fn_addr`, returning its `Int` result.
+fn Dl::call_c2(fn_addr: Int, a0: Int, a1: Int) Int {
+    return she_dl_call_c2(fn_addr, a0, a1);
+}
+
+/// Invokes a 3-argument `@[export_c]` / C-ABI function at `fn_addr`, returning its `Int` result.
+fn Dl::call_c3(fn_addr: Int, a0: Int, a1: Int, a2: Int) Int {
+    return she_dl_call_c3(fn_addr, a0, a1, a2);
+}
+
+/// Invokes a 4-argument `@[export_c]` / C-ABI function at `fn_addr`, returning its `Int` result.
+fn Dl::call_c4(fn_addr: Int, a0: Int, a1: Int, a2: Int, a3: Int) Int {
+    return she_dl_call_c4(fn_addr, a0, a1, a2, a3);
 }
 
 /// Closes the shared library handle `lib`.

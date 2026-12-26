@@ -1548,7 +1548,7 @@ fn add_sym(name: String, type_id: Int, is_const: Bool, is_fn: Bool, is_extern: B
             if ln_val != "" { ir = ln_val; }
         }
     } else if is_fn {
-        if fn_node >= 0 and ast_nodes[fn_node].attrs.contains("export") {
+        if fn_node >= 0 and (has_attr_key(ast_nodes[fn_node].attrs, "export") or has_attr_key(ast_nodes[fn_node].attrs, "export_c")) {
             ir = name;
         } else if is_priv_fn {
             ir = "she_fn_m" + String::from_int(cur_mod_idx) + "_" + sanitize_ir(name) + "_" + String::from_int(id);
@@ -1850,6 +1850,30 @@ fn register_all_builtins() {
     register_builtin("__builtin_reflect_to_json", [TY_ANY, make_list_type(TY_STRING)], TY_VOID);
     register_builtin("__builtin_reflect_to_json_all", [TY_ANY, make_list_type(TY_STRING)], TY_VOID);
     register_builtin("__builtin_dl_call1", [TY_INT, TY_ANY], TY_INT);
+}
+
+fn is_c_abi_safe_type(tid: Int) Bool {
+    if tid < 0 or tid >= types.length() { return false; }
+    t := types[tid];
+    k := t.kind;
+    if k == TKIND_INT or k == TKIND_DOUBLE or k == TKIND_BOOL or k == TKIND_F32 or k == TKIND_U8 or k == TKIND_U16 or k == TKIND_U32 or k == TKIND_I32 or k == TKIND_CHAR or k == TKIND_ENUM or k == TKIND_PTR {
+        return true;
+    }
+    if k == TKIND_DISTINCT {
+        return is_c_abi_safe_type(distincts[t.ref_id].base_ty);
+    }
+    if k == TKIND_STRUCT and structs[t.ref_id].is_cstruct {
+        st := structs[t.ref_id];
+        for ft in st.field_types {
+            if types[ft].kind == TKIND_ARRAY {
+                if !is_c_abi_safe_type(types[ft].elem_ty) { return false; }
+            } else if !is_c_abi_safe_type(ft) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 fn type_has_default(tid: Int) Bool {
@@ -5831,6 +5855,9 @@ fn analyze_stmt(nid: Int) {
         if has_attr_key(node.attrs, "default") {
             an_error_node(nid, "`@[default]` is only allowed on `struct` declarations", "invalid `@[default]` on function", "");
         }
+        if has_attr_key(node.attrs, "export_c") and cur_fn_stack.length() > 0 {
+            an_error_node(nid, "`@[export_c]` is only allowed on top-level functions", "move this function to top level", "");
+        }
         if node.flag or node.flag2 {
             if cur_fn_stack.length() > 0 {
                 an_error_node(nid, "`extern`/`macro` declaration is not allowed inside a function", "move this declaration to top level", "");
@@ -5864,6 +5891,19 @@ fn analyze_stmt(nid: Int) {
         fty := node.type_id;
         if fty < 0 or types[fty].kind != TKIND_FN {
             fty = syms[sid].type_id;
+        }
+        if fty >= 0 and types[fty].kind == TKIND_FN and has_attr_key(node.attrs, "export_c") {
+            for i, pty in types[fty].parts {
+                if !is_c_abi_safe_type(pty) {
+                    an_error_node(node.children[i], "parameter `" + node.field_names[i] + "` of `@[export_c]` function `" + node.text_val + "` has non-C-ABI type `" + diag_type_name(pty) + "`", "non-C-ABI parameter type", "use primitives, `Ptr[T]`, `enum`, or `cstruct` for `@[export_c]`, or use `@[export]` for she-to-she hot reload");
+                }
+            }
+            ert := types[fty].elem_ty;
+            if ert != TY_VOID and !is_c_abi_safe_type(ert) {
+                err_nid := nid;
+                if node.a >= 0 { err_nid = node.a; }
+                an_error_node(err_nid, "return type `" + diag_type_name(ert) + "` of `@[export_c]` function `" + node.text_val + "` is not C-ABI safe", "non-C-ABI return type", "use primitives, `Ptr[T]`, `enum`, or `cstruct` for `@[export_c]`, or use `@[export]` for she-to-she hot reload");
+            }
         }
         saved_ret := an_cur_ret_ty;
         saved_loop := an_loop_depth;
@@ -6727,6 +6767,9 @@ fn analyze_modules(progs: [Int]) {
         for nid in ast_nodes[prog].children {
             n := ast_nodes[nid];
             if n.kind == NK_FN {
+                if has_attr_key(n.attrs, "export_c") and n.type_params.length() > 0 {
+                    an_error_node(nid, "`@[export_c]` cannot be used on generic function `" + n.text_val + "`", "generic `@[export_c]` function is not allowed", "");
+                }
                 for pi, pname in n.field_names {
                     if pname != "_" {
                         for prev_i in 0..pi {

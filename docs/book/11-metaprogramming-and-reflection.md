@@ -159,7 +159,8 @@ Declarations (structs, struct fields, functions) may carry compile-time metadata
 | Attribute | Target | Effect |
 | --- | --- | --- |
 | `@[inline]` | `fn` | Emits LLVM `alwaysinline` on the compiled function. |
-| `@[export]` | `fn` | Exports the function with an unmangled C symbol name (for `--shared` libraries). |
+| `@[export]` | `fn` | Exports the function with an unmangled symbol name using `she`'s internal ABI (for `she`-to-`she` `--shared` hot reload via `Dl::call1`). |
+| `@[export_c]` | `fn` | Exports the function with an unmangled symbol name using the true platform C ABI (C-ABI-safe types only, callable from C/Rust/Python or `Dl::call_c*`). |
 | `@[link_name = "sym"]` | `extern fn` | Binds the declaration to external C symbol `sym`. |
 | `@[unsafe]` | `fn` | Suppresses raw-pointer (`Ptr[T]`) safety warnings inside the function body. |
 | `@[arithmetic]` | `distinct` | Opts a numeric `distinct` type into same-type arithmetic, ordering, and bitwise operators. |

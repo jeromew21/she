@@ -29,6 +29,6 @@ This roadmap tracks what is already built and the remaining milestones on the pa
 
 ## Planned for 1.0
 
-- [ ] **Language & Stdlib Stability Guarantees**: Documented stability guarantees for syntax, semantics, C FFI ABI, and `std/*` APIs (building on the `0.1` freeze).
+- [x] **Language & Stdlib Stability Guarantees**: Documented stability guarantees for syntax, semantics, C FFI ABI (`@[export_c]`, `Dl::call_c*`, `cstruct`, `extern fn`), and `std/*` APIs in [`docs/stability.md`](stability.md) (building on the `0.1` freeze).
 - [ ] **Package Management**: Lightweight dependency resolution (path/git/registry) integrated into `std/build.she`.
 - [ ] **WebAssembly & Emscripten Target (`--target=emscripten` / WASI)**: 32-bit/64-bit Wasm LLVM codegen, Wasm-safe GC root scanning, and browser builds (including Raylib/WebGL demos and an in-browser playground).

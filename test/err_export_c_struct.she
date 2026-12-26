@@ -1,0 +1,10 @@
+Box :: struct {
+    x: Int,
+}
+
+@[export_c]
+fn bad_struct(b: Box) Int {
+    return b.x;
+}
+
+fn main() {}

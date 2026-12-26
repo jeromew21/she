@@ -25,7 +25,7 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/crypto.she`](crypto.md) | 11 | std/crypto.she - Cryptographic hashing (SHA-256, SHA-512, HMAC-SHA256), OS CSPRNG, UUID v4, and constant-time compare |
 | [`std/csv.she`](csv.md) | 6 | std/csv.she - RFC 4180 CSV / TSV parser and serializer |
 | [`std/deque.she`](deque.md) | 14 | std/deque.she - Generic O(1) double-ended queue (`Deque[T]`) backed by a growing ring buffer |
-| [`std/dl.she`](dl.md) | 5 | std/dl.she - Dynamic shared library loading (`dlopen` / `dlsym` / `dlclose`) for plugins and hot reloading |
+| [`std/dl.she`](dl.md) | 10 | std/dl.she - Dynamic shared library loading (`dlopen` / `dlsym` / `dlclose`) for plugins and hot reloading |
 | [`std/encoding.she`](encoding.md) | 16 | std/encoding.she - Base64 (standard & URL-safe), Hex, and URL percent-encoding / query string helpers |
 | [`std/error.she`](error.md) | 6 | std/error.she - Standard error interface and reusable base error types |
 | [`std/fmt.she`](fmt.md) | 6 | std/fmt.she - Type-checked formatted printing and string formatting |

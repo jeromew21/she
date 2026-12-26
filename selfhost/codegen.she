@@ -14,6 +14,7 @@ cg_lbl := 0;
 cg_str_id := 0;
 cg_terminated := false;
 cg_cur_ret_ty := 0;
+cg_cur_is_export_c := false;
 cg_loop_cont: [String] = [];
 cg_loop_brk: [String] = [];
 cg_loop_labels: [String] = [];
@@ -2442,6 +2443,13 @@ fn build_env_struct_type(cap_syms: [Int]) String {
     return s + " }";
 }
 
+fn sym_is_export_c(sym: SymInfo) Bool {
+    if sym.fn_node >= 0 and sym.fn_node < ast_nodes.length() {
+        return has_attr_key(ast_nodes[sym.fn_node].attrs, "export_c");
+    }
+    return false;
+}
+
 fn ensure_extern_wrapper(sym: SymInfo) String {
     wname := "__wrap_" + sym.ir_name;
     for existing in cg_extern_wraps {
@@ -2677,7 +2685,7 @@ fn emit_expr(nid: Int) String {
         sym := syms[node.sym_id];
         if sym.is_fn {
             empty_caps: [Int] = [];
-            if sym.is_extern {
+            if sym.is_extern or sym_is_export_c(sym) {
                 wref := ensure_extern_wrapper(sym);
                 return emit_closure_make(wref, empty_caps);
             }
@@ -6519,6 +6527,7 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
         return r;
     }
 
+    is_c_abi := sym.is_extern or sym_is_export_c(sym);
     fty := sym.type_id;
     param_tys := types[fty].parts;
     call_args := "";
@@ -6534,7 +6543,7 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
             emit("  " + cstr + " = load ptr, ptr " + gep);
             val = cstr;
             call_args = call_args + "ptr " + val;
-        } else if sym.is_extern and is_cstruct_ty(pty) {
+        } else if is_c_abi and is_cstruct_ty(pty) {
             abi_ty := cstruct_abi_type(pty);
             if abi_ty == "ptr" {
                 slot := next_tmp();
@@ -6572,7 +6581,7 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
         env_arg = "ptr " + ep;
     }
     final_args := call_args;
-    if !sym.is_extern {
+    if !is_c_abi {
         if call_args == "" {
             final_args = env_arg;
         } else {
@@ -6581,7 +6590,7 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
     }
 
     rty_ll := ll_type(ret_ty);
-    if sym.is_extern and is_cstruct_ty(ret_ty) {
+    if is_c_abi and is_cstruct_ty(ret_ty) {
         abi_rty := cstruct_abi_type(ret_ty);
         if abi_rty == "ptr" {
             // Large sret return
@@ -7476,7 +7485,24 @@ fn emit_stmt(nid: Int) {
             rv := emit_expr(node.a);
             rv = wrap_opt_if_needed(rv, ast_nodes[node.a].type_id, cg_cur_ret_ty);
             emit_defers_down_to(cg_fn_defer_depth);
-            emit("  ret " + ll_type(cg_cur_ret_ty) + " " + rv);
+            if cg_cur_is_export_c and is_cstruct_ty(cg_cur_ret_ty) {
+                abi_rty := cstruct_abi_type(cg_cur_ret_ty);
+                rty_ll := ll_type(cg_cur_ret_ty);
+                if abi_rty == "ptr" {
+                    emit("  store " + rty_ll + " " + rv + ", ptr %__sret");
+                    emit("  ret void");
+                } else {
+                    rslot := next_tmp();
+                    emit_alloca("  " + rslot + " = alloca " + abi_rty);
+                    emit("  store " + abi_rty + " zeroinitializer, ptr " + rslot);
+                    emit("  store " + rty_ll + " " + rv + ", ptr " + rslot);
+                    ra := next_tmp();
+                    emit("  " + ra + " = load " + abi_rty + ", ptr " + rslot);
+                    emit("  ret " + abi_rty + " " + ra);
+                }
+            } else {
+                emit("  ret " + ll_type(cg_cur_ret_ty) + " " + rv);
+            }
         } else {
             emit_defers_down_to(cg_fn_defer_depth);
             emit("  ret void");
@@ -7493,25 +7519,62 @@ fn emit_function_def(nid: Int) {
     sym := syms[node.sym_id];
     fty := sym.type_id;
     ret_ty := types[fty].elem_ty;
+    is_export_c := has_attr_key(node.attrs, "export_c");
 
     cg_allocas = [];
     cg_body = [];
     cg_tmp = 0;
     cg_terminated = false;
+    saved_ret_ty := cg_cur_ret_ty;
+    saved_export_c := cg_cur_is_export_c;
     cg_cur_ret_ty = ret_ty;
+    cg_cur_is_export_c = is_export_c;
     saved_fn_defer := cg_fn_defer_depth;
     cg_fn_defer_depth = cg_defer_scopes.length();
     sp_id := dbg_make_subprogram_typed(sym.name, node.line, fty);
 
-    sig_params := "ptr %__env";
+    sig_params := "";
+    fn_ret_ll := ll_type(ret_ty);
+    if is_export_c {
+        if is_cstruct_ty(ret_ty) {
+            abi_rty := cstruct_abi_type(ret_ty);
+            if abi_rty == "ptr" {
+                fn_ret_ll = "void";
+                sig_params = "ptr sret(" + ll_type(ret_ty) + ") %__sret";
+            } else {
+                fn_ret_ll = abi_rty;
+            }
+        }
+    } else {
+        sig_params = "ptr %__env";
+    }
     for i, pname in node.field_names {
-        sig_params = sig_params + ", ";
+        if sig_params != "" { sig_params = sig_params + ", "; }
         psym := syms[ast_nodes[node.children[i]].sym_id];
         pty_ll := ll_type(psym.type_id);
-        sig_params = sig_params + pty_ll + " %arg_" + String::from_int(i);
-        paddr := emit_local_sym_init(psym);
-        dbg_emit_var(pname, i + 1, node.line, psym.type_id, paddr);
-        emit("  store " + pty_ll + " %arg_" + String::from_int(i) + ", ptr " + paddr);
+        if is_export_c and is_cstruct_ty(psym.type_id) {
+            abi_ty := cstruct_abi_type(psym.type_id);
+            sig_params = sig_params + abi_ty + " %arg_" + String::from_int(i);
+            paddr := emit_local_sym_init(psym);
+            dbg_emit_var(pname, i + 1, node.line, psym.type_id, paddr);
+            if abi_ty == "ptr" {
+                tmpv := next_tmp();
+                emit("  " + tmpv + " = load " + pty_ll + ", ptr %arg_" + String::from_int(i));
+                emit("  store " + pty_ll + " " + tmpv + ", ptr " + paddr);
+            } else {
+                slot := next_tmp();
+                emit_alloca("  " + slot + " = alloca " + abi_ty);
+                emit("  store " + abi_ty + " %arg_" + String::from_int(i) + ", ptr " + slot);
+                tmpv := next_tmp();
+                emit("  " + tmpv + " = load " + pty_ll + ", ptr " + slot);
+                emit("  store " + pty_ll + " " + tmpv + ", ptr " + paddr);
+            }
+        } else {
+            sig_params = sig_params + pty_ll + " %arg_" + String::from_int(i);
+            paddr := emit_local_sym_init(psym);
+            dbg_emit_var(pname, i + 1, node.line, psym.type_id, paddr);
+            emit("  store " + pty_ll + " %arg_" + String::from_int(i) + ", ptr " + paddr);
+        }
     }
     if node.cap_inner.length() > 0 {
         env_ll := build_env_struct_type(node.cap_inner);
@@ -7530,8 +7593,10 @@ fn emit_function_def(nid: Int) {
 
     emit_stmt(node.b);
     if !cg_terminated {
-        if ret_ty == TY_VOID {
+        if ret_ty == TY_VOID or fn_ret_ll == "void" {
             emit("  ret void");
+        } else if is_export_c and is_cstruct_ty(ret_ty) {
+            emit("  ret " + fn_ret_ll + " zeroinitializer");
         } else {
             emit("  ret " + ll_type(ret_ty) + " " + ll_zero(ret_ty));
         }
@@ -7546,8 +7611,10 @@ fn emit_function_def(nid: Int) {
     if sp_id != "" { dbg_attr = " !dbg " + sp_id; }
     inline_attr := "";
     if has_attr_key(node.attrs, "inline") { inline_attr = " alwaysinline"; }
-    fn_txt := "define " + ll_type(ret_ty) + " @" + sym.ir_name + "(" + sig_params + ")" + inline_attr + dbg_attr + " {" + nl + "entry:" + nl + alloc_str + body_str + "}" + nl;
+    fn_txt := "define " + fn_ret_ll + " @" + sym.ir_name + "(" + sig_params + ")" + inline_attr + dbg_attr + " {" + nl + "entry:" + nl + alloc_str + body_str + "}" + nl;
     cg_cur_sp = "";
+    cg_cur_ret_ty = saved_ret_ty;
+    cg_cur_is_export_c = saved_export_c;
     cg_fn_defer_depth = saved_fn_defer;
     cg_fn_defs.append(fn_txt);
 }

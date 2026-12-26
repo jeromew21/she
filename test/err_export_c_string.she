@@ -1,0 +1,6 @@
+@[export_c]
+fn bad_str(s: String) Int {
+    return s.length();
+}
+
+fn main() {}
