@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: darwin-arm64
-            os: macos-14
+          - target: darwin
+            os: macos-latest
             cmake_args: ""
             ext: ""
             archive: tar.gz
@@ -64,7 +64,11 @@ jobs:
         shell: bash
         run: |
           TAG="${GITHUB_REF_NAME}"
-          PKG="she-${TAG}-${{ matrix.target }}"
+          TARGET="${{ matrix.target }}"
+          if [ "${TARGET}" = "darwin" ]; then
+            TARGET="darwin-$(uname -m)"
+          fi
+          PKG="she-${TAG}-${TARGET}"
           mkdir -p "dist/${PKG}/bin" "dist/${PKG}/lib/she" "dist/${PKG}/docs"
           cp "build/shec${{ matrix.ext }}" "dist/${PKG}/bin/"
           cp "build/she-lsp${{ matrix.ext }}" "dist/${PKG}/bin/"
