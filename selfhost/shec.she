@@ -702,6 +702,8 @@ fn main_driver() Int {
             link_mode_flags = " -Wl,-export_dynamic";
         } else if plat == "linux" {
             link_mode_flags = " -Wl,--export-dynamic";
+        } else if plat == "windows" {
+            link_mode_flags = " -Wl,/STACK:8388608";
         }
         if use_obj_cache and !debug_mode and (opt_flag == "-O2" or opt_flag == "-O3") and (plat == "macos" or (plat == "linux" and cc_bin.contains("clang"))) {
             rt_c := "";

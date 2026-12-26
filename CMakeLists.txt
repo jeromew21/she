@@ -28,7 +28,7 @@ endif()
 
 set(SHE_SYS_LIBS "")
 if(WIN32)
-    list(APPEND SHE_SYS_LIBS -lws2_32)
+    list(APPEND SHE_SYS_LIBS -lws2_32 -Wl,/STACK:8388608)
 elseif(UNIX AND NOT APPLE)
     list(APPEND SHE_SYS_LIBS -lpthread -lm)
 endif()
