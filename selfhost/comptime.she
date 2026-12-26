@@ -91,18 +91,24 @@ fn ct_error(line: Int, msg: String) {
     diag_emit("error", msg, ct_cur_file, line, 1, 1, "", "");
 }
 
-fn ct_error_node(nid: Int, msg: String) {
+fn ct_error_node_help(nid: Int, msg: String, label: String, help: String) {
     ct_had_error = true;
     if nid >= 0 and nid < ast_nodes.length() {
         n := ast_nodes[nid];
+        f := n.file;
+        if f == "" { f = ct_cur_file; }
         col := n.col;
         if col < 1 { col = 1; }
         slen := n.span_len;
         if slen < 1 { slen = 1; }
-        diag_emit("error", msg, ct_cur_file, n.line, col, slen, "", "");
+        diag_emit("error", msg, f, n.line, col, slen, label, help);
     } else {
-        diag_emit("error", msg, ct_cur_file, 1, 1, 1, "", "");
+        diag_emit("error", msg, ct_cur_file, 1, 1, 1, label, help);
     }
+}
+
+fn ct_error_node(nid: Int, msg: String) {
+    ct_error_node_help(nid, msg, "", "");
 }
 
 fn ct_dirname(path: String) String {
@@ -951,7 +957,7 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
         if v != null {
             return ct_unwrap_val(v);
         }
-        ct_error_node(nid, "Unknown comptime identifier '" + full + "'.");
+        ct_error_node_help(nid, "unknown comptime identifier `" + full + "`", "not found in compile-time scope", "only macro parameters, local variables, and compile-time built-ins (`Ast::*`, `Reflect::*`, `Comptime::*`, `String::*`) are available");
         return CtVal::Void;
     }
     if k == NK_LIST {
@@ -1334,7 +1340,7 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
                 }
                 return CtVal::Str(String::join(sparts, sep));
             }
-            ct_error_node(nid, "Unsupported comptime method '." + mname + "()' on `" + ct_val_kind_name(obj_v) + "`.");
+            ct_error_node_help(nid, "unsupported comptime method `." + mname + "()` on `" + ct_val_kind_name(obj_v) + "`", "unsupported method at compile time", "");
             return CtVal::Void;
         } else if cnode.kind == NK_SUBSCRIPT {
             sub_base := ast_nodes[cnode.a];
@@ -1375,7 +1381,7 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
                 return ct_exec_fn(fn_nid, avals, nid);
             }
         }
-        ct_error_node(nid, "Unsupported comptime call '" + cname + "'.");
+        ct_error_node_help(nid, "unsupported comptime call `" + cname + "`", "cannot call at compile time", "only built-ins (`Ast::*`, `Reflect::*`, `Comptime::*`, `String::*`) and other `macro fn`s can be called at compile time");
         return CtVal::Void;
     }
     return CtVal::Void;
@@ -1485,7 +1491,7 @@ fn ct_exec_stmt(nid: Int, env: CtEnv) {
 fn ct_exec_fn(fn_nid: Int, args: [CtVal], call_nid: Int) CtVal {
     fn_node := ast_nodes[fn_nid];
     if args.length() != fn_node.field_names.length() {
-        ct_error_node(call_nid, "macro `" + fn_node.text_val + "` expects " + String::from_int(fn_node.field_names.length()) + " argument(s), got " + String::from_int(args.length()));
+        ct_error_node_help(call_nid, "macro `" + fn_node.text_val + "` expects " + String::from_int(fn_node.field_names.length()) + " argument(s), got " + String::from_int(args.length()), "wrong macro argument count", "");
         return CtVal::Void;
     }
     env := ct_env_new();
@@ -1548,7 +1554,7 @@ fn ct_expand_directive(nid: Int) Int {
         kname := ct_as_str(ct_eval_expr(node.children[0], arg_env));
         vopt := Os::getenv(kname);
         if vopt == null {
-            ct_error_node(nid, "#env: environment variable '" + kname + "' is not set.");
+            ct_error_node_help(nid, "#env: environment variable `" + kname + "` is not set", "missing environment variable", "set `" + kname + "` or use `#env_or(\"" + kname + "\", \"default\")`");
             return new_node(NK_STRING, line);
         }
         nd := new_node(NK_STRING, line);
@@ -1583,7 +1589,7 @@ fn ct_expand_directive(nid: Int) Int {
         pval := ct_as_str(ct_eval_expr(node.children[0], arg_env));
         resolved := ct_resolve_path(pval);
         if !Fs::exists(resolved) {
-            ct_error_node(nid, "#embed_bytes: file not found '" + pval + "'.");
+            ct_error_node_help(nid, "#embed_bytes: file not found `" + pval + "`", "file not found", "check the path relative to the current source file");
             return nd;
         }
         bytes := Fs::read_bytes(resolved) catch err {
@@ -1606,7 +1612,7 @@ fn ct_expand_directive(nid: Int) Int {
         pval := ct_as_str(ct_eval_expr(node.children[0], arg_env));
         resolved := ct_resolve_path(pval);
         if !Fs::exists(resolved) {
-            ct_error_node(nid, "#embed: file not found '" + pval + "'.");
+            ct_error_node_help(nid, "#embed: file not found `" + pval + "`", "file not found", "check the path relative to the current source file");
             return new_node(NK_STRING, line);
         }
         content := Fs::read_file(resolved) catch err {

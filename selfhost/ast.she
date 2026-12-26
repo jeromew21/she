@@ -319,15 +319,13 @@ fn diag_print_span(file: String, line: Int, col: Int, span_len: Int, label: Stri
         if avail >= 1 and slen > avail {
             slen = avail;
         }
-        if !(is_note and label == "") {
-            caret_col := "1;31";
-            if is_note { caret_col = "1;36"; }
-            carets := diag_repeat(" ", c - 1) + diag_c(caret_col, diag_repeat("^", slen), use_c);
-            if label != "" {
-                println(pad_bar + bar + " " + carets + " " + diag_c(caret_col, label, use_c));
-            } else {
-                println(pad_bar + bar + " " + carets);
-            }
+        caret_col := "1;31";
+        if is_note { caret_col = "1;36"; }
+        carets := diag_repeat(" ", c - 1) + diag_c(caret_col, diag_repeat("^", slen), use_c);
+        if label != "" {
+            println(pad_bar + bar + " " + carets + " " + diag_c(caret_col, label, use_c));
+        } else {
+            println(pad_bar + bar + " " + carets);
         }
         if !is_note and next_raw != "" {
             nln := String::length(String::from_int(line + 1));
@@ -382,7 +380,14 @@ fn diag_render_entry(d: DiagEntry, idx: Int, total: Int) {
     }
     if d.help != "" {
         println(pad_bar + diag_c("1;34", " |", use_c));
-        println(pad_bar + diag_c("1;32", " = help: ", use_c) + d.help);
+        hlines := String::split(d.help, "\n");
+        for hi, hline in hlines {
+            if hi == 0 {
+                println(pad_bar + diag_c("1;32", " = help: ", use_c) + hline);
+            } else {
+                println(pad_bar + "         " + hline);
+            }
+        }
     }
 }
 
