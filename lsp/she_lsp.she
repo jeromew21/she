@@ -720,7 +720,7 @@ fn lsp_load_module_dfs_(path: String, root: String, entry_path: String, entry_te
     for c in pnode.children {
         if ast_nodes[c].kind == NK_IMPORT {
             imp_p := lsp_resolve_import_(path, ast_nodes[c].text_val, root);
-            _ok := lsp_load_module_dfs_(imp_p, root, entry_path, entry_text, loaded, ordered);
+            _ := lsp_load_module_dfs_(imp_p, root, entry_path, entry_text, loaded, ordered);
         }
     }
 
@@ -741,7 +741,7 @@ fn publish_diagnostics(uri: String, text: String) {
     loaded := Map::new[String, Int]();
     ordered: [Int] = [];
 
-    _ok := lsp_load_module_dfs_(real_path, root, real_path, text, loaded, ordered);
+    _ := lsp_load_module_dfs_(real_path, root, real_path, text, loaded, ordered);
     if ordered.length() > 0 {
         analyze_modules(ordered);
     }
@@ -2684,7 +2684,7 @@ fn handle_folding_range(id: Json, params: Json) {
             }
             cmt_start = -1;
         }
-        lead_closes, delta := format_line_brace_delta(raw, in_ml);
+        _, delta := format_line_brace_delta(raw, in_ml);
         if delta > 0 {
             for _ in 0..delta {
                 stack.append(ln_i);

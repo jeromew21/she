@@ -1,0 +1,11 @@
+fn unused_fn_is_allowed() Int {
+    return 1;
+}
+
+fn main() {
+    unused_x := 42;
+    _ := 99;
+    _ := 100;
+    used_y := 10;
+    println(used_y);
+}

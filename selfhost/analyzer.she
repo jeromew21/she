@@ -99,6 +99,7 @@ SymInfo :: struct {
     fn_node: Int,
     scope_depth: Int,
     is_captured: Bool,
+    is_used: Bool,
 }
 
 DistinctInfo :: struct {
@@ -1535,7 +1536,20 @@ fn push_scope() {
 
 fn pop_scope() {
     if scopes.length() > 0 {
-        List::delete(scopes, scopes.length() - 1);
+        top := scopes.length() - 1;
+        if top > 0 {
+            sc := scopes[top];
+            for sid in sc {
+                sym := syms[sid];
+                if !sym.is_used and !sym.is_global and !sym.is_fn and !sym.is_extern and !sym.is_builtin and sym.name != "_" and !sym.name.starts_with("__") and sym.type_id != TY_ERROR and sym.fn_node >= 0 and sym.fn_node < ast_nodes.length() {
+                    dn := ast_nodes[sym.fn_node];
+                    if dn.kind == NK_DECL {
+                        an_warn_node(sym.fn_node, "unused variable `" + sym.name + "`", "never read or used", "rename to `_` if intentionally unused");
+                    }
+                }
+            }
+        }
+        List::delete(scopes, top);
     }
 }
 
@@ -1611,6 +1625,7 @@ fn add_sym(name: String, type_id: Int, is_const: Bool, is_fn: Bool, is_extern: B
         .fn_node = fn_node,
         .scope_depth = top,
         .is_captured = false,
+        .is_used = false,
     };
     syms.append(s);
     if name != "_" {
@@ -1749,6 +1764,7 @@ fn lookup_sym(name: String) Int {
         while i >= 0 {
             sid := sc[i];
             if syms[sid].name == name {
+                syms[sid].is_used = true;
                 return sid;
             }
             i = i - 1;
@@ -1760,6 +1776,7 @@ fn lookup_sym(name: String) Int {
         if popt != null {
             g_lookup_tmp = -1;
             set_lookup_tmp?(popt);
+            if g_lookup_tmp >= 0 { syms[g_lookup_tmp].is_used = true; }
             return g_lookup_tmp;
         }
     }
@@ -1767,6 +1784,7 @@ fn lookup_sym(name: String) Int {
     if opt == null { return -1; }
     g_lookup_tmp = -1;
     set_lookup_tmp?(opt);
+    if g_lookup_tmp >= 0 { syms[g_lookup_tmp].is_used = true; }
     return g_lookup_tmp;
 }
 
@@ -2522,6 +2540,7 @@ fn capture_in_fn(fn_idx: Int, sid: Int) Int {
         .fn_node = -1,
         .scope_depth = cur_fn_scope_base[fn_idx],
         .is_captured = cap_mut,
+        .is_used = true,
     };
     syms.append(cs);
     ast_nodes[fn_nid].cap_outer.append(parent_sid);
@@ -4356,7 +4375,6 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     ty = types[fty].elem_ty;
                 }
             }
-            done_ufcs := true;
         } else {
             // Check Ptr::* and String::from_ptr / String::from_cstr
             ptr_ns := "";
@@ -4922,7 +4940,6 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 }
             }
             }
-            done_call := true;
         }
     }
     if k == NK_FN {
