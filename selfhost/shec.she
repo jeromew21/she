@@ -426,6 +426,29 @@ fn run_fmt_command(args: [String]) Int {
 
 SHEC_VERSION: const = "0.1.0";
 
+fn print_shec_help() {
+    println("shec " + SHEC_VERSION);
+    println("Usage: shec [build|run|test|fmt] <input.she> [options]");
+    println("");
+    println("Commands:");
+    println("  build <input.she>        Compile to a native binary (default)");
+    println("  run <input.she> [args]   Compile and run immediately");
+    println("  test                     Run test/run_tests.sh (or build.she test)");
+    println("  fmt [options] <paths>    Format .she source files");
+    println("");
+    println("Options:");
+    println("  -o <output>              Write output binary (or <output>.ll with --emit-ll)");
+    println("  --emit-ll                Emit LLVM IR without linking");
+    println("  --shared                 Build a shared library (.dylib/.so/.dll)");
+    println("  -g                       Include DWARF debug info");
+    println("  -O0, -O1, -O2, -O3       Set optimization level (default: -O2, -O0 for run)");
+    println("  --error-format=json      Emit diagnostics as single-line JSON objects");
+    println("  --color=auto|always|never  Control ANSI color output (respects NO_COLOR)");
+    println("  -q, --quiet              Suppress build progress output");
+    println("  -V, --version            Print compiler version");
+    println("  -h, --help               Show this help message");
+}
+
 fn main_driver() Int {
     args := Os::args();
     g_exe_path = resolve_exe_path(args[0]);
@@ -503,18 +526,7 @@ fn main_driver() Int {
     while i < args.length() {
         a := args[i];
         if a == "-h" or a == "--help" {
-            println("Usage: shec [build|run|test|fmt] <input.she> [options]");
-            println("");
-            println("Options:");
-            println("  -o <output>            Write output binary (or <output>.ll with --emit-ll)");
-            println("  --emit-ll              Emit LLVM IR without linking");
-            println("  --shared               Build a shared library (.dylib/.so/.dll)");
-            println("  -g                     Include debug info");
-            println("  -O0, -O1, -O2, -O3     Set optimization level (default: -O2, -O0 for run)");
-            println("  --error-format=json    Emit diagnostics as single-line JSON objects");
-            println("  --color=auto|always|never  Control ANSI color output (respects NO_COLOR)");
-            println("  -q, --quiet            Suppress build progress output");
-            println("  -V, --version          Print compiler version");
+            print_shec_help();
             return 0;
         } else if a == "-V" or a == "--version" {
             println("shec " + SHEC_VERSION);
