@@ -3103,6 +3103,21 @@ int8_t she_os_mkdir(const SheString *path) {
 #endif
 }
 
+int32_t she_os_remove(const char *path) {
+    if (!path || path[0] == '\0') {
+        return 0;
+    }
+#ifdef _WIN32
+    DWORD attrs = GetFileAttributesA(path);
+    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        return _rmdir(path) == 0 ? 1 : 0;
+    }
+    return remove(path) == 0 ? 1 : 0;
+#else
+    return remove(path) == 0 ? 1 : 0;
+#endif
+}
+
 SheList *she_os_listdir(const SheString *path) {
     SheList *list = she_list_new((int64_t)sizeof(SheString *), 0);
     if (!she_path_is_valid(path)) {

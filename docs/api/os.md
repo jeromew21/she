@@ -95,7 +95,7 @@ _Defined at [`std/os.she:63`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::getenv(name: String) ?String
 ```
 
-_Defined at [`std/os.she:79`](https://github.com/jeromew21/she/blob/main/std/os.she#L79)_
+_Defined at [`std/os.she:78`](https://github.com/jeromew21/she/blob/main/std/os.she#L78)_
 
 ### `Os::setenv`
 
@@ -103,7 +103,7 @@ _Defined at [`std/os.she:79`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::setenv(name: String, val: String) Bool
 ```
 
-_Defined at [`std/os.she:86`](https://github.com/jeromew21/she/blob/main/std/os.she#L86)_
+_Defined at [`std/os.she:85`](https://github.com/jeromew21/she/blob/main/std/os.she#L85)_
 
 ### `Os::cwd`
 
@@ -111,7 +111,7 @@ _Defined at [`std/os.she:86`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::cwd() String
 ```
 
-_Defined at [`std/os.she:90`](https://github.com/jeromew21/she/blob/main/std/os.she#L90)_
+_Defined at [`std/os.she:89`](https://github.com/jeromew21/she/blob/main/std/os.she#L89)_
 
 ### `Os::chdir`
 
@@ -119,7 +119,7 @@ _Defined at [`std/os.she:90`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::chdir(path: String) ! Error
 ```
 
-_Defined at [`std/os.she:94`](https://github.com/jeromew21/she/blob/main/std/os.she#L94)_
+_Defined at [`std/os.she:93`](https://github.com/jeromew21/she/blob/main/std/os.she#L93)_
 
 ### `Os::mkdir`
 
@@ -127,7 +127,7 @@ _Defined at [`std/os.she:94`](https://github.com/jeromew21/she/blob/main/std/os.
 fn Os::mkdir(path: String) ! Error
 ```
 
-_Defined at [`std/os.she:100`](https://github.com/jeromew21/she/blob/main/std/os.she#L100)_
+_Defined at [`std/os.she:99`](https://github.com/jeromew21/she/blob/main/std/os.she#L99)_
 
 ### `Os::mkdir_all`
 
@@ -135,7 +135,7 @@ _Defined at [`std/os.she:100`](https://github.com/jeromew21/she/blob/main/std/os
 fn Os::mkdir_all(path: String) ! Error
 ```
 
-_Defined at [`std/os.she:106`](https://github.com/jeromew21/she/blob/main/std/os.she#L106)_
+_Defined at [`std/os.she:105`](https://github.com/jeromew21/she/blob/main/std/os.she#L105)_
 
 ### `Os::remove`
 

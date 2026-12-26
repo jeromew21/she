@@ -16,8 +16,8 @@ if [ "${1:-}" = "--worker" ]; then
             out_txt="/tmp/she_test_${stem}_$$.out"
             blog="/tmp/she_test_build_${stem}_$$.log"
             if "$SHEC" build "$src" -o "$out" -O0 > "$blog" 2>&1; then
-                "$out" > "$out_txt"
-                if cmp -s "$out_txt" "$file" || [ "$(cat "$out_txt")" = "$(cat "$file")" ]; then
+                "$out" | tr -d '\r' > "$out_txt"
+                if cmp -s "$out_txt" "$file" || [ "$(cat "$out_txt")" = "$(tr -d '\r' < "$file")" ]; then
                     echo "P" > "$RES_DIR/pos_${stem}.res"
                     printf "."
                 else

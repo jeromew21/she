@@ -69,8 +69,7 @@ fn Os::exec_output(cmd: String) OsOutput {
 
 @[link_name = "getenv"]
 extern fn os_c_getenv(name: Ptr[u8]) Ptr[u8];
-@[link_name = "remove"]
-extern fn os_c_remove(path: Ptr[u8]) i32;
+extern fn she_os_remove(path: Ptr[u8]) i32;
 @[link_name = "rename"]
 extern fn os_c_rename(old_p: Ptr[u8], new_p: Ptr[u8]) i32;
 
@@ -134,8 +133,9 @@ fn Os::mkdir_all(path: String) ! Error {
 }
 
 @[unsafe]
+@[unsafe]
 fn Os::remove(path: String) ! Error {
-    if path == "" or os_c_remove(Ptr::from_cstr(path)) != 0 as i32 {
+    if path == "" or she_os_remove(Ptr::from_cstr(path)) == (0 as i32) {
         return Error::new("failed to remove " + path);
     }
 }
