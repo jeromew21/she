@@ -1226,7 +1226,7 @@ function renderStability() {
   const rendered = renderMarkdown(STABILITY_MD);
   document.getElementById("content").innerHTML = `<div class="book-body">${rendered.html}</div>`;
   document.getElementById("toc").innerHTML = `<div class="toc-title">On this page</div>` +
-    rendered.headings.map(h => `<a class="toc-link ${h.level===3?'toc-sub':''}" href="#stability" onclick="document.getElementById('${esc(h.id)}')?.scrollIntoView()">${esc(h.text)}</a>`).join("");
+    rendered.headings.map(h => `<a class="toc-link ${h.lvl===3?'toc-sub':''}" href="#stability" onclick="document.getElementById('${esc(h.id)}')?.scrollIntoView()">${renderInlineMd(h.title)}</a>`).join("");
 }
 
 function render() {
