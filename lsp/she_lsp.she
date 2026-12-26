@@ -585,61 +585,6 @@ fn find_sym_in_list(syms: [LspSym], name: String) ?LspSym {
     return null;
 }
 
-fn parse_diag_line(err_line: String, target_path: String) ?Json {
-    // Format: [Type Error] path:line: msg  OR  [Parse Error] path:line near 'tok': msg
-    if !err_line.starts_with("[") { return null; }
-    rb := -1;
-    for i in 0..err_line.length() {
-        if err_line[i] == "]" { rb = i; break; }
-    }
-    if rb < 0 or rb + 2 >= err_line.length() { return null; }
-    tag := err_line.slice(1, rb);
-    rest := err_line.slice(rb + 2, err_line.length());
-
-    // Split around first ': ' only if prefix looks like a file location (contains ':' or '.she')
-    msg := rest;
-    loc := "";
-    i := 0;
-    while i + 1 < rest.length() {
-        if rest.slice(i, i + 2) == ": " {
-            cand_loc := rest.slice(0, i);
-            if cand_loc.contains(":") or cand_loc.contains(".she") {
-                loc = cand_loc;
-                msg = rest.slice(i + 2, rest.length());
-            }
-            break;
-        }
-        i = i + 1;
-    }
-
-    // Parse line number from loc (e.g. "foo.she:12" or "foo.she:12 near 'x'")
-    ln_num := 1;
-    colon_idx := -1;
-    j := loc.length() - 1;
-    while j >= 0 {
-        if loc[j] == ":" { colon_idx = j; break; }
-        j = j - 1;
-    }
-    if colon_idx >= 0 {
-        num_part := loc.slice(colon_idx + 1, loc.length());
-        // Stop at space if "near '...'"
-        sp := -1;
-        for k in 0..num_part.length() {
-            if num_part[k] == " " { sp = k; break; }
-        }
-        if sp >= 0 { num_part = num_part.slice(0, sp); }
-        parsed := Int::parse(num_part) catch 0;
-        if parsed >= 1 { ln_num = parsed; }
-    }
-
-    dm := Map::new[String, Json]();
-    dm.set("range", make_range(ln_num - 1, 0, ln_num - 1, 120));
-    dm.set("severity", Json::Int(1)); // Error
-    dm.set("source", Json::Str("shec (" + tag + ")"));
-    dm.set("message", Json::Str(msg));
-    return Json::Obj(dm);
-}
-
 fn find_project_root(start_dir: String) String {
     if g_root_path != "" and Fs::exists(g_root_path) {
         return g_root_path;
@@ -770,6 +715,9 @@ fn publish_diagnostics(uri: String, text: String) {
         dm.set("severity", Json::Int(sev));
         dm.set("source", Json::Str("she-lsp"));
         dm.set("message", Json::Str(full_msg));
+        if entry.kind == "warning" and entry.msg.starts_with("unused variable ") {
+            dm.set("tags", Json::Arr([Json::Int(1)])); // DiagnosticTag.Unnecessary
+        }
         diags.append(Json::Obj(dm));
     }
 
@@ -2792,6 +2740,23 @@ fn handle_code_action(id: Json, params: Json) {
         d := diags.at(di);
         if d.is_null() { break; }
         msg := j_str(d.get("message"), "");
+        if msg.starts_with("unused variable ") {
+            rng := d.get("range");
+            if !rng.is_null() {
+                em := Map::new[String, Json]();
+                em.set("range", rng);
+                em.set("newText", Json::Str("_"));
+                changes := Map::new[String, Json]();
+                changes.set(uri, Json::Arr([Json::Obj(em)]));
+                edit := Map::new[String, Json]();
+                edit.set("changes", Json::Obj(changes));
+                act := Map::new[String, Json]();
+                act.set("title", Json::Str("Rename unused variable to `_`"));
+                act.set("kind", Json::Str("quickfix"));
+                act.set("edit", Json::Obj(edit));
+                out.append(Json::Obj(act));
+            }
+        }
         if msg.contains("requires `std/map`") {
             add_import_action(uri, text, "std/map.she", ins_line, seen_mods, out);
         }
