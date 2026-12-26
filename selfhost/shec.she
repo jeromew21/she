@@ -424,7 +424,7 @@ fn run_fmt_command(args: [String]) Int {
     return 0;
 }
 
-SHEC_VERSION: const = "0.1.0";
+SHEC_VERSION: const = "0.2.0";
 
 fn print_shec_help() {
     println("shec " + SHEC_VERSION);

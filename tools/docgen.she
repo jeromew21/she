@@ -7,9 +7,9 @@ import "std/path.she";
 import "std/json.she";
 import "std/fmt.she";
 
-DOCS_VERSION: const = "0.1.0";
+DOCS_VERSION: const = "0.2.0";
 // Comma-separated list of hosted doc versions shown in the frontend version selector
-DOCS_VERSIONS_CSV: const = "0.1.0";
+DOCS_VERSIONS_CSV: const = "0.2.0,0.1.0";
 
 DocKind :: enum {
     Func,
