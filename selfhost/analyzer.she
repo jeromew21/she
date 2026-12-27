@@ -492,16 +492,20 @@ fn make_slice_type(elem_ty: Int) Int {
     return make_slice_type_c(elem_ty, false);
 }
 
-fn make_ptr_type(elem_ty: Int) Int {
+fn make_ptr_type_c(elem_ty: Int, elem_const: Bool) Int {
     for i, t in types {
-        if t.kind == TKIND_PTR and t.elem_ty == elem_ty {
+        if t.kind == TKIND_PTR and t.elem_ty == elem_ty and t.elem_const == elem_const {
             return i;
         }
     }
     id := types.length();
-    t: TypeInfo = { .kind = TKIND_PTR, .elem_ty = elem_ty, .ref_id = -1, .name = "Ptr[" + types[elem_ty].name + "]", .parts = [], .elem_const = false, .part_consts = [] };
+    t: TypeInfo = { .kind = TKIND_PTR, .elem_ty = elem_ty, .ref_id = -1, .name = "Ptr[" + types[elem_ty].name + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
     return id;
+}
+
+fn make_ptr_type(elem_ty: Int) Int {
+    return make_ptr_type_c(elem_ty, false);
 }
 
 fn get_attr_val(attrs: String, key: String) String {
@@ -735,17 +739,30 @@ fn lookup_type_param(name: String) Int {
 fn mangle_type_id(tid: Int) String {
     if tid < 0 { return "Void"; }
     t := types[tid];
-    if t.kind == TKIND_LIST { return "List_" + mangle_type_id(t.elem_ty); }
-    if t.kind == TKIND_ARRAY { return "Arr_" + String::from_int(t.ref_id) + "_" + mangle_type_id(t.elem_ty); }
-    if t.kind == TKIND_REF { return "Ref_" + mangle_type_id(t.elem_ty); }
-    if t.kind == TKIND_SLICE { return "Slice_" + mangle_type_id(t.elem_ty); }
-    if t.kind == TKIND_PTR { return "Ptr_" + mangle_type_id(t.elem_ty); }
+    csuf := "";
+    if t.elem_const { csuf = "_const"; }
+    if t.kind == TKIND_LIST { return "List_" + mangle_type_id(t.elem_ty) + csuf; }
+    if t.kind == TKIND_ARRAY { return "Arr_" + String::from_int(t.ref_id) + "_" + mangle_type_id(t.elem_ty) + csuf; }
+    if t.kind == TKIND_REF { return "Ref_" + mangle_type_id(t.elem_ty) + csuf; }
+    if t.kind == TKIND_SLICE { return "Slice_" + mangle_type_id(t.elem_ty) + csuf; }
+    if t.kind == TKIND_PTR { return "Ptr_" + mangle_type_id(t.elem_ty) + csuf; }
     if t.kind == TKIND_OPT { return "Opt_" + mangle_type_id(t.elem_ty); }
+    if t.kind == TKIND_RESULT { return "Res_" + mangle_type_id(t.elem_ty) + "_" + mangle_type_id(t.ref_id); }
     if t.kind == TKIND_TUPLE {
         s := "Tup";
+        for idx, p in t.parts {
+            pc := "";
+            if idx < t.part_consts.length() and t.part_consts[idx] { pc = "_const"; }
+            s = s + "_" + mangle_type_id(p) + pc;
+        }
+        return s;
+    }
+    if t.kind == TKIND_FN {
+        s := "Fn";
         for p in t.parts {
             s = s + "_" + mangle_type_id(p);
         }
+        s = s + "_ret_" + mangle_type_id(t.elem_ty);
         return s;
     }
     return sanitize_ir(t.name);
@@ -908,6 +925,20 @@ fn type_contains_self(tid: Int) Bool {
         if type_contains_self(t.elem_ty) { return true; }
         for pt in t.parts {
             if type_contains_self(pt) { return true; }
+        }
+        return false;
+    }
+    if k == TKIND_STRUCT {
+        st := structs[t.ref_id];
+        for ta in st.type_args {
+            if type_contains_self(ta) { return true; }
+        }
+        return false;
+    }
+    if k == TKIND_UNION {
+        un := unions[t.ref_id];
+        for ta in un.type_args {
+            if type_contains_self(ta) { return true; }
         }
         return false;
     }
@@ -1349,6 +1380,74 @@ fn validate_fmt_call(nid: Int, fmt_nid: Int, children: [Int]) {
     }
 }
 
+fn subst_self_type(tid: Int, concrete_ty: Int) Int {
+    if tid < 0 or tid >= types.length() { return tid; }
+    if tid == TY_SELF { return concrete_ty; }
+    t := types[tid];
+    k := t.kind;
+    if k == TKIND_OPT {
+        nt := subst_self_type(t.elem_ty, concrete_ty);
+        if nt == t.elem_ty { return tid; }
+        return make_opt_type(nt);
+    }
+    if k == TKIND_RESULT {
+        nok := subst_self_type(t.elem_ty, concrete_ty);
+        nerr := subst_self_type(t.ref_id, concrete_ty);
+        if nok == t.elem_ty and nerr == t.ref_id { return tid; }
+        return make_result_type(nok, nerr);
+    }
+    if k == TKIND_LIST {
+        nt := subst_self_type(t.elem_ty, concrete_ty);
+        if nt == t.elem_ty { return tid; }
+        return make_list_type_c(nt, t.elem_const);
+    }
+    if k == TKIND_ARRAY {
+        nt := subst_self_type(t.elem_ty, concrete_ty);
+        if nt == t.elem_ty { return tid; }
+        return make_array_type_c(nt, t.ref_id, t.elem_const);
+    }
+    if k == TKIND_REF {
+        nt := subst_self_type(t.elem_ty, concrete_ty);
+        if nt == t.elem_ty { return tid; }
+        return make_ref_type_c(nt, t.elem_const);
+    }
+    if k == TKIND_SLICE {
+        nt := subst_self_type(t.elem_ty, concrete_ty);
+        if nt == t.elem_ty { return tid; }
+        return make_slice_type_c(nt, t.elem_const);
+    }
+    if k == TKIND_PTR {
+        nt := subst_self_type(t.elem_ty, concrete_ty);
+        if nt == t.elem_ty { return tid; }
+        return make_ptr_type_c(nt, t.elem_const);
+    }
+    if k == TKIND_TUPLE {
+        changed := false;
+        nparts: [Int] = [];
+        for pt in t.parts {
+            npt := subst_self_type(pt, concrete_ty);
+            if npt != pt { changed = true; }
+            nparts.append(npt);
+        }
+        if !changed { return tid; }
+        return make_tuple_type_c(nparts, t.part_consts);
+    }
+    if k == TKIND_FN {
+        changed := false;
+        nparams: [Int] = [];
+        for pt in t.parts {
+            npt := subst_self_type(pt, concrete_ty);
+            if npt != pt { changed = true; }
+            nparams.append(npt);
+        }
+        nret := subst_self_type(t.elem_ty, concrete_ty);
+        if nret != t.elem_ty { changed = true; }
+        if !changed { return tid; }
+        return make_fn_type(nparams, nret);
+    }
+    return tid;
+}
+
 fn satisfies_interface(concrete_ty: Int, iid: Int) Bool {
     if concrete_ty < 0 or iid < 0 or iid >= interfaces.length() { return false; }
     if types[concrete_ty].kind == TKIND_OPT or types[concrete_ty].kind == TKIND_NULL or types[concrete_ty].kind == TKIND_VOID {
@@ -1378,12 +1477,10 @@ fn satisfies_interface(concrete_ty: Int, iid: Int) Bool {
         exp_params := iface.method_param_types[mi];
         if types[mfty].parts.length() != exp_params.length() + 1 { return false; }
         if !via_using and !types_compatible(types[mfty].parts[0], concrete_ty) { return false; }
-        exp_ret := iface.method_ret_types[mi];
-        if exp_ret == TY_SELF { exp_ret = concrete_ty; }
+        exp_ret := subst_self_type(iface.method_ret_types[mi], concrete_ty);
         if !types_compatible(exp_ret, types[mfty].elem_ty) { return false; }
         for pi, ep_raw in exp_params {
-            ep := ep_raw;
-            if ep == TY_SELF { ep = concrete_ty; }
+            ep := subst_self_type(ep_raw, concrete_ty);
             if !types_compatible(ep, types[mfty].parts[pi + 1]) { return false; }
         }
     }
@@ -1710,8 +1807,16 @@ fn is_const_lvalue(nid: Int) Bool {
     if n.kind == NK_SUBSCRIPT {
         if is_const_lvalue(n.a) { return true; }
         oty := ast_nodes[n.a].type_id;
-        if oty >= 0 and (types[oty].kind == TKIND_LIST or types[oty].kind == TKIND_ARRAY or types[oty].kind == TKIND_REF or types[oty].kind == TKIND_SLICE) {
+        if oty >= 0 and (types[oty].kind == TKIND_LIST or types[oty].kind == TKIND_ARRAY or types[oty].kind == TKIND_SLICE or types[oty].kind == TKIND_PTR) {
             return types[oty].elem_const;
+        }
+        if oty >= 0 and types[oty].kind == TKIND_REF {
+            if types[oty].elem_const { return true; }
+            inner_oty := types[oty].elem_ty;
+            if inner_oty >= 0 and inner_oty < types.length() {
+                return types[inner_oty].elem_const;
+            }
+            return false;
         }
         return false;
     }
@@ -2079,8 +2184,16 @@ fn eval_const_array_len(nid: Int, out_len: [Int], depth: Int) Bool {
         if n.op == OP_ADD { out_len.append(lv + rv); return true; }
         if n.op == OP_SUB { out_len.append(lv - rv); return true; }
         if n.op == OP_MUL { out_len.append(lv * rv); return true; }
-        if n.op == OP_DIV and rv != 0 { out_len.append(lv / rv); return true; }
-        if n.op == OP_MOD and rv != 0 { out_len.append(lv % rv); return true; }
+        if n.op == OP_DIV and rv != 0 {
+            if lv == -9223372036854775807 - 1 and rv == -1 { return false; }
+            out_len.append(lv / rv);
+            return true;
+        }
+        if n.op == OP_MOD and rv != 0 {
+            if lv == -9223372036854775807 - 1 and rv == -1 { return false; }
+            out_len.append(lv % rv);
+            return true;
+        }
         return false;
     }
     if n.kind == NK_IDENT and n.parts.length() == 1 {
@@ -2247,7 +2360,7 @@ fn resolve_type_node(nid: Int) Int {
                     } else if nm == "Slice" {
                         base = make_slice_type_c(targs[0], inner_c);
                     } else {
-                        base = make_ptr_type(targs[0]);
+                        base = make_ptr_type_c(targs[0], inner_c);
                     }
                 } else {
                 gsid := find_gen_struct(nm);
@@ -2600,9 +2713,23 @@ fn unify_type_pattern(pat_nid: Int, actual_ty: Int, tparams: [String], inferred:
                     unify_type_pattern(cp, types[actual_ty].parts[i], tparams, inferred);
                 }
             }
-            if pat.a >= 0 {
+            if pat.op == 1 {
+        if types[actual_ty].kind == TKIND_RESULT {
+            if pat.a >= 0 { unify_type_pattern(pat.a, types[actual_ty].elem_ty, tparams, inferred); }
+            if pat.b >= 0 { unify_type_pattern(pat.b, types[actual_ty].ref_id, tparams, inferred); }
+        }
+        return;
+    }
+    if pat.a >= 0 {
                 unify_type_pattern(pat.a, types[actual_ty].elem_ty, tparams, inferred);
             }
+        }
+        return;
+    }
+    if pat.op == 1 {
+        if types[actual_ty].kind == TKIND_RESULT {
+            if pat.a >= 0 { unify_type_pattern(pat.a, types[actual_ty].elem_ty, tparams, inferred); }
+            if pat.b >= 0 { unify_type_pattern(pat.b, types[actual_ty].ref_id, tparams, inferred); }
         }
         return;
     }
@@ -2832,19 +2959,19 @@ fn align_up_(n: Int, a: Int) Int {
     return n + (a - rem);
 }
 
-fn type_align_of(tid: Int) Int {
-    if tid < 0 or tid >= types.length() { return 1; }
+fn type_align_of_d(tid: Int, depth: Int) Int {
+    if tid < 0 or tid >= types.length() or depth > 64 { return 1; }
     t := types[tid];
     k := t.kind;
-    if k == TKIND_DISTINCT { return type_align_of(distincts[t.ref_id].base_ty); }
+    if k == TKIND_DISTINCT { return type_align_of_d(distincts[t.ref_id].base_ty, depth + 1); }
     if k == TKIND_VOID or k == TKIND_U8 or k == TKIND_I8 or k == TKIND_BOOL { return 1; }
     if k == TKIND_U16 or k == TKIND_I16 { return 2; }
     if k == TKIND_U32 or k == TKIND_I32 or k == TKIND_F32 or k == TKIND_CHAR { return 4; }
-    if k == TKIND_ARRAY { return type_align_of(t.elem_ty); }
+    if k == TKIND_ARRAY { return type_align_of_d(t.elem_ty, depth + 1); }
     if k == TKIND_TUPLE {
         ma := 1;
         for pt in t.parts {
-            pa := type_align_of(pt);
+            pa := type_align_of_d(pt, depth + 1);
             if pa > ma { ma = pa; }
         }
         return ma;
@@ -2852,7 +2979,7 @@ fn type_align_of(tid: Int) Int {
     if k == TKIND_STRUCT and structs[t.ref_id].is_cstruct {
         ma := 1;
         for ft in structs[t.ref_id].field_types {
-            fa := type_align_of(ft);
+            fa := type_align_of_d(ft, depth + 1);
             if fa > ma { ma = fa; }
         }
         return ma;
@@ -2863,38 +2990,50 @@ fn type_align_of(tid: Int) Int {
         if ek == TKIND_STRING or ek == TKIND_LIST or ek == TKIND_UNION or ek == TKIND_FN or ek == TKIND_INTERFACE or ek == TKIND_REF or ek == TKIND_SLICE or (ek == TKIND_STRUCT and !structs[types[eu].ref_id].is_cstruct) {
             return 8;
         }
-        return type_align_of(t.elem_ty);
+        return type_align_of_d(t.elem_ty, depth + 1);
     }
     if k == TKIND_RESULT {
         ma := 1;
         if t.elem_ty != TY_VOID {
-            oa := type_align_of(t.elem_ty);
+            oa := type_align_of_d(t.elem_ty, depth + 1);
             if oa > ma { ma = oa; }
         }
-        ea := type_align_of(t.ref_id);
+        ea := type_align_of_d(t.ref_id, depth + 1);
         if ea > ma { ma = ea; }
         return ma;
     }
     return 8;
 }
 
-fn type_size_of(tid: Int) Int {
-    if tid < 0 or tid >= types.length() { return 0; }
+fn type_align_of(tid: Int) Int {
+    return type_align_of_d(tid, 0);
+}
+
+fn type_size_of_d(tid: Int, depth: Int) Int {
+    if tid < 0 or tid >= types.length() or depth > 64 { return 0; }
     t := types[tid];
     k := t.kind;
-    if k == TKIND_DISTINCT { return type_size_of(distincts[t.ref_id].base_ty); }
+    if k == TKIND_DISTINCT { return type_size_of_d(distincts[t.ref_id].base_ty, depth + 1); }
     if k == TKIND_VOID { return 0; }
     if k == TKIND_U8 or k == TKIND_I8 or k == TKIND_BOOL { return 1; }
     if k == TKIND_U16 or k == TKIND_I16 { return 2; }
     if k == TKIND_U32 or k == TKIND_I32 or k == TKIND_F32 or k == TKIND_CHAR { return 4; }
-    if k == TKIND_ARRAY { return t.ref_id * type_size_of(t.elem_ty); }
+    if k == TKIND_ARRAY {
+        esz := type_size_of_d(t.elem_ty, depth + 1);
+        if esz > 0 and t.ref_id > 9223372036854775807 / esz {
+            an_had_error = true;
+            diag_emit("error", "array size overflows 64-bit integer", an_cur_file, 1, 1, 1, "", "");
+            return 0;
+        }
+        return t.ref_id * esz;
+    }
     if k == TKIND_TUPLE {
         off := 0;
         ma := 1;
         for pt in t.parts {
-            pa := type_align_of(pt);
+            pa := type_align_of_d(pt, depth + 1);
             if pa > ma { ma = pa; }
-            off = align_up_(off, pa) + type_size_of(pt);
+            off = align_up_(off, pa) + type_size_of_d(pt, depth + 1);
         }
         return align_up_(off, ma);
     }
@@ -2902,9 +3041,9 @@ fn type_size_of(tid: Int) Int {
         off := 0;
         ma := 1;
         for ft in structs[t.ref_id].field_types {
-            fa := type_align_of(ft);
+            fa := type_align_of_d(ft, depth + 1);
             if fa > ma { ma = fa; }
-            off = align_up_(off, fa) + type_size_of(ft);
+            off = align_up_(off, fa) + type_size_of_d(ft, depth + 1);
         }
         return align_up_(off, ma);
     }
@@ -2914,24 +3053,28 @@ fn type_size_of(tid: Int) Int {
         if ek == TKIND_STRING or ek == TKIND_LIST or ek == TKIND_UNION or ek == TKIND_FN or ek == TKIND_INTERFACE or ek == TKIND_REF or ek == TKIND_SLICE or (ek == TKIND_STRUCT and !structs[types[eu].ref_id].is_cstruct) {
             return 8;
         }
-        ea := type_align_of(t.elem_ty);
-        off := align_up_(1, ea) + type_size_of(t.elem_ty);
+        ea := type_align_of_d(t.elem_ty, depth + 1);
+        off := align_up_(1, ea) + type_size_of_d(t.elem_ty, depth + 1);
         return align_up_(off, ea);
     }
     if k == TKIND_RESULT {
         off := 1;
         ma := 1;
         if t.elem_ty != TY_VOID {
-            oa := type_align_of(t.elem_ty);
+            oa := type_align_of_d(t.elem_ty, depth + 1);
             if oa > ma { ma = oa; }
-            off = align_up_(off, oa) + type_size_of(t.elem_ty);
+            off = align_up_(off, oa) + type_size_of_d(t.elem_ty, depth + 1);
         }
-        ea := type_align_of(t.ref_id);
+        ea := type_align_of_d(t.ref_id, depth + 1);
         if ea > ma { ma = ea; }
-        off = align_up_(off, ea) + type_size_of(t.ref_id);
+        off = align_up_(off, ea) + type_size_of_d(t.ref_id, depth + 1);
         return align_up_(off, ma);
     }
     return 8;
+}
+
+fn type_size_of(tid: Int) Int {
+    return type_size_of_d(tid, 0);
 }
 
 fn struct_field_offset(sid: Int, fname: String) Int {
@@ -2979,6 +3122,9 @@ fn expand_directive_node(nid: Int) Int {
         }
         tid := resolve_type_node(node.children[0]);
         sz := 0;
+        if tid == TY_ERROR and ct_in_top_level_if {
+            diag_emit("note", "top-level `#if` is evaluated before `macro fn` and type declarations in the same file", an_cur_file, node.line, node.col, node.span_len, "", "use built-in directives like `#os`, `#arch`, or `#is_debug` in top-level `#if`");
+        }
         if tid != TY_ERROR { sz = type_size_of(tid); }
         nd := new_node(NK_INT, line);
         ast_nodes[nd].int_val = sz;
@@ -2995,6 +3141,9 @@ fn expand_directive_node(nid: Int) Int {
         }
         tid := resolve_type_node(node.children[0]);
         al := 1;
+        if tid == TY_ERROR and ct_in_top_level_if {
+            diag_emit("note", "top-level `#if` is evaluated before `macro fn` and type declarations in the same file", an_cur_file, node.line, node.col, node.span_len, "", "use built-in directives like `#os`, `#arch`, or `#is_debug` in top-level `#if`");
+        }
         if tid != TY_ERROR { al = type_align_of(tid); }
         nd := new_node(NK_INT, line);
         ast_nodes[nd].int_val = al;
@@ -3134,6 +3283,8 @@ fn expand_directive_node(nid: Int) Int {
 }
 
 fn expand_top_level_if_list(items: [Int], out: [Int]) {
+    prev_tl := ct_in_top_level_if;
+    ct_in_top_level_if = true;
     for nid in items {
         n := ast_nodes[nid];
         if n.kind == NK_DIRECTIVE and n.text_val == "if" {
@@ -3147,6 +3298,7 @@ fn expand_top_level_if_list(items: [Int], out: [Int]) {
             out.append(nid);
         }
     }
+    ct_in_top_level_if = prev_tl;
 }
 
 fn analyze_expr(nid: Int, expected_ty: Int) Int {
@@ -3507,9 +3659,10 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
         } else if ot == TY_STRING or types[ot].kind == TKIND_LIST or types[ot].kind == TKIND_SLICE {
             ty = ot;
         } else if types[ot].kind == TKIND_ARRAY {
-            ty = make_list_type(types[ot].elem_ty);
+            ty = make_list_type_c(types[ot].elem_ty, types[ot].elem_const);
         } else if types[ot].kind == TKIND_REF and (types[types[ot].elem_ty].kind == TKIND_ARRAY or types[types[ot].elem_ty].kind == TKIND_LIST) {
-            ty = make_list_type(types[types[ot].elem_ty].elem_ty);
+            inner_r := types[ot].elem_ty;
+            ty = make_list_type_c(types[inner_r].elem_ty, types[ot].elem_const or types[inner_r].elem_const);
         } else {
             sub_decl := -1;
             if ast_nodes[node.a].kind == NK_IDENT and ast_nodes[node.a].sym_id >= 0 {
@@ -3705,10 +3858,13 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 } else if is_int_like_ty(lt) and is_int_like_ty(rt) {
                     if node.op == OP_SHL or node.op == OP_SHR {
                         ty = lt;
-                    } else if lt == TY_INT or rt == TY_INT {
-                        ty = TY_INT;
-                    } else {
+                    } else if types_compatible(lt, rt) {
                         ty = lt;
+                    } else if types_compatible(rt, lt) {
+                        ty = rt;
+                    } else {
+                        an_error_node(nid, "incompatible integer operand types `" + types[lt].name + "` and `" + types[rt].name + "`", "mixed-width or mixed-sign integer operation", "cast one operand explicitly with `as`");
+                        ty = TY_ERROR;
                     }
                 } else {
                     bit_help := "";
@@ -3746,7 +3902,14 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 } else if lt == TY_F32 or rt == TY_F32 {
                     ty = TY_F32;
                 } else if is_int_like_ty(lt) and is_int_like_ty(rt) {
-                    if lt == TY_INT or rt == TY_INT { ty = TY_INT; } else { ty = lt; }
+                    if types_compatible(lt, rt) {
+                        ty = lt;
+                    } else if types_compatible(rt, lt) {
+                        ty = rt;
+                    } else {
+                        an_error_node(nid, "incompatible integer operand types `" + types[lt].name + "` and `" + types[rt].name + "`", "mixed-width or mixed-sign integer operation", "cast one operand explicitly with `as`");
+                        ty = TY_ERROR;
+                    }
                 } else {
                     ty = TY_ERROR;
                 }
@@ -4047,7 +4210,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         }
                     }
                 }
-                ty = make_slice_type(types[obj_ty].elem_ty);
+                ty = make_slice_type_c(types[obj_ty].elem_ty, types[obj_ty].elem_const);
                 if cnode.flag { ty = make_opt_type(ty); }
                 ast_nodes[nid].type_id = ty;
                 return ty;
@@ -4139,6 +4302,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     if node.children.length() != 1 {
                         an_error_node(nid, "wrong number of arguments in call to `write`", "expected 1 argument(s), found " + String::from_int(node.children.length()), "");
                         for arg in node.children { analyze_expr(arg, -1); }
+                    } else if types[obj_ty].elem_const {
+                        an_error_node(nid, "cannot write through `Ptr[" + types[pe].name + " const]`", "pointer target is `const`", "");
+                        analyze_expr(node.children[0], -1);
                     } else if pe == TY_VOID {
                         an_error_node(nid, "cannot write through `Ptr[Void]`", "cast to a typed pointer with `Ptr::cast[T](p)` first", "");
                         analyze_expr(node.children[0], -1);
@@ -4157,9 +4323,13 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         an_error_node(nid, "wrong number of arguments in call to `copy_from`", "expected 2 argument(s), found " + String::from_int(node.children.length()), "");
                         for arg in node.children { analyze_expr(arg, -1); }
                     } else {
-                        sty := analyze_expr(node.children[0], obj_ty);
-                        if sty != TY_ERROR and !types_compatible(obj_ty, sty) {
-                            an_type_mismatch_err(node.children[0], "source pointer type mismatch in `copy_from`", obj_ty, sty, "");
+                        if types[obj_ty].elem_const {
+                            an_error_node(nid, "cannot copy into `Ptr[" + types[pe].name + " const]`", "destination pointer target is `const`", "");
+                        }
+                        src_exp := make_ptr_type_c(pe, true);
+                        sty := analyze_expr(node.children[0], src_exp);
+                        if sty != TY_ERROR and !types_compatible(src_exp, sty) {
+                            an_type_mismatch_err(node.children[0], "source pointer type mismatch in `copy_from`", src_exp, sty, "");
                         }
                         cty := analyze_expr(node.children[1], TY_INT);
                         if cty != TY_INT and cty != TY_ERROR {
@@ -4201,7 +4371,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                 }
                             }
                         }
-                        ty = make_slice_type(types[inner_ref].elem_ty);
+                        ty = make_slice_type_c(types[inner_ref].elem_ty, types[obj_ty].elem_const or types[inner_ref].elem_const);
                         if cnode.flag { ty = make_opt_type(ty); }
                         ast_nodes[nid].type_id = ty;
                         return ty;
@@ -6311,37 +6481,77 @@ fn analyze_stmt(nid: Int) {
     }
 }
 
-fn check_type_value_cycle(ty: Int, s_state: [Int]) Bool {
+fn check_type_value_cycle(ty: Int, s_state: [Int], d_state: [Int]) Bool {
     if ty < 0 or ty >= types.length() or ty == TY_ERROR { return false; }
     tk := types[ty].kind;
     if tk == TKIND_STRUCT {
-        return check_struct_cycle(types[ty].ref_id, s_state);
+        return check_struct_cycle(types[ty].ref_id, s_state, d_state);
     }
     if tk == TKIND_ARRAY {
-        return check_type_value_cycle(types[ty].elem_ty, s_state);
+        return check_type_value_cycle(types[ty].elem_ty, s_state, d_state);
     }
     if tk == TKIND_TUPLE {
         for p in types[ty].parts {
-            if check_type_value_cycle(p, s_state) { return true; }
+            if check_type_value_cycle(p, s_state, d_state) { return true; }
         }
         return false;
     }
+    if tk == TKIND_RESULT {
+        if types[ty].elem_ty != TY_VOID and check_type_value_cycle(types[ty].elem_ty, s_state, d_state) { return true; }
+        return check_type_value_cycle(types[ty].ref_id, s_state, d_state);
+    }
     if tk == TKIND_DISTINCT {
-        did := types[ty].ref_id;
-        if did >= 0 and did < distincts.length() {
-            return check_type_value_cycle(distincts[did].base_ty, s_state);
-        }
+        return check_distinct_cycle(types[ty].ref_id, s_state, d_state);
     }
     return false;
 }
 
-fn check_struct_cycle(sid: Int, s_state: [Int]) Bool {
+fn check_distinct_cycle(did: Int, s_state: [Int], d_state: [Int]) Bool {
+    if did < 0 or did >= distincts.length() or did >= d_state.length() { return false; }
+    if d_state[did] == 1 { return true; }
+    if d_state[did] == 2 { return false; }
+    d_state[did] = 1;
+    if check_type_value_cycle(distincts[did].base_ty, s_state, d_state) {
+        return true;
+    }
+    d_state[did] = 2;
+    return false;
+}
+
+fn check_distinct_opt_cycle(ty: Int, target_did: Int, depth: Int) Bool {
+    if ty < 0 or ty >= types.length() or ty == TY_ERROR or depth > 64 { return false; }
+    tk := types[ty].kind;
+    if tk == TKIND_DISTINCT {
+        did := types[ty].ref_id;
+        if did == target_did { return true; }
+        if did >= 0 and did < distincts.length() {
+            return check_distinct_opt_cycle(distincts[did].base_ty, target_did, depth + 1);
+        }
+        return false;
+    }
+    if tk == TKIND_OPT or tk == TKIND_ARRAY {
+        return check_distinct_opt_cycle(types[ty].elem_ty, target_did, depth + 1);
+    }
+    if tk == TKIND_TUPLE {
+        for p in types[ty].parts {
+            if check_distinct_opt_cycle(p, target_did, depth + 1) { return true; }
+        }
+        return false;
+    }
+    if tk == TKIND_RESULT {
+        if types[ty].elem_ty != TY_VOID and check_distinct_opt_cycle(types[ty].elem_ty, target_did, depth + 1) { return true; }
+        return check_distinct_opt_cycle(types[ty].ref_id, target_did, depth + 1);
+    }
+    return false;
+}
+
+fn check_struct_cycle(sid: Int, s_state: [Int], d_state: [Int]) Bool {
     if sid < 0 or sid >= structs.length() or sid >= s_state.length() { return false; }
     if s_state[sid] == 1 { return true; }
     if s_state[sid] == 2 { return false; }
     s_state[sid] = 1;
     for ft in structs[sid].field_types {
-        if check_type_value_cycle(ft, s_state) {
+        if check_type_value_cycle(ft, s_state, d_state) {
             return true;
         }
     }
@@ -6352,9 +6562,17 @@ fn check_struct_cycle(sid: Int, s_state: [Int]) Bool {
 fn check_all_value_cycles(start_sid: Int) {
     s_state: [Int] = [];
     for _ in structs { s_state.append(0); }
+    d_state: [Int] = [];
+    for _ in distincts { d_state.append(0); }
     for sid in start_sid..structs.length() {
-        if s_state[sid] == 0 and check_struct_cycle(sid, s_state) {
+        if s_state[sid] == 0 and check_struct_cycle(sid, s_state, d_state) {
             an_error_node(structs[sid].def_node, "recursive struct `" + structs[sid].name + "` cannot contain itself by value", "direct or indirect cycle", "use `?" + structs[sid].name + "`");
+        }
+    }
+    for did in 0..distincts.length() {
+        if d_state[did] == 0 and check_distinct_cycle(did, s_state, d_state) {
+            an_error_node(distincts[did].def_node, "cyclic distinct type `" + distincts[did].name + "`", "distinct type refers to itself", "");
+            distincts[did].base_ty = TY_ERROR;
         }
     }
 }
@@ -6639,17 +6857,10 @@ fn analyze_modules(progs: [Int]) {
                         bty = TY_ERROR;
                     }
                     distincts[did].base_ty = bty;
-                    // Check for cyclic distinct definitions
-                    cur := bty;
-                    steps := 0;
-                    while cur >= 0 and types[cur].kind == TKIND_DISTINCT and steps < 64 {
-                        if types[cur].ref_id == did {
-                            an_error_node(nid, "cyclic distinct type `" + n.text_val + "`", "distinct type refers to itself", "");
-                            distincts[did].base_ty = TY_ERROR;
-                            break;
-                        }
-                        cur = distincts[types[cur].ref_id].base_ty;
-                        steps = steps + 1;
+                    // Check for cyclic distinct definitions (direct or through ?T / [T; N] / tuple / T ! E)
+                    if check_distinct_opt_cycle(bty, did, 0) {
+                        an_error_node(nid, "cyclic distinct type `" + n.text_val + "`", "distinct type refers to itself", "");
+                        distincts[did].base_ty = TY_ERROR;
                     }
                     // Sync cached TypeInfo.elem_ty if already created
                     for ti_i, ti_v in types {

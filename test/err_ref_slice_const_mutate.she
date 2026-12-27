@@ -1,0 +1,6 @@
+fn main() {
+    xs: [Int] = [1, 2, 3];
+    cs: [Int const] = xs;
+    r := Ref::new(cs);
+    r[0] = 99;
+}

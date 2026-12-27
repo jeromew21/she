@@ -53,6 +53,16 @@ public ct_cur_fn := "";
 public ct_is_debug := false;
 public ct_emit_macros := false;
 public ct_had_error := false;
+public ct_call_depth := 0;
+public ct_in_top_level_if := false;
+
+fn ct_check_ast_handle(h: Int, line: Int, op_name: String) Bool {
+    if h < 0 or h >= ast_nodes.length() {
+        ct_error(line, op_name + ": invalid AST handle " + String::from_int(h));
+        return false;
+    }
+    return true;
+}
 
 fn ct_unwrap_str(opt: ?String) String {
     return opt ?? "";
@@ -682,7 +692,14 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
         nd := new_node(NK_IF, line);
         ast_nodes[nd].a = ct_ast_node_to_expr(args[0], line);
         ast_nodes[nd].b = ct_ast_node_to_expr(args[1], line);
-        ast_nodes[nd].c = ct_as_int(args[2]);
+        else_id := -1;
+        match args[2] {
+            Ast(id) => { else_id = id; },
+            Void => { else_id = -1; },
+            Int(n) => { if n >= 0 { else_id = ct_ast_node_to_expr(args[2], line); } },
+            _ => { else_id = ct_ast_node_to_expr(args[2], line); },
+        }
+        ast_nodes[nd].c = else_id;
         return CtVal::Ast(nd);
     }
     if name == "Ast::decl" and args.length() >= 2 {
@@ -697,25 +714,44 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
         return CtVal::Ast(nd);
     }
     if name == "Ast::kind" and args.length() >= 1 {
-        return CtVal::Int(ast_nodes[ct_as_int(args[0])].kind);
+        h := ct_as_int(args[0]);
+        if !ct_check_ast_handle(h, line, name) { return CtVal::Int(0); }
+        return CtVal::Int(ast_nodes[h].kind);
     }
     if name == "Ast::line" and args.length() >= 1 {
-        return CtVal::Int(ast_nodes[ct_as_int(args[0])].line);
+        h := ct_as_int(args[0]);
+        if !ct_check_ast_handle(h, line, name) { return CtVal::Int(0); }
+        return CtVal::Int(ast_nodes[h].line);
     }
     if name == "Ast::text" and args.length() >= 1 {
-        return CtVal::Str(ast_nodes[ct_as_int(args[0])].text_val);
+        h := ct_as_int(args[0]);
+        if !ct_check_ast_handle(h, line, name) { return CtVal::Str(""); }
+        return CtVal::Str(ast_nodes[h].text_val);
     }
     if name == "Ast::int_val" and args.length() >= 1 {
-        return CtVal::Int(ast_nodes[ct_as_int(args[0])].int_val);
+        h := ct_as_int(args[0]);
+        if !ct_check_ast_handle(h, line, name) { return CtVal::Int(0); }
+        return CtVal::Int(ast_nodes[h].int_val);
     }
     if name == "Ast::child_count" and args.length() >= 1 {
-        return CtVal::Int(ast_nodes[ct_as_int(args[0])].children.length());
+        h := ct_as_int(args[0]);
+        if !ct_check_ast_handle(h, line, name) { return CtVal::Int(0); }
+        return CtVal::Int(ast_nodes[h].children.length());
     }
     if name == "Ast::child" and args.length() >= 2 {
-        return CtVal::Ast(ast_nodes[ct_as_int(args[0])].children[ct_as_int(args[1])]);
+        h := ct_as_int(args[0]);
+        if !ct_check_ast_handle(h, line, name) { return CtVal::Ast(-1); }
+        cidx := ct_as_int(args[1]);
+        if cidx < 0 or cidx >= ast_nodes[h].children.length() {
+            ct_error(line, "Ast::child: child index " + String::from_int(cidx) + " out of bounds");
+            return CtVal::Ast(-1);
+        }
+        return CtVal::Ast(ast_nodes[h].children[cidx]);
     }
     if name == "Ast::lhs" and args.length() >= 1 {
-        return CtVal::Ast(ast_nodes[ct_as_int(args[0])].a);
+        h := ct_as_int(args[0]);
+        if !ct_check_ast_handle(h, line, name) { return CtVal::Ast(-1); }
+        return CtVal::Ast(ast_nodes[h].a);
     }
     if name == "Ast::assign" and args.length() >= 2 {
         nd := new_node(NK_ASSIGN, line);
@@ -724,10 +760,14 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
         return CtVal::Ast(nd);
     }
     if name == "Ast::op" and args.length() >= 1 {
-        return CtVal::Int(ast_nodes[ct_as_int(args[0])].op);
+        h := ct_as_int(args[0]);
+        if !ct_check_ast_handle(h, line, name) { return CtVal::Int(0); }
+        return CtVal::Int(ast_nodes[h].op);
     }
     if name == "Ast::rhs" and args.length() >= 1 {
-        return CtVal::Ast(ast_nodes[ct_as_int(args[0])].b);
+        h := ct_as_int(args[0]);
+        if !ct_check_ast_handle(h, line, name) { return CtVal::Ast(-1); }
+        return CtVal::Ast(ast_nodes[h].b);
     }
     if name == "Ast::member" and args.length() >= 2 {
         nd := new_node(NK_MEMBER, line);
@@ -926,7 +966,7 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
     if nid < 0 { return CtVal::Void; }
     node := ast_nodes[nid];
     k := node.kind;
-    if k == NK_INT { return CtVal::Int(node.int_val); }
+    if k == NK_INT or k == NK_CHAR or k == NK_BYTE { return CtVal::Int(node.int_val); }
     if k == NK_FLOAT { return CtVal::Double(Double::parse(node.text_val) catch 0.0); }
     if k == NK_BOOL { return CtVal::Bool(node.int_val != 0 or node.flag); }
     if k == NK_STRING { return CtVal::Str(node.text_val); }
@@ -1035,26 +1075,50 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
                 }
                 return CtVal::Double(ct_as_double(lv) / rd);
             }
+            l := ct_as_int(lv);
             r := ct_as_int(rv);
             if r == 0 {
                 ct_error_node(nid, "division by zero in compile-time expression");
                 return CtVal::Int(0);
             }
-            return CtVal::Int(ct_as_int(lv) / r);
+            if l == -9223372036854775807 - 1 and r == -1 {
+                ct_error_node(nid, "signed integer overflow in compile-time division");
+                return CtVal::Int(0);
+            }
+            return CtVal::Int(l / r);
         }
         if node.op == OP_MOD {
+            l := ct_as_int(lv);
             r := ct_as_int(rv);
             if r == 0 {
                 ct_error_node(nid, "modulo by zero in compile-time expression");
                 return CtVal::Int(0);
             }
-            return CtVal::Int(ct_as_int(lv) % r);
+            if l == -9223372036854775807 - 1 and r == -1 {
+                ct_error_node(nid, "signed integer overflow in compile-time modulo");
+                return CtVal::Int(0);
+            }
+            return CtVal::Int(l % r);
         }
         if node.op == OP_BIT_AND { return CtVal::Int(ct_as_int(lv) & ct_as_int(rv)); }
         if node.op == OP_BIT_OR { return CtVal::Int(ct_as_int(lv) | ct_as_int(rv)); }
         if node.op == OP_BIT_XOR { return CtVal::Int(ct_as_int(lv) ^ ct_as_int(rv)); }
-        if node.op == OP_SHL { return CtVal::Int(ct_as_int(lv) << ct_as_int(rv)); }
-        if node.op == OP_SHR { return CtVal::Int(ct_as_int(lv) >> ct_as_int(rv)); }
+        if node.op == OP_SHL {
+            sh := ct_as_int(rv);
+            if sh < 0 or sh >= 64 {
+                ct_error_node(nid, "shift count out of range in compile-time expression (must be 0..63)");
+                return CtVal::Int(0);
+            }
+            return CtVal::Int(ct_as_int(lv) << sh);
+        }
+        if node.op == OP_SHR {
+            sh := ct_as_int(rv);
+            if sh < 0 or sh >= 64 {
+                ct_error_node(nid, "shift count out of range in compile-time expression (must be 0..63)");
+                return CtVal::Int(0);
+            }
+            return CtVal::Int(ct_as_int(lv) >> sh);
+        }
         if node.op == OP_EQ or node.op == OP_NEQ {
             if ct_had_error { return CtVal::Bool(false); }
             lk := ct_val_kind_name(lv);
@@ -1214,14 +1278,40 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
                         if rd == 0.0 { ct_error_node(nid, "division by zero in compile-time expression"); rv = CtVal::Double(0.0); }
                         else { rv = CtVal::Double(ct_as_double(cur) / rd); }
                     } else {
+                        li := ct_as_int(cur);
                         ri := ct_as_int(rv);
                         if ri == 0 { ct_error_node(nid, "division by zero in compile-time expression"); rv = CtVal::Int(0); }
-                        else { rv = CtVal::Int(ct_as_int(cur) / ri); }
+                        else if li == -9223372036854775807 - 1 and ri == -1 { ct_error_node(nid, "signed integer overflow in compile-time division"); rv = CtVal::Int(0); }
+                        else { rv = CtVal::Int(li / ri); }
                     }
                 } else if node.op == OP_MOD {
+                    li := ct_as_int(cur);
                     ri := ct_as_int(rv);
                     if ri == 0 { ct_error_node(nid, "modulo by zero in compile-time expression"); rv = CtVal::Int(0); }
-                    else { rv = CtVal::Int(ct_as_int(cur) % ri); }
+                    else if li == -9223372036854775807 - 1 and ri == -1 { ct_error_node(nid, "signed integer overflow in compile-time modulo"); rv = CtVal::Int(0); }
+                    else { rv = CtVal::Int(li % ri); }
+                } else if node.op == OP_BIT_AND {
+                    rv = CtVal::Int(ct_as_int(cur) & ct_as_int(rv));
+                } else if node.op == OP_BIT_OR {
+                    rv = CtVal::Int(ct_as_int(cur) | ct_as_int(rv));
+                } else if node.op == OP_BIT_XOR {
+                    rv = CtVal::Int(ct_as_int(cur) ^ ct_as_int(rv));
+                } else if node.op == OP_SHL {
+                    sh := ct_as_int(rv);
+                    if sh < 0 or sh >= 64 {
+                        ct_error_node(nid, "shift count out of range in compile-time expression (must be 0..63)");
+                        rv = CtVal::Int(0);
+                    } else {
+                        rv = CtVal::Int(ct_as_int(cur) << sh);
+                    }
+                } else if node.op == OP_SHR {
+                    sh := ct_as_int(rv);
+                    if sh < 0 or sh >= 64 {
+                        ct_error_node(nid, "shift count out of range in compile-time expression (must be 0..63)");
+                        rv = CtVal::Int(0);
+                    } else {
+                        rv = CtVal::Int(ct_as_int(cur) >> sh);
+                    }
                 }
             }
             ct_set(env, lhs.parts[0], rv);
@@ -1420,11 +1510,13 @@ fn ct_exec_stmt(nid: Int, env: CtEnv) {
     }
     if k == NK_FOR_EACH {
         ct_push(env);
+        iters := 0;
         if node.b >= 0 {
             lo := ct_as_int(ct_eval_expr(node.a, env));
             hi := ct_as_int(ct_eval_expr(node.b, env));
             i := lo;
-            while i < hi {
+            while i < hi and iters < 100000 and !ct_had_error {
+                iters = iters + 1;
                 if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(i - lo)); }
                 ct_def(env, node.text_val, CtVal::Int(i));
                 ct_exec_stmt(node.c, env);
@@ -1432,28 +1524,40 @@ fn ct_exec_stmt(nid: Int, env: CtEnv) {
                 env.continued = false;
                 i = i + 1;
             }
+            if iters >= 100000 and !ct_had_error {
+                ct_error_node(nid, "compile-time loop exceeded 100000 iterations");
+            }
         } else {
             it := ct_eval_expr(node.a, env);
             match it {
                 List(xs) => {
                     for idx, x in xs {
+                        if iters >= 100000 or ct_had_error { break; }
+                        iters = iters + 1;
                         if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(idx)); }
                         ct_def(env, node.text_val, x);
                         ct_exec_stmt(node.c, env);
                         if env.returned or env.broke { env.broke = false; break; }
                         env.continued = false;
                     }
+                    if iters >= 100000 and !ct_had_error {
+                        ct_error_node(nid, "compile-time loop exceeded 100000 iterations");
+                    }
                 },
                 Str(s) => {
                     slen := String::length(s);
                     idx := 0;
-                    while idx < slen {
+                    while idx < slen and iters < 100000 and !ct_had_error {
+                        iters = iters + 1;
                         if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(idx)); }
                         ct_def(env, node.text_val, CtVal::Str(s[idx]));
                         ct_exec_stmt(node.c, env);
                         if env.returned or env.broke { env.broke = false; break; }
                         env.continued = false;
                         idx = idx + 1;
+                    }
+                    if iters >= 100000 and !ct_had_error {
+                        ct_error_node(nid, "compile-time loop exceeded 100000 iterations");
                     }
                 },
                 _ => {},
@@ -1477,16 +1581,22 @@ fn ct_exec_stmt(nid: Int, env: CtEnv) {
 }
 
 fn ct_exec_fn(fn_nid: Int, args: [CtVal], call_nid: Int) CtVal {
+    if ct_call_depth >= 128 {
+        ct_error_node_help(call_nid, "compile-time macro recursion depth exceeded (max 128)", "recursion limit reached", "check for unbounded recursion in `macro fn`");
+        return CtVal::Void;
+    }
     fn_node := ast_nodes[fn_nid];
     if args.length() != fn_node.field_names.length() {
         ct_error_node_help(call_nid, "macro `" + fn_node.text_val + "` expects " + String::from_int(fn_node.field_names.length()) + " argument(s), got " + String::from_int(args.length()), "wrong macro argument count", "");
         return CtVal::Void;
     }
+    ct_call_depth = ct_call_depth + 1;
     env := ct_env_new();
     for i, pname in fn_node.field_names {
         ct_def(env, pname, args[i]);
     }
     ct_exec_stmt(fn_node.b, env);
+    ct_call_depth = ct_call_depth - 1;
     return env.ret_val;
 }
 
@@ -1494,6 +1604,10 @@ fn ct_expand_directive(nid: Int) Int {
     node := ast_nodes[nid];
     dname := node.text_val;
     line := node.line;
+    if ct_call_depth >= 128 {
+        ct_error_node_help(nid, "compile-time macro recursion depth exceeded (max 128)", "recursion limit reached", "check for unbounded recursion in `macro fn`");
+        return new_node(NK_NULL, line);
+    }
 
     if dname == "file" {
         nd := new_node(NK_STRING, line);
@@ -1590,6 +1704,10 @@ fn ct_expand_directive(nid: Int) Int {
             ct_error_node_help(nid, "#embed_bytes: file not found `" + pval + "`", "file not found", "check the path relative to the current source file");
             return nd;
         }
+        if Os::is_dir(resolved) {
+            ct_error_node_help(nid, "#embed_bytes: `" + pval + "` is a directory", "expected a file, found directory", "pass a path to a regular file");
+            return nd;
+        }
         bytes := Fs::read_bytes(resolved) catch err {
             ct_error_node(nid, "#embed_bytes: could not read '" + pval + "' (" + err.message() + ").");
             return nd;
@@ -1621,6 +1739,10 @@ fn ct_expand_directive(nid: Int) Int {
         resolved := ct_resolve_path(pval);
         if !Fs::exists(resolved) {
             ct_error_node_help(nid, "#embed: file not found `" + pval + "`", "file not found", "check the path relative to the current source file");
+            return new_node(NK_STRING, line);
+        }
+        if Os::is_dir(resolved) {
+            ct_error_node_help(nid, "#embed: `" + pval + "` is a directory", "expected a file, found directory", "pass a path to a regular file");
             return new_node(NK_STRING, line);
         }
         content := Fs::read_file(resolved) catch err {
@@ -1678,6 +1800,10 @@ fn ct_expand_directive(nid: Int) Int {
             return expanded;
         }
     }
-    ct_error_node_help(nid, "unknown macro or directive `#" + dname + "`", "unknown macro", "");
+    if ct_in_top_level_if {
+        ct_error_node_help(nid, "unknown macro or directive `#" + dname + "`", "unknown macro", "top-level `#if` is evaluated before `macro fn` and type declarations in the same file; use built-in directives like `#os`, `#arch`, or `#is_debug`");
+    } else {
+        ct_error_node_help(nid, "unknown macro or directive `#" + dname + "`", "unknown macro", "");
+    }
     return new_node(NK_NULL, line);
 }

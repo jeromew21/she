@@ -1,0 +1,4 @@
+fn main() {
+    s := #embed(".");
+    println(s);
+}

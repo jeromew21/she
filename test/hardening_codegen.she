@@ -1,0 +1,66 @@
+import "std/map.she";
+
+Vec2 :: cstruct {
+    x: f32,
+    y: f32,
+}
+
+MyF32 :: distinct f32;
+
+PairF :: cstruct {
+    a: MyF32,
+    b: MyF32,
+}
+
+fn main() {
+    // 1. Char <-> u64/i8/i16 as casts
+    c := 'A';
+    cu64 := c as u64;
+    ci8 := c as i8;
+    ci16 := c as i16;
+    println(cu64);
+    println(ci8);
+    println(ci16);
+    println((cu64 as Char) == 'A');
+    println((ci8 as Char) == 'A');
+    println((ci16 as Char) == 'A');
+
+    // 2. Mixed-width unsigned comparisons
+    u: u64 = 18446744073709551615;
+    b8: u8 = 1 as u8;
+    println(u > b8);
+    println(b8 < u);
+
+    // 3. u64 -> float uitofp
+    f: Double = 1.0;
+    println(u > f);
+    sum := u + f;
+    println(sum > 1000000.0);
+
+    // 4. ?cstruct equality
+    o1: ?Vec2 = Vec2 { .x = 1.0 as f32, .y = 2.0 as f32 };
+    o2: ?Vec2 = Vec2 { .x = 1.0 as f32, .y = 2.0 as f32 };
+    o3: ?Vec2 = Vec2 { .x = 3.0 as f32, .y = 2.0 as f32 };
+    println(o1 == o2);
+    println(o1 == o3);
+
+    // 5. u64 printing
+    println(u);
+
+    // 6. distinct inside cstruct
+    pf: PairF = { .a = 1.5 as f32 as MyF32, .b = 2.5 as f32 as MyF32 };
+    println((pf.a as f32) + (pf.b as f32));
+
+    // 7. Map with u64, u8, f32 keys
+    m64 := Map::new[u64, String]();
+    m64.set(u, "max");
+    println(m64.get(u) ?? "none");
+
+    m8 := Map::new[u8, String]();
+    m8.set(200 as u8, "two_hundred");
+    println(m8.get(200 as u8) ?? "none");
+
+    mf := Map::new[f32, String]();
+    mf.set(3.5 as f32, "three_half");
+    println(mf.get(3.5 as f32) ?? "none");
+}

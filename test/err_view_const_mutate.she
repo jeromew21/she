@@ -1,0 +1,6 @@
+fn main() {
+    xs: [Int] = [1, 2, 3];
+    cs: [Int const] = xs;
+    s := cs.view(0, 2);
+    s[0] = 99;
+}

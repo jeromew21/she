@@ -53,6 +53,7 @@ SheString *she_str_from_charcode(int64_t code);
 
 /* String formatting */
 SheString *she_int_to_str(int64_t v);
+SheString *she_uint_to_str(uint64_t v);
 SheString *she_double_to_str(double v);
 int64_t she_fmt_double(char *buf, int64_t sz, const char *fmt, double val);
 SheString *she_bool_to_str(int8_t v);

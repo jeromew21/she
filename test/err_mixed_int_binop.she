@@ -1,0 +1,6 @@
+fn main() {
+    d: u64 = 10 as u64;
+    e: Int = 5;
+    f := d + e;
+    println(f);
+}

@@ -1,0 +1,11 @@
+A :: cstruct {
+    b: B,
+}
+
+B :: cstruct {
+    a: A,
+}
+
+fn main() {
+    println(#size_of(A));
+}

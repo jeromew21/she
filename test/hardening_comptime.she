@@ -1,0 +1,32 @@
+#if #os() != "" {
+    fn platform_ok() Int {
+        return 42;
+    }
+}
+
+#assert('a' == 'a');
+#assert('a' != 'b');
+#assert(b'a' == b'a');
+#assert(b'a' != b'b');
+
+macro fn bit_ops() Int {
+    x := 1;
+    x <<= 4;
+    x |= 3;
+    x &= 21;
+    x ^= 6;
+    x >>= 1;
+    return x;
+}
+
+macro fn mk_if_no_else(c: Expr, t: Expr) Ast {
+    return Ast::if_stmt(c, t, null);
+}
+
+fn main() {
+    println(platform_ok());
+    println(#bit_ops());
+    y := 1;
+    #mk_if_no_else(true, y = 99);
+    println(y);
+}

@@ -1,0 +1,8 @@
+macro fn inf(n: Int) Int {
+    return inf(n + 1);
+}
+
+fn main() {
+    x := #inf(0);
+    println(x);
+}

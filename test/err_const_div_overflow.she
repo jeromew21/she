@@ -1,0 +1,8 @@
+macro fn div_ovf() Int {
+    a := -9223372036854775807 - 1;
+    return a / -1;
+}
+
+fn main() {
+    println(#div_ovf());
+}

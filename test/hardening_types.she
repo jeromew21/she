@@ -1,0 +1,63 @@
+fn id[T](x: T) T {
+    return x;
+}
+
+fn add1(x: Int) Int {
+    return x + 1;
+}
+
+fn greet(s: String) String {
+    return "hi " + s;
+}
+
+fn unwrap_or[T, E](r: T ! E, fb: T) T {
+    return r catch e { return fb; };
+}
+
+fn mk_ok() Int ! String {
+    return 77;
+}
+
+fn mk_err() Int ! String {
+    return "boom";
+}
+
+CloneOpt :: interface {
+    fn clone_opt(self) ?Self;
+}
+
+Item :: struct {
+    val: Int,
+}
+
+fn Item::clone_opt(self: Item) ?Item {
+    return Item { .val = self.val };
+}
+
+fn use_clone[T: CloneOpt](x: T) ?T {
+    return x.clone_opt();
+}
+
+fn main() {
+    f1 := id(add1);
+    f2 := id(greet);
+    println(f1(10));
+    println(f2("she"));
+
+    xs: [Int] = [1, 2, 3];
+    cs: [Int const] = xs;
+    a := id(cs);
+    b := id(xs);
+    b[0] = 55;
+    println(a[0]);
+    println(b[0]);
+
+    println(unwrap_or(mk_ok(), 0));
+    println(unwrap_or(mk_err(), 99));
+
+    it := Item { .val = 123 };
+    c := use_clone(it);
+    if v := c {
+        println(v.val);
+    }
+}

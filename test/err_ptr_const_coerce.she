@@ -1,0 +1,7 @@
+@[unsafe]
+fn f(p: Ptr[Int const]) {
+    p2: Ptr[Int] = p;
+    println(p2.is_null());
+}
+
+fn main() {}

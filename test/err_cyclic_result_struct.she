@@ -1,0 +1,7 @@
+A :: struct {
+    r: A ! Int,
+}
+
+fn main() {
+    println(#size_of(A));
+}

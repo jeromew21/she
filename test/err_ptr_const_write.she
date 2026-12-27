@@ -1,0 +1,6 @@
+@[unsafe]
+fn f(p: Ptr[Int const]) {
+    p.write(99);
+}
+
+fn main() {}

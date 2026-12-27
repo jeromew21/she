@@ -1,0 +1,5 @@
+A :: distinct ?A;
+
+fn main() {
+    println(#size_of(A));
+}

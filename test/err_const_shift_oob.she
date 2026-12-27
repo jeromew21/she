@@ -1,0 +1,7 @@
+macro fn bad_shl() Int {
+    return 1 << 64;
+}
+
+fn main() {
+    println(#bad_shl());
+}

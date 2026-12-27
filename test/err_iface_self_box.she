@@ -1,0 +1,13 @@
+Box[T] :: struct {
+    val: T,
+}
+
+Wrap :: interface {
+    fn wrap(self) Box[Self];
+}
+
+fn take_w(w: Wrap) {
+    _ = w;
+}
+
+fn main() {}

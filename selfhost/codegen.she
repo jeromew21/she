@@ -842,9 +842,35 @@ fn emit_to_str(val: String, tid: Int) String {
         emit("  " + r + " = call ptr @she_int_to_str(i64 " + val + ")");
         return r;
     }
+    if tid == TY_U64 {
+        r := next_tmp();
+        emit("  " + r + " = call ptr @she_uint_to_str(i64 " + val + ")");
+        return r;
+    }
+    if tid == TY_I8 or tid == TY_I16 or tid == TY_I32 {
+        e := next_tmp();
+        r := next_tmp();
+        emit("  " + e + " = sext " + ll_type(tid) + " " + val + " to i64");
+        emit("  " + r + " = call ptr @she_int_to_str(i64 " + e + ")");
+        return r;
+    }
+    if tid == TY_U8 or tid == TY_U16 or tid == TY_U32 {
+        e := next_tmp();
+        r := next_tmp();
+        emit("  " + e + " = zext " + ll_type(tid) + " " + val + " to i64");
+        emit("  " + r + " = call ptr @she_int_to_str(i64 " + e + ")");
+        return r;
+    }
     if tid == TY_DOUBLE {
         r := next_tmp();
         emit("  " + r + " = call ptr @she_double_to_str(double " + val + ")");
+        return r;
+    }
+    if tid == TY_F32 {
+        e := next_tmp();
+        r := next_tmp();
+        emit("  " + e + " = fpext float " + val + " to double");
+        emit("  " + r + " = call ptr @she_double_to_str(double " + e + ")");
         return r;
     }
     if tid == TY_CHAR {
@@ -917,9 +943,13 @@ fn ensure_dbg_str_fn(tid: Int) String {
 
     if tk == TKIND_VOID {
         emit("  ret ptr " + intern_str_lit("void"));
-    } else if tk == TKIND_INT or tk == TKIND_U64 {
+    } else if tk == TKIND_INT {
         r := next_tmp();
         emit("  " + r + " = call ptr @she_int_to_str(i64 %val)");
+        emit("  ret ptr " + r);
+    } else if tk == TKIND_U64 {
+        r := next_tmp();
+        emit("  " + r + " = call ptr @she_uint_to_str(i64 %val)");
         emit("  ret ptr " + r);
     } else if tk == TKIND_I8 or tk == TKIND_I16 or tk == TKIND_I32 {
         e := next_tmp();
@@ -2036,6 +2066,21 @@ fn emit_eq_inner(lv: String, rv: String, tid: Int) String {
         return r;
     }
     if k == TKIND_STRUCT {
+        st := structs[t.ref_id];
+        if st.is_cstruct {
+            acc := "true";
+            for i, ft in st.field_types {
+                v1 := next_tmp();
+                v2 := next_tmp();
+                emit("  " + v1 + " = extractvalue " + ll_type(tid) + " " + lv + ", " + String::from_int(i));
+                emit("  " + v2 + " = extractvalue " + ll_type(tid) + " " + rv + ", " + String::from_int(i));
+                sub := emit_eq(v1, v2, ft);
+                nxt := next_tmp();
+                emit("  " + nxt + " = and i1 " + acc + ", " + sub);
+                acc = nxt;
+            }
+            return acc;
+        }
         same_ptr := next_tmp();
         emit("  " + same_ptr + " = icmp eq ptr " + lv + ", " + rv);
         res_slot := next_tmp();
@@ -2055,7 +2100,6 @@ fn emit_eq_inner(lv: String, rv: String, tid: Int) String {
         emit("  " + both_nn + " = and i1 " + l_nn + ", " + r_nn);
         emit("  br i1 " + both_nn + ", label %" + flds_l + ", label %" + ne_l);
         emit_label(flds_l);
-        st := structs[t.ref_id];
         st_ll := "%struct." + sanitize_ir(st.name);
         acc := "true";
         for i, ft in st.field_types {
@@ -2195,10 +2239,28 @@ fn emit_hash_val_inner(val: String, tid: Int) String {
         emit("  " + r + " = call i64 @she_hash_str(ptr " + val + ")");
         return r;
     }
-    if tid == TY_INT {
+    if tid == TY_INT or tid == TY_U64 {
         m := next_tmp();
         r := next_tmp();
         emit("  " + m + " = mul i64 " + val + ", 2654435761");
+        emit("  " + r + " = and i64 " + m + ", 9223372036854775807");
+        return r;
+    }
+    if tid == TY_U8 or tid == TY_U16 or tid == TY_U32 {
+        z := next_tmp();
+        m := next_tmp();
+        r := next_tmp();
+        emit("  " + z + " = zext " + ll_type(tid) + " " + val + " to i64");
+        emit("  " + m + " = mul i64 " + z + ", 2654435761");
+        emit("  " + r + " = and i64 " + m + ", 9223372036854775807");
+        return r;
+    }
+    if tid == TY_I8 or tid == TY_I16 or tid == TY_I32 {
+        s := next_tmp();
+        m := next_tmp();
+        r := next_tmp();
+        emit("  " + s + " = sext " + ll_type(tid) + " " + val + " to i64");
+        emit("  " + m + " = mul i64 " + s + ", 2654435761");
         emit("  " + r + " = and i64 " + m + ", 9223372036854775807");
         return r;
     }
@@ -2219,6 +2281,19 @@ fn emit_hash_val_inner(val: String, tid: Int) String {
         emit("  " + norm + " = fadd double " + val + ", 0.0");
         emit("  " + b + " = bitcast double " + norm + " to i64");
         emit("  " + m + " = mul i64 " + b + ", 2654435761");
+        emit("  " + r + " = and i64 " + m + ", 9223372036854775807");
+        return r;
+    }
+    if tid == TY_F32 {
+        norm := next_tmp();
+        b := next_tmp();
+        z := next_tmp();
+        m := next_tmp();
+        r := next_tmp();
+        emit("  " + norm + " = fadd float " + val + ", 0.0");
+        emit("  " + b + " = bitcast float " + norm + " to i32");
+        emit("  " + z + " = zext i32 " + b + " to i64");
+        emit("  " + m + " = mul i64 " + z + ", 2654435761");
         emit("  " + r + " = and i64 " + m + ", 9223372036854775807");
         return r;
     }
@@ -2650,11 +2725,11 @@ fn emit_expr(nid: Int) String {
         }
         if src_ty == TY_CHAR and is_int_like_ty(ty) {
             t := next_tmp();
-            if ty == TY_INT {
+            if ty == TY_INT or ty == TY_U64 {
                 emit("  " + t + " = zext i32 " + v + " to i64");
                 return t;
             }
-            if ty == TY_U8 or ty == TY_U16 {
+            if ty == TY_U8 or ty == TY_U16 or ty == TY_I8 or ty == TY_I16 {
                 emit("  " + t + " = trunc i32 " + v + " to " + dst_ll);
                 return t;
             }
@@ -2662,12 +2737,16 @@ fn emit_expr(nid: Int) String {
         }
         if is_int_like_ty(src_ty) and ty == TY_CHAR {
             t := next_tmp();
-            if src_ty == TY_INT {
+            if src_ty == TY_INT or src_ty == TY_U64 {
                 emit("  " + t + " = trunc i64 " + v + " to i32");
                 return t;
             }
             if src_ty == TY_U8 or src_ty == TY_U16 {
                 emit("  " + t + " = zext " + src_ll + " " + v + " to i32");
+                return t;
+            }
+            if src_ty == TY_I8 or src_ty == TY_I16 {
+                emit("  " + t + " = sext " + src_ll + " " + v + " to i32");
                 return t;
             }
             return v;
@@ -2982,17 +3061,29 @@ fn emit_expr(nid: Int) String {
             if is_flt {
                 flt_ll := ll_type(eff_ty);
                 if is_int_k(types[eff_lty].kind) {
-                    lv = coerce_val(lv, eff_lty, TY_INT);
+                    is_ul := (eff_lty == TY_U8 or eff_lty == TY_U16 or eff_lty == TY_U32 or eff_lty == TY_U64);
                     conv := next_tmp();
-                    emit("  " + conv + " = sitofp i64 " + lv + " to " + flt_ll);
+                    if is_ul {
+                        lv = coerce_val(lv, eff_lty, TY_U64);
+                        emit("  " + conv + " = uitofp i64 " + lv + " to " + flt_ll);
+                    } else {
+                        lv = coerce_val(lv, eff_lty, TY_INT);
+                        emit("  " + conv + " = sitofp i64 " + lv + " to " + flt_ll);
+                    }
                     lv = conv;
                 } else {
                     lv = coerce_val(lv, eff_lty, eff_ty);
                 }
                 if is_int_k(types[eff_rty].kind) {
-                    rv = coerce_val(rv, eff_rty, TY_INT);
+                    is_ur := (eff_rty == TY_U8 or eff_rty == TY_U16 or eff_rty == TY_U32 or eff_rty == TY_U64);
                     conv := next_tmp();
-                    emit("  " + conv + " = sitofp i64 " + rv + " to " + flt_ll);
+                    if is_ur {
+                        rv = coerce_val(rv, eff_rty, TY_U64);
+                        emit("  " + conv + " = uitofp i64 " + rv + " to " + flt_ll);
+                    } else {
+                        rv = coerce_val(rv, eff_rty, TY_INT);
+                        emit("  " + conv + " = sitofp i64 " + rv + " to " + flt_ll);
+                    }
                     rv = conv;
                 } else {
                     rv = coerce_val(rv, eff_rty, eff_ty);
@@ -3091,17 +3182,29 @@ fn emit_expr(nid: Int) String {
             if eff_lty_c != TY_DOUBLE and eff_rty_c != TY_DOUBLE { flt_ty = TY_F32; }
             flt_ll := ll_type(flt_ty);
             if is_int_k(types[eff_lty_c].kind) {
-                lv = coerce_val(lv, eff_lty_c, TY_INT);
+                is_ul := (eff_lty_c == TY_U8 or eff_lty_c == TY_U16 or eff_lty_c == TY_U32 or eff_lty_c == TY_U64);
                 conv := next_tmp();
-                emit("  " + conv + " = sitofp i64 " + lv + " to " + flt_ll);
+                if is_ul {
+                    lv = coerce_val(lv, eff_lty_c, TY_U64);
+                    emit("  " + conv + " = uitofp i64 " + lv + " to " + flt_ll);
+                } else {
+                    lv = coerce_val(lv, eff_lty_c, TY_INT);
+                    emit("  " + conv + " = sitofp i64 " + lv + " to " + flt_ll);
+                }
                 lv = conv;
             } else {
                 lv = coerce_val(lv, eff_lty_c, flt_ty);
             }
             if is_int_k(types[eff_rty_c].kind) {
-                rv = coerce_val(rv, eff_rty_c, TY_INT);
+                is_ur := (eff_rty_c == TY_U8 or eff_rty_c == TY_U16 or eff_rty_c == TY_U32 or eff_rty_c == TY_U64);
                 conv := next_tmp();
-                emit("  " + conv + " = sitofp i64 " + rv + " to " + flt_ll);
+                if is_ur {
+                    rv = coerce_val(rv, eff_rty_c, TY_U64);
+                    emit("  " + conv + " = uitofp i64 " + rv + " to " + flt_ll);
+                } else {
+                    rv = coerce_val(rv, eff_rty_c, TY_INT);
+                    emit("  " + conv + " = sitofp i64 " + rv + " to " + flt_ll);
+                }
                 rv = conv;
             } else {
                 rv = coerce_val(rv, eff_rty_c, flt_ty);
@@ -3117,12 +3220,18 @@ fn emit_expr(nid: Int) String {
             if node.op == OP_GT { pred = "ugt"; }
             if node.op == OP_GEQ { pred = "uge"; }
             emit("  " + r + " = icmp " + pred + " i32 " + lv + ", " + rv);
-        } else if (eff_lty_c == TY_U8 or eff_lty_c == TY_U16 or eff_lty_c == TY_U32 or eff_lty_c == TY_U64) and eff_lty_c == eff_rty_c {
+        } else if (eff_lty_c == TY_U8 or eff_lty_c == TY_U16 or eff_lty_c == TY_U32 or eff_lty_c == TY_U64) and (eff_rty_c == TY_U8 or eff_rty_c == TY_U16 or eff_rty_c == TY_U32 or eff_rty_c == TY_U64) {
             pred := "ult";
             if node.op == OP_LEQ { pred = "ule"; }
             if node.op == OP_GT { pred = "ugt"; }
             if node.op == OP_GEQ { pred = "uge"; }
-            emit("  " + r + " = icmp " + pred + " " + ll_type(eff_lty_c) + " " + lv + ", " + rv);
+            if eff_lty_c == eff_rty_c {
+                emit("  " + r + " = icmp " + pred + " " + ll_type(eff_lty_c) + " " + lv + ", " + rv);
+            } else {
+                lv = coerce_val(lv, eff_lty_c, TY_U64);
+                rv = coerce_val(rv, eff_rty_c, TY_U64);
+                emit("  " + r + " = icmp " + pred + " i64 " + lv + ", " + rv);
+            }
         } else if (eff_lty_c == TY_I8 or eff_lty_c == TY_I16 or eff_lty_c == TY_I32) and eff_lty_c == eff_rty_c {
             pred := "slt";
             if node.op == OP_LEQ { pred = "sle"; }
@@ -4208,7 +4317,12 @@ fn ensure_json_write_fn(tid: Int, opt_in_only: Bool) String {
             emit("  " + s + " = call ptr @she_int_to_str(i64 " + e + ")");
             emit_json_append_str("%parts", s);
             emit("  ret void");
-        } else if tk == TKIND_U8 or tk == TKIND_U16 or tk == TKIND_U32 or tk == TKIND_U64 {
+        } else if tk == TKIND_U64 {
+            s := next_tmp();
+            emit("  " + s + " = call ptr @she_uint_to_str(i64 %val)");
+            emit_json_append_str("%parts", s);
+            emit("  ret void");
+        } else if tk == TKIND_U8 or tk == TKIND_U16 or tk == TKIND_U32 {
             e := next_tmp();
             s := next_tmp();
             emit("  " + e + " = zext " + lt + " %val to i64");
@@ -5086,17 +5200,18 @@ fn emit_reflect_call(nid: Int, nm: String) String {
 }
 
 fn cstruct_collect_fields(tid: Int, out_sz: [Int], out_align: [Int], out_kinds: [Int]) {
-    if is_cstruct_ty(tid) {
-        st := structs[types[tid].ref_id];
+    utid := cg_unwrap_distinct(tid);
+    if is_cstruct_ty(utid) {
+        st := structs[types[utid].ref_id];
         for ft in st.field_types {
             cstruct_collect_fields(ft, out_sz, out_align, out_kinds);
         }
         return;
     }
-    k := types[tid].kind;
+    k := types[utid].kind;
     if k == TKIND_ARRAY {
-        for _ in 0..types[tid].ref_id {
-            cstruct_collect_fields(types[tid].elem_ty, out_sz, out_align, out_kinds);
+        for _ in 0..types[utid].ref_id {
+            cstruct_collect_fields(types[utid].elem_ty, out_sz, out_align, out_kinds);
         }
         return;
     }
@@ -7814,6 +7929,7 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare void @she_print_char(i32)",
         "declare i32 @she_str_char_at(ptr, i64)",
         "declare ptr @she_int_to_str(i64)",
+        "declare ptr @she_uint_to_str(i64)",
         "declare ptr @she_double_to_str(double)",
         "declare ptr @she_bool_to_str(i8)",
         "declare ptr @she_str_debug_quote(ptr)",

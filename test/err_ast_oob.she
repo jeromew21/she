@@ -1,0 +1,8 @@
+macro fn bad_ast() Int {
+    return Ast::kind(-1);
+}
+
+fn main() {
+    x := #bad_ast();
+    println(x);
+}

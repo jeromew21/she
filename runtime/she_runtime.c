@@ -2243,6 +2243,23 @@ SheString *she_int_to_str(int64_t n) {
     return she_str_from_cstr(buf + pos, (int64_t)(31 - pos));
 }
 
+SheString *she_uint_to_str(uint64_t n) {
+    if (!__atomic_load_n(&g_ascii_inited, __ATOMIC_ACQUIRE)) {
+        she_init_static_strings();
+    }
+    if (n < 1024ULL) {
+        return &g_small_int_strs[n];
+    }
+    char buf[32];
+    int pos = 31;
+    buf[pos] = '\0';
+    do {
+        buf[--pos] = (char)('0' + (n % 10ULL));
+        n /= 10ULL;
+    } while (n > 0ULL);
+    return she_str_from_cstr(buf + pos, (int64_t)(31 - pos));
+}
+
 SheString *she_double_to_str(double v) {
     char buf[64];
     int n = snprintf(buf, sizeof(buf), "%g", v);
