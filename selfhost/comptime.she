@@ -434,10 +434,14 @@ fn ct_ast_to_str_d(nid: Int, depth: Int) String {
         return "while " + ct_ast_to_str_d(n.a, depth + 1) + " " + ct_ast_to_str_d(n.b, depth + 1);
     }
     if k == NK_FOR_EACH {
-        if n.flag {
-            return "for " + n.text_val + " in " + ct_ast_to_str_d(n.a, depth + 1) + ".." + ct_ast_to_str_d(n.b, depth + 1) + " " + ct_ast_to_str_d(n.c, depth + 1);
+        rev_kw := "";
+        if n.flag2 { rev_kw = "rev "; }
+        if n.b >= 0 {
+            op_r := "..";
+            if n.flag { op_r = "..="; }
+            return "for " + rev_kw + n.text_val + " in " + ct_ast_to_str_d(n.a, depth + 1) + op_r + ct_ast_to_str_d(n.b, depth + 1) + " " + ct_ast_to_str_d(n.c, depth + 1);
         }
-        return "for " + n.text_val + " in " + ct_ast_to_str_d(n.a, depth + 1) + " " + ct_ast_to_str_d(n.c, depth + 1);
+        return "for " + rev_kw + n.text_val + " in " + ct_ast_to_str_d(n.a, depth + 1) + " " + ct_ast_to_str_d(n.c, depth + 1);
     }
     if k == NK_RETURN {
         if n.a >= 0 { return "return " + ct_ast_to_str_d(n.a, depth + 1); }
@@ -1626,16 +1630,29 @@ fn ct_exec_stmt(nid: Int, env: CtEnv) {
         if node.b >= 0 {
             lo := ct_as_int(ct_eval_expr(node.a, env));
             hi := ct_as_int(ct_eval_expr(node.b, env));
-            i := lo;
-            while i <= hi and iters < 100000 and !ct_had_error {
-                if !node.flag and i == hi { break; }
-                iters = iters + 1;
-                if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(i - lo)); }
-                ct_def(env, node.text_val, CtVal::Int(i));
-                ct_exec_stmt(node.c, env);
-                if env.returned or env.broke { env.broke = false; break; }
-                env.continued = false;
-                i = i + 1;
+            if node.flag2 {
+                i := if node.flag { hi } else { hi - 1 };
+                while i >= lo and iters < 100000 and !ct_had_error {
+                    iters = iters + 1;
+                    if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(i - lo)); }
+                    ct_def(env, node.text_val, CtVal::Int(i));
+                    ct_exec_stmt(node.c, env);
+                    if env.returned or env.broke { env.broke = false; break; }
+                    env.continued = false;
+                    i = i - 1;
+                }
+            } else {
+                i := lo;
+                while i <= hi and iters < 100000 and !ct_had_error {
+                    if !node.flag and i == hi { break; }
+                    iters = iters + 1;
+                    if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(i - lo)); }
+                    ct_def(env, node.text_val, CtVal::Int(i));
+                    ct_exec_stmt(node.c, env);
+                    if env.returned or env.broke { env.broke = false; break; }
+                    env.continued = false;
+                    i = i + 1;
+                }
             }
             if iters >= 100000 and !ct_had_error {
                 ct_error_node(nid, "compile-time loop exceeded 100000 iterations");
@@ -1644,14 +1661,27 @@ fn ct_exec_stmt(nid: Int, env: CtEnv) {
             it := ct_eval_expr(node.a, env);
             match it {
                 List(xs) => {
-                    for idx, x in xs {
-                        if iters >= 100000 or ct_had_error { break; }
-                        iters = iters + 1;
-                        if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(idx)); }
-                        ct_def(env, node.text_val, x);
-                        ct_exec_stmt(node.c, env);
-                        if env.returned or env.broke { env.broke = false; break; }
-                        env.continued = false;
+                    if node.flag2 {
+                        idx := xs.length() - 1;
+                        while idx >= 0 and iters < 100000 and !ct_had_error {
+                            iters = iters + 1;
+                            if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(idx)); }
+                            ct_def(env, node.text_val, xs[idx]);
+                            ct_exec_stmt(node.c, env);
+                            if env.returned or env.broke { env.broke = false; break; }
+                            env.continued = false;
+                            idx = idx - 1;
+                        }
+                    } else {
+                        for idx, x in xs {
+                            if iters >= 100000 or ct_had_error { break; }
+                            iters = iters + 1;
+                            if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(idx)); }
+                            ct_def(env, node.text_val, x);
+                            ct_exec_stmt(node.c, env);
+                            if env.returned or env.broke { env.broke = false; break; }
+                            env.continued = false;
+                        }
                     }
                     if iters >= 100000 and !ct_had_error {
                         ct_error_node(nid, "compile-time loop exceeded 100000 iterations");
@@ -1659,15 +1689,28 @@ fn ct_exec_stmt(nid: Int, env: CtEnv) {
                 },
                 Str(s) => {
                     slen := String::length(s);
-                    idx := 0;
-                    while idx < slen and iters < 100000 and !ct_had_error {
-                        iters = iters + 1;
-                        if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(idx)); }
-                        ct_def(env, node.text_val, CtVal::Str(s[idx]));
-                        ct_exec_stmt(node.c, env);
-                        if env.returned or env.broke { env.broke = false; break; }
-                        env.continued = false;
-                        idx = idx + 1;
+                    if node.flag2 {
+                        idx := slen - 1;
+                        while idx >= 0 and iters < 100000 and !ct_had_error {
+                            iters = iters + 1;
+                            if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(idx)); }
+                            ct_def(env, node.text_val, CtVal::Str(s[idx]));
+                            ct_exec_stmt(node.c, env);
+                            if env.returned or env.broke { env.broke = false; break; }
+                            env.continued = false;
+                            idx = idx - 1;
+                        }
+                    } else {
+                        idx := 0;
+                        while idx < slen and iters < 100000 and !ct_had_error {
+                            iters = iters + 1;
+                            if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(idx)); }
+                            ct_def(env, node.text_val, CtVal::Str(s[idx]));
+                            ct_exec_stmt(node.c, env);
+                            if env.returned or env.broke { env.broke = false; break; }
+                            env.continued = false;
+                            idx = idx + 1;
+                        }
                     }
                     if iters >= 100000 and !ct_had_error {
                         ct_error_node(nid, "compile-time loop exceeded 100000 iterations");

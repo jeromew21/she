@@ -1344,7 +1344,12 @@ fn parse_var_decl(name_tok: Tok) Int {
 
 fn parse_for_stmt() Int {
     t := p_expect(TK_FOR, "Expected 'for'.");
-    // Check range-based for: for x in ... or for i, x in ...
+    is_rev := false;
+    if p_check(TK_IDENT) and p_cur().lexeme == "rev" and p_peek(1).kind != TK_IN and p_peek(1).kind != TK_COMMA {
+        p_advance(); // rev
+        is_rev = true;
+    }
+    // Check range-based for: for [rev] x in ... or for [rev] i, x in ...
     if p_check(TK_IDENT) and p_peek(1).kind == TK_IN {
         vtok := p_advance();
         p_advance(); // in
@@ -1364,6 +1369,7 @@ fn parse_for_stmt() Int {
         ast_nodes[n].b = end_expr;
         ast_nodes[n].c = body;
         ast_nodes[n].flag = is_incl;
+        ast_nodes[n].flag2 = is_rev;
         return n;
     }
     if p_check(TK_IDENT) and p_peek(1).kind == TK_COMMA and p_peek(2).kind == TK_IDENT and p_peek(3).kind == TK_IN {
@@ -1388,10 +1394,11 @@ fn parse_for_stmt() Int {
         ast_nodes[n].b = end_expr;
         ast_nodes[n].c = body;
         ast_nodes[n].flag = is_incl;
+        ast_nodes[n].flag2 = is_rev;
         return n;
     }
 
-    p_error_help("expected `for <var> in <expr>` or `for <idx>, <var> in <expr>`", "use `for i in 0..n { ... }` or a `while` loop");
+    p_error_help("expected `for [rev] <var> in <expr>` or `for [rev] <idx>, <var> in <expr>`", "use `for i in 0..n { ... }` or `for rev i in 0..n { ... }`");
     p_synchronize();
     return new_node(NK_BLOCK, t.line);
 }

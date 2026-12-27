@@ -1,0 +1,8 @@
+import "std/map.she";
+
+fn main() {
+    m := Map{ "a": 1, "b": 2 };
+    for rev k in m {
+        println(k);
+    }
+}

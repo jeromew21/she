@@ -73,6 +73,14 @@ for idx, x in xs {
     println(idx, x);
 }
 
+// Reverse iteration (`for rev`) over ranges or sequences
+for rev i in 0..5 {
+    println(i); // 4, 3, 2, 1, 0
+}
+for rev idx, x in xs {
+    println(idx, x); // (2, 30), (1, 20), (0, 10)
+}
+
 // Map key-value iteration (requires `import "std/map.she";`)
 import "std/map.she";
 scores := Map{ "alice": 10, "bob": 20 };

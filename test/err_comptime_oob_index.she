@@ -1,9 +1,8 @@
-#const fn bad() Int {
+macro fn bad() Int {
     xs := [1, 2, 3];
     return xs[10];
 }
 
 fn main() {
-    x := #eval bad();
-    println(x);
+    #assert(bad() == 0);
 }

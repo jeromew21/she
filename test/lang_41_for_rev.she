@@ -1,0 +1,105 @@
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+
+fn sum_rev_comptime() Int {
+    total := 0;
+    for rev i in 0..5 {
+        total = total * 10 + i;
+    }
+    return total;
+}
+
+macro fn ct_rev_test() Int {
+    acc := 0;
+    for rev i in 1..=4 {
+        acc = acc * 10 + i;
+    }
+    xs := [10, 20, 30];
+    s := 0;
+    for rev idx, x in xs {
+        s += (idx + 1) * x;
+    }
+    return acc * 1000 + s;
+}
+
+fn main() {
+    // 1. Half-open reverse range (and empty range safety)
+    r1: [Int] = [];
+    for rev i in 0..5 {
+        r1.append(i);
+    }
+    assert(r1.length() == 5 and r1[0] == 4 and r1[4] == 0);
+
+    r_empty: [Int] = [];
+    for rev i in 0..0 {
+        r_empty.append(i);
+    }
+    assert(r_empty.length() == 0);
+
+    // 2. Inclusive reverse range + index
+    r2: [Int] = [];
+    r2_idx: [Int] = [];
+    for rev idx, i in 10..=12 {
+        r2.append(i);
+        r2_idx.append(idx);
+    }
+    assert(r2.length() == 3 and r2[0] == 12 and r2[1] == 11 and r2[2] == 10);
+    assert(r2_idx[0] == 2 and r2_idx[1] == 1 and r2_idx[2] == 0);
+
+    // 3. List + index + continue/break
+    xs := ["a", "b", "c", "d"];
+    out: [String] = [];
+    for rev idx, x in xs {
+        if x == "c" { continue; }
+        out.append(String::from_int(idx) + ":" + x);
+        if x == "b" { break; }
+    }
+    assert(out.length() == 2 and out[0] == "3:d" and out[1] == "1:b");
+
+    // 4. Fixed-size array, Slice, String
+    arr: [Int; 3] = [7, 8, 9];
+    arr_rev: [Int] = [];
+    for rev v in arr {
+        arr_rev.append(v);
+    }
+    assert(arr_rev[0] == 9 and arr_rev[1] == 8 and arr_rev[2] == 7);
+
+    sl := arr[0..3];
+    sl_rev: [Int] = [];
+    for rev v in sl {
+        sl_rev.append(v);
+    }
+    assert(sl_rev[0] == 9 and sl_rev[1] == 8 and sl_rev[2] == 7);
+
+    s_rev := "";
+    for rev ch in "abc" {
+        s_rev += ch;
+    }
+    assert(s_rev == "cba");
+
+    // 5. `rev` still works as a normal variable name
+    rev_src := [1, 2];
+    rev_sum := 0;
+    for rev in rev_src {
+        rev_sum += rev;
+    }
+    assert(rev_sum == 3);
+
+    // 6. Compile-time #assert
+    #assert(ct_rev_test() == 4321140);
+
+    // 7. Labeled break/continue with for rev
+    outer_sum := 0;
+    outer: for rev r in 0..3 {
+        for rev c in 0..3 {
+            if c == 1 { continue outer; }
+            outer_sum += r * 10 + c;
+            if r == 1 and c == 2 { break outer; }
+        }
+    }
+    // r=2: c=2 (+22), c=1 -> continue outer; r=1: c=2 (+12) -> break outer => 34
+    assert(outer_sum == 34);
+
+    println("for rev ok");
+}

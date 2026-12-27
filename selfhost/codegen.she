@@ -7566,10 +7566,19 @@ fn emit_gc_safepoint() {
         map_alive_lp := "";
         end_val := "";
         if is_range {
-            emit("  store i64 " + it_val + ", ptr " + iptr);
             end_val = emit_expr(node.b);
+            if node.flag2 {
+                if node.flag {
+                    emit("  store i64 " + end_val + ", ptr " + iptr);
+                } else {
+                    rev_s := next_tmp();
+                    emit("  " + rev_s + " = sub i64 " + end_val + ", 1");
+                    emit("  store i64 " + rev_s + ", ptr " + iptr);
+                }
+            } else {
+                emit("  store i64 " + it_val + ", ptr " + iptr);
+            }
         } else {
-            emit("  store i64 0, ptr " + iptr);
             if it_ty == TY_STRING {
                 end_val = emit_str_len(it_val);
             } else if is_map {
@@ -7604,6 +7613,13 @@ fn emit_gc_safepoint() {
             } else {
                 end_val = emit_list_len(it_val);
             }
+            if node.flag2 {
+                rev_s := next_tmp();
+                emit("  " + rev_s + " = sub i64 " + end_val + ", 1");
+                emit("  store i64 " + rev_s + ", ptr " + iptr);
+            } else {
+                emit("  store i64 0, ptr " + iptr);
+            }
         }
 
         cond_lbl := next_lbl("fe_cond");
@@ -7633,9 +7649,23 @@ fn emit_gc_safepoint() {
         idx := next_tmp();
         emit("  " + idx + " = load i64, ptr " + iptr);
         cmp := next_tmp();
-        fe_cmp_op := "slt";
-        if is_range and node.flag { fe_cmp_op = "sle"; }
-        emit("  " + cmp + " = icmp " + fe_cmp_op + " i64 " + idx + ", " + eff_end);
+        if node.flag2 {
+            if is_range {
+                emit("  " + cmp + " = icmp sge i64 " + idx + ", " + it_val);
+            } else if types[it_ty].kind == TKIND_LIST or (types[it_ty].kind == TKIND_REF and types[types[it_ty].elem_ty].kind == TKIND_LIST) {
+                ge0 := next_tmp();
+                emit("  " + ge0 + " = icmp sge i64 " + idx + ", 0");
+                lt_eff := next_tmp();
+                emit("  " + lt_eff + " = icmp slt i64 " + idx + ", " + eff_end);
+                emit("  " + cmp + " = and i1 " + ge0 + ", " + lt_eff);
+            } else {
+                emit("  " + cmp + " = icmp sge i64 " + idx + ", 0");
+            }
+        } else {
+            fe_cmp_op := "slt";
+            if is_range and node.flag { fe_cmp_op = "sle"; }
+            emit("  " + cmp + " = icmp " + fe_cmp_op + " i64 " + idx + ", " + eff_end);
+        }
         emit("  br i1 " + cmp + ", label %" + body_lbl + ", label %" + end_lbl);
         emit_label(body_lbl);
 
@@ -7765,7 +7795,11 @@ fn emit_gc_safepoint() {
         cur_s := next_tmp();
         emit("  " + cur_s + " = load i64, ptr " + iptr);
         nxt := next_tmp();
-        emit("  " + nxt + " = add i64 " + cur_s + ", 1");
+        if node.flag2 {
+            emit("  " + nxt + " = add i64 " + cur_s + ", -1");
+        } else {
+            emit("  " + nxt + " = add i64 " + cur_s + ", 1");
+        }
         emit("  store i64 " + nxt + ", ptr " + iptr);
         emit_gc_safepoint();
         emit("  br label %" + cond_lbl);

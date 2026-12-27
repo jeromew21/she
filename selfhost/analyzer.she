@@ -7016,6 +7016,9 @@ fn analyze_stmt(nid: Int) {
         } else if it_ty == TY_STRING {
             val_ty = TY_STRING;
         } else if types[it_ty].kind == TKIND_STRUCT and structs[types[it_ty].ref_id].gen_base == "Map" and structs[types[it_ty].ref_id].type_args.length() == 2 {
+            if node.flag2 {
+                an_error_node(node.a, "cannot reverse-iterate over `Map`", "`Map` iteration order is unordered", "collect keys into a list first or iterate without `rev`");
+            }
             is_map = true;
             map_k_ty = structs[types[it_ty].ref_id].type_args[0];
             map_v_ty = structs[types[it_ty].ref_id].type_args[1];
