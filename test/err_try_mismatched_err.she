@@ -1,0 +1,6 @@
+fn f() Int ! String { return ok(1); }
+fn g() Int ! Int {
+    x := try f();
+    return ok(x);
+}
+fn main() {}

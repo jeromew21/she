@@ -101,7 +101,7 @@ Only four functions are globally available without an import:
 | `exit` | `fn exit(code: Int) Void` | Terminates the process immediately with exit status `code`. |
 | `assert` | `fn assert(cond: Bool, msg?: String) Void` | Checks `cond` at runtime; prints `file:line` and optional `msg` to stderr and exits with code 1 on failure. |
 
-See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`cmake --build build --target docs` to regenerate), [`docs/roadmap.md`](docs/roadmap.md), and [`docs/stability.md`](docs/stability.md) (`0.1` is frozen; current release is `0.2.0`).
+See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`cmake --build build --target docs` to regenerate), [Release Notes](docs/changelog.md), [`docs/roadmap.md`](docs/roadmap.md), and [`docs/stability.md`](docs/stability.md) (`0.1` is frozen; `0.2.0` is released; current development is `0.3.0`).
 
 | Module | Contents |
 | --- | --- |

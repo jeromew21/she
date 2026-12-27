@@ -1,0 +1,17 @@
+A :: interface {
+    fn combine(self, other: A) Int;
+}
+
+Box :: struct {
+    v: Int,
+}
+
+fn Box::combine(self: Box, other: A) Int {
+    return self.v + 1;
+}
+
+fn main() {
+    b: Box = { .v = 41 };
+    a: A = b;
+    println(a.combine(a));
+}

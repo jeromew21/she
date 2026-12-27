@@ -1,0 +1,35 @@
+import "std/deque.she";
+import "std/heap.she";
+import "std/pulse.she";
+import "std/http.she";
+import "std/map.she";
+
+fn main() {
+    dq := Deque::with_capacity[Int](16);
+    dq.push_back(7);
+    println(dq.pop_front() ?? -1);
+
+    hp := Heap::new[String]();
+    hp.push("pear");
+    hp.push("apple");
+    hp.push("mango");
+    println(hp.pop() ?? "");
+    println(hp.pop() ?? "");
+
+    app := Pulse::new();
+    app.get("/redir", fn(ctx: RequestContext) HttpResponse ! Error {
+        return ctx.set_header("X-Custom", "ok").redirect("/next");
+    });
+    req: HttpRequest = {
+        .method = "GET",
+        .path = "/redir",
+        .raw_path = "/redir",
+        .query = Map::new[String, String](),
+        .headers = Map::new[String, String](),
+        .body = "",
+    };
+    res := app.dispatch(req);
+    println(res.status);
+    println(res.header("location") ?? "none");
+    println(res.header("x-custom") ?? "none");
+}

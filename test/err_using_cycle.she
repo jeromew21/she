@@ -1,0 +1,3 @@
+A :: struct { using b: B }
+B :: struct { using a: A }
+fn main() {}

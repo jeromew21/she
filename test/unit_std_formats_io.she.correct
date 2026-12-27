@@ -1,0 +1,12 @@
+json: ok
+toml: ok
+csv: ok
+serde: ok
+encoding: ok
+compress: ok
+crypto: ok
+regex: ok
+template: ok
+path: ok
+fs_io_os: ok
+ALL FORMATS & IO TESTS PASSED

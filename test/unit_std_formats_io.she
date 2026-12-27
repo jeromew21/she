@@ -1,0 +1,616 @@
+import "std/json.she";
+import "std/toml.she";
+import "std/csv.she";
+import "std/serde.she";
+import "std/encoding.she";
+import "std/compress.she";
+import "std/crypto.she";
+import "std/regex.she";
+import "std/template.she";
+import "std/path.she";
+import "std/fs.she";
+import "std/io.she";
+import "std/os.she";
+import "std/str.she";
+import "std/list.she";
+import "std/map.she";
+import "std/error.she";
+
+@[json]
+JsonCfg :: struct {
+    name: String,
+    @[json = "port_num"]
+    port: Int,
+    ratio: Double,
+    enabled: Bool,
+    tags: [String],
+    nums: [Int],
+    @[json_skip]
+    secret: String,
+    @[json_skip]
+    ignored: Int,
+}
+
+SerdeRole :: enum {
+    Guest,
+    Admin,
+}
+
+@[serde]
+SerdeItem :: struct {
+    id: Int,
+    label: String,
+}
+
+@[serde]
+SerdeProfile :: struct {
+    name: String,
+    score: Double,
+    active: Bool,
+    role: SerdeRole,
+    items: [SerdeItem],
+    @[serde_skip]
+    transient: String,
+}
+
+TmplItem :: struct {
+    title: String,
+    count: Int,
+}
+
+TmplPage :: struct {
+    heading: String,
+    show: Bool,
+    items: [TmplItem],
+}
+
+fn check(cond: Bool, label: String) {
+    if !cond {
+        println("FAIL: " + label);
+        exit(1);
+    }
+}
+
+fn test_json() {
+    // Parsing primitives, escapes, scientific notation, nested structures
+    j1 := Json::parse("{\"a\":1,\"b\":-2.5e2,\"c\":true,\"d\":null,\"e\":\"hi\\n\\u0041\",\"arr\":[1,2]}") catch Json::Null;
+    check(j1.get("a").as_int() == 1, "json int");
+    check(j1.get("b").as_double() == -250.0, "json sci double");
+    check(j1.get("c").as_bool() == true, "json bool");
+    check(j1.get("d").is_null(), "json null");
+    check(j1.get("e").as_str() == "hi\nA", "json escape+unicode");
+    arr := j1.get("arr").as_arr() ?? [];
+    check(arr.length() == 2 and j1.get("arr").at(1).as_int() == 2, "json arr");
+    check(j1.get("arr").at(99).is_null() and j1.get("arr").at(-1).is_null(), "json at oob");
+    check(j1.get("missing").is_null(), "json missing key");
+    check(j1.get("a").as_str() == null, "json type mismatch");
+
+    // Stringify & pretty round-trip
+    s1 := j1.stringify();
+    j1b := Json::try_parse(s1) catch Json::Null;
+    check(j1b.get("e").as_str() == "hi\nA", "json roundtrip");
+    p1 := j1.pretty();
+    check(p1.contains("\n"), "json pretty");
+
+    // Malformed JSON errors
+    bad_inputs := ["", "   ", "{bad}", "[1, 2", "\"unterminated", "{\"a\":1} trailing", "{\"a\":}"];
+    for bi in bad_inputs {
+        check(is_json_err(bi), "json malformed: " + bi);
+    }
+
+    // Struct encode / decode with aliases and skips
+    cfg: JsonCfg = {
+        .name = "app",
+        .port = 8080,
+        .ratio = 0.5,
+        .enabled = true,
+        .tags = ["v1", "prod"],
+        .nums = [10, 20],
+        .secret = "top",
+        .ignored = 999,
+    };
+    enc := Json::encode(cfg);
+    check(enc.contains("\"port_num\":8080"), "json alias");
+    check(!enc.contains("secret") and !enc.contains("ignored"), "json skip");
+    def_cfg: JsonCfg = {
+        .name = "", .port = 0, .ratio = 0.0, .enabled = false,
+        .tags = [], .nums = [], .secret = "keep", .ignored = 42,
+    };
+    dec := Json::decode(enc, def_cfg) catch def_cfg;
+    check(dec.name == "app" and dec.port == 8080 and dec.enabled and dec.tags.length() == 2, "json decode");
+    check(dec.secret == "keep" and dec.ignored == 42, "json decode preserves skipped");
+
+    // Decode error on non-object root
+    check(is_json_decode_err("[1,2,3]", def_cfg), "json decode non-object");
+    println("json: ok");
+}
+
+fn is_json_err(s: String) Bool {
+    _ := Json::parse(s) catch err {
+        return err.message().length() > 0;
+    };
+    return false;
+}
+
+fn is_json_decode_err(s: String, def_cfg: JsonCfg) Bool {
+    _ := Json::decode(s, def_cfg) catch err {
+        return err.message().length() > 0;
+    };
+    return false;
+}
+
+fn test_toml() {
+    src := "# comment\n"
+        + "title = \"Demo\"\n"
+        + "lit = 'raw\\nstr'\n"
+        + "count = 1_000\n"
+        + "neg = -42\n"
+        + "pi = 3.14\n"
+        + "ok = true\n"
+        + "arr = [1, 2, 3]\n"
+        + "inline = { x = 10, y = \"yes\" }\n"
+        + "\n[server]\n"
+        + "host = \"127.0.0.1\"\n"
+        + "port = 9000\n"
+        + "\n[server.tls]\n"
+        + "enabled = false\n"
+        + "\n[[items]]\nname = \"a\"\n"
+        + "[[items]]\nname = \"b\"\n";
+
+    doc := Toml::parse(src) catch TomlValue::Null;
+    check(doc.get("title").as_str() == "Demo", "toml str");
+    check(doc.get("lit").as_str() == "raw\\nstr", "toml literal str");
+    check(doc.get("count").as_int() == 1000 and doc.get("neg").as_int() == -42, "toml int");
+    check(doc.get("pi").as_float() == 3.14, "toml float");
+    check(doc.get("ok").as_bool() == true, "toml bool");
+    tarr := doc.get("arr").as_arr() ?? [];
+    check(tarr.length() == 3 and tarr[2].as_int() == 3, "toml arr");
+    check(doc.get("inline").get("x").as_int() == 10, "toml inline table");
+    check(doc.get("server").get("host").as_str() == "127.0.0.1", "toml section");
+    check(doc.get("server").get("tls").get("enabled").as_bool() == false, "toml nested section");
+    items := doc.get("items").as_arr() ?? [];
+    check(items.length() == 2 and items[1].get("name").as_str() == "b", "toml array of tables");
+    check(doc.get("nope").is_null(), "toml missing");
+
+    // Empty TOML -> empty table
+    empty_doc := Toml::parse("") catch TomlValue::Null;
+    check(!empty_doc.is_null(), "toml empty");
+
+    // Malformed TOML
+    check(is_toml_err("bad_line_no_eq\n"), "toml malformed");
+    println("toml: ok");
+}
+
+fn is_toml_err(s: String) Bool {
+    _ := Toml::parse(s) catch err {
+        return err.message().length() > 0;
+    };
+    return false;
+}
+
+fn test_csv() {
+    empty_rows := Csv::parse("") catch [];
+    check(empty_rows.length() == 0, "csv empty");
+
+    raw := "a,b,c\r\n\"hello, \"\"world\"\"\",line1\nline2,\n1,,3";
+    rows := Csv::parse(raw) catch [];
+    // Note: "line1\nline2" is unquoted so it splits into two rows; let's also test quoted newline
+    check(rows.length() == 4, "csv crlf/lf row count");
+    check(rows[1][0] == "hello, \"world\"", "csv escaped quotes");
+    check(rows[3][1] == "", "csv empty middle field");
+
+    qnl := Csv::parse("\"a\nb\",c\nd,e") catch [];
+    check(qnl.length() == 2 and qnl[0][0] == "a\nb", "csv quoted newline");
+
+    tsv := Csv::parse_delim("k\tv\n1\t2\n", "\t") catch [];
+    check(tsv.length() == 2 and tsv[1][1] == "2", "csv tsv");
+
+    recs := Csv::parse_with_headers("name,age\nAda,36\nBob\n") catch [];
+    check(recs.length() == 2, "csv headers count");
+    check((recs[0].get("name") ?? "") == "Ada" and (recs[1].get("age") ?? "x") == "", "csv short row padded");
+
+    one_row := Csv::parse_with_headers("only_header\n") catch [];
+    check(one_row.length() == 0, "csv header only");
+
+    // Unterminated quote error
+    check(is_csv_err("\"unterminated,1"), "csv unterminated quote");
+
+    // Stringify round-trip
+    rt_in := [["a,b", "c\"d", "e\nf"], ["1", "2", "3"]];
+    rt_str := Csv::stringify(rt_in);
+    rt_out := Csv::parse(rt_str) catch [];
+    check(rt_out.length() == 2 and rt_out[0][0] == "a,b" and rt_out[0][1] == "c\"d" and rt_out[0][2] == "e\nf", "csv roundtrip");
+    println("csv: ok");
+}
+
+fn is_csv_err(s: String) Bool {
+    _ := Csv::parse(s) catch err {
+        return err.message().length() > 0;
+    };
+    return false;
+}
+
+fn test_serde() {
+    // Codec primitives
+    cw := Codec::writer();
+    _ := cw.int(-123456789);
+    _ := cw.double(2.75);
+    _ := cw.bool(true);
+    _ := cw.str("hello\nworld");
+    _ := cw.int_list([1, -2, 300]);
+    _ := cw.str_list(["x", "", "z"]);
+    hex := cw.to_hex();
+
+    cr := Codec::reader_hex(hex) catch Codec::writer();
+    check(cr.int(0) == -123456789, "codec int");
+    check(cr.double(0.0) == 2.75, "codec double");
+    check(cr.bool(false) == true, "codec bool");
+    check(cr.str("") == "hello\nworld", "codec str");
+    il := cr.int_list([]);
+    check(il.length() == 3 and il[1] == -2, "codec int_list");
+    sl := cr.str_list([]);
+    check(sl.length() == 3 and sl[1] == "", "codec str_list");
+
+    // Invalid hex
+    check(is_codec_hex_err("abc"), "codec odd hex error");
+
+    // Struct Serde bytes, hex, file
+    p: SerdeProfile = {
+        .name = "Ada",
+        .score = 99.5,
+        .active = true,
+        .role = SerdeRole::Admin,
+        .items = [{ .id = 1, .label = "one" }, { .id = 2, .label = "two" }],
+        .transient = "skipme",
+    };
+    def_p: SerdeProfile = {
+        .name = "", .score = 0.0, .active = false,
+        .role = SerdeRole::Guest, .items = [], .transient = "kept",
+    };
+    bs := Serde::to_bytes(p);
+    p2 := Serde::from_bytes(bs, def_p) catch def_p;
+    check(p2.name == "Ada" and p2.score == 99.5 and p2.active, "serde struct fields");
+    check(p2.role == SerdeRole::Admin and p2.items.length() == 2 and p2.items[1].label == "two", "serde enum+list");
+    check(p2.transient == "kept", "serde skip");
+
+    shex := Serde::to_hex(p);
+    p3 := Serde::from_hex(shex, def_p) catch def_p;
+    check(p3.name == "Ada", "serde hex");
+
+    tmp_serde := "/tmp/she_unit_serde_" + String::from_int(Os::pid()) + ".bin";
+    Serde::to_file(tmp_serde, p) catch {};
+    p4 := Serde::from_file(tmp_serde, def_p) catch def_p;
+    check(p4.items.length() == 2, "serde file roundtrip");
+    Os::remove(tmp_serde) catch {};
+
+    // Empty bytes error
+    check(is_serde_empty_err(def_p), "serde empty bytes error");
+    println("serde: ok");
+}
+
+fn is_codec_hex_err(h: String) Bool {
+    _ := Codec::reader_hex(h) catch err {
+        return err.message().length() > 0;
+    };
+    return false;
+}
+
+fn is_serde_empty_err(def_p: SerdeProfile) Bool {
+    empty_b: [Int] = [];
+    _ := Serde::from_bytes(empty_b, def_p) catch err {
+        return err.message().length() > 0;
+    };
+    return false;
+}
+
+fn test_encoding() {
+    // Base64 RFC 4648 vectors
+    check(Base64::encode("") == "", "b64 empty");
+    check(Base64::encode("f") == "Zg==", "b64 f");
+    check(Base64::encode("fo") == "Zm8=", "b64 fo");
+    check(Base64::encode("foo") == "Zm9v", "b64 foo");
+    check((Base64::decode("Zm9v") catch "") == "foo", "b64 decode");
+
+    raw_b := [0, 255, 128, 63];
+    b64_b := Base64::encode_bytes(raw_b);
+    dec_b := Base64::decode_bytes(b64_b) catch [];
+    check(dec_b.length() == 4 and dec_b[1] == 255 and dec_b[3] == 63, "b64 bytes");
+
+    url_b64 := Base64::encode_url_bytes([251, 255, 191]);
+    check(!url_b64.contains("+") and !url_b64.contains("/") and !url_b64.contains("="), "b64url chars");
+    dec_ub := Base64::decode_url_bytes(url_b64) catch [];
+    check(dec_ub.length() == 3 and dec_ub[0] == 251, "b64url roundtrip");
+
+    check((Base64::decode("A") catch "__ERR__") == "__ERR__", "b64 invalid length");
+
+    // Hex
+    check(Hex::encode("ABC") == "414243", "hex encode");
+    check((Hex::decode("414243") catch "") == "ABC", "hex decode");
+    check((Hex::decode("4a4F") catch "") == "JO", "hex mixed case");
+    check((Hex::decode("zz") catch "__ERR__") == "__ERR__", "hex invalid char");
+
+    // Url
+    check(Url::encode("a b+c&d=e~1") == "a%20b%2Bc%26d%3De~1", "url encode");
+    check((Url::decode("a+b%20c%2B1") catch "") == "a b c+1", "url decode");
+    check((Url::decode("bad%2") catch "__ERR__") == "__ERR__", "url truncated escape");
+
+    qm := Url::parse_query("?a=1&b=hello+world&&flag") catch Map::new[String, String]();
+    check((qm.get("a") ?? "") == "1" and (qm.get("b") ?? "") == "hello world" and (qm.get("flag") ?? "x") == "", "url parse_query");
+    built := Url::build_query(qm);
+    qm2 := Url::parse_query(built) catch Map::new[String, String]();
+    check((qm2.get("b") ?? "") == "hello world", "url build_query roundtrip");
+    println("encoding: ok");
+}
+
+fn test_compress() {
+    // Checksums
+    check(Crc32::checksum("") == (0 as u32), "crc32 empty");
+    check(Crc32::checksum("123456789") == (0xCBF43926 as u32), "crc32 123456789");
+    check(Adler32::checksum("") == (1 as u32), "adler32 empty");
+    check(Adler32::checksum("Wikipedia") == (0x11E60398 as u32), "adler32 Wikipedia");
+
+    // Repetitive payload (>1KB)
+    sb := StringBuilder::new();
+    for i in 0..80 {
+        sb.push("The quick brown fox jumps over the lazy dog! ");
+    }
+    big := sb.to_string();
+
+    // Deflate
+    d_in: [Int] = [];
+    for i in 0..big.length() { d_in.append(big.byte_at(i)); }
+    d_comp := Deflate::compress_bytes(d_in);
+    check(d_comp.length() < d_in.length(), "deflate shrinks repetitive");
+    d_out := Deflate::decompress_bytes(d_comp) catch [];
+    check(d_out.length() == d_in.length() and d_out[0] == d_in[0], "deflate roundtrip");
+
+    // Gzip
+    gz_empty := Gzip::compress("");
+    check((Gzip::decompress(gz_empty) catch "err") == "", "gzip empty");
+    gz := Gzip::compress(big);
+    check((Gzip::decompress(gz) catch "") == big, "gzip big");
+
+    check((Gzip::decompress("not gzip") catch "__ERR__") == "__ERR__", "gzip bad header");
+
+    // Corrupt Gzip CRC byte
+    gz_bytes := Gzip::compress_bytes([65, 66, 67]);
+    gz_bytes[gz_bytes.length() - 6] = gz_bytes[gz_bytes.length() - 6] ^ 1;
+    gz_crc_err := false;
+    for _ in 0..1 {
+        _ := Gzip::decompress_bytes(gz_bytes) catch err {
+            gz_crc_err = err.message().length() > 0;
+            break;
+        };
+    }
+    check(gz_crc_err, "gzip crc mismatch");
+
+    // Zlib
+    zl := Zlib::compress(big);
+    check((Zlib::decompress(zl) catch "") == big, "zlib big");
+    check((Zlib::decompress("bad") catch "__ERR__") == "__ERR__", "zlib bad");
+    println("compress: ok");
+}
+
+fn test_crypto() {
+    check(Sha256::hash_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "sha256 empty");
+    check(Sha256::hash_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 abc");
+
+    check(Sha512::hash_hex("") == "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e", "sha512 empty");
+    check(Sha512::hash_hex("abc") == "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f", "sha512 abc");
+
+    check(HmacSha256::sign_hex("Jefe", "what do ya want for nothing?") == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", "hmac rfc4231");
+    // Long key (>64 bytes)
+    long_k := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    mac_long := HmacSha256::sign_hex(long_k, "msg");
+    check(mac_long.length() == 64, "hmac long key");
+
+    rb0 := Crypto::random_bytes(0) catch [1];
+    check(rb0.length() == 0, "random_bytes 0");
+    rb16 := Crypto::random_bytes(16) catch [];
+    check(rb16.length() == 16, "random_bytes 16");
+    rb_err := false;
+    for _ in 0..1 {
+        _ := Crypto::random_bytes(-1) catch err {
+            rb_err = err.message().length() > 0;
+            break;
+        };
+    }
+    check(rb_err, "random_bytes negative");
+
+    uid := Crypto::uuid_v4() catch "";
+    check(uid.length() == 36 and uid[8] == "-" and uid[13] == "-" and uid[14] == "4" and uid[18] == "-" and uid[23] == "-", "uuid_v4 format");
+
+    check(Crypto::constant_time_eq("secret", "secret"), "ct eq true");
+    check(!Crypto::constant_time_eq("secret", "secreT"), "ct eq diff char");
+    check(!Crypto::constant_time_eq("secret", "sec"), "ct eq diff len");
+    println("crypto: ok");
+}
+
+fn test_regex() {
+    re_digits := Regex::compile("\\d+") catch {
+        check(false, "regex compile digits");
+        return;
+    };
+    check(re_digits.is_match("abc123def"), "regex is_match");
+    m := re_digits.find("abc123def45");
+    mv := m ?? { .start = -1, .end = -1, .text = "" };
+    check(mv.start == 3 and mv.end == 6 and mv.text == "123", "regex find");
+
+    all := re_digits.find_all("1a22b333");
+    check(all.length() == 3 and all[2].text == "333", "regex find_all");
+    check(re_digits.replace("1a22b", "X") == "Xa22b", "regex replace");
+    check(re_digits.replace_all("1a22b", "X") == "XaXb", "regex replace_all");
+
+    re_alt := Regex::compile("^(foo|bar)+$") catch { check(false, "regex alt"); return; };
+    check(re_alt.is_match("foobarfoo") and !re_alt.is_match("foobaz"), "regex alt+anchor");
+
+    re_cls := Regex::compile("[^0-9]+") catch { check(false, "regex neg cls"); return; };
+    check(re_cls.replace_all("a1b23c", "-") == "-1-23-", "regex neg class");
+
+    // Invalid regex errors
+    bad_re := false;
+    for _ in 0..1 {
+        _ := Regex::compile("[unclosed") catch err {
+            bad_re = err.message().length() > 0;
+            break;
+        };
+    }
+    check(bad_re, "regex invalid class");
+
+    // Glob
+    check(Regex::glob_match("*.she", "main.she"), "glob *");
+    check(!Regex::glob_match("*.she", "main.rs"), "glob * miss");
+    check(Regex::glob_match("a?c[0-9][!a-z]", "aXc5Z"), "glob ? and classes");
+    check(!Regex::glob_match("a?c[0-9][!a-z]", "aXc5z"), "glob negated class");
+    println("regex: ok");
+}
+
+fn test_template() {
+    check(Template::escape_html("<a href=\"x\">&'</a>") == "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;", "tmpl escape");
+
+    ctx := TemplateContext::new()
+        .set("title", "<Hi>")
+        .set_bool("ok", true)
+        .set_list("xs", ["A", "B"]);
+    out := Template::render("{{title}}|{{#if ok}}Y{{/if}}|{{#each xs}}[{{.}}]{{/each}}|{{missing}}", ctx);
+    check(out == "&lt;Hi&gt;|Y|[A][B]|", "tmpl render");
+
+    vars := Map::new[String, String]();
+    vars.set("k", "v");
+    check(Template::render_map("{{k}}", vars) == "v", "tmpl render_map");
+
+    page: TmplPage = {
+        .heading = "Docs",
+        .show = false,
+        .items = [{ .title = "One", .count = 1 }, { .title = "Two", .count = 2 }],
+    };
+    sout := Template::render_struct("{{heading}}{{#if show}}!{{/if}}:{{#each items}}{{title}}={{count}};{{/each}}", page);
+    check(sout == "Docs:One=1;Two=2;", "tmpl render_struct");
+    println("template: ok");
+}
+
+fn test_path() {
+    sep := Path::sep();
+    check(sep == "/" or sep == "\\", "path sep");
+    check(Path::is_abs("/usr/bin") and !Path::is_abs("usr/bin") and !Path::is_abs(""), "path is_abs");
+    check(Path::is_abs("C:\\Windows"), "path is_abs win");
+    check(Path::dir("/a/b/c") == "/a/b" and Path::dir("/a") == "/" and Path::dir("file") == ".", "path dir");
+    check(Path::base("/a/b/c/") == "c" and Path::base("/") == "/", "path base");
+    check(Path::ext("archive.tar.gz") == ".gz" and Path::ext(".bashrc") == "" and Path::ext("dir.v1/file") == "", "path ext");
+    check(Path::join("a", "b") == "a" + sep + "b", "path join");
+    check(Path::join("a", "/abs") == "/abs", "path join abs");
+    check(Path::join_all(["a", "", "b", "c.she"]) == "a" + sep + "b" + sep + "c.she", "path join_all");
+    check(Path::normalize("") == ".", "path norm empty");
+    check(Path::normalize("src//app/../lib/./util.she") == "src" + sep + "lib" + sep + "util.she", "path norm");
+    check(Path::normalize("/../../a") == sep + "a", "path norm abs root");
+    check(Path::normalize("../a/b/..") == ".." + sep + "a", "path norm rel ..");
+    println("path: ok");
+}
+
+fn test_fs_io_os() {
+    pid_s := String::from_int(Os::pid());
+    base_dir := "/tmp/she_unit_test_" + pid_s;
+    sub_dir := base_dir + "/a/b";
+
+    // Os::mkdir_all, is_dir, listdir
+    Os::mkdir_all(sub_dir) catch {};
+    check(Os::is_dir(sub_dir) and !Os::is_file(sub_dir), "os mkdir_all + is_dir");
+
+    // Fs::write_file, read_file, exists, mtime, write_bytes, read_bytes
+    fpath := sub_dir + "/hello.txt";
+    Fs::write_file(fpath, "line1\r\nline2\n") catch {};
+    check(Fs::exists(fpath) and Os::is_file(fpath) and Fs::mtime(fpath) > 0, "fs exists+mtime");
+    check((Fs::read_file(fpath) catch "") == "line1\r\nline2\n", "fs read_file");
+
+    bpath := sub_dir + "/bytes.bin";
+    Fs::write_bytes(bpath, [0, 1, 127, 255]) catch {};
+    rb := Fs::read_bytes(bpath) catch [];
+    check(rb.length() == 4 and rb[0] == 0 and rb[3] == 255, "fs bytes");
+
+    fs_err := false;
+    for _ in 0..1 {
+        _ := Fs::read_file(base_dir + "/nope.txt") catch err {
+            fs_err = err.message().length() > 0;
+            break;
+        };
+    }
+    check(fs_err, "fs missing file error");
+
+    // std/io MemoryReader, MemoryWriter, BufferedReader, BufferedWriter, Io::copy, Io::read_all
+    mr := MemoryReader::new("alpha\r\nbeta\ngamma");
+    br := BufferedReader::with_capacity(mr, 64);
+    check((br.read_line() catch null) == "alpha", "io br line1");
+    check((br.read_line() catch null) == "beta", "io br line2");
+    check((br.read_line() catch null) == "gamma", "io br line3 no nl");
+    check((br.read_line() catch "x") == null, "io br eof");
+
+    mw := MemoryWriter::new();
+    bw := BufferedWriter::with_capacity(mw, 64);
+    _ := bw.write_line("row1") catch 0;
+    _ := bw.write("row2") catch 0;
+    check(mw.to_string() == "", "io bw buffered before flush");
+    bw.close() catch {};
+    check(mw.to_string() == "row1\nrow2", "io bw flushed on close");
+
+    mr2 := MemoryReader::new("copy-payload");
+    mw2 := MemoryWriter::new();
+    copied := Io::copy(mw2, mr2) catch -1;
+    check(copied == 12 and mw2.to_string() == "copy-payload", "io copy");
+    mr3 := MemoryReader::new("read-all-data");
+    check((Io::read_all(mr3) catch "") == "read-all-data", "io read_all");
+
+    // File open/create/append/read/write
+    io_path := base_dir + "/io.txt";
+    fc := File::create(io_path) catch { check(false, "io file create"); return; };
+    _ := fc.write("abc") catch 0;
+    fc.flush() catch {};
+    fc.close();
+    fa := File::append(io_path) catch { check(false, "io file append"); return; };
+    _ := fa.write("def") catch 0;
+    fa.close();
+    fo := File::open(io_path) catch { check(false, "io file open"); return; };
+    check((Io::read_all(fo) catch "") == "abcdef", "io file read_all");
+    fo.close();
+
+    // Os::rename, listdir, getenv/setenv, exec, exec_output, exec_parallel, platform/arch/cwd/args
+    renamed := base_dir + "/io_renamed.txt";
+    Os::rename(io_path, renamed) catch {};
+    check(Fs::exists(renamed) and !Fs::exists(io_path), "os rename");
+    Os::remove(renamed) catch {};
+    check(!Fs::exists(renamed), "os remove");
+
+    entries := Os::listdir(sub_dir);
+    check(entries.length() >= 2, "os listdir");
+
+    check(Os::args().length() >= 1, "os args");
+    check(Os::cwd().length() > 0, "os cwd");
+    check(Os::platform().length() > 0 and Os::arch().length() > 0, "os platform/arch");
+    check(Os::setenv("SHE_UNIT_TEST_ENV", "val123"), "os setenv");
+    check((Os::getenv("SHE_UNIT_TEST_ENV") ?? "") == "val123", "os getenv");
+    check(Os::getenv("") == null and !Os::setenv("", "x"), "os env empty");
+
+    check(Os::exec("true") == 0 and Os::exec("false") != 0, "os exec");
+    out := Os::exec_output("echo she_ok");
+    check(out.code == 0 and out.output.contains("she_ok"), "os exec_output");
+    check(Os::exec_parallel(["true", "true"]) == 0, "os exec_parallel ok");
+    check(Os::exec_parallel(["true", "false"]) != 0, "os exec_parallel fail");
+
+    // Cleanup temp directory
+    _ := Os::exec("rm -rf " + base_dir);
+    println("fs_io_os: ok");
+}
+
+fn main() {
+    test_json();
+    test_toml();
+    test_csv();
+    test_serde();
+    test_encoding();
+    test_compress();
+    test_crypto();
+    test_regex();
+    test_template();
+    test_path();
+    test_fs_io_os();
+    println("ALL FORMATS & IO TESTS PASSED");
+}

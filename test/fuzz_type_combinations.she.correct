@@ -1,0 +1,10 @@
+p1:base+top#51099
+p2:54truetrue8
+p3:411131truethirty-onetrue
+p3_dyn:TagBase(top#4)|Score(31)|List(3)
+p4_tok:digit,u8,hex,alpha,other
+p4_steps:1123i0,i1,fn_done
+p5_meta:3:base+payload+weight;Alpha|Beta|Gamma;Digit|Letter|Other
+p5_gen:ok107
+p6:3053
+p7:50-99

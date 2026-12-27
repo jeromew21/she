@@ -1,0 +1,996 @@
+import "std/time.she";
+import "std/cli.she";
+import "std/error.she";
+import "std/reflect.she";
+import "std/task.she";
+import "std/http.she";
+import "std/pulse.she";
+import "std/ws.she";
+import "std/net.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/json.she";
+import "std/template.she";
+import "std/str.she";
+import "std/map.she";
+import "std/list.she";
+
+// ============================================================================
+// Top-level types for std/error, std/reflect, std/cli, std/pulse
+// ============================================================================
+
+CustomNetErr :: struct {
+    using base: ErrorBase,
+    detail: String,
+}
+
+fn CustomNetErr::full(e: CustomNetErr) String {
+    return e.message() + " (" + String::from_int(e.code) + "): " + e.detail;
+}
+
+@[doc = "Reflect test struct"]
+ReflUser :: struct {
+    @[flag = "user", short = "u", help = "Username"]
+    name: String,
+    age: Int,
+    score: Double,
+    active: Bool,
+    nums: [Int],
+    tags: [String],
+    @[secret]
+    token: String,
+    @[debug_skip]
+    internal_id: Int,
+}
+
+ReflCStruct :: cstruct {
+    x: i32,
+    y: i32,
+}
+
+ReflColor :: enum {
+    Red,
+    Green,
+    Blue,
+}
+
+ReflShape :: union {
+    Point,
+    Circle: Int,
+    Label: String,
+}
+
+ReflId :: distinct Int;
+
+ReflIface :: interface {
+    fn id(self) Int;
+}
+
+CliCfg :: struct {
+    @[flag = "host", short = "h", help = "Bind host"]
+    host: String = "127.0.0.1",
+    @[flag = "port", short = "p", help = "Bind port"]
+    port: Int = 8080,
+    @[short = "r", help = "Rate"]
+    rate: Double = 1.5,
+    @[flag = "verbose", short = "v", help = "Verbose"]
+    verbose: Bool = false,
+    @[arg, required]
+    input_file: String = "",
+    @[arg]
+    count: Int = 1,
+}
+
+CliBadTypeCfg :: struct {
+    @[flag = "items"]
+    items: [Int] = [],
+}
+
+@[json]
+PulseReqDto :: struct {
+    @[path = "id"]
+    id: Int = 0,
+    @[query = "filter"]
+    filter: String = "",
+    @[header = "X-Trace"]
+    trace: String = "",
+    @[required]
+    name: String = "",
+    active: Bool = false,
+}
+
+@[json]
+PulseRespDto :: struct {
+    ok: Bool,
+    id: Int,
+    name: String,
+    filter: String,
+    trace: String,
+}
+
+@[json]
+PulseBindJsonDto :: struct {
+    @[required]
+    title: String = "",
+    @[required]
+    qty: Int = 0,
+}
+
+// ============================================================================
+// 1. std/time tests
+// ============================================================================
+fn test_time() {
+    t1 := Time::now_ms();
+    assert(t1 > 1700000000000);
+    Time::sleep_ms(5);
+    t2 := Time::now_ms();
+    assert(t2 >= t1);
+
+    now_dt := Time::now_utc();
+    assert(now_dt.year >= 2024);
+    assert(now_dt.month >= 1 and now_dt.month <= 12);
+    assert(now_dt.day >= 1 and now_dt.day <= 31);
+
+    // Epoch 0
+    dt0 := Time::from_unix_ms(0);
+    assert(Time::format_iso(dt0) == "1970-01-01T00:00:00Z");
+    assert(Time::format_iso_ms(dt0) == "1970-01-01T00:00:00.000Z");
+    assert(Time::to_unix_ms(dt0) == 0);
+
+    // Negative timestamps (pre-1970)
+    dt_neg1 := Time::from_unix_ms(-1);
+    assert(Time::format_iso_ms(dt_neg1) == "1969-12-31T23:59:59.999Z");
+    assert(Time::to_unix_ms(dt_neg1) == -1);
+
+    dt_neg_day := Time::from_unix_ms(-86400000);
+    assert(Time::format_iso(dt_neg_day) == "1969-12-31T00:00:00Z");
+    assert(Time::to_unix_ms(dt_neg_day) == -86400000);
+
+    // Leap year 2000 (divisible by 400) & 2024
+    dt_2000 := try_parse_iso_ok("2000-02-29T12:34:56.789Z");
+    assert(Time::format_iso_ms(dt_2000) == "2000-02-29T12:34:56.789Z");
+    assert(Time::to_unix_ms(Time::from_unix_ms(Time::to_unix_ms(dt_2000))) == Time::to_unix_ms(dt_2000));
+
+    // Date-only & space separator & fractional ms variants
+    dt_d := try_parse_iso_ok("2026-03-05");
+    assert(Time::format_iso_ms(dt_d) == "2026-03-05T00:00:00.000Z");
+
+    dt_sp := try_parse_iso_ok("2026-03-05 09:08:07.5");
+    assert(Time::format_iso_ms(dt_sp) == "2026-03-05T09:08:07.500Z");
+
+    dt_f2 := try_parse_iso_ok("2026-03-05T09:08:07.05Z");
+    assert(dt_f2.ms == 50);
+
+    dt_f6 := try_parse_iso_ok("2026-03-05T09:08:07.123987Z");
+    assert(dt_f6.ms == 123);
+
+    // Year padding < 1000
+    dt_small: DateTime = { .year = 42, .month = 1, .day = 2, .hour = 3, .minute = 4, .second = 5, .ms = 6 };
+    assert(Time::format_iso_ms(dt_small) == "0042-01-02T03:04:05.006Z");
+
+    // Invalid ISO-8601 inputs
+    bad_dates := [
+        "",
+        "2026-01",
+        "2026/01/01",
+        "2026-00-01",
+        "2026-13-01",
+        "2026-01-00",
+        "2026-01-32",
+        "1900-02-29",
+        "2023-02-29",
+        "2026-04-31",
+        "2026-01-01X00:00:00",
+        "2026-01-01T24:00:00Z",
+        "2026-01-01T00:60:00Z",
+        "2026-01-01T00:00:60Z",
+        "2026-01-01T00:00:00.",
+        "2026-01-01T00:00:00.Z",
+        "2026-01-01T00:00:00Zextra",
+        "2026-01-01T00:00:00+00:00",
+        "2026-ab-01"
+    ];
+    for bd in bad_dates {
+        assert(parse_iso_fails(bd));
+    }
+
+    println("PASS: std/time");
+}
+
+fn parse_iso_fails(s: String) Bool {
+    _ := Time::parse_iso(s) catch { return true; };
+    return false;
+}
+
+fn try_parse_iso_ok(s: String) DateTime {
+    return Time::parse_iso(s) catch {
+        assert(false);
+        exit(1);
+    };
+}
+
+// ============================================================================
+// 2. std/error tests
+// ============================================================================
+fn fail_simple(flag: Bool) Int ! Error {
+    if flag {
+        return Error::with_code("boom", 42);
+    }
+    return 7;
+}
+
+fn fail_custom() Int ! CustomNetErr {
+    b: ErrorBase = { .msg = "bad conn", .code = 503 };
+    e: CustomNetErr = { .base = b, .detail = "timeout" };
+    return e;
+}
+
+fn get_simple_err_msg() String {
+    _ := fail_simple(true) catch err {
+        return err.message();
+    };
+    return "";
+}
+
+fn get_custom_err_msg() String {
+    _ := fail_custom() catch err {
+        return err.full();
+    };
+    return "";
+}
+
+fn test_error() {
+    e1 := Error::new("simple");
+    assert(e1.message() == "simple");
+    assert(e1.code == 1);
+
+    e2 := Error::with_code("coded", 99);
+    assert(e2.message() == "coded");
+    assert(e2.code == 99);
+
+    ok := fail_simple(false) catch -1;
+    assert(ok == 7);
+
+    assert(get_simple_err_msg() == "boom");
+    assert(get_custom_err_msg() == "bad conn (503): timeout");
+
+    println("PASS: std/error");
+}
+
+// ============================================================================
+// 3. std/reflect tests
+// ============================================================================
+fn test_reflect() {
+    assert(Reflect::type_name[ReflUser]() == "ReflUser");
+    assert(Reflect::type_kind[ReflUser]() == "struct");
+    assert(Reflect::type_kind[ReflCStruct]() == "cstruct");
+    assert(Reflect::type_kind[ReflColor]() == "enum");
+    assert(Reflect::type_kind[ReflShape]() == "union");
+    assert(Reflect::type_kind[(Int, String)]() == "tuple");
+    assert(Reflect::type_kind[[Int]]() == "list");
+    assert(Reflect::type_kind[[Int; 4]]() == "array");
+    assert(Reflect::type_kind[Slice[String]]() == "slice");
+    assert(Reflect::type_kind[Ref[Int]]() == "ref");
+    assert(Reflect::type_kind[Ptr[u8]]() == "ptr");
+    assert(Reflect::type_kind[?Int]() == "optional");
+    assert(Reflect::type_kind[ReflId]() == "distinct");
+    assert(Reflect::type_kind[ReflIface]() == "interface");
+    assert(Reflect::type_kind[fn(Int) Int]() == "fn");
+    assert(Reflect::type_kind[Int]() == "primitive");
+
+    assert(Reflect::elem_type[[Int]]() == "Int");
+    assert(Reflect::elem_type[[Int; 4]]() == "Int");
+    assert(Reflect::array_len[[Int; 4]]() == 4);
+    assert(Reflect::array_len[[Int]]() == 0);
+    assert(Reflect::elem_type[Slice[String]]() == "String");
+    assert(Reflect::elem_type[Ref[Int]]() == "Int");
+    assert(Reflect::elem_type[Ptr[u8]]() == "u8");
+    assert(Reflect::elem_type[?Int]() == "Int");
+    assert(Reflect::elem_type[ReflId]() == "Int");
+    assert(Reflect::elem_type[Int]() == "");
+
+    // Enum reflection
+    assert(Reflect::enum_count[ReflColor]() == 3);
+    assert(Reflect::enum_variant_name[ReflColor](1) == "Green");
+    assert(Reflect::enum_name(ReflColor::Blue) == "Blue");
+    ev := Reflect::enum_variants[ReflColor]();
+    assert(ev.length() == 3 and ev[0] == "Red" and ev[2] == "Blue");
+
+    // Union reflection
+    assert(Reflect::union_count[ReflShape]() == 3);
+    assert(Reflect::union_variant_name[ReflShape](0) == "Point");
+    assert(Reflect::union_variant_type[ReflShape](0) == "");
+    assert(Reflect::union_variant_name[ReflShape](1) == "Circle");
+    assert(Reflect::union_variant_type[ReflShape](1) == "Int");
+    um := Reflect::union_of[ReflShape]();
+    assert(um.name == "ReflShape" and um.variants.length() == 3);
+    uvs := Reflect::union_variants[ReflShape]();
+    assert(uvs.join(",") == "Point,Circle,Label");
+
+    s_pt := ReflShape::Point;
+    s_ci := ReflShape::Circle(10);
+    assert(Reflect::union_tag(s_pt) == 0);
+    assert(Reflect::union_name(s_pt) == "Point");
+    assert(Reflect::union_tag(s_ci) == 1);
+    assert(Reflect::union_name(s_ci) == "Circle");
+
+    // Struct metadata, attributes, getters/setters, debug_str
+    meta := Reflect::of[ReflUser]();
+    assert(meta.name == "ReflUser");
+    assert(meta.has_attr("doc"));
+    assert(meta.attr("doc") == "Reflect test struct");
+    assert(!meta.has_attr("missing"));
+    assert(meta.attr("missing") == "");
+
+    fnames := Reflect::field_names[ReflUser]();
+    assert(fnames.length() == 8);
+    assert(fnames[0] == "name" and fnames[7] == "internal_id");
+    assert(meta.fields[0].has_attr("flag"));
+    assert(meta.fields[0].attr("flag") == "user");
+    assert(meta.fields[0].attr("short") == "u");
+    assert(!meta.fields[1].has_attr("flag"));
+
+    u: ReflUser = {
+        .name = "alice",
+        .age = 30,
+        .score = 9.5,
+        .active = true,
+        .nums = [1, 2],
+        .tags = ["a"],
+        .token = "s3cr3t",
+        .internal_id = 777,
+    };
+    assert(Reflect::get_str(u, 0) == "alice");
+    assert(Reflect::get_int(u, 1) == 30);
+    assert(Reflect::get_double(u, 2) == 9.5);
+    assert(Reflect::get_bool(u, 3) == true);
+    assert(Reflect::get_int_list(u, 4).length() == 2);
+    assert(Reflect::get_str_list(u, 5)[0] == "a");
+
+    Reflect::set_str(u, 0, "bob");
+    Reflect::set_int(u, 1, 31);
+    Reflect::set_double(u, 2, 10.25);
+    Reflect::set_bool(u, 3, false);
+    Reflect::set_int_list(u, 4, [7, 8, 9]);
+    Reflect::set_str_list(u, 5, ["x", "y"]);
+    assert(u.name == "bob" and u.age == 31 and u.score == 10.25 and !u.active);
+    assert(u.nums.length() == 3 and u.nums[2] == 9);
+    assert(u.tags.length() == 2 and u.tags[1] == "y");
+
+    dbg := Reflect::debug_str(u);
+    assert(dbg.contains("<redacted>"));
+    assert(!dbg.contains("s3cr3t"));
+    assert(!dbg.contains("internal_id"));
+    assert(!dbg.contains("777"));
+    pretty := Reflect::pretty_str(u);
+    assert(pretty.contains("\n"));
+
+    // json_quote_str & binary encoding/decoding helpers (unsafe)
+    test_reflect_unsafe();
+
+    println("PASS: std/reflect");
+}
+
+@[unsafe]
+fn test_reflect_unsafe() {
+    assert(Reflect::json_quote_str("") == "\"\"");
+    q := Reflect::json_quote_str("a\"b\\c\n\r\t" + String::from_char_code(1));
+    assert(q == "\"a\\\"b\\\\c\\n\\r\\t\\u0001\"");
+
+    // Binary encoding/decoding helpers
+    bytes: [Int] = [];
+    Reflect::bin_write_i64(bytes, 0);
+    Reflect::bin_write_i64(bytes, -1);
+    Reflect::bin_write_i64(bytes, 1234567890123);
+    Reflect::bin_write_i64(bytes, -987654321098);
+    Reflect::bin_write_double(bytes, -3.5);
+    Reflect::bin_write_bool(bytes, true);
+    Reflect::bin_write_bool(bytes, false);
+    Reflect::bin_write_str(bytes, "");
+    Reflect::bin_write_str(bytes, "hello!");
+
+    pos := Ptr::alloc[Int](1);
+    pos.write(0);
+    assert(Reflect::bin_read_i64(bytes, pos) == 0);
+    assert(Reflect::bin_read_i64(bytes, pos) == -1);
+    assert(Reflect::bin_read_i64(bytes, pos) == 1234567890123);
+    assert(Reflect::bin_read_i64(bytes, pos) == -987654321098);
+    assert(Reflect::bin_read_double(bytes, pos) == -3.5);
+    assert(Reflect::bin_read_bool(bytes, pos) == true);
+    assert(Reflect::bin_read_bool(bytes, pos) == false);
+    assert(Reflect::bin_read_str(bytes, pos) == "");
+    assert(Reflect::bin_read_str(bytes, pos) == "hello!");
+    // EOF / truncated safety
+    assert(Reflect::bin_read_bool(bytes, pos) == false);
+    assert(Reflect::bin_read_str(bytes, pos) == "");
+    Ptr::free(pos);
+
+    // bin_read_count clamping
+    cbuf: [Int] = [];
+    Reflect::bin_write_i64(cbuf, 1000);
+    cbuf.append(1);
+    cbuf.append(2);
+    cpos := Ptr::alloc[Int](1);
+    cpos.write(0);
+    assert(Reflect::bin_read_count(cbuf, cpos) == 2);
+    Ptr::free(cpos);
+}
+
+// ============================================================================
+// 4. std/cli tests
+// ============================================================================
+fn test_cli() {
+    fs := FlagSet::new("app", "Test tool");
+    fs.str_flag("host", "h", "localhost", "Host");
+    fs.int_flag("port", "p", 8080, "Port");
+    fs.bool_flag("verbose", "v", false, "Verbose");
+
+    assert(fs.get_str("host") == "localhost");
+    assert(fs.get_int("port") == 8080);
+    assert(!fs.get_bool("verbose"));
+    assert(!fs.was_set("port"));
+
+    // Mixed long, inline =, short, positionals, and --
+    fs.parse(["pos1", "--host=0.0.0.0", "-p", "9000", "-v", "--", "--not-a-flag", "-z"]) catch { assert(false); };
+    assert(fs.get_str("host") == "0.0.0.0");
+    assert(fs.get_int("port") == 9000);
+    assert(fs.get_bool("verbose"));
+    assert(fs.was_set("host") and fs.was_set("port") and fs.was_set("verbose"));
+    pargs := fs.args();
+    assert(pargs.length() == 3 and pargs[0] == "pos1" and pargs[1] == "--not-a-flag" and pargs[2] == "-z");
+
+    // Re-parse resets positionals & seen, and bool --verbose=false
+    fs.parse(["--verbose=false"]) catch { assert(false); };
+    assert(!fs.get_bool("verbose"));
+    assert(fs.was_set("verbose"));
+    assert(!fs.was_set("host"));
+    assert(fs.args().length() == 0);
+
+    usage := fs.usage();
+    assert(usage.contains("Usage: app [OPTIONS]"));
+    assert(usage.contains("-p, --port <int>"));
+    assert(usage.contains("(default: 8080)"));
+
+    // FlagSet error cases
+    bad_fs_args := [
+        ["--unknown"],
+        ["-x"],
+        ["--port"],
+        ["-p"],
+        ["--port", "abc"],
+        ["-p", "xyz"]
+    ];
+    for ba in bad_fs_args {
+        err_hit := false;
+        fs.parse(ba) catch { err_hit = true; };
+        assert(err_hit);
+    }
+
+    // Cli::bind[T]
+    cfg0: CliCfg = {};
+    cfg1 := Cli::bind(["--host=10.0.0.1", "-p=3000", "-r", "2.25", "-v", "data.txt", "42"], cfg0) catch {
+        assert(false);
+        exit(1);
+    };
+    assert(cfg1.host == "10.0.0.1" and cfg1.port == 3000 and cfg1.rate == 2.25 and cfg1.verbose);
+    assert(cfg1.input_file == "data.txt" and cfg1.count == 42);
+
+    // Inline bool =0 / =no
+    cfg2: CliCfg = {};
+    cfg2 = Cli::bind(["--verbose=0", "in.bin"], cfg2) catch { assert(false); exit(1); };
+    assert(!cfg2.verbose and cfg2.input_file == "in.bin" and cfg2.count == 1);
+
+    // Missing @[required] arg
+    assert(cli_bind_req_fails());
+
+    // Unsupported field type
+    assert(cli_bind_bad_type_fails());
+
+    // Cli::usage[T]
+    cu := Cli::usage[CliCfg]("mycli", "My CLI");
+    assert(cu.contains("Usage: mycli [OPTIONS] <input_file> <count>"));
+    assert(cu.contains("-h, --host <String>"));
+
+    println("PASS: std/cli");
+}
+
+fn cli_bind_req_fails() Bool {
+    cfg_req: CliCfg = {};
+    _ := Cli::bind(["--port", "80"], cfg_req) catch { return true; };
+    return false;
+}
+
+fn cli_bind_bad_type_fails() Bool {
+    bcfg: CliBadTypeCfg = {};
+    _ := Cli::bind(["--items", "1"], bcfg) catch { return true; };
+    return false;
+}
+
+// ============================================================================
+// 5. std/task tests
+// ============================================================================
+fn test_task() {
+    // Scope::fork + Task::join + Task::yield
+    Scope::run(fn(s: Scope) {
+        t1 := s.fork(fn() Int {
+            Task::yield();
+            return 21;
+        });
+        t2 := s.fork(fn() Int {
+            return 21;
+        });
+        assert(t1.join() + t2.join() == 42);
+    });
+
+    // Unbuffered Channel::new + close waking blocked recv/send
+    ch0 := Channel::new[Int]();
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() {
+            assert(ch0.send(10));
+            assert(ch0.send(20));
+            ch0.close();
+        });
+        v1 := ch0.recv() ?? -1;
+        v2 := ch0.recv() ?? -1;
+        v3 := ch0.recv();
+        assert(v1 == 10 and v2 == 20 and v3 == null);
+        assert(ch0.is_closed());
+        assert(!ch0.send(30));
+    });
+
+    // Buffered Channel + try_recv + drain after close
+    chb := Channel::buffered[String](0); // clamped to 1
+    assert(chb.try_recv() == null);
+    assert(chb.send("one"));
+    chb.close();
+    assert(!chb.send("two"));
+    assert((chb.recv() ?? "") == "one");
+    assert(chb.recv() == null);
+
+    // Cooperative Mutex[T]
+    mu := Mutex::new[Int](0);
+    Scope::run(fn(s: Scope) {
+        for _i in 0..4 {
+            s.spawn(fn() {
+                for _j in 0..10 {
+                    mu.update(fn(x: Int) Int { return x + 1; });
+                    Task::yield();
+                }
+            });
+        }
+    });
+    assert(mu.get() == 40);
+    mu.set(5);
+    assert(mu.with(fn(x: Int) Int { return x * 3; }) == 15);
+
+    // AtomicInt + SyncMutex + Thread::parallel_for
+    atom := AtomicInt::new(10);
+    assert(atom.get() == 10);
+    atom.set(20);
+    assert(atom.add(5) == 25);
+    assert(atom.sub(3) == 22);
+    assert(!atom.cas(99, 100));
+    assert(atom.cas(22, 100));
+    assert(atom.get() == 100);
+
+    // parallel_for edge cases: n=0, workers=0, workers>n, normal
+    sum := AtomicInt::new(0);
+    Thread::parallel_for(0, 4, fn(a: Int, b: Int) { sum.add(1); });
+    assert(sum.get() == 0);
+    Thread::parallel_for(3, 10, fn(a: Int, b: Int) {
+        for i in a..b { sum.add(i + 1); }
+    });
+    assert(sum.get() == 6);
+
+    sm := SyncMutex::new[Int](0);
+    Thread::parallel_for(100, 4, fn(a: Int, b: Int) {
+        local := 0;
+        for i in a..b { local += i; }
+        sm.update(fn(cur: Int) Int { return cur + local; });
+    });
+    assert(sm.get() == 4950);
+    sm.set(7);
+    assert(sm.with(fn(v: Int) Int { return v + 1; }) == 8);
+
+    println("PASS: std/task");
+}
+
+// ============================================================================
+// 6. std/net tests
+// ============================================================================
+fn test_net() {
+    // TCP listener + stream in fibers
+    srv := TcpListener::bind("127.0.0.1", 0) catch { assert(false); return; };
+    port := srv.port();
+    assert(port > 0);
+
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() {
+            peer := srv.accept() catch { assert(false); return; };
+            msg := peer.read_exact(11) catch { assert(false); exit(1); };
+            assert(msg == "hello world");
+            wrote := peer.write("pong!") catch { assert(false); exit(1); };
+            assert(wrote == 5);
+            peer.close();
+            peer.close(); // double close safe
+        });
+
+        cli := TcpStream::connect("127.0.0.1", port) catch { assert(false); return; };
+        assert((cli.write("") catch -1) == 0);
+        assert((cli.read(0) catch "x") == "");
+        _ := cli.write("hello ") catch { assert(false); exit(1); };
+        _ := cli.write("world") catch { assert(false); exit(1); };
+        reply := cli.read(64) catch { assert(false); exit(1); };
+        assert(reply == "pong!");
+
+        // Premature EOF on read_exact
+        assert(tcp_read_exact_fails(cli, 5));
+
+        cli.close();
+        // Operations on closed stream must error
+        assert(tcp_read_fails(cli, 4));
+        assert(tcp_write_fails(cli, "x"));
+    });
+
+    srv.close();
+    srv.close();
+    assert(tcp_accept_fails(srv));
+
+    // UDP bind + open + send + recv
+    us := UdpSocket::bind("127.0.0.1", 0) catch { assert(false); return; };
+    up := us.port();
+    assert(up > 0);
+    uc := UdpSocket::open() catch { assert(false); return; };
+    sent := uc.send("127.0.0.1", up, "udp-ping") catch { assert(false); exit(1); };
+    assert(sent == 8);
+    pkt := us.recv(64) catch { assert(false); exit(1); };
+    assert(pkt.data == "udp-ping");
+    assert(pkt.host == "127.0.0.1");
+    assert(pkt.port > 0);
+
+    uc.close();
+    uc.close();
+    us.close();
+    assert(udp_send_fails(uc, "127.0.0.1", up, "x"));
+
+    println("PASS: std/net");
+}
+
+fn tcp_read_exact_fails(cli: TcpStream, n: Int) Bool {
+    _ := cli.read_exact(n) catch { return true; };
+    return false;
+}
+
+fn tcp_read_fails(cli: TcpStream, n: Int) Bool {
+    _ := cli.read(n) catch { return true; };
+    return false;
+}
+
+fn tcp_write_fails(cli: TcpStream, data: String) Bool {
+    _ := cli.write(data) catch { return true; };
+    return false;
+}
+
+fn tcp_accept_fails(srv: TcpListener) Bool {
+    _ := srv.accept() catch { return true; };
+    return false;
+}
+
+fn udp_send_fails(uc: UdpSocket, host: String, port: Int, data: String) Bool {
+    _ := uc.send(host, port, data) catch { return true; };
+    return false;
+}
+
+// ============================================================================
+// 7. std/http tests
+// ============================================================================
+fn test_http() {
+    // Response helpers
+    r_ok := HttpResponse::ok("hi");
+    assert(r_ok.is_ok() and r_ok.status == 200 and r_ok.body == "hi");
+    assert((r_ok.header("CONTENT-TYPE") ?? "").contains("text/plain"));
+
+    r_json := HttpResponse::json(201, "{\"a\":1}");
+    assert(r_json.is_ok() and r_json.status == 201);
+    r_404 := HttpResponse::html(404, "<p>nope</p>");
+    assert(!r_404.is_ok());
+
+    // Invalid URL edge cases
+    bad_urls := [
+        "ftp://127.0.0.1/a",
+        "http://127.0.0.1/a\r\nb",
+        "http://user:pass@127.0.0.1/a",
+        "http://[::1/a",
+        "http://127.0.0.1:0/a",
+        "http://127.0.0.1:70000/a"
+    ];
+    for bu in bad_urls {
+        assert(http_get_fails(bu));
+    }
+
+    // Live HttpServer + Http::get + Http::post + HttpClient keep-alive reuse
+    srv := HttpServer::listen(0) catch { assert(false); return; };
+    port := srv.port();
+    assert(port > 0);
+    base := "http://127.0.0.1:" + String::from_int(port);
+
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() {
+            srv.serve(fn(req: HttpRequest) HttpResponse {
+                if req.path == "/echo" {
+                    q := req.query.get("k") ?? "";
+                    hdr := req.header("X-Custom") ?? "";
+                    return HttpResponse::text(200, req.method + "|" + q + "|" + hdr + "|" + req.body);
+                }
+                if req.path == "/json" {
+                    return HttpResponse::json(200, "{\"ok\":true}");
+                }
+                return HttpResponse::text(404, "missing");
+            });
+        });
+
+        // One-shot GET with query + custom header
+        g1 := Http::request("GET", base + "/echo?k=val", Map{ "X-Custom": "abc" }, "") catch {
+            assert(false);
+            exit(1);
+        };
+        assert(g1.status == 200 and g1.body == "GET|val|abc|");
+
+        // One-shot POST
+        p1 := Http::post(base + "/echo?k=p", "text/plain", "payload") catch {
+            assert(false);
+            exit(1);
+        };
+        assert(p1.status == 200 and p1.body == "POST|p||payload");
+
+        // Keep-alive HttpClient reuse across GET & POST
+        cli := HttpClient::new(base);
+        c1 := cli.get("/json") catch { assert(false); exit(1); };
+        assert(c1.status == 200 and c1.body == "{\"ok\":true}");
+        c2 := cli.post("/echo?k=ka", "text/plain", "reuse") catch { assert(false); exit(1); };
+        assert(c2.status == 200 and c2.body == "POST|ka||reuse");
+        c3 := cli.get("/nope") catch { assert(false); exit(1); };
+        assert(c3.status == 404 and c3.body == "missing");
+        cli.close();
+        cli.close();
+
+        srv.close();
+    });
+
+    println("PASS: std/http");
+}
+
+fn http_get_fails(url: String) Bool {
+    _ := Http::get(url) catch { return true; };
+    return false;
+}
+
+// ============================================================================
+// 8. std/pulse tests
+// ============================================================================
+fn make_pulse_req(method: String, raw_path: String, headers: Map[String, String], body: String) HttpRequest {
+    path := raw_path;
+    q := Map::new[String, String]();
+    qidx := raw_path.index_of("?");
+    if qidx >= 0 {
+        path = raw_path.slice(0, qidx);
+        qs := raw_path.slice(qidx + 1, raw_path.length());
+        for pair in qs.split("&") {
+            eq := pair.index_of("=");
+            if eq >= 0 {
+                q.set(pair.slice(0, eq), pair.slice(eq + 1, pair.length()));
+            }
+        }
+    }
+    lh := Map::new[String, String]();
+    for k in headers.keys() {
+        lh.set(k.to_lower(), headers.get(k) ?? "");
+    }
+    return {
+        .method = method,
+        .path = path,
+        .raw_path = raw_path,
+        .query = q,
+        .headers = lh,
+        .body = body,
+    };
+}
+
+fn test_pulse() {
+    // PulseError
+    pe := PulseError::unauthorized("no token");
+    assert(pe.status_code() == 401 and pe.message() == "no token");
+    assert(PulseError::forbidden("f").status_code() == 403);
+    assert(PulseError::internal("i").status_code() == 500);
+
+    app := Pulse::new();
+    mw_log: [String] = [];
+
+    app.use(fn(ctx: RequestContext, next: fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error {
+        mw_log.append("mw1_in");
+        ctx.set_header("X-MW", "1");
+        res := try next(ctx);
+        mw_log.append("mw1_out");
+        return res;
+    });
+
+    app.get("/users/:id", fn(ctx: RequestContext) HttpResponse ! Error {
+        return ctx.text(200, "u:" + ctx.param("id"));
+    });
+
+    app.get("/files/*rest", fn(ctx: RequestContext) HttpResponse ! Error {
+        return ctx.text(200, "f:" + ctx.param("rest"));
+    });
+
+    app.get("/redir", fn(ctx: RequestContext) HttpResponse ! Error {
+        return ctx.redirect("/target");
+    });
+
+    app.get("/view", fn(ctx: RequestContext) HttpResponse ! Error {
+        tc := TemplateContext::new();
+        tc.set("name", "Pulse");
+        return ctx.view("<b>{{ name }}</b>", tc);
+    });
+
+    app.post("/bind_json", fn(ctx: RequestContext) HttpResponse ! Error {
+        dto: PulseBindJsonDto = {};
+        dto = try ctx.bind_json(dto);
+        return ctx.json_val(200, dto);
+    });
+
+    PulseApp::handle_json[PulseReqDto, PulseRespDto](app, "POST", "/api/items/:id",
+        fn() PulseReqDto { return PulseReqDto {}; },
+        fn(ctx: RequestContext, req: PulseReqDto) PulseRespDto ! Error {
+            return {
+                .ok = true,
+                .id = req.id,
+                .name = req.name,
+                .filter = req.filter,
+                .trace = req.trace,
+            };
+        }
+    );
+
+    // Static dir in /tmp
+    sdir := "/tmp/unit_pulse_static_test";
+    Os::mkdir_all(sdir) catch { assert(false); };
+    Fs::write_file(sdir + "/hello.json", "{\"s\":1}") catch { assert(false); };
+    defer {
+        Os::remove(sdir + "/hello.json") catch {};
+        Os::remove(sdir) catch {};
+    }
+    app.static_dir("/static", sdir);
+
+    // Dispatch route + middleware
+    r1 := app.dispatch(make_pulse_req("GET", "/users/42", Map[String, String]{}, ""));
+    assert(r1.status == 200 and r1.body == "u:42");
+    assert((r1.header("X-MW") ?? "") == "1");
+    assert(mw_log.join(",") == "mw1_in,mw1_out");
+
+    // Wildcard *rest
+    r2 := app.dispatch(make_pulse_req("GET", "/files/a/b/c.txt", Map[String, String]{}, ""));
+    assert(r2.status == 200 and r2.body == "f:a/b/c.txt");
+
+    // Redirect & View
+    r_red := app.dispatch(make_pulse_req("GET", "/redir", Map[String, String]{}, ""));
+    assert(r_red.status == 302 and (r_red.header("Location") ?? "") == "/target");
+
+    r_vw := app.dispatch(make_pulse_req("GET", "/view", Map[String, String]{}, ""));
+    assert(r_vw.status == 200 and r_vw.body == "<b>Pulse</b>");
+
+    // bind_json valid, empty, missing required
+    r_bj1 := app.dispatch(make_pulse_req("POST", "/bind_json", Map[String, String]{}, "{\"title\":\"book\",\"qty\":3}"));
+    assert(r_bj1.status == 200 and r_bj1.body.contains("\"title\":\"book\""));
+
+    r_bj_empty := app.dispatch(make_pulse_req("POST", "/bind_json", Map[String, String]{}, "   "));
+    assert(r_bj_empty.status == 400);
+
+    r_bj_req := app.dispatch(make_pulse_req("POST", "/bind_json", Map[String, String]{}, "{\"title\":\"book\"}"));
+    assert(r_bj_req.status == 400);
+
+    // handle_json with @[path], @[query], @[header], JSON body
+    r_hj := app.dispatch(make_pulse_req("POST", "/api/items/99?filter=top", Map{ "X-Trace": "tr1" }, "{\"name\":\"widget\",\"active\":true}"));
+    assert(r_hj.status == 200 and r_hj.body.contains("\"id\":99") and r_hj.body.contains("\"filter\":\"top\"") and r_hj.body.contains("\"trace\":\"tr1\""));
+
+    // Invalid int in path param
+    r_bad_int := app.dispatch(make_pulse_req("POST", "/api/items/notanint", Map[String, String]{}, "{\"name\":\"w\"}"));
+    assert(r_bad_int.status == 400);
+
+    // Static file + path traversal + 404
+    r_st := app.dispatch(make_pulse_req("GET", "/static/hello.json", Map[String, String]{}, ""));
+    assert(r_st.status == 200 and r_st.body == "{\"s\":1}");
+    assert((r_st.header("content-type") ?? "").contains("application/json"));
+
+    r_trav := app.dispatch(make_pulse_req("GET", "/static/../secret.txt", Map[String, String]{}, ""));
+    assert(r_trav.status == 403);
+
+    r_trav_enc := app.dispatch(make_pulse_req("GET", "/static/%2e%2e/secret.txt", Map[String, String]{}, ""));
+    assert(r_trav_enc.status == 403);
+
+    r_st_404 := app.dispatch(make_pulse_req("GET", "/static/nope.txt", Map[String, String]{}, ""));
+    assert(r_st_404.status == 404);
+
+    // Route 404
+    r_nf := app.dispatch(make_pulse_req("GET", "/nonexistent", Map[String, String]{}, ""));
+    assert(r_nf.status == 404);
+
+    println("PASS: std/pulse");
+}
+
+// ============================================================================
+// 9. std/ws tests
+// ============================================================================
+fn test_ws() {
+    // Invalid URLs
+    bad_ws := ["ftp://127.0.0.1:80/ws", "ws://127.0.0.1:80/a\r\nb"];
+    for bw in bad_ws {
+        assert(ws_connect_fails(bw));
+    }
+
+    ws := WsServer::listen(0) catch { assert(false); return; };
+    port := ws.port();
+    assert(port > 0);
+    ws_url := "ws://127.0.0.1:" + String::from_int(port) + "/chat";
+    http_url := "http://127.0.0.1:" + String::from_int(port) + "/chat";
+
+    // Build a 300-byte payload (> 125 bytes to exercise 16-bit extended length framing)
+    big_parts: [String] = [];
+    for _i in 0..30 { big_parts.append("0123456789"); }
+    big_msg := big_parts.join("");
+    assert(big_msg.length() == 300);
+
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() {
+            ws.serve_n(2, fn(conn: WsConn) {
+                while true {
+                    m := conn.recv() catch { break; };
+                    if m == null { break; }
+                    txt := m ?? "";
+                    conn.send("echo:" + txt) catch { break; };
+                }
+                conn.close();
+            });
+        });
+
+        // Non-WebSocket HTTP GET to WsServer should return 400
+        bad_http := Http::get(http_url) catch { assert(false); exit(1); };
+        assert(bad_http.status == 400);
+
+        // Client 1: empty, short, and 300-byte extended frame
+        c1 := Ws::connect(ws_url) catch {
+            assert(false);
+            exit(1);
+        };
+        c1.send("") catch { assert(false); };
+        assert(((c1.recv() catch null) ?? "ERR") == "echo:");
+
+        c1.send("hello-ws") catch { assert(false); };
+        assert(((c1.recv() catch null) ?? "") == "echo:hello-ws");
+
+        c1.send(big_msg) catch { assert(false); };
+        assert(((c1.recv() catch null) ?? "") == "echo:" + big_msg);
+
+        c1.close();
+    });
+
+    ws.close();
+    println("PASS: std/ws");
+}
+
+fn ws_connect_fails(url: String) Bool {
+    _ := Ws::connect(url) catch { return true; };
+    return false;
+}
+
+fn main() {
+    test_time();
+    test_error();
+    test_reflect();
+    test_cli();
+    test_task();
+    test_net();
+    test_http();
+    test_pulse();
+    test_ws();
+    println("ALL STD NET/WEB TESTS PASSED");
+}

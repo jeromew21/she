@@ -1,0 +1,6 @@
+Show :: interface { fn show(self) String; }
+Box[T: Show] :: struct { v: T }
+P :: struct { x: Int }
+fn main() {
+    b := Box[P] { .v = P { .x = 1 } };
+}

@@ -1,0 +1,823 @@
+import "std/str.she";
+import "std/list.she";
+import "std/deque.she";
+import "std/heap.she";
+import "std/map.she";
+import "std/set.she";
+import "std/math.she";
+import "std/vec.she";
+import "std/mat.she";
+import "std/rand.she";
+import "std/fmt.she";
+import "std/hash.she";
+import "std/gc.she";
+import "std/tween.she";
+import "std/testing.she";
+
+Item :: struct {
+    k: Int,
+    label: String,
+}
+
+fn Item::op_cmp(self: Item, other: Item) Int {
+    if self.k < other.k { return -1; }
+    if self.k > other.k { return 1; }
+    return 0;
+}
+
+fn Item::op_eq(self: Item, other: Item) Bool {
+    return self.k == other.k and self.label == other.label;
+}
+
+fn Item::op_neq(self: Item, other: Item) Bool {
+    return !self.op_eq(other);
+}
+
+fn parse_int_ok(s: String) Bool {
+    res := Int::parse(s) catch { return false; };
+    return res == res;
+}
+
+fn parse_double_ok(s: String) Bool {
+    res := Double::parse(s) catch { return false; };
+    return res == res;
+}
+
+fn vec2_approx(c: TestContext, a: Vec2, b: Vec2, eps: Double, msg: String) {
+    c.approx(a.x, b.x, eps, msg + " (x)");
+    c.approx(a.y, b.y, eps, msg + " (y)");
+}
+
+fn vec3_approx(c: TestContext, a: Vec3, b: Vec3, eps: Double, msg: String) {
+    c.approx(a.x, b.x, eps, msg + " (x)");
+    c.approx(a.y, b.y, eps, msg + " (y)");
+    c.approx(a.z, b.z, eps, msg + " (z)");
+}
+
+fn vec4_approx(c: TestContext, a: Vec4, b: Vec4, eps: Double, msg: String) {
+    c.approx(a.x, b.x, eps, msg + " (x)");
+    c.approx(a.y, b.y, eps, msg + " (y)");
+    c.approx(a.z, b.z, eps, msg + " (z)");
+    c.approx(a.w, b.w, eps, msg + " (w)");
+}
+
+fn mat2_approx(c: TestContext, a: Mat2, b: Mat2, eps: Double, msg: String) {
+    for i in 0..4 {
+        c.approx(a.m[i], b.m[i], eps, msg + " idx=" + String::from_int(i));
+    }
+}
+
+fn mat3_approx(c: TestContext, a: Mat3, b: Mat3, eps: Double, msg: String) {
+    for i in 0..9 {
+        c.approx(a.m[i], b.m[i], eps, msg + " idx=" + String::from_int(i));
+    }
+}
+
+fn mat4_approx(c: TestContext, a: Mat4, b: Mat4, eps: Double, msg: String) {
+    for i in 0..16 {
+        c.approx(a.m[i], b.m[i], eps, msg + " idx=" + String::from_int(i));
+    }
+}
+
+fn test_str(t: TestSuite) {
+    t.run("str_basics_and_utf8", fn(c: TestContext) {
+        c.eq("".length(), 0, "empty length");
+        c.eq("".len(), 0, "empty len");
+        c.is_true("".is_empty(), "empty is_empty");
+        c.is_false("a".is_empty(), "non-empty is_empty");
+
+        utf := "é🎉";
+        c.eq(utf.length(), 6, "utf8 byte length");
+        c.eq(utf.char_at(0), 'é', "char_at 0");
+        c.eq(utf.char_at(2), '🎉', "char_at 2");
+        c.eq(String::from_char('🎉'), "🎉", "from_char");
+        c.eq(String::from_char_code(65), "A", "from_char_code");
+        c.eq("ABC".char_code(), 65, "char_code");
+        c.eq("ABC".byte_at(1), 66, "byte_at");
+        c.eq("abcdef".slice(0, 0), "", "slice empty");
+        c.eq("abcdef".slice(2, 5), "cde", "slice mid");
+        c.eq("abcdef".slice(0, 6), "abcdef", "slice full");
+    });
+
+    t.run("str_search_and_predicates", fn(c: TestContext) {
+        c.eq("banana".index_of("na"), 2, "index_of");
+        c.eq("banana".index_of("xyz"), -1, "index_of missing");
+        c.eq("banana".index_of(""), 0, "index_of empty");
+        c.eq("banana".index_of_from("na", 3), 4, "index_of_from");
+        c.eq("banana".index_of_from("na", 5), -1, "index_of_from past");
+        c.eq("aaa".index_of_from("aa", 1), 1, "index_of_from overlap");
+
+        c.is_true("hello".contains("ell"), "contains");
+        c.is_false("hello".contains("world"), "not contains");
+        c.is_true("hello".starts_with(""), "starts_with empty");
+        c.is_true("hello".starts_with("hel"), "starts_with");
+        c.is_false("hi".starts_with("hello"), "starts_with longer");
+        c.is_true("hello".ends_with(""), "ends_with empty");
+        c.is_true("hello".ends_with("llo"), "ends_with");
+        c.is_false("hi".ends_with("hello"), "ends_with longer");
+    });
+
+    t.run("char_helpers", fn(c: TestContext) {
+        c.eq(Char::to_int('A'), 65, "Char::to_int");
+        c.eq(Char::from_int(65), 'A', "Char::from_int");
+        c.is_true(Char::is_digit('0') and Char::is_digit('9'), "is_digit");
+        c.is_false(Char::is_digit('/') or Char::is_digit(':'), "not is_digit");
+        c.is_true(Char::is_alpha('a') and Char::is_alpha('Z'), "is_alpha");
+        c.is_false(Char::is_alpha('@') or Char::is_alpha('['), "not is_alpha");
+        c.is_true(Char::is_alnum('5') and Char::is_alnum('m'), "is_alnum");
+        c.is_false(Char::is_alnum('_'), "not is_alnum");
+        c.is_true(Char::is_space(' ') and Char::is_space('\t') and Char::is_space('\n') and Char::is_space('\r'), "is_space");
+        c.is_false(Char::is_space('x'), "not is_space");
+    });
+
+    t.run("str_transforms_split_join", fn(c: TestContext) {
+        c.eq("ab".repeat(0), "", "repeat 0");
+        c.eq("ab".repeat(-3), "", "repeat neg");
+        c.eq("".repeat(10), "", "repeat empty");
+        c.eq("ab".repeat(1), "ab", "repeat 1");
+        c.eq("ab".repeat(5), "ababababab", "repeat 5");
+
+        c.eq("  \t\n\r ".trim(), "", "trim all ws");
+        c.eq("  hi  ".trim_left(), "hi  ", "trim_left");
+        c.eq("  hi  ".trim_right(), "  hi", "trim_right");
+        c.eq("  hi  ".trim(), "hi", "trim");
+        c.eq("".trim(), "", "trim empty");
+
+        p1 := "".split(",");
+        c.eq(p1.length(), 1, "split empty len");
+        c.eq(p1[0], "", "split empty elem");
+
+        p2 := "a,,b,".split(",");
+        c.eq(p2.length(), 4, "split trailing len");
+        c.eq(p2[0], "a", "p2[0]");
+        c.eq(p2[1], "", "p2[1]");
+        c.eq(p2[2], "b", "p2[2]");
+        c.eq(p2[3], "", "p2[3]");
+
+        p3 := "abc".split("");
+        c.eq(p3.length(), 3, "split empty sep");
+        c.eq(p3[0] + p3[1] + p3[2], "abc", "split empty sep chars");
+        c.eq("".split("").length(), 0, "split empty by empty");
+
+        c.eq(String::join([], ","), "", "join empty");
+        c.eq(String::join(["x"], ","), "x", "join single");
+        c.eq(String::join(["x", "y", "z"], "::"), "x::y::z", "join multi");
+
+        c.eq("aaa".replace("", "x"), "aaa", "replace empty old");
+        c.eq("aaa".replace("aa", "b"), "ba", "replace overlap");
+        c.eq("foo bar foo".replace("foo", "baz"), "baz bar baz", "replace multi");
+
+        c.eq("Hello, 123!".to_upper(), "HELLO, 123!", "to_upper");
+        c.eq("Hello, 123!".to_lower(), "hello, 123!", "to_lower");
+        c.eq("".to_upper(), "", "to_upper empty");
+        c.eq("".to_lower(), "", "to_lower empty");
+    });
+
+    t.run("str_conversions_and_parse", fn(c: TestContext) {
+        int_min: const = -9223372036854775807 - 1;
+        int_max: const = 9223372036854775807;
+        c.eq(String::from_int(0), "0", "from_int 0");
+        c.eq(String::from_int(int_min), "-9223372036854775808", "from_int min");
+        c.eq(String::from_int(int_max), "9223372036854775807", "from_int max");
+        c.eq(String::from_bool(true), "true", "from_bool true");
+        c.eq(String::from_bool(false), "false", "from_bool false");
+        c.eq(String::from_double(3.5), "3.5", "from_double");
+
+        c.eq(Int::parse("0") catch -1, 0, "parse 0");
+        c.eq(Int::parse("  +42\t\n") catch -1, 42, "parse +42");
+        c.eq(Int::parse("-0") catch -1, 0, "parse -0");
+        c.eq(Int::parse("9223372036854775807") catch 0, int_max, "parse int_max");
+        c.eq(Int::parse("-9223372036854775808") catch 0, int_min, "parse int_min");
+
+        bad_ints := ["", "   ", "+", "-", "12a", "1.5", "9223372036854775808", "-9223372036854775809"];
+        for bi in bad_ints {
+            c.is_false(parse_int_ok(bi), "Int::parse should fail: " + bi);
+        }
+
+        c.approx(Double::parse("3.14") catch 0.0, 3.14, 0.000001, "Double::parse 3.14");
+        c.approx(Double::parse("  -1.5e2 ") catch 0.0, -150.0, 0.000001, "Double::parse exp");
+        c.approx(Double::parse(".5") catch 0.0, 0.5, 0.000001, "Double::parse .5");
+        c.approx(Double::parse("5.") catch 0.0, 5.0, 0.000001, "Double::parse 5.");
+        c.approx(Double::parse("+2E-2") catch 0.0, 0.02, 0.000001, "Double::parse +2E-2");
+
+        bad_doubles := ["", "   ", ".", "+.", "1e", "1e+", "abc", "1.2.3"];
+        for bd in bad_doubles {
+            c.is_false(parse_double_ok(bd), "Double::parse should fail: " + bd);
+        }
+    });
+
+    t.run("string_builder", fn(c: TestContext) {
+        sb := StringBuilder::new();
+        c.is_true(sb.is_empty(), "sb empty");
+        c.eq(sb.length(), 0, "sb len 0");
+        c.eq(sb.to_string(), "", "sb empty str");
+
+        sb.push("");
+        c.is_true(sb.is_empty(), "sb push empty");
+        sb.push("hi");
+        sb.push_char('!');
+        sb.push_byte(32 as u8);
+        sb.push_int(-7);
+        sb.push_byte(32 as u8);
+        sb.push_bool(true);
+        sb.push_byte(32 as u8);
+        sb.push_double(1.5);
+        sb.push_repeat("x", 0);
+        sb.push_repeat("x", -2);
+        sb.push_repeat("y", 3);
+        sb.push_line("!");
+        s := sb.to_string();
+        c.eq(s, "hi! -7 true 1.5yyy!\n", "sb content");
+        c.eq(sb.len(), s.length(), "sb len matches");
+
+        sb.clear();
+        c.is_true(sb.is_empty(), "sb cleared");
+        c.eq(sb.to_string(), "", "sb cleared str");
+        sb.push("ok");
+        c.eq(sb.to_string(), "ok", "sb reused");
+    });
+}
+
+fn test_list(t: TestSuite) {
+    t.run("list_ops", fn(c: TestContext) {
+        xs: [Int] = [];
+        c.is_true(xs.is_empty(), "empty");
+        c.eq(xs.len(), 0, "len 0");
+        c.is_true(xs.first() == null, "first empty");
+        c.is_true(xs.last() == null, "last empty");
+        c.is_true(xs.pop() == null, "pop empty");
+        c.eq(xs.sum(), 0, "sum empty");
+        c.eq(xs.product(), 1, "product empty");
+        c.is_true(xs.min() == null, "min empty");
+        c.is_true(xs.max() == null, "max empty");
+        c.eq(xs.reverse().length(), 0, "reverse empty");
+        c.eq(xs.sort().length(), 0, "sort empty");
+        c.is_false(xs.any(fn(x: Int) Bool { return x > 0; }), "any empty");
+        c.is_true(xs.all(fn(x: Int) Bool { return x > 0; }), "all empty vacuous");
+
+        f0 := List::filled(0, 99);
+        c.eq(f0.length(), 0, "filled 0");
+        f3 := List::filled(3, 7);
+        c.eq(f3.sum(), 21, "filled 3");
+
+        xs.append(10);
+        xs.append(20);
+        xs.append(30);
+        c.eq(xs.first() ?? -1, 10, "first");
+        c.eq(xs.last() ?? -1, 30, "last");
+        c.eq(xs.index_of(20), 1, "index_of");
+        c.eq(xs.index_of(99), -1, "index_of missing");
+        c.is_true(xs.contains(30), "contains");
+        c.is_false(xs.contains(40), "not contains");
+
+        cloned := xs.clone();
+        cloned[0] = 999;
+        c.eq(xs[0], 10, "clone independence");
+
+        c.eq(xs.pop() ?? -1, 30, "pop");
+        c.eq(xs.length(), 2, "len after pop");
+        xs.delete(0);
+        c.eq(xs[0], 20, "after delete");
+        xs.clear();
+        c.is_true(xs.is_empty(), "after clear");
+    });
+
+    t.run("list_hof_sublist_range_sort", fn(c: TestContext) {
+        r_empty := List::range(5, 5);
+        c.eq(r_empty.length(), 0, "range 5..5");
+        r_neg := List::range(-2, 3);
+        c.eq(r_neg.sum(), 0, "range -2..3 sum");
+        c.eq(r_neg.length(), 5, "range -2..3 len");
+
+        sub1 := r_neg.sub_list(-5, 2);
+        c.eq(sub1.length(), 2, "sub_list clamped lo");
+        c.eq(sub1[0], -2, "sub1[0]");
+        sub2 := r_neg.sub_list(3, 100);
+        c.eq(sub2.length(), 2, "sub_list clamped hi");
+        sub3 := r_neg.sub_list(4, 2);
+        c.eq(sub3.length(), 0, "sub_list start > end");
+
+        mapped := [1, 2, 3].map(fn(x: Int) Int { return x * x; });
+        c.eq(mapped.sum(), 14, "map");
+        evens := [1, 2, 3, 4, 5].filter(fn(x: Int) Bool { return x % 2 == 0; });
+        c.eq(evens.length(), 2, "filter");
+        prod := [2, 3, 4].reduce(1, fn(acc: Int, x: Int) Int { return acc * x; });
+        c.eq(prod, 24, "reduce");
+        c.eq([2, 3, 4].product(), 24, "product");
+        c.is_true([1, 2, 3].any(fn(x: Int) Bool { return x == 2; }), "any");
+        c.is_false([1, 2, 3].all(fn(x: Int) Bool { return x < 3; }), "all");
+
+        rev := [1, 2, 3, 4].reverse();
+        c.eq(rev[0], 4, "rev[0]");
+        c.eq(rev[3], 1, "rev[3]");
+
+        unsorted := [5, -1, 3, 3, 0, -10, 2];
+        sorted := unsorted.sort();
+        c.eq(sorted[0], -10, "sorted[0]");
+        c.eq(sorted[6], 5, "sorted[6]");
+        c.eq(unsorted[0], 5, "sort does not mutate");
+
+        desc := unsorted.sort_by(fn(a: Int, b: Int) Int { return b - a; });
+        c.eq(desc[0], 5, "desc[0]");
+        c.eq(desc[6], -10, "desc[6]");
+
+        items := [
+            Item { .k = 3, .label = "c" },
+            Item { .k = 1, .label = "a" },
+            Item { .k = 2, .label = "b" },
+        ];
+        s_items := items.sort();
+        c.eq(s_items[0].k, 1, "custom Ordered sort");
+        c.eq((items.min() ?? Item { .k = 0, .label = "" }).k, 1, "custom Ordered min");
+        c.eq((items.max() ?? Item { .k = 0, .label = "" }).k, 3, "custom Ordered max");
+        c.eq(["b", "a", "c"].sort()[0], "a", "String sort");
+        c.eq(List::join(["a", "b"], "-"), "a-b", "List::join");
+    });
+}
+
+fn test_deque(t: TestSuite) {
+    t.run("deque_edge_cases", fn(c: TestContext) {
+        // Note: Deque::with_capacity[Int](0) currently fails to compile (std/deque.she:32 `_ = initial_cap;`).
+        dq := Deque::new[Int]();
+        c.is_true(dq.is_empty(), "empty");
+        c.eq(dq.len(), 0, "len 0");
+        c.is_true(dq.pop_front() == null, "pop_front empty");
+        c.is_true(dq.pop_back() == null, "pop_back empty");
+        c.is_true(dq.front() == null, "front empty");
+        c.is_true(dq.back() == null, "back empty");
+        c.is_true(dq.get(-1) == null, "get -1");
+        c.is_true(dq.get(0) == null, "get 0 empty");
+
+        dq.push_back(10);
+        c.eq(dq.pop_front() ?? -1, 10, "push_back then pop_front");
+        c.is_true(dq.is_empty(), "empty after 1");
+
+        dq.push_front(20);
+        c.eq(dq.pop_back() ?? -1, 20, "push_front then pop_back");
+        c.is_true(dq.is_empty(), "empty after 2");
+
+        // Interleave front and back pushes to populate both buffers
+        dq.push_back(3);
+        dq.push_back(4);
+        dq.push_front(2);
+        dq.push_front(1);
+        c.eq(dq.length(), 4, "len 4");
+        c.eq(dq.get(0) ?? -1, 1, "get 0");
+        c.eq(dq.get(1) ?? -1, 2, "get 1");
+        c.eq(dq.get(2) ?? -1, 3, "get 2");
+        c.eq(dq.get(3) ?? -1, 4, "get 3");
+        c.is_true(dq.get(4) == null, "get 4 OOB");
+        c.eq(dq.front() ?? -1, 1, "front");
+        c.eq(dq.back() ?? -1, 4, "back");
+
+        lst := dq.to_list();
+        c.eq(lst.length(), 4, "to_list len");
+        c.eq(lst[0], 1, "to_list[0]");
+        c.eq(lst[3], 4, "to_list[3]");
+
+        c.eq(dq.pop_front() ?? -1, 1, "pop_front 1");
+        c.eq(dq.pop_front() ?? -1, 2, "pop_front 2");
+        c.eq(dq.pop_front() ?? -1, 3, "pop_front 3 (rebalance)");
+        c.eq(dq.pop_back() ?? -1, 4, "pop_back 4 (rebalance)");
+        c.is_true(dq.is_empty(), "empty at end");
+
+        dq.push_back(99);
+        dq.clear();
+        c.is_true(dq.is_empty(), "cleared");
+    });
+}
+
+fn test_heap(t: TestSuite) {
+    t.run("heap_edge_cases", fn(c: TestContext) {
+        h := Heap::new[Int]();
+        c.is_true(h.is_empty(), "empty");
+        c.eq(h.len(), 0, "len 0");
+        c.is_true(h.peek() == null, "peek empty");
+        c.is_true(h.pop() == null, "pop empty");
+
+        h2 := Heap::from_list([5, -3, 10, -3, 0, 7, 1]);
+        c.eq(h2.length(), 7, "from_list len");
+        c.eq(h2.peek() ?? 999, -3, "peek min");
+        sorted := h2.drain_sorted();
+        c.is_true(h2.is_empty(), "empty after drain");
+        c.eq(sorted.length(), 7, "drain len");
+        c.eq(sorted[0], -3, "sorted[0]");
+        c.eq(sorted[1], -3, "sorted[1]");
+        c.eq(sorted[2], 0, "sorted[2]");
+        c.eq(sorted[6], 10, "sorted[6]");
+
+        h2.push(42);
+        h2.clear();
+        c.is_true(h2.is_empty(), "clear");
+
+        // Note: Heap[String] currently fails to compile (std/heap.she uses `<` instead of `.op_cmp(...) < 0`).
+        hi := Heap::from_list([
+            Item { .k = 3, .label = "c" },
+            Item { .k = 1, .label = "a" },
+            Item { .k = 2, .label = "b" },
+        ]);
+        c.eq((hi.pop() ?? Item { .k = 0, .label = "" }).k, 1, "custom Ordered heap 1");
+        c.eq((hi.pop() ?? Item { .k = 0, .label = "" }).k, 2, "custom Ordered heap 2");
+        c.eq((hi.pop() ?? Item { .k = 0, .label = "" }).k, 3, "custom Ordered heap 3");
+    });
+}
+
+fn test_map(t: TestSuite) {
+    t.run("map_tombstones_rehash_and_keys", fn(c: TestContext) {
+        m := Map::new[String, Int]();
+        c.is_true(m.is_empty(), "empty");
+        c.eq(m.len(), 0, "len 0");
+        c.is_true(m.get("a") == null, "get missing");
+        c.is_false(m.has("a"), "has missing");
+        c.is_false(m.delete("a"), "delete missing");
+
+        m.set("a", 1);
+        m.set("a", 2);
+        c.eq(m.length(), 1, "overwrite keeps len 1");
+        c.eq(m.get("a") ?? -1, 2, "overwrite val");
+
+        c.is_true(m.delete("a"), "delete existing");
+        c.is_false(m.delete("a"), "delete again");
+        c.is_false(m.has("a"), "has after delete");
+        c.is_true(m.get("a") == null, "get after delete");
+        c.eq(m.length(), 0, "len 0 after delete");
+
+        // Trigger multiple rehashes and tombstone compactions
+        for i in 0..60 {
+            m.set("k" + String::from_int(i), i * 10);
+        }
+        c.eq(m.length(), 60, "len 60");
+        for i in 0..40 {
+            c.is_true(m.delete("k" + String::from_int(i)), "delete k" + String::from_int(i));
+        }
+        c.eq(m.length(), 20, "len 20 after deletes");
+        for i in 40..60 {
+            c.eq(m.get("k" + String::from_int(i)) ?? -1, i * 10, "surviving key");
+        }
+        // Re-insert deleted keys to exercise tombstone slots + rehash compaction
+        for i in 0..25 {
+            m.set("k" + String::from_int(i), i + 1000);
+        }
+        c.eq(m.length(), 45, "len 45 after reinsert");
+        c.eq(m.keys().length(), 45, "keys len 45");
+        c.eq(m.values().length(), 45, "values len 45");
+        c.eq(m.get("k0") ?? -1, 1000, "reinserted k0");
+        c.is_true(m.get("k39") == null, "deleted k39 still absent");
+
+        m.clear();
+        c.is_true(m.is_empty(), "cleared");
+        c.eq(m.keys().length(), 0, "keys empty after clear");
+
+        mi := Map::new[Int, String]();
+        mi.set(42, "answer");
+        c.eq(mi.get(42) ?? "", "answer", "int key map");
+    });
+}
+
+fn test_set(t: TestSuite) {
+    t.run("set_operations", fn(c: TestContext) {
+        s := Set::from_list([1, 2, 2, 3, 1]);
+        c.eq(s.len(), 3, "dedup len");
+        c.is_true(s.has(2), "has 2");
+        c.is_false(s.has(9), "not has 9");
+        c.is_true(s.remove(2), "remove 2");
+        c.is_false(s.remove(2), "remove 2 again");
+        c.eq(s.length(), 2, "len 2");
+        c.eq(s.to_list().length(), 2, "to_list len 2");
+
+        a := Set::from_list([1, 2, 3]);
+        b := Set::from_list([3, 4, 5]);
+        empty := Set::new[Int]();
+
+        u := a.unite(b);
+        c.eq(u.len(), 5, "unite len");
+        c.eq(a.unite(empty).len(), 3, "unite empty");
+
+        inter := a.intersect(b);
+        c.eq(inter.len(), 1, "intersect len");
+        c.is_true(inter.has(3), "intersect has 3");
+        c.eq(a.intersect(empty).len(), 0, "intersect empty");
+
+        d := a.diff(b);
+        c.eq(d.len(), 2, "diff len");
+        c.is_true(d.has(1) and d.has(2) and !d.has(3), "diff elems");
+
+        s.clear();
+        c.is_true(s.is_empty(), "set cleared");
+    });
+}
+
+fn test_math(t: TestSuite) {
+    t.run("math_int_and_double", fn(c: TestContext) {
+        c.approx(TAU, 2.0 * PI, 0.000000001, "TAU == 2*PI");
+        c.approx(E, 2.718281828459045, 0.000000001, "E");
+
+        c.eq(Math::abs(0), 0, "abs 0");
+        c.eq(Math::abs(-42), 42, "abs -42");
+        c.approx(Math::abs_f(-3.5), 3.5, 0.000001, "abs_f");
+
+        c.eq(Math::min(-5, 3), -5, "min");
+        c.eq(Math::max(-5, 3), 3, "max");
+        c.eq(Math::clamp(-10, 0, 5), 0, "clamp lo");
+        c.eq(Math::clamp(10, 0, 5), 5, "clamp hi");
+        c.eq(Math::clamp(3, 0, 5), 3, "clamp mid");
+
+        c.approx(Math::min_f(-1.5, 2.5), -1.5, 0.000001, "min_f");
+        c.approx(Math::max_f(-1.5, 2.5), 2.5, 0.000001, "max_f");
+        c.approx(Math::clamp_f(-1.0, 0.0, 1.0), 0.0, 0.000001, "clamp_f lo");
+        c.approx(Math::clamp_f(2.0, 0.0, 1.0), 1.0, 0.000001, "clamp_f hi");
+
+        c.eq(Math::sign(-9), -1, "sign -");
+        c.eq(Math::sign(0), 0, "sign 0");
+        c.eq(Math::sign(9), 1, "sign +");
+        c.approx(Math::sign_f(-0.1), -1.0, 0.000001, "sign_f -");
+        c.approx(Math::sign_f(0.0), 0.0, 0.000001, "sign_f 0");
+        c.approx(Math::sign_f(0.1), 1.0, 0.000001, "sign_f +");
+
+        c.eq(Math::pow(2, -1), 0, "pow neg exp");
+        c.eq(Math::pow(0, 0), 1, "pow 0^0");
+        c.eq(Math::pow(2, 10), 1024, "pow 2^10");
+        c.eq(Math::pow(-2, 3), -8, "pow (-2)^3");
+
+        c.eq(Math::gcd(0, 0), 0, "gcd 0,0");
+        c.eq(Math::gcd(0, 7), 7, "gcd 0,7");
+        c.eq(Math::gcd(-12, 18), 6, "gcd -12,18");
+        c.eq(Math::lcm(0, 5), 0, "lcm 0,5");
+        c.eq(Math::lcm(-4, 6), 12, "lcm -4,6");
+
+        c.is_true(Math::is_even(0) and Math::is_even(-4), "is_even");
+        c.is_true(Math::is_odd(-3) and Math::is_odd(5), "is_odd");
+        c.approx(Math::lerp(10.0, 20.0, 0.25), 12.5, 0.000001, "lerp");
+
+        c.approx(Math::sin(PI / 2.0), 1.0, 0.000001, "sin");
+        c.approx(Math::cos(PI), -1.0, 0.000001, "cos");
+        c.approx(Math::tan(0.0), 0.0, 0.000001, "tan");
+        c.approx(Math::asin(1.0), PI / 2.0, 0.000001, "asin");
+        c.approx(Math::acos(-1.0), PI, 0.000001, "acos");
+        c.approx(Math::atan(1.0), PI / 4.0, 0.000001, "atan");
+        c.approx(Math::atan2(0.0, -1.0), PI, 0.000001, "atan2");
+        c.approx(Math::sqrt(9.0), 3.0, 0.000001, "sqrt");
+        c.approx(Math::pow_f(2.0, 0.5), Math::sqrt(2.0), 0.000001, "pow_f");
+        c.approx(Math::floor(-1.2), -2.0, 0.000001, "floor");
+        c.approx(Math::ceil(-1.2), -1.0, 0.000001, "ceil");
+        c.approx(Math::round(2.6), 3.0, 0.000001, "round");
+        c.eq(Math::lround(-2.6), -3, "lround");
+        c.approx(Math::fmod(5.5, 2.0), 1.5, 0.000001, "fmod");
+    });
+}
+
+fn test_vec(t: TestSuite) {
+    t.run("vec2_vec3_vec4", fn(c: TestContext) {
+        v2a := Vec2::new(3.0, 4.0);
+        v2b := Vec2::new(1.0, -2.0);
+        c.is_true(v2a == Vec2::new(3.0, 4.0), "vec2 eq");
+        vec2_approx(c, v2a + v2b, Vec2::new(4.0, 2.0), 0.000001, "vec2 add");
+        vec2_approx(c, v2a - v2b, Vec2::new(2.0, 6.0), 0.000001, "vec2 sub");
+        vec2_approx(c, v2a * 2.0, Vec2::new(6.0, 8.0), 0.000001, "vec2 mul");
+        vec2_approx(c, v2a / 2.0, Vec2::new(1.5, 2.0), 0.000001, "vec2 div");
+        vec2_approx(c, -v2a, Vec2::new(-3.0, -4.0), 0.000001, "vec2 neg");
+        c.approx(v2a.dot(v2b), -5.0, 0.000001, "vec2 dot");
+        c.approx(v2a.len_sq(), 25.0, 0.000001, "vec2 len_sq");
+        c.approx(v2a.len(), 5.0, 0.000001, "vec2 len");
+        vec2_approx(c, v2a.normalized(), Vec2::new(0.6, 0.8), 0.000001, "vec2 norm");
+        vec2_approx(c, Vec2::new(0.0, 0.0).normalized(), Vec2::new(0.0, 0.0), 0.000001, "vec2 zero norm");
+        vec2_approx(c, v2a.lerp(v2b, 0.5), Vec2::new(2.0, 1.0), 0.000001, "vec2 lerp");
+
+        v3a := Vec3::new(1.0, 0.0, 0.0);
+        v3b := Vec3::new(0.0, 1.0, 0.0);
+        vec3_approx(c, v3a.cross(v3b), Vec3::new(0.0, 0.0, 1.0), 0.000001, "vec3 cross");
+        vec3_approx(c, Vec3::new(0.0, 0.0, 0.0).normalized(), Vec3::new(0.0, 0.0, 0.0), 0.000001, "vec3 zero norm");
+        vec3_approx(c, Vec3::new(1.0, 2.0, 3.0) + Vec3::new(4.0, 5.0, 6.0), Vec3::new(5.0, 7.0, 9.0), 0.000001, "vec3 add");
+
+        v4a := Vec4::new(1.0, 2.0, 3.0, 4.0);
+        v4b := Vec4::new(1.0, 2.0, 3.0, 5.0);
+        c.is_true(v4a != v4b, "vec4 neq");
+        vec3_approx(c, v4a.xyz(), Vec3::new(1.0, 2.0, 3.0), 0.000001, "vec4 xyz");
+        c.approx(Vec4::new(1.0, 2.0, 2.0, 0.0).len(), 3.0, 0.000001, "vec4 len");
+        vec4_approx(c, Vec4::new(0.0, 0.0, 0.0, 0.0).normalized(), Vec4::new(0.0, 0.0, 0.0, 0.0), 0.000001, "vec4 zero norm");
+    });
+}
+
+fn test_mat(t: TestSuite) {
+    t.run("mat2", fn(c: TestContext) {
+        m := Mat2::new(4.0, 7.0, 2.0, 6.0);
+        c.approx(m.det(), 10.0, 0.000001, "mat2 det");
+        inv := m.inverse() ?? Mat2::zero();
+        mat2_approx(c, m * inv, Mat2::identity(), 0.000001, "mat2 m * inv");
+        c.is_true(Mat2::new(1.0, 2.0, 2.0, 4.0).inverse() == null, "mat2 singular");
+        c.approx(m.transpose().at(0, 1), 2.0, 0.000001, "mat2 transpose");
+        rot := Mat2::rotate(PI / 2.0);
+        vec2_approx(c, rot.mul_vec2(Vec2::new(1.0, 0.0)), Vec2::new(0.0, 1.0), 0.000001, "mat2 rotate");
+        c.is_true(Mat2::identity() != Mat2::zero(), "mat2 neq");
+    });
+
+    t.run("mat3", fn(c: TestContext) {
+        m := Mat3::from_rows(
+            Vec3::new(1.0, 2.0, 3.0),
+            Vec3::new(0.0, 1.0, 4.0),
+            Vec3::new(5.0, 6.0, 0.0)
+        );
+        c.approx(m.det(), 1.0, 0.000001, "mat3 det");
+        inv := m.inverse() ?? Mat3::zero();
+        mat3_approx(c, m * inv, Mat3::identity(), 0.000001, "mat3 m * inv");
+        c.is_true(Mat3::zero().inverse() == null, "mat3 singular");
+
+        tr := Mat3::translate_2d(3.0, 4.0) * Mat3::scale_2d(2.0, 3.0);
+        vec2_approx(c, tr.transform_point_2d(Vec2::new(1.0, 2.0)), Vec2::new(5.0, 10.0), 0.000001, "mat3 transform_point_2d");
+        vec3_approx(c, Mat3::rotate_z(PI / 2.0).mul_vec3(Vec3::new(1.0, 0.0, 0.0)), Vec3::new(0.0, 1.0, 0.0), 0.000001, "mat3 rotate_z");
+    });
+
+    t.run("mat4", fn(c: TestContext) {
+        m := Mat4::translate(1.0, 2.0, 3.0) * Mat4::rotate_y(0.5) * Mat4::scale(2.0, 3.0, 4.0);
+        inv := m.inverse() ?? Mat4::zero();
+        mat4_approx(c, m * inv, Mat4::identity(), 0.000001, "mat4 m * inv");
+        c.is_true(Mat4::zero().inverse() == null, "mat4 singular");
+
+        t_only := Mat4::translate(10.0, 20.0, 30.0);
+        vec3_approx(c, t_only.transform_point(Vec3::new(1.0, 2.0, 3.0)), Vec3::new(11.0, 22.0, 33.0), 0.000001, "mat4 transform_point");
+        vec3_approx(c, t_only.transform_dir(Vec3::new(1.0, 2.0, 3.0)), Vec3::new(1.0, 2.0, 3.0), 0.000001, "mat4 transform_dir");
+
+        // Perspective divide test (w != 1.0)
+        persp := Mat4::perspective(PI / 2.0, 1.0, 1.0, 10.0);
+        ndc := persp.transform_point(Vec3::new(2.0, 0.0, -2.0));
+        c.approx(ndc.x, 1.0, 0.000001, "mat4 perspective divide x");
+        c.is_true(persp.det() != 0.0, "persp det != 0");
+
+        ortho := Mat4::ortho(-1.0, 1.0, -1.0, 1.0, 1.0, 11.0);
+        vec3_approx(c, ortho.transform_point(Vec3::new(1.0, -1.0, -1.0)), Vec3::new(1.0, -1.0, -1.0), 0.000001, "ortho near");
+
+        view := Mat4::look_at(Vec3::new(0.0, 0.0, 5.0), Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        vec3_approx(c, view.transform_point(Vec3::new(0.0, 0.0, 0.0)), Vec3::new(0.0, 0.0, -5.0), 0.000001, "look_at");
+    });
+}
+
+fn test_rand(t: TestSuite) {
+    t.run("rand_determinism_and_bounds", fn(c: TestContext) {
+        Rand::seed(12345);
+        a1 := Rand::next_int();
+        a2 := Rand::range(-10, 10);
+        a3 := Rand::float();
+        Rand::seed(12345);
+        c.eq(Rand::next_int(), a1, "seed determinism next_int");
+        c.eq(Rand::range(-10, 10), a2, "seed determinism range");
+        c.approx(Rand::float(), a3, 0.0, "seed determinism float");
+
+        Rand::seed(0);
+        s0 := Rand::next_int();
+        Rand::seed(1);
+        s1 := Rand::next_int();
+        c.ne(s0, s1, "adjacent seeds diverge");
+
+        c.eq(Rand::range(5, 5), 5, "range hi == lo");
+        c.eq(Rand::range(5, 2), 5, "range hi < lo");
+        c.eq(Rand::range(7, 8), 7, "range width 1");
+        c.approx(Rand::range_f(3.0, 1.0), 3.0, 0.0, "range_f hi < lo");
+
+        for _ in 0..50 {
+            ri := Rand::next_int();
+            c.is_true(ri >= 0, "next_int >= 0");
+            rg := Rand::range(-5, 5);
+            c.is_true(rg >= -5 and rg < 5, "range bounds");
+            rf := Rand::float();
+            c.is_true(rf >= 0.0 and rf < 1.0, "float bounds");
+            rf2 := Rand::range_f(2.0, 4.0);
+            c.is_true(rf2 >= 2.0 and rf2 < 4.0, "range_f bounds");
+        }
+
+        c.is_false(Rand::chance(0), "chance 0");
+        c.is_false(Rand::chance(-10), "chance -10");
+        c.is_true(Rand::chance(100), "chance 100");
+        c.is_true(Rand::chance(200), "chance 200");
+    });
+}
+
+fn test_fmt(t: TestSuite) {
+    t.run("fmt_sprintf_and_debug", fn(c: TestContext) {
+        int_min: const = -9223372036854775807 - 1;
+        c.eq(Fmt::sprintf(""), "", "empty fmt");
+        c.eq(Fmt::sprintf("100%%"), "100%", "percent escape");
+        c.eq(Fmt::sprintf("a\\nb\\tc\\\\"), "a\nb\tc\\", "backslash escapes");
+
+        c.eq(Fmt::sprintf("%s|%5s|%-5s|%.2s|%4.2s", "x", "ab", "ab", "abcd", "abcd"), "x|   ab|ab   |ab|  ab", "string specs");
+        c.eq(Fmt::sprintf("%c%c", 'Z', 65 as u8), "ZA", "char specs");
+        c.eq(Fmt::sprintf("%d|%i|%+d|% d|%05d|%-5d", 0, -42, 7, 7, 42, 42), "0|-42|+7| 7|00042|42   ", "int specs");
+        c.eq(Fmt::sprintf("%d", int_min), "-9223372036854775808", "int_min");
+        c.eq(Fmt::sprintf("%x|%X|%#x|%#X|%#o|%u", 255, 255, 255, 0, 8, 42), "ff|FF|0xff|0|010|42", "hex/oct/uint");
+        c.eq(Fmt::sprintf("%x", -1), "ffffffffffffffff", "unsigned hex -1");
+        c.eq(Fmt::sprintf("%.2f|%06.2f|%-6.1f", 3.14159, 3.5, 2.5), "3.14|003.50|2.5   ", "float specs");
+        c.eq(Fmt::sprintf("%b %b", true, false), "true false", "bool specs");
+        c.eq(Fmt::sprintf("%v,%v,%v,%v", 42, true, 'x', "hi"), "42,true,x,hi", "%v specs");
+
+        p := Item { .k = 5, .label = "ok" };
+        dbg := Fmt::debug(p);
+        c.is_true(dbg.contains("Item") and dbg.contains("5") and dbg.contains("ok"), "Fmt::debug");
+        pretty := Fmt::pretty([1, 2]);
+        c.is_true(pretty.contains("1") and pretty.contains("2"), "Fmt::pretty");
+    });
+}
+
+fn test_hash_and_gc(t: TestSuite) {
+    t.run("hash_and_gc", fn(c: TestContext) {
+        p1 := Item { .k = 10, .label = "abc" };
+        p2 := Item { .k = 10, .label = "abc" };
+        p3 := Item { .k = 11, .label = "abc" };
+        c.eq(Hash::of(p1), Hash::of(p2), "equal structs same hash");
+        c.ne(Hash::of(p1), Hash::of(p3), "different structs diff hash");
+        c.eq(Hash::of("hello"), Hash::of("hello"), "string hash");
+        c.ne(Hash::combine(123, 456), Hash::combine(456, 123), "combine order-sensitive");
+
+        for _ in 0..200 {
+            tmp_g := List::filled(20, "garbage");
+            c.eq(tmp_g.length(), 20, "alloc");
+        }
+        Gc::collect();
+        c.is_true(Gc::count() >= 0, "gc count non-negative");
+    });
+}
+
+fn test_tween(t: TestSuite) {
+    t.run("tween_and_easing", fn(c: TestContext) {
+        c.approx(Tween::clamp01(-1.0), 0.0, 0.000001, "clamp01 < 0");
+        c.approx(Tween::clamp01(2.0), 1.0, 0.000001, "clamp01 > 1");
+        c.approx(Tween::lerp(10.0, 30.0, 0.25), 15.0, 0.000001, "tween lerp");
+
+        easings := [
+            Ease::linear, Ease::smoothstep,
+            Ease::in_quad, Ease::out_quad, Ease::in_out_quad,
+            Ease::in_cubic, Ease::out_cubic, Ease::in_out_cubic,
+            Ease::in_quart, Ease::out_quart, Ease::in_out_quart,
+            Ease::out_back, Ease::out_bounce
+        ];
+        for efn in easings {
+            c.approx(efn(-0.5), 0.0, 0.000001, "ease(-0.5)");
+            c.approx(efn(0.0), 0.0, 0.000001, "ease(0.0)");
+            c.approx(efn(1.0), 1.0, 0.000001, "ease(1.0)");
+            c.approx(efn(1.5), 1.0, 0.000001, "ease(1.5)");
+        }
+        c.is_true(Ease::out_back(0.7) > 1.0, "out_back overshoots 1.0");
+        c.approx(Ease::in_out_quad(0.5), 0.5, 0.000001, "in_out_quad mid");
+
+        tw := Tween::new(0.0, 100.0, 0.0); // duration <= 0 clamped to 0.0001
+        c.is_false(tw.is_done(), "not done initially");
+        c.approx(tw.update(0.0), 0.0, 0.000001, "update 0");
+        c.approx(tw.update(1.0), 100.0, 0.000001, "update past clamped duration");
+        c.is_true(tw.is_done(), "done");
+        tw.reset();
+        c.is_false(tw.is_done(), "not done after reset");
+
+        tw2 := Tween::with_ease(10.0, 20.0, 2.0, Ease::in_quad);
+        tw2.loop = true;
+        tw2.yoyo = true;
+        c.approx(tw2.update(1.0), 12.5, 0.000001, "yoyo forward 0.5");
+        c.approx(tw2.update(1.5), 15.625, 0.000001, "yoyo reversed 0.75");
+        c.is_false(tw2.is_done(), "looping tween never done");
+        tw2.set_ease(Ease::linear);
+        c.approx(tw2.value(), 17.5, 0.000001, "after set_ease");
+    });
+}
+
+fn test_testing_module(t: TestSuite) {
+    t.run("testing_and_bench", fn(c: TestContext) {
+        sub := Test::new("inner");
+        c.is_true(sub.ok(), "new suite ok");
+        sub.run("pass", fn(ic: TestContext) {
+            ic.is_true(true, "t");
+            ic.is_false(false, "f");
+            ic.eq(1, 1, "eq");
+            ic.ne(1, 2, "ne");
+            ic.approx(1.0, 1.0001, 0.001, "approx");
+        });
+        c.is_true(sub.ok(), "suite ok after pass");
+        sub.finish();
+
+        b0 := Bench::run("zero", 0, 0, fn() {});
+        c.eq(b0.iterations, 0, "bench 0 iters");
+        c.approx(b0.ns_per_op, 0.0, 0.0, "bench 0 ns_per_op");
+
+        cnt := 0;
+        b1 := Bench::run("five", 2, 5, fn() { cnt += 1; });
+        c.eq(cnt, 7, "bench warmup + iters");
+        c.eq(b1.iterations, 5, "bench 5 iters");
+        c.is_true(b1.total_ms >= 0, "bench total_ms >= 0");
+    });
+}
+
+fn main() {
+    t := Test::new("unit_std_core");
+    test_str(t);
+    test_list(t);
+    test_deque(t);
+    test_heap(t);
+    test_map(t);
+    test_set(t);
+    test_math(t);
+    test_vec(t);
+    test_mat(t);
+    test_rand(t);
+    test_fmt(t);
+    test_hash_and_gc(t);
+    test_tween(t);
+    test_testing_module(t);
+    t.finish();
+    Fmt::printf("unit_std_core: %d suites passed\n", t.passed);
+}

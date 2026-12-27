@@ -1,0 +1,49 @@
+import "std/map.she";
+import "std/set.she";
+import "std/list.she";
+
+P :: struct {
+    x: Int,
+}
+
+fn id[T](v: T) T {
+    return v;
+}
+
+fn mut_p(p: P) {
+    p.x = 99;
+}
+
+fn main() {
+    p: P const = { .x = 1 };
+    q1 := if true { p } else { P { .x = 2 } };
+    q1.x = 99;
+    q2 := match 1 { 1 => p, _ => P { .x = 2 } };
+    q2.x = 99;
+    (fn(x: P) { x.x = 99; })(p);
+    fp := mut_p;
+    fp(p);
+    q3 := id(p);
+    q3.x = 99;
+
+    a: [P; 1] const = [P { .x = 1 }];
+    b := a;
+    b[0].x = 99;
+
+    xs: [Int] const = [1, 2];
+    xs.clear();
+
+    s: Set[Int] const = Set::new[Int]();
+    s.add(42);
+
+    m := Map { "k": p };
+    (m.get("k") ?? P { .x = 0 }).x = 99;
+
+    ps: [P] const = [P { .x = 1 }];
+    ps[0..1][0].x = 99;
+    ps.as_slice().to_list()[0].x = 99;
+
+    r: Ref[P] const = Ref::new(P { .x = 1 });
+    r2 := r;
+    r2.val.x = 99;
+}

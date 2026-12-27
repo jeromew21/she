@@ -29,7 +29,6 @@ fn Deque::new[T]() Deque[T] {
 
 /// Creates a new empty `Deque[T]` (capacity hint kept for API compatibility).
 fn Deque::with_capacity[T](initial_cap: Int) Deque[T] {
-    _ = initial_cap;
     return Deque::new[T]();
 }
 

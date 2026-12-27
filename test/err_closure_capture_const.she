@@ -1,0 +1,5 @@
+fn main() {
+    x: Int const = 1;
+    f := fn() { x = 2; };
+    f();
+}

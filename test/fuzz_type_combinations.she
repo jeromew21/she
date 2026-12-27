@@ -1,0 +1,311 @@
+import "std/list.she";
+import "std/map.she";
+import "std/set.she";
+import "std/str.she";
+import "std/reflect.she";
+
+// 1. Generics + multi-bounds + Self interfaces + using + @[default] + dynamic dispatch
+Describable :: interface {
+    fn describe(self: Self) String;
+}
+
+Combinable :: interface {
+    fn combine(self: Self, other: Self) Self;
+}
+
+Show :: interface {
+    fn show(self) String;
+}
+
+@[default]
+TagBase :: struct {
+    tag: String = "base",
+    id: Int = 1,
+}
+
+fn TagBase::describe(self: TagBase) String {
+    return self.tag + "#" + String::from_int(self.id);
+}
+
+fn TagBase::show(self: TagBase) String {
+    return "TagBase(" + self.describe() + ")";
+}
+
+@[default]
+NodeItem[T] :: struct {
+    using base: TagBase,
+    payload: T,
+    weight: Int = 10,
+}
+
+fn NodeItem::combine[T](self: NodeItem[T], other: NodeItem[T]) NodeItem[T] {
+    return {
+        .base = { .tag = self.tag + "+" + other.tag, .id = self.id + other.id },
+        .payload = self.payload,
+        .weight = self.weight + other.weight,
+    };
+}
+
+fn merge_bounded[U: Describable + Combinable](a: U, b: U) String {
+    c := a.combine(b);
+    return c.describe();
+}
+
+// 2. Generic op_* overloads + Slice[T] + [T; N] + Ref[[T; N]]
+@[default]
+Pair[A, B] :: struct {
+    a: A,
+    b: B,
+}
+
+fn Pair::op_add[A, B](x: Pair[A, B], y: Pair[A, B]) Pair[A, B] {
+    return { .a = x.a + y.a, .b = x.b + y.b };
+}
+
+fn Pair::op_sub[A, B](x: Pair[A, B], y: Pair[A, B]) Pair[A, B] {
+    return { .a = x.a - y.a, .b = x.b - y.b };
+}
+
+fn Pair::op_mul[A, B](x: Pair[A, B], y: Pair[A, B]) Pair[A, B] {
+    return { .a = x.a * y.a, .b = x.b * y.b };
+}
+
+fn Pair::op_neg[A, B](x: Pair[A, B]) Pair[A, B] {
+    return { .a = -x.a, .b = -x.b };
+}
+
+fn Pair::op_eq[A, B](x: Pair[A, B], y: Pair[A, B]) Bool {
+    return x.a == y.a and x.b == y.b;
+}
+
+fn Pair::op_neq[A, B](x: Pair[A, B], y: Pair[A, B]) Bool {
+    return x.a != y.a or x.b != y.b;
+}
+
+fn Pair::op_cmp[A, B](x: Pair[A, B], y: Pair[A, B]) Int {
+    if x.a < y.a { return -1; }
+    if x.a > y.a { return 1; }
+    if x.b < y.b { return -1; }
+    if x.b > y.b { return 1; }
+    return 0;
+}
+
+fn sum_pairs[A, B](sl: Slice[Pair[A, B]], init: Pair[A, B]) Pair[A, B] {
+    acc := init;
+    for i in 0..sl.length() {
+        acc += sl[i];
+    }
+    return acc;
+}
+
+// 3. distinct + @[arithmetic] + custom op_add/op_cmp + Map/Set + T ! E
+@[arithmetic]
+Tick :: distinct u16;
+
+Score :: distinct Int;
+
+fn Score::op_add(a: Score, b: Score) Score {
+    return ((a as Int) + (b as Int) + 1) as Score;
+}
+
+fn Score::op_cmp(a: Score, b: Score) Int {
+    ia := a as Int;
+    ib := b as Int;
+    if ia < ib { return -1; }
+    if ia > ib { return 1; }
+    return 0;
+}
+
+fn Score::show(self: Score) String {
+    return "Score(" + String::from_int(self as Int) + ")";
+}
+
+fn List::show(self: [Int]) String {
+    return "List(" + String::from_int(self.length()) + ")";
+}
+
+// 4. Closures + defer + labeled loops + match guards/ranges + ?T / T!E / try / catch
+Err :: distinct String;
+StepFn :: type fn(Int) Int ! Err;
+
+Tok :: union {
+    Digit: u8,
+    Letter: Char,
+    Other,
+}
+
+Mode :: enum { Alpha, Beta, Gamma }
+
+fn classify_tok(t: Tok) String {
+    return match t {
+        Tok::Digit(b) if b >= (48 as u8) and b <= (57 as u8) => "digit",
+        Digit(_) => "u8",
+        Letter(c) => match c {
+            'a'..='f' | 'A'..='F' => "hex",
+            'g'..='z' | 'G'..='Z' => "alpha",
+            _ => "sym",
+        },
+        Other => "other",
+    };
+}
+
+fn run_steps(fns: [StepFn], start: Int, trace: [String]) Int ! Err {
+    acc := start;
+    defer { trace.append("fn_done"); }
+    outer: for i in 0..fns.length() {
+        defer { trace.append("i" + String::from_int(i)); }
+        f := fns[i];
+        v := try f(acc);
+        match v {
+            0..=10 => { acc = v; },
+            11..=99 => { acc = v + 100; },
+            _ => { break outer; },
+        }
+    }
+    return acc;
+}
+
+// 5. macro fn + Reflect::* inside generic functions
+macro fn meta_summary(st: Expr, en: Expr, un: Expr) String {
+    fc := String::from_int(Reflect::field_count[st]());
+    fns := Reflect::field_names[st]().join("+");
+    evs := Reflect::enum_variants[en]().join("|");
+    uvs := Reflect::union_variants[un]().join("|");
+    return fc + ":" + fns + ";" + evs + ";" + uvs;
+}
+
+macro fn add_const(x: Expr, n: Int) Expr {
+    return Ast::binary("+", x, Ast::int(n));
+}
+
+fn generic_macro_step[T](x: T, m: Mode, code: Int) (T, Int) {
+    bonus := match m {
+        Mode::Alpha => match code {
+            0..=9 => #add_const(code, 100),
+            _ => 0,
+        },
+        Beta if code > 5 => #add_const(code, 50),
+        _ => 1,
+    };
+    return (x, bonus);
+}
+
+// 6. Recursive generic function with interface bound + defer + try
+Scorable :: interface {
+    fn score(self) Int;
+}
+
+SNode :: struct {
+    val: Int,
+    next: ?Ref[SNode],
+}
+
+fn SNode::score(self: SNode) Int {
+    return self.val;
+}
+
+fn rec_sum[T: Scorable](x: T, depth: Int, log: [Int]) Int ! Err {
+    defer { log.append(depth); }
+    if depth < 0 {
+        return "neg_depth" as Err;
+    }
+    if depth == 0 {
+        return x.score();
+    }
+    sub := try rec_sum[T](x, depth - 1, log);
+    return x.score() + sub;
+}
+
+// 7. cstruct + Ptr[T] + @[unsafe] + defer cleanup
+CS :: cstruct {
+    a: i32,
+    b: i32,
+}
+
+@[unsafe]
+fn cstruct_work(ok: Bool) Int ! Err {
+    p := Ptr::alloc[CS](2);
+    defer { Ptr::free(p); }
+    p.write(CS{ .a = 10, .b = 20 });
+    p.offset(1).write(CS{ .a = 30, .b = 40 });
+    if !ok {
+        return "cs_fail" as Err;
+    }
+    return (p.read().a + p.offset(1).read().b) as Int;
+}
+
+@[unsafe]
+fn main() {
+    // Part 1
+    n1: NodeItem[Int] = {};
+    n2: NodeItem[Int] = { .base = { .tag = "top", .id = 4 }, .payload = 99, .weight = 20 };
+    println("p1:", merge_bounded[NodeItem[Int]](n1, n2), n1.weight, n2.payload);
+
+    // Part 2
+    p_arr: [Pair[Int, Double]; 2] = [
+        Pair[Int, Double]{ .a = 2, .b = 1.5 },
+        Pair[Int, Double]{ .a = 3, .b = 2.5 },
+    ];
+    p_ref := Ref::new(p_arr);
+    p_sum := sum_pairs[Int, Double](p_ref.view(0, 2), Pair[Int, Double]{});
+    p_chk := (p_arr[0] * p_arr[1]) - (-p_arr[0]);
+    println("p2:", p_sum.a, p_sum.b, p_sum == Pair[Int, Double]{ .a = 5, .b = 4.0 }, p_arr[0] < p_arr[1], p_chk.a);
+
+    // Part 3
+    t1 := (0x00FF as u16) as Tick;
+    t2 := (0x0F0F as u16) as Tick;
+    t3 := (t1 & t2) | ((0x1000 as u16) as Tick);
+    s1 := 10 as Score;
+    s2 := 20 as Score;
+    s3 := s1 + s2;
+    m := Map::new[Score, String]();
+    m.set(s3, "thirty-one");
+    set := Set::new[Score]();
+    set.add(s3);
+    println("p3:", t3 as u16 as Int, s3 as Int, s1 < s3, m.get(s3) ?? "none", set.has(s3));
+
+    shows: [Show] = [n2, s3, [1, 2, 3]];
+    s_out: [String] = [];
+    for sh in shows {
+        s_out.append(sh.show());
+    }
+    println("p3_dyn:", s_out.join("|"));
+
+    // Part 4
+    toks: [Tok] = [Tok::Digit(53 as u8), Tok::Digit(10 as u8), Tok::Letter('C'), Tok::Letter('z'), Tok::Other];
+    t_out: [String] = [];
+    for tk in toks {
+        t_out.append(classify_tok(tk));
+    }
+    println("p4_tok:", t_out.join(","));
+
+    shared := Ref::new(2);
+    f1: StepFn = fn(x: Int) Int ! Err {
+        shared.val += 1;
+        return x + shared.val;
+    };
+    f2: StepFn = fn(x: Int) Int ! Err {
+        if x > 50 { return "too_big" as Err; }
+        return x * 2;
+    };
+    trace: [String] = [];
+    r_steps := run_steps([f1, f2], 3, trace) catch -999;
+    println("p4_steps:", r_steps, shared.val, trace.join(","));
+
+    // Part 5
+    println("p5_meta:", #meta_summary(NodeItem[Int], Mode, Tok));
+    ga, gb := generic_macro_step[String]("ok", Mode::Alpha, 7);
+    println("p5_gen:", ga, gb);
+
+    // Part 6
+    sn2 := Ref::new(SNode{ .val = 5, .next = null });
+    sn1 := Ref::new(SNode{ .val = 10, .next = sn2 });
+    rec_log: [Int] = [];
+    rec_r := rec_sum[SNode](sn1.val, 2, rec_log) catch -1;
+    println("p6:", rec_r, sn1.val.next?.val?.val ?? -1, rec_log.length());
+
+    // Part 7
+    cs_ok := cstruct_work(true) catch -1;
+    cs_err := cstruct_work(false) catch -99;
+    println("p7:", cs_ok, cs_err);
+}

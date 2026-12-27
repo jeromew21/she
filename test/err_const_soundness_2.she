@@ -1,0 +1,29 @@
+P :: struct {
+    x: Int,
+}
+
+Box :: struct {
+    p: P,
+}
+
+fn main() {
+    p: P const = { .x = 1 };
+    xs: [P] const = [P { .x = 1 }];
+    for e in xs {
+        e.x = 99;
+    }
+    arr: [P; 1] const = [P { .x = 1 }];
+    for e2 in arr {
+        e2.x = 99;
+    }
+    o: ?P const = p;
+    q := o ?? P { .x = 2 };
+    q.x = 99;
+    t := (p, 2);
+    a, _ := t;
+    a.x = 99;
+    b1: Box = { .p = p };
+    b2: Box = { .p = { .x = 1 } };
+    b2.p = p;
+    println(b1.p.x + b2.p.x);
+}

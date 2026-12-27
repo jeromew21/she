@@ -1,0 +1,6 @@
+fn get() Int ! String { return ok(1); }
+fn f() ?Int {
+    x := try get();
+    return x;
+}
+fn main() {}

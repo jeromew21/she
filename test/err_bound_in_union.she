@@ -1,0 +1,6 @@
+Show :: interface { fn show(self) String; }
+U[T: Show] :: union { A(T), B }
+P :: struct { x: Int }
+fn main() {
+    u := U[P]::A(P { .x = 1 });
+}

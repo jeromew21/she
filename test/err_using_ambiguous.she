@@ -1,0 +1,7 @@
+A :: struct { x: Int }
+B :: struct { x: Int }
+C :: struct { using a: A, using b: B }
+fn main() {
+    c := C { .a = A { .x = 1 }, .b = B { .x = 2 } };
+    println(c.x);
+}

@@ -96,13 +96,13 @@ fn RequestContext::param(req_context: RequestContext, key: String) String {
 
 /// Sets a response header on `req_context` and returns `req_context` for chaining.
 fn RequestContext::set_header(req_context: RequestContext, key: String, val: String) RequestContext {
-    req_context.resp_headers.set(key, val);
+    req_context.resp_headers.set(key.to_lower(), val);
     return req_context;
 }
 
 private fn pulse_apply_headers(req_context: RequestContext, res: HttpResponse) HttpResponse {
     for k in req_context.resp_headers.keys() {
-        res.headers.set(k, req_context.resp_headers.get(k) ?? "");
+        res.headers.set(k.to_lower(), req_context.resp_headers.get(k) ?? "");
     }
     return res;
 }
@@ -140,7 +140,7 @@ fn RequestContext::view_struct[T](req_context: RequestContext, tmpl_src: String,
 /// Returns a 302 redirect response to `location`.
 fn RequestContext::redirect(req_context: RequestContext, location: String) HttpResponse {
     res := HttpResponse::text(302, "");
-    res.headers.set("Location", location);
+    res.headers.set("location", location);
     return pulse_apply_headers(req_context, res);
 }
 

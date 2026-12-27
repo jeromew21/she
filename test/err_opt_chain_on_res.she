@@ -1,0 +1,5 @@
+P :: struct { x: Int }
+fn get() P ! String { return ok(P { .x = 1 }); }
+fn main() {
+    y := get()?.x;
+}

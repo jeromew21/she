@@ -1,0 +1,9 @@
+A :: struct { x: Int }
+B :: struct { x: Int }
+fn A::m(self: A) Int { return 1; }
+fn B::m(self: B) Int { return 2; }
+C :: struct { using a: A, using b: B }
+fn main() {
+    c := C { .a = A { .x = 1 }, .b = B { .x = 2 } };
+    println(c.m());
+}
