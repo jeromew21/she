@@ -1,0 +1,5 @@
+fn main() {
+    c : const = [1, 2];
+    arr : [[Int]; 2] = [c; 2];
+    arr[0].append(9);
+}

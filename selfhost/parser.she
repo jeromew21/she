@@ -258,7 +258,7 @@ fn parse_type_inner() Int {
         }
         rp := p_expect(TK_RPAREN, "Expected ')' after function type parameters.");
         p_merge_span_tok(n, n, rp);
-        if !p_check(TK_COMMA) and !p_check(TK_RPAREN) and !p_check(TK_LBRACE) and !p_check(TK_EQUAL) and !p_check(TK_SEMICOLON) and !p_check(TK_RBRACKET) {
+        if !p_check(TK_COMMA) and !p_check(TK_RPAREN) and !p_check(TK_LBRACE) and !p_check(TK_EQUAL) and !p_check(TK_SEMICOLON) and !p_check(TK_RBRACKET) and !p_check(TK_CONST) {
             rt := parse_type();
             ast_nodes[n].a = rt;
             p_merge_span(n, n, rt);

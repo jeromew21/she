@@ -340,8 +340,9 @@ fn emit_label(lbl: String) {
 }
 
 fn is_cstruct_ty(tid: Int) Bool {
-    if tid < 0 { return false; }
-    t := types[tid];
+    u := cg_unwrap_distinct(tid);
+    if u < 0 { return false; }
+    t := types[u];
     return t.kind == TKIND_STRUCT and structs[t.ref_id].is_cstruct;
 }
 
@@ -679,14 +680,23 @@ fn ensure_iface_vtable(actual_ty: Int, iface_ty: Int) String {
                     if fnm == unm { fidx = fi; }
                 }
                 gep := "%ug" + String::from_int(ui);
-                ld := "%ul" + String::from_int(ui);
                 tb = tb + "  " + gep + " = getelementptr inbounds %struct." + sanitize_ir(structs[cur_sid].name) + ", ptr " + cur_ptr + ", i32 0, i32 " + String::from_int(fidx) + nl;
-                tb = tb + "  " + ld + " = load ptr, ptr " + gep + nl;
-                cur_ptr = ld;
+                if is_cstruct_ty(u_tys[ui]) {
+                    cur_ptr = gep;
+                } else {
+                    ld := "%ul" + String::from_int(ui);
+                    tb = tb + "  " + ld + " = load ptr, ptr " + gep + nl;
+                    cur_ptr = ld;
+                }
                 cur_sid = types[u_tys[ui]].ref_id;
             }
-            recv_val = cur_ptr;
             recv_ty = u_tys[u_tys.length() - 1];
+            if ll_type(recv_ty) != "ptr" {
+                tb = tb + "  %self_uv = load " + ll_type(recv_ty) + ", ptr " + cur_ptr + nl;
+                recv_val = "%self_uv";
+            } else {
+                recv_val = cur_ptr;
+            }
         }
 
         full_args := "ptr null, " + ll_type(recv_ty) + " " + recv_val + call_args;
@@ -2677,7 +2687,7 @@ fn ensure_extern_wrapper(sym: SymInfo) String {
     return "@" + wname;
 }
 
-fn emit_closure_make(fn_ir: String, cap_outer: [Int]) String {
+fn emit_closure_env(cap_outer: [Int]) String {
     env_ptr := "null";
     if cap_outer.length() > 0 {
         env_ll := build_env_struct_type(cap_outer);
@@ -2702,6 +2712,11 @@ fn emit_closure_make(fn_ir: String, cap_outer: [Int]) String {
             emit("  store " + olt + " " + oval + ", ptr " + ep);
         }
     }
+    return env_ptr;
+}
+
+fn emit_closure_make(fn_ir: String, cap_outer: [Int]) String {
+    env_ptr := emit_closure_env(cap_outer);
     cp := next_tmp();
     emit("  " + cp + " = call ptr @she_alloc(i64 16)");
     p0 := next_tmp();
@@ -6839,7 +6854,12 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
 
     callee_ref := "@" + sym.ir_name;
     env_arg := "ptr null";
-    if !sym.is_fn {
+    if sym.is_fn {
+        if sym.fn_node >= 0 and sym.fn_node < ast_nodes.length() and ast_nodes[sym.fn_node].cap_outer.length() > 0 {
+            ep := emit_closure_env(ast_nodes[sym.fn_node].cap_outer);
+            env_arg = "ptr " + ep;
+        }
+    } else {
         caddr := emit_sym_addr(sym);
         cptr := next_tmp();
         emit("  " + cptr + " = load ptr, ptr " + caddr);
@@ -7794,6 +7814,19 @@ fn emit_gc_safepoint() {
         emit_label(step_lbl);
         cur_s := next_tmp();
         emit("  " + cur_s + " = load i64, ptr " + iptr);
+        if is_range and node.flag2 {
+            done_c := next_tmp();
+            emit("  " + done_c + " = icmp eq i64 " + cur_s + ", " + it_val);
+            cont_lbl := next_lbl("fe_step_cont");
+            emit("  br i1 " + done_c + ", label %" + end_lbl + ", label %" + cont_lbl);
+            emit_label(cont_lbl);
+        } else if is_range and node.flag {
+            done_c := next_tmp();
+            emit("  " + done_c + " = icmp eq i64 " + cur_s + ", " + eff_end);
+            cont_lbl := next_lbl("fe_step_cont");
+            emit("  br i1 " + done_c + ", label %" + end_lbl + ", label %" + cont_lbl);
+            emit_label(cont_lbl);
+        }
         nxt := next_tmp();
         if node.flag2 {
             emit("  " + nxt + " = add i64 " + cur_s + ", -1");

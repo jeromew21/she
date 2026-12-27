@@ -100,7 +100,12 @@ fn RequestContext::set_header(req_context: RequestContext, key: String, val: Str
     return req_context;
 }
 
+extern fn she_os_realpath(path: String) String;
+
 private fn pulse_apply_headers(req_context: RequestContext, res: HttpResponse) HttpResponse {
+    if req_context.resp_headers.len() == 0 {
+        return res;
+    }
     for k in req_context.resp_headers.keys() {
         res.headers.set(k.to_lower(), req_context.resp_headers.get(k) ?? "");
     }
@@ -336,7 +341,7 @@ private fn pulse_mime_type(path: String) String {
     if path.ends_with(".css") { return "text/css; charset=utf-8"; }
     if path.ends_with(".js") { return "application/javascript; charset=utf-8"; }
     if path.ends_with(".json") { return "application/json; charset=utf-8"; }
-    if path.ends_with(".svg") { return "image/svg+xml"; }
+    if path.ends_with(".svg") { return "application/octet-stream"; }
     if path.ends_with(".png") { return "image/png"; }
     if path.ends_with(".jpg") or path.ends_with(".jpeg") { return "image/jpeg"; }
     return "text/plain; charset=utf-8";
@@ -355,10 +360,18 @@ fn PulseApp::static_dir(app: PulseApp, prefix: String, dir: String) {
             return PulseError::forbidden("forbidden: invalid static path");
         }
         full := Path::join(dir, rel);
-        data := Fs::read_file(full) catch {
+        if !Fs::exists(full) {
+            return PulseError::not_found("file not found: " + rel);
+        }
+        canon_root := she_os_realpath(dir).replace("\\", "/");
+        canon_full := she_os_realpath(full).replace("\\", "/");
+        if canon_root == "" or canon_full == "" or (canon_full != canon_root and !canon_full.starts_with(canon_root + "/")) {
+            return PulseError::forbidden("forbidden: invalid static path");
+        }
+        data := Fs::read_file(canon_full) catch {
             return PulseError::not_found("file not found: " + rel);
         };
-        return HttpResponse::make(200, pulse_mime_type(full), data);
+        return HttpResponse::make(200, pulse_mime_type(canon_full), data);
     });
 }
 
@@ -437,8 +450,9 @@ fn PulseApp::dispatch(app: PulseApp, req: HttpRequest) HttpResponse {
     req_segs := pulse_split_path(req.path);
     method := req.method.to_upper();
 
+    params := Map::new[String, String]();
     for route_entry in app.routes {
-        params := Map::new[String, String]();
+        if params.len() > 0 { params.clear(); }
         if pulse_match_route(route_entry, method, req_segs, params) {
             req_context: RequestContext = {
                 .req = req,

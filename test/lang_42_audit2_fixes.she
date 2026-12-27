@@ -1,0 +1,98 @@
+import "std/io.she";
+import "std/str.she";
+import "std/task.she";
+import "std/json.she";
+import "std/toml.she";
+import "std/path.she";
+
+PointC :: cstruct {
+    x: Int,
+    y: Int,
+}
+PointAlias :: distinct PointC;
+
+@[export_c]
+fn sum_point_alias(p: PointAlias) Int {
+    base := p as PointC;
+    return base.x + base.y;
+}
+
+fn test_nested_capturing_fn() {
+    acc := 10;
+    factor := 3;
+    fn add_scaled(v: Int) Int {
+        acc += v * factor;
+        return acc;
+    }
+    r1 := add_scaled(5);
+    r2 := add_scaled(2);
+    assert(r1 == 25);
+    assert(r2 == 31);
+    assert(acc == 31);
+}
+
+fn test_range_bounds_no_wrap() {
+    min_i := -9223372036854775807 - 1;
+    cnt := 0;
+    for rev i in min_i..(min_i + 2) {
+        cnt += 1;
+    }
+    assert(cnt == 2);
+
+    max_i := 9223372036854775807;
+    cnt2 := 0;
+    for i in (max_i - 1)..=max_i {
+        cnt2 += 1;
+    }
+    assert(cnt2 == 2);
+}
+
+fn is_json_err(s: String) Bool {
+    _ := Json::parse(s) catch { return true; };
+    return false;
+}
+
+fn test_stdlib_fixes() {
+    assert("Hello, World!".to_upper() == "HELLO, WORLD!");
+    assert("Hello, World!".to_lower() == "hello, world!");
+
+    mw := MemoryWriter::new();
+    bw := BufferedWriter::new(mw);
+    bw.write_line("line1") catch { assert(false); };
+    bw.write_line("line2") catch { assert(false); };
+    bw.flush() catch { assert(false); };
+    br := BufferedReader::new(MemoryReader::new(mw.to_string()));
+    assert((br.read_line() catch null) == "line1");
+    assert((br.read_line() catch null) == "line2");
+    assert((br.read_line() catch "bad") == null);
+
+    ch := Channel::buffered[Int](4);
+    for i in 0..300 {
+        assert(ch.send(i));
+        assert(ch.recv() == i);
+    }
+
+    // Json control char rejection
+    raw_nl := String::from_char_code(10);
+    assert(is_json_err("{\"a\":\"hello" + raw_nl + "world\"}"));
+
+    // Toml single-line string containing """ and \b/\f escapes
+    doc := Toml::parse("a = \"has \\\"\\\"\\\" inside\"\nb = \"\\b\\f\"") catch {
+        assert(false);
+        return;
+    };
+    assert(doc.get("a").as_str() == "has \"\"\" inside");
+    assert(doc.get("b").as_str() == String::from_char_code(8) + String::from_char_code(12));
+
+    assert(Path::normalize("//server/share/a/../b") == "//server/share/b");
+}
+
+fn main() {
+    test_nested_capturing_fn();
+    test_range_bounds_no_wrap();
+    raw_pt: PointC = { .x = 12, .y = 30 };
+    pa := raw_pt as PointAlias;
+    assert(sum_point_alias(pa) == 42);
+    test_stdlib_fixes();
+    println("AUDIT2_OK");
+}

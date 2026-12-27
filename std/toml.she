@@ -122,6 +122,7 @@ private fn toml_strip_comment(line: String) String {
 }
 
 private fn toml_unescape_basic(s: String) String {
+    if !s.contains("\\") { return s; }
     sb := StringBuilder::new();
     i := 0;
     n := s.length();
@@ -132,6 +133,8 @@ private fn toml_unescape_basic(s: String) String {
             if nx == 110 { sb.push_byte(10 as u8); }      // \n
             else if nx == 114 { sb.push_byte(13 as u8); } // \r
             else if nx == 116 { sb.push_byte(9 as u8); }  // \t
+            else if nx == 98 { sb.push_byte(8 as u8); }   // \b
+            else if nx == 102 { sb.push_byte(12 as u8); } // \f
             else if nx == 34 { sb.push_byte(34 as u8); }  // \"
             else if nx == 92 { sb.push_byte(92 as u8); }  // \\
             else { sb.push_byte(nx as u8); }
@@ -337,10 +340,72 @@ private fn toml_bracket_delta(s: String) Int {
     return d;
 }
 
+private fn toml_unclosed_ml(s: String) Int {
+    in_dq := false;
+    in_sq := false;
+    i := 0;
+    n := s.length();
+    while i < n {
+        c := s.byte_at(i);
+        if in_dq {
+            if c == 92 and i + 1 < n { i += 2; continue; }
+            if c == 34 { in_dq = false; }
+            i += 1;
+            continue;
+        }
+        if in_sq {
+            if c == 39 { in_sq = false; }
+            i += 1;
+            continue;
+        }
+        if c == 34 {
+            if i + 2 < n and s.byte_at(i + 1) == 34 and s.byte_at(i + 2) == 34 {
+                i += 3;
+                closed := false;
+                while i + 2 < n {
+                    if s.byte_at(i) == 34 and s.byte_at(i + 1) == 34 and s.byte_at(i + 2) == 34 {
+                        i += 3;
+                        closed = true;
+                        break;
+                    }
+                    if s.byte_at(i) == 92 and i + 1 < n { i += 2; continue; }
+                    i += 1;
+                }
+                if !closed { return 1; }
+                continue;
+            }
+            in_dq = true;
+            i += 1;
+            continue;
+        }
+        if c == 39 {
+            if i + 2 < n and s.byte_at(i + 1) == 39 and s.byte_at(i + 2) == 39 {
+                i += 3;
+                closed := false;
+                while i + 2 < n {
+                    if s.byte_at(i) == 39 and s.byte_at(i + 1) == 39 and s.byte_at(i + 2) == 39 {
+                        i += 3;
+                        closed = true;
+                        break;
+                    }
+                    i += 1;
+                }
+                if !closed { return 2; }
+                continue;
+            }
+            in_sq = true;
+            i += 1;
+            continue;
+        }
+        i += 1;
+    }
+    return 0;
+}
+
 private fn toml_split_statements(src: String) [String] {
     out: [String] = [];
     lines := src.split("\n");
-    acc := "";
+    acc := StringBuilder::new();
     depth := 0;
     in_ml_dq := false;
     in_ml_sq := false;
@@ -354,13 +419,16 @@ private fn toml_split_statements(src: String) [String] {
                 head_p := ln.slice(0, cpos + 3);
                 tail_p := toml_strip_comment(ln.slice(cpos + 3, ln.length()));
                 depth += toml_bracket_delta(tail_p);
-                acc = acc + "\n" + head_p + tail_p;
+                acc.push("\n");
+                acc.push(head_p);
+                acc.push(tail_p);
             } else {
-                acc = acc + "\n" + ln;
+                acc.push("\n");
+                acc.push(ln);
             }
             if !in_ml_dq and depth <= 0 {
-                out.append(acc);
-                acc = "";
+                out.append(acc.to_string());
+                acc.clear();
             }
             continue;
         }
@@ -371,40 +439,40 @@ private fn toml_split_statements(src: String) [String] {
                 head_p := ln.slice(0, cpos + 3);
                 tail_p := toml_strip_comment(ln.slice(cpos + 3, ln.length()));
                 depth += toml_bracket_delta(tail_p);
-                acc = acc + "\n" + head_p + tail_p;
+                acc.push("\n");
+                acc.push(head_p);
+                acc.push(tail_p);
             } else {
-                acc = acc + "\n" + ln;
+                acc.push("\n");
+                acc.push(ln);
             }
             if !in_ml_sq and depth <= 0 {
-                out.append(acc);
-                acc = "";
+                out.append(acc.to_string());
+                acc.clear();
             }
             continue;
         }
         clean := toml_strip_comment(ln).trim();
         if clean == "" and depth <= 0 { continue; }
-        if acc == "" {
-            acc = clean;
+        if acc.len() == 0 {
+            acc.push(clean);
         } else if clean != "" {
-            acc = acc + " " + clean;
+            acc.push(" ");
+            acc.push(clean);
         }
-        if clean.contains("\"\"\"") {
-            first_q := clean.index_of("\"\"\"");
-            rest := clean.slice(first_q + 3, clean.length());
-            if !rest.contains("\"\"\"") { in_ml_dq = true; }
-        } else if clean.contains("'''") {
-            first_q := clean.index_of("'''");
-            rest := clean.slice(first_q + 3, clean.length());
-            if !rest.contains("'''") { in_ml_sq = true; }
-        }
+        ml_st := toml_unclosed_ml(clean);
+        if ml_st == 1 { in_ml_dq = true; }
+        else if ml_st == 2 { in_ml_sq = true; }
         depth += toml_bracket_delta(clean);
         if depth <= 0 and !in_ml_dq and !in_ml_sq {
             depth = 0;
-            if acc.trim() != "" { out.append(acc.trim()); }
-            acc = "";
+            s_acc := acc.to_string().trim();
+            if s_acc != "" { out.append(s_acc); }
+            acc.clear();
         }
     }
-    if acc.trim() != "" { out.append(acc.trim()); }
+    s_rem := acc.to_string().trim();
+    if s_rem != "" { out.append(s_rem); }
     return out;
 }
 

@@ -726,6 +726,7 @@ fn tokenize(src: String) [Tok] {
                         i = i + 1;
                     }
                     if !found_end {
+                        i = n;
                         tokens.append(make_tok(TK_ERROR, "Unterminated multiline string.", str_line));
                     } else {
                         raw_lex := src.slice(content_start, i);

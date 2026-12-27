@@ -114,6 +114,21 @@ DistinctInfo :: struct {
 }
 
 public types: [TypeInfo] = [];
+type_list_map := Map::new[String, Int]();
+type_array_map := Map::new[String, Int]();
+type_ref_map := Map::new[String, Int]();
+type_slice_map := Map::new[String, Int]();
+type_ptr_map := Map::new[String, Int]();
+type_opt_map := Map::new[Int, Int]();
+type_tuple_map := Map::new[String, Int]();
+type_fn_map := Map::new[String, Int]();
+type_result_map := Map::new[String, Int]();
+type_struct_map := Map::new[Int, Int]();
+type_union_map := Map::new[Int, Int]();
+type_enum_map := Map::new[Int, Int]();
+type_distinct_map := Map::new[Int, Int]();
+type_interface_map := Map::new[Int, Int]();
+fn_mut_param_cache := Map::new[String, Bool]();
 public structs: [StructInfo] = [];
 public unions: [UnionInfo] = [];
 public enums: [EnumInfo] = [];
@@ -395,22 +410,46 @@ fn suggest_type_name(target: String) String {
 }
 
 fn sanitize_ir(s: String) String {
-    out := "";
     n := s.length();
+    all_ok := true;
+    for i in 0..n {
+        b := s.byte_at(i);
+        if !((b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or b == 95 or b == 46) {
+            all_ok = false;
+            break;
+        }
+    }
+    if all_ok { return s; }
+    sb := StringBuilder::new();
     for i in 0..n {
         b := s.byte_at(i);
         ok := (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or b == 95 or b == 46;
         if ok {
-            out = out + s.slice(i, i + 1);
+            sb.push(s.slice(i, i + 1));
         } else {
-            out = out + "_";
+            sb.push("_");
         }
     }
-    return out;
+    return sb.to_string();
 }
 
 fn init_types() {
     types = [];
+    type_list_map = Map::new[String, Int]();
+    type_array_map = Map::new[String, Int]();
+    type_ref_map = Map::new[String, Int]();
+    type_slice_map = Map::new[String, Int]();
+    type_ptr_map = Map::new[String, Int]();
+    type_opt_map = Map::new[Int, Int]();
+    type_tuple_map = Map::new[String, Int]();
+    type_fn_map = Map::new[String, Int]();
+    type_result_map = Map::new[String, Int]();
+    type_struct_map = Map::new[Int, Int]();
+    type_union_map = Map::new[Int, Int]();
+    type_enum_map = Map::new[Int, Int]();
+    type_distinct_map = Map::new[Int, Int]();
+    type_interface_map = Map::new[Int, Int]();
+    fn_mut_param_cache = Map::new[String, Bool]();
     t0: TypeInfo = { .kind = TKIND_VOID, .elem_ty = -1, .ref_id = -1, .name = "Void", .parts = [], .elem_const = false, .part_consts = [] };
     t1: TypeInfo = { .kind = TKIND_INT, .elem_ty = -1, .ref_id = -1, .name = "Int", .parts = [], .elem_const = false, .part_consts = [] };
     t2: TypeInfo = { .kind = TKIND_DOUBLE, .elem_ty = -1, .ref_id = -1, .name = "Double", .parts = [], .elem_const = false, .part_consts = [] };
@@ -450,16 +489,14 @@ fn init_types() {
 }
 
 fn make_list_type_c(elem_ty: Int, elem_const: Bool) Int {
-    for i, t in types {
-        if t.kind == TKIND_LIST and t.elem_ty == elem_ty and t.elem_const == elem_const {
-            return i;
-        }
-    }
+    k := String::from_int(elem_ty) + ":" + (if elem_const { "1" } else { "0" });
+    if type_list_map.has(k) { return type_list_map.get(k) ?? 0; }
     id := types.length();
     csuf := "";
     if elem_const { csuf = " const"; }
     t: TypeInfo = { .kind = TKIND_LIST, .elem_ty = elem_ty, .ref_id = -1, .name = "[" + types[elem_ty].name + csuf + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
+    type_list_map.set(k, id);
     return id;
 }
 
@@ -468,16 +505,14 @@ fn make_list_type(elem_ty: Int) Int {
 }
 
 fn make_array_type_c(elem_ty: Int, len: Int, elem_const: Bool) Int {
-    for i, t in types {
-        if t.kind == TKIND_ARRAY and t.elem_ty == elem_ty and t.ref_id == len and t.elem_const == elem_const {
-            return i;
-        }
-    }
+    k := String::from_int(elem_ty) + ":" + String::from_int(len) + ":" + (if elem_const { "1" } else { "0" });
+    if type_array_map.has(k) { return type_array_map.get(k) ?? 0; }
     id := types.length();
     csuf := "";
     if elem_const { csuf = " const"; }
     t: TypeInfo = { .kind = TKIND_ARRAY, .elem_ty = elem_ty, .ref_id = len, .name = "[" + types[elem_ty].name + csuf + "; " + String::from_int(len) + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
+    type_array_map.set(k, id);
     return id;
 }
 
@@ -486,16 +521,14 @@ fn make_array_type(elem_ty: Int, len: Int) Int {
 }
 
 fn make_ref_type_c(elem_ty: Int, elem_const: Bool) Int {
-    for i, t in types {
-        if t.kind == TKIND_REF and t.elem_ty == elem_ty and t.elem_const == elem_const {
-            return i;
-        }
-    }
+    k := String::from_int(elem_ty) + ":" + (if elem_const { "1" } else { "0" });
+    if type_ref_map.has(k) { return type_ref_map.get(k) ?? 0; }
     id := types.length();
     csuf := "";
     if elem_const { csuf = " const"; }
     t: TypeInfo = { .kind = TKIND_REF, .elem_ty = elem_ty, .ref_id = -1, .name = "Ref[" + types[elem_ty].name + csuf + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
+    type_ref_map.set(k, id);
     return id;
 }
 
@@ -504,16 +537,14 @@ fn make_ref_type(elem_ty: Int) Int {
 }
 
 fn make_slice_type_c(elem_ty: Int, elem_const: Bool) Int {
-    for i, t in types {
-        if t.kind == TKIND_SLICE and t.elem_ty == elem_ty and t.elem_const == elem_const {
-            return i;
-        }
-    }
+    k := String::from_int(elem_ty) + ":" + (if elem_const { "1" } else { "0" });
+    if type_slice_map.has(k) { return type_slice_map.get(k) ?? 0; }
     id := types.length();
     csuf := "";
     if elem_const { csuf = " const"; }
     t: TypeInfo = { .kind = TKIND_SLICE, .elem_ty = elem_ty, .ref_id = -1, .name = "Slice[" + types[elem_ty].name + csuf + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
+    type_slice_map.set(k, id);
     return id;
 }
 
@@ -522,16 +553,14 @@ fn make_slice_type(elem_ty: Int) Int {
 }
 
 fn make_ptr_type_c(elem_ty: Int, elem_const: Bool) Int {
-    for i, t in types {
-        if t.kind == TKIND_PTR and t.elem_ty == elem_ty and t.elem_const == elem_const {
-            return i;
-        }
-    }
+    k := String::from_int(elem_ty) + ":" + (if elem_const { "1" } else { "0" });
+    if type_ptr_map.has(k) { return type_ptr_map.get(k) ?? 0; }
     id := types.length();
     csuf := "";
     if elem_const { csuf = " const"; }
     t: TypeInfo = { .kind = TKIND_PTR, .elem_ty = elem_ty, .ref_id = -1, .name = "Ptr[" + types[elem_ty].name + csuf + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
+    type_ptr_map.set(k, id);
     return id;
 }
 
@@ -555,30 +584,27 @@ fn has_attr_key(attrs: String, key: String) Bool {
 }
 
 fn make_opt_type(elem_ty: Int) Int {
-    for i, t in types {
-        if t.kind == TKIND_OPT and t.elem_ty == elem_ty {
-            return i;
-        }
-    }
+    if type_opt_map.has(elem_ty) { return type_opt_map.get(elem_ty) ?? 0; }
     id := types.length();
     t: TypeInfo = { .kind = TKIND_OPT, .elem_ty = elem_ty, .ref_id = -1, .name = "?" + types[elem_ty].name, .parts = [], .elem_const = false, .part_consts = [] };
     types.append(t);
+    type_opt_map.set(elem_ty, id);
     return id;
 }
 
 fn make_tuple_type_c(parts: [Int], part_consts: [Bool]) Int {
-    for i, t in types {
-        if t.kind == TKIND_TUPLE and t.parts.length() == parts.length() and t.part_consts.length() == part_consts.length() {
-            eq := true;
-            for j in 0..parts.length() {
-                if t.parts[j] != parts[j] or t.part_consts[j] != part_consts[j] { eq = false; }
-            }
-            if eq { return i; }
-        }
+    sb := StringBuilder::new();
+    for j in 0..parts.length() {
+        if j > 0 { sb.push(","); }
+        sb.push(String::from_int(parts[j]));
+        sb.push(if j < part_consts.length() and part_consts[j] { ":1" } else { ":0" });
     }
+    k := sb.to_string();
+    if type_tuple_map.has(k) { return type_tuple_map.get(k) ?? 0; }
     id := types.length();
     t: TypeInfo = { .kind = TKIND_TUPLE, .elem_ty = -1, .ref_id = -1, .name = "Tuple", .parts = parts, .elem_const = false, .part_consts = part_consts };
     types.append(t);
+    type_tuple_map.set(k, id);
     return id;
 }
 
@@ -589,18 +615,20 @@ fn make_tuple_type(parts: [Int]) Int {
 }
 
 fn make_fn_type(params: [Int], ret_ty: Int) Int {
-    for i, t in types {
-        if t.kind == TKIND_FN and t.elem_ty == ret_ty and t.parts.length() == params.length() {
-            eq := true;
-            for j in 0..params.length() {
-                if t.parts[j] != params[j] { eq = false; }
-            }
-            if eq { return i; }
-        }
+    sb := StringBuilder::new();
+    sb.push(String::from_int(ret_ty));
+    sb.push("(");
+    for j in 0..params.length() {
+        if j > 0 { sb.push(","); }
+        sb.push(String::from_int(params[j]));
     }
+    sb.push(")");
+    k := sb.to_string();
+    if type_fn_map.has(k) { return type_fn_map.get(k) ?? 0; }
     id := types.length();
     t: TypeInfo = { .kind = TKIND_FN, .elem_ty = ret_ty, .ref_id = -1, .name = "Fn", .parts = params, .elem_const = false, .part_consts = [] };
     types.append(t);
+    type_fn_map.set(k, id);
     return id;
 }
 
@@ -935,64 +963,57 @@ fn clone_ast(nid: Int) Int {
 }
 
 fn type_for_struct(sid: Int) Int {
-    for i, t in types {
-        if t.kind == TKIND_STRUCT and t.ref_id == sid { return i; }
-    }
+    if type_struct_map.has(sid) { return type_struct_map.get(sid) ?? 0; }
     id := types.length();
     t: TypeInfo = { .kind = TKIND_STRUCT, .elem_ty = -1, .ref_id = sid, .name = structs[sid].name, .parts = [], .elem_const = false, .part_consts = [] };
     types.append(t);
+    type_struct_map.set(sid, id);
     return id;
 }
 
 fn type_for_union(uid: Int) Int {
-    for i, t in types {
-        if t.kind == TKIND_UNION and t.ref_id == uid { return i; }
-    }
+    if type_union_map.has(uid) { return type_union_map.get(uid) ?? 0; }
     id := types.length();
     t: TypeInfo = { .kind = TKIND_UNION, .elem_ty = -1, .ref_id = uid, .name = unions[uid].name, .parts = [], .elem_const = false, .part_consts = [] };
     types.append(t);
+    type_union_map.set(uid, id);
     return id;
 }
 
 fn type_for_enum(eid: Int) Int {
-    for i, t in types {
-        if t.kind == TKIND_ENUM and t.ref_id == eid { return i; }
-    }
+    if type_enum_map.has(eid) { return type_enum_map.get(eid) ?? 0; }
     id := types.length();
     t: TypeInfo = { .kind = TKIND_ENUM, .elem_ty = -1, .ref_id = eid, .name = enums[eid].name, .parts = [], .elem_const = false, .part_consts = [] };
     types.append(t);
+    type_enum_map.set(eid, id);
     return id;
 }
 
 fn type_for_distinct(did: Int) Int {
-    for i, t in types {
-        if t.kind == TKIND_DISTINCT and t.ref_id == did { return i; }
-    }
+    if type_distinct_map.has(did) { return type_distinct_map.get(did) ?? 0; }
     id := types.length();
     t: TypeInfo = { .kind = TKIND_DISTINCT, .elem_ty = distincts[did].base_ty, .ref_id = did, .name = distincts[did].name, .parts = [], .elem_const = false, .part_consts = [] };
     types.append(t);
+    type_distinct_map.set(did, id);
     return id;
 }
 
 fn make_result_type(ok_ty: Int, err_ty: Int) Int {
-    for i, t in types {
-        if t.kind == TKIND_RESULT and t.elem_ty == ok_ty and t.ref_id == err_ty {
-            return i;
-        }
-    }
+    k := String::from_int(ok_ty) + "!" + String::from_int(err_ty);
+    if type_result_map.has(k) { return type_result_map.get(k) ?? 0; }
     id := types.length();
     t: TypeInfo = { .kind = TKIND_RESULT, .elem_ty = ok_ty, .ref_id = err_ty, .name = types[ok_ty].name + " ! " + types[err_ty].name, .parts = [], .elem_const = false, .part_consts = [] };
     types.append(t);
+    type_result_map.set(k, id);
     return id;
 }
 
 fn type_for_interface(iid: Int) Int {
-    for i, t in types {
-        if t.kind == TKIND_INTERFACE and t.ref_id == iid { return i; }
-    }
+    if type_interface_map.has(iid) { return type_interface_map.get(iid) ?? 0; }
     id := types.length();
     t: TypeInfo = { .kind = TKIND_INTERFACE, .elem_ty = -1, .ref_id = iid, .name = interfaces[iid].name, .parts = [], .elem_const = false, .part_consts = [] };
     types.append(t);
+    type_interface_map.set(iid, id);
     return id;
 }
 
@@ -2134,6 +2155,17 @@ fn fn_mutates_param_body(nid: Int, pname: String, depth: Int) Bool {
     return false;
 }
 
+fn fn_mutates_param_body_cached(nid: Int, pname: String) Bool {
+    if nid < 0 or nid >= ast_nodes.length() or pname == "" { return false; }
+    ck := String::from_int(nid) + ":" + pname;
+    if fn_mut_param_cache.has(ck) {
+        return fn_mut_param_cache.get(ck) ?? false;
+    }
+    res := fn_mutates_param_body(nid, pname, 0);
+    fn_mut_param_cache.set(ck, res);
+    return res;
+}
+
 fn check_const_struct_call_arg(arg_nid: Int, fn_nid: Int, param_idx: Int) {
     if arg_nid < 0 or fn_nid < 0 or fn_nid >= ast_nodes.length() { return; }
     if !is_const_ref_struct(arg_nid) { return; }
@@ -2145,14 +2177,14 @@ fn check_const_struct_call_arg(arg_nid: Int, fn_nid: Int, param_idx: Int) {
     p_ty := -1;
     if p_nid >= 0 {
         p_ty = ast_nodes[p_nid].type_id;
-        if p_ty < 0 { p_ty = resolve_type_node(p_nid); }
+        if p_ty < 0 and fn_n.type_params.length() == 0 { p_ty = resolve_type_node(p_nid); }
     }
     if p_ty >= 0 and types[p_ty].kind == TKIND_INTERFACE {
         aty := ast_nodes[arg_nid].type_id;
         an_error_2(arg_nid, "cannot pass `const` `" + diag_type_name(aty) + "` to interface parameter `" + pname + "`", "drops `const` qualifier on interface dispatch", "parameter declared here:", p_nid, "mark the parameter `const` or pass a mutable value");
         return;
     }
-    if fn_mutates_param_body(fn_n.b, pname, 0) {
+    if fn_mutates_param_body_cached(fn_n.b, pname) {
         aty := ast_nodes[arg_nid].type_id;
         an_error_2(arg_nid, "cannot pass `const` `" + diag_type_name(aty) + "` to mutating parameter `" + pname + "`", "drops `const` qualifier", "parameter declared here:", p_nid, "mark the parameter `const` or pass a mutable value");
     }
@@ -2275,6 +2307,12 @@ fn is_const_lvalue(nid: Int) Bool {
     }
     if n.kind == NK_CAST {
         return is_const_lvalue(n.a);
+    }
+    if n.kind == NK_TRY {
+        return is_const_lvalue(n.a);
+    }
+    if n.kind == NK_CATCH {
+        return is_const_lvalue(n.a) or (!n.flag and is_const_lvalue(n.b));
     }
     if n.kind == NK_IF {
         return block_tail_is_const_lvalue(n.b) or block_tail_is_const_lvalue(n.c);
@@ -3238,14 +3276,7 @@ fn unify_type_pattern(pat_nid: Int, actual_ty: Int, tparams: [String], inferred:
                     unify_type_pattern(cp, types[actual_ty].parts[i], tparams, inferred);
                 }
             }
-            if pat.op == 1 {
-        if types[actual_ty].kind == TKIND_RESULT {
-            if pat.a >= 0 { unify_type_pattern(pat.a, types[actual_ty].elem_ty, tparams, inferred); }
-            if pat.b >= 0 { unify_type_pattern(pat.b, types[actual_ty].ref_id, tparams, inferred); }
-        }
-        return;
-    }
-    if pat.a >= 0 {
+            if pat.a >= 0 {
                 unify_type_pattern(pat.a, types[actual_ty].elem_ty, tparams, inferred);
             }
         }
@@ -4004,10 +4035,15 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     an_type_mismatch_err(nid, "array length mismatch", list_exp_ty, make_array_type(val_ty, nlen), "");
                     rep_err = true;
                 }
+                rep_elem_const := is_const_ref_struct(node.children[0]) or (list_exp_ty >= 0 and types[list_exp_ty].elem_const);
+                if !rep_err and list_exp_ty >= 0 and types[list_exp_ty].kind == TKIND_ARRAY and !types[list_exp_ty].elem_const and is_const_ref_struct(node.children[0]) {
+                    an_error_node(node.children[0], "cannot repeat `const` `" + diag_type_name(val_ty) + "` into mutable array", "drops `const` qualifier", "mark array element type `const` or copy the value");
+                    rep_err = true;
+                }
                 if rep_err {
                     ty = TY_ERROR;
                 } else {
-                    ty = make_array_type(val_ty, nlen);
+                    ty = make_array_type_c(val_ty, nlen, rep_elem_const);
                     ast_nodes[nid].int_val = nlen;
                 }
             }
@@ -4804,7 +4840,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                             an_type_mismatch_err(arg, "slice bound must be `Int`", TY_INT, aty, "");
                         }
                     }
-                    ty = obj_ty;
+                    ty = make_slice_type_c(types[obj_ty].elem_ty, types[obj_ty].elem_const or is_const_lvalue(cnode.a));
                     if cnode.flag { ty = make_opt_type(ty); }
                     ast_nodes[nid].type_id = ty;
                     return ty;
@@ -5357,6 +5393,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         }
                         if exp_a >= 0 and !types_compatible(exp_a, aty) {
                             an_type_mismatch_err(arg, "payload type mismatch for union variant `" + cnode.parts[0] + "::" + cnode.parts[1] + "`", exp_a, aty, "");
+                        } else if is_const_ref_struct(arg) {
+                            an_error_node(arg, "cannot store `const` `" + diag_type_name(aty) + "` in union variant `" + cnode.parts[0] + "::" + cnode.parts[1] + "`", "drops `const` qualifier", "copy or pass a mutable value instead");
                         }
                     }
                     if node.flag {
@@ -6077,7 +6115,7 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                         if arm.children.length() > 1 {
                             an_error_node(pat_id, "cannot bind payload in multi-pattern `|` match arm", "binding not allowed with `|`", "split into separate match arms to bind a variable");
                         } else if vty >= 0 {
-                            arm_bsym = add_sym(pat.text_val2, vty, false, false, false, false, arm_id);
+                            arm_bsym = add_sym(pat.text_val2, vty, is_const_ref_struct(node.a), false, false, false, arm_id);
                         } else if found_v {
                             an_error_2(pat_id, "union variant `" + vname + "` does not have a payload", "unexpected payload binding", "union `" + u.name + "` defined here:", u.def_node, "");
                             arm_bsym = add_sym(pat.text_val2, TY_ERROR, false, false, false, false, arm_id);
@@ -6215,7 +6253,7 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                         if arm.children.length() > 1 {
                             an_error_node(pat_id, "cannot bind variable in multi-pattern `|` arm", "binding not allowed with `|`", "");
                         } else {
-                            arm_bsym = add_sym(pat.text_val, subj_ty, false, false, false, false, arm_id);
+                            arm_bsym = add_sym(pat.text_val, subj_ty, is_const_ref_struct(node.a), false, false, false, arm_id);
                             if !has_guard { has_wild = true; }
                         }
                     }
@@ -6480,7 +6518,7 @@ fn analyze_if_pat_impl(nid: Int, is_while: Bool, is_expr: Bool, expected_ty: Int
                     an_error_node(nid, "cannot bind `Void` ok value of `" + diag_type_name(subj_ty) + "`", "ok type is `Void`", "use `_ := ...` or `!err := ...`");
                 }
             } else if node.text_val != "_" {
-                bsid := add_sym(node.text_val, ok_ty, false, false, false, false, nid);
+                bsid := add_sym(node.text_val, ok_ty, is_const_ref_struct(node.a), false, false, false, nid);
                 ast_nodes[nid].sym_id = bsid;
             }
         } else if types[subj_ty].kind == TKIND_UNION {
@@ -6551,7 +6589,7 @@ fn analyze_if_pat_impl(nid: Int, is_while: Bool, is_expr: Bool, expected_ty: Int
                         if node.text_val == "" {
                             an_error_node(nid, "union variant `" + un.name + "::" + vname + "` requires a payload binding", "missing payload binding", "use `" + vname + "(x) := ...` or `" + vname + "(_) := ...`");
                         } else if node.text_val != "_" {
-                            bsid := add_sym(node.text_val, vty, false, false, false, false, nid);
+                            bsid := add_sym(node.text_val, vty, is_const_ref_struct(node.a), false, false, false, nid);
                             ast_nodes[nid].sym_id = bsid;
                         }
                     } else if node.text_val != "" {
@@ -7058,7 +7096,7 @@ fn analyze_stmt(nid: Int) {
                 ast_nodes[nid].d = -1;
             }
         }
-        is_elem_c := node.b < 0 and it_ty != TY_ERROR and (types[it_ty].kind == TKIND_LIST or types[it_ty].kind == TKIND_ARRAY or types[it_ty].kind == TKIND_SLICE or types[it_ty].kind == TKIND_REF) and (types[it_ty].elem_const or is_const_lvalue(node.a));
+        is_elem_c := node.b < 0 and it_ty != TY_ERROR and (types[it_ty].kind == TKIND_LIST or types[it_ty].kind == TKIND_ARRAY or types[it_ty].kind == TKIND_SLICE or types[it_ty].kind == TKIND_REF) and (types[it_ty].elem_const or is_const_lvalue(node.a) or (types[it_ty].kind == TKIND_REF and types[it_ty].elem_ty >= 0 and types[types[it_ty].elem_ty].elem_const));
         vsym_name := node.text_val;
         if vsym_name == "_" {
             vsym_name = "__for_wild_" + String::from_int(nid);
@@ -7110,6 +7148,13 @@ fn analyze_stmt(nid: Int) {
                     ast_nodes[nid].flag = false;
                 } else if ok_ty != TY_VOID and types_compatible(ok_ty, rty) {
                     ast_nodes[nid].flag = false;
+                    if is_const_ref_struct(node.a) {
+                        chk_ret := ok_ty;
+                        if types[chk_ret].kind == TKIND_OPT { chk_ret = types[chk_ret].elem_ty; }
+                        if chk_ret >= 0 and ((types[chk_ret].kind == TKIND_STRUCT and !structs[types[chk_ret].ref_id].is_cstruct) or (types[chk_ret].kind == TKIND_LIST and !types[chk_ret].elem_const)) {
+                            an_error_node(node.a, "cannot return `const` `" + diag_type_name(rty) + "` from function returning `" + diag_type_name(an_cur_ret_ty) + "`", "drops `const` qualifier", "copy or return a mutable value instead");
+                        }
+                    }
                 } else if types_compatible(err_ty, rty) {
                     ast_nodes[nid].flag = true;
                 } else {

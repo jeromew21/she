@@ -46,9 +46,16 @@ Build :: struct {
 /// ```
 fn Build::init() Build {
     args := Os::args();
-    shec_bin := "./build/shec";
-    if args.length() > 0 {
-        shec_bin = args[0];
+    shec_bin := "shec";
+    if Fs::exists("./build/shec") {
+        shec_bin = "./build/shec";
+    } else if args.length() > 0 {
+        cand_dir := Path::dir(args[0]);
+        if cand_dir != "" {
+            cand := Path::join(cand_dir, "shec");
+            if Os::platform() == "windows" { cand = Path::join(cand_dir, "shec.exe"); }
+            if Fs::exists(cand) { shec_bin = cand; }
+        }
     }
     shec_bin = Os::getenv("SHE_BUILD_SHEC") ?? shec_bin;
 

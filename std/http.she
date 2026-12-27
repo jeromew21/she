@@ -36,6 +36,7 @@ TlsSlot :: struct {
     in_use: Bool,
     closing: Bool,
     refcount: Int,
+    gen: Int,
     ssl: Int,
     ctx: Int,
     fd: Int,
@@ -66,7 +67,7 @@ g_ssl_get_error := 0;
 private fn tls_ensure_slots() {
     if g_tls_slots.length() == 0 {
         for i in 0..256 {
-            s: TlsSlot = { .in_use = false, .closing = false, .refcount = 0, .ssl = 0, .ctx = 0, .fd = -1 };
+            s: TlsSlot = { .in_use = false, .closing = false, .refcount = 0, .gen = 1, .ssl = 0, .ctx = 0, .fd = -1 };
             g_tls_slots.append(s);
         }
     }
@@ -130,23 +131,26 @@ private fn tls_ensure_loaded() Bool {
 }
 
 private fn tls_release_slot(handle: Int) {
+    slot_idx := handle & 255;
+    h_gen := handle >> 8;
     close_ssl := 0;
     close_ctx := 0;
     close_fd := -1;
     g_tls_mu.with(fn(_v: Int) Int {
-        if handle > 0 and handle < 256 {
-            if g_tls_slots[handle].refcount > 0 {
-                g_tls_slots[handle].refcount -= 1;
+        if slot_idx > 0 and slot_idx < 256 and g_tls_slots[slot_idx].gen == h_gen {
+            if g_tls_slots[slot_idx].refcount > 0 {
+                g_tls_slots[slot_idx].refcount -= 1;
             }
-            if g_tls_slots[handle].closing and g_tls_slots[handle].refcount == 0 and g_tls_slots[handle].in_use {
-                close_ssl = g_tls_slots[handle].ssl;
-                close_ctx = g_tls_slots[handle].ctx;
-                close_fd = g_tls_slots[handle].fd;
-                g_tls_slots[handle].in_use = false;
-                g_tls_slots[handle].closing = false;
-                g_tls_slots[handle].ssl = 0;
-                g_tls_slots[handle].ctx = 0;
-                g_tls_slots[handle].fd = -1;
+            if g_tls_slots[slot_idx].closing and g_tls_slots[slot_idx].refcount == 0 and g_tls_slots[slot_idx].in_use {
+                close_ssl = g_tls_slots[slot_idx].ssl;
+                close_ctx = g_tls_slots[slot_idx].ctx;
+                close_fd = g_tls_slots[slot_idx].fd;
+                g_tls_slots[slot_idx].in_use = false;
+                g_tls_slots[slot_idx].closing = false;
+                g_tls_slots[slot_idx].gen += 1;
+                g_tls_slots[slot_idx].ssl = 0;
+                g_tls_slots[slot_idx].ctx = 0;
+                g_tls_slots[slot_idx].fd = -1;
             }
         }
         return 0;
@@ -225,7 +229,7 @@ fn tls_connect(host: String, port: Int) Int {
                 g_tls_slots[i].ssl = ssl;
                 g_tls_slots[i].ctx = ctx;
                 g_tls_slots[i].fd = fd;
-                return i;
+                return (g_tls_slots[i].gen << 8) | i;
             }
         }
         return -1;
@@ -239,14 +243,16 @@ fn tls_connect(host: String, port: Int) Int {
 
 @[unsafe]
 fn tls_read(handle: Int, max_bytes: Int) String {
-    if handle <= 0 or handle >= 256 or max_bytes <= 0 { return ""; }
+    slot_idx := handle & 255;
+    h_gen := handle >> 8;
+    if slot_idx <= 0 or slot_idx >= 256 or h_gen <= 0 or max_bytes <= 0 { return ""; }
     ssl := 0;
     fd := -1;
     ok := g_tls_mu.with(fn(_v: Int) Int {
-        if !g_tls_slots[handle].in_use or g_tls_slots[handle].closing { return 0; }
-        g_tls_slots[handle].refcount += 1;
-        ssl = g_tls_slots[handle].ssl;
-        fd = g_tls_slots[handle].fd;
+        if !g_tls_slots[slot_idx].in_use or g_tls_slots[slot_idx].closing or g_tls_slots[slot_idx].gen != h_gen { return 0; }
+        g_tls_slots[slot_idx].refcount += 1;
+        ssl = g_tls_slots[slot_idx].ssl;
+        fd = g_tls_slots[slot_idx].fd;
         return 1;
     });
     if ok == 0 { return ""; }
@@ -259,7 +265,7 @@ fn tls_read(handle: Int, max_bytes: Int) String {
     }
     while true {
         is_closing := g_tls_mu.with(fn(_v: Int) Int {
-            if g_tls_slots[handle].closing { return 1; }
+            if g_tls_slots[slot_idx].closing or g_tls_slots[slot_idx].gen != h_gen { return 1; }
             return 0;
         });
         if is_closing != 0 {
@@ -292,16 +298,18 @@ fn tls_read(handle: Int, max_bytes: Int) String {
 
 @[unsafe]
 fn tls_write(handle: Int, data: String) Int {
-    if handle <= 0 or handle >= 256 { return -1; }
+    slot_idx := handle & 255;
+    h_gen := handle >> 8;
+    if slot_idx <= 0 or slot_idx >= 256 or h_gen <= 0 { return -1; }
     dlen := data.length();
     if dlen <= 0 { return 0; }
     ssl := 0;
     fd := -1;
     ok := g_tls_mu.with(fn(_v: Int) Int {
-        if !g_tls_slots[handle].in_use or g_tls_slots[handle].closing { return 0; }
-        g_tls_slots[handle].refcount += 1;
-        ssl = g_tls_slots[handle].ssl;
-        fd = g_tls_slots[handle].fd;
+        if !g_tls_slots[slot_idx].in_use or g_tls_slots[slot_idx].closing or g_tls_slots[slot_idx].gen != h_gen { return 0; }
+        g_tls_slots[slot_idx].refcount += 1;
+        ssl = g_tls_slots[slot_idx].ssl;
+        fd = g_tls_slots[slot_idx].fd;
         return 1;
     });
     if ok == 0 { return -1; }
@@ -309,7 +317,7 @@ fn tls_write(handle: Int, data: String) Int {
     base := Ptr::from_cstr(data);
     while total < dlen {
         is_closing := g_tls_mu.with(fn(_v: Int) Int {
-            if g_tls_slots[handle].closing { return 1; }
+            if g_tls_slots[slot_idx].closing or g_tls_slots[slot_idx].gen != h_gen { return 1; }
             return 0;
         });
         if is_closing != 0 {
@@ -341,25 +349,28 @@ fn tls_write(handle: Int, data: String) Int {
 }
 
 fn tls_close(handle: Int) {
+    slot_idx := handle & 255;
+    h_gen := handle >> 8;
     close_ssl := 0;
     close_ctx := 0;
     close_fd := -1;
     g_tls_mu.with(fn(_v: Int) Int {
-        if handle <= 0 or handle >= 256 or !g_tls_slots[handle].in_use or g_tls_slots[handle].closing {
+        if slot_idx <= 0 or slot_idx >= 256 or g_tls_slots[slot_idx].gen != h_gen or !g_tls_slots[slot_idx].in_use or g_tls_slots[slot_idx].closing {
             return 0;
         }
-        g_tls_slots[handle].closing = true;
-        if g_tls_slots[handle].refcount > 0 {
+        g_tls_slots[slot_idx].closing = true;
+        if g_tls_slots[slot_idx].refcount > 0 {
             return 0;
         }
-        close_ssl = g_tls_slots[handle].ssl;
-        close_ctx = g_tls_slots[handle].ctx;
-        close_fd = g_tls_slots[handle].fd;
-        g_tls_slots[handle].in_use = false;
-        g_tls_slots[handle].closing = false;
-        g_tls_slots[handle].ssl = 0;
-        g_tls_slots[handle].ctx = 0;
-        g_tls_slots[handle].fd = -1;
+        close_ssl = g_tls_slots[slot_idx].ssl;
+        close_ctx = g_tls_slots[slot_idx].ctx;
+        close_fd = g_tls_slots[slot_idx].fd;
+        g_tls_slots[slot_idx].in_use = false;
+        g_tls_slots[slot_idx].closing = false;
+        g_tls_slots[slot_idx].gen += 1;
+        g_tls_slots[slot_idx].ssl = 0;
+        g_tls_slots[slot_idx].ctx = 0;
+        g_tls_slots[slot_idx].fd = -1;
         return 0;
     });
     if close_ssl != 0 {
@@ -620,23 +631,71 @@ fn http_read_message_buf(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool, 
     }
 
     if is_chunked {
-        while sb.len() < 67108864 {
-            buf = sb.to_string();
-            end_idx := http_chunked_complete_end(buf, body_start);
-            if end_idx >= 0 {
-                if carry.length() > 0 and buf.length() > end_idx {
-                    carry[0] = buf.slice(end_idx, buf.length());
+        chunk_buf := buf.slice(body_start, buf.length());
+        hdr_prefix := buf.slice(0, body_start);
+        decoded_sb := StringBuilder::new();
+        cpos := 0;
+        total_decoded := 0;
+        while true {
+            line_end := chunk_buf.index_of_from(crlf, cpos);
+            while line_end < 0 {
+                if chunk_buf.length() - cpos > 1024 { return ""; }
+                nchunk := http_io_read(fd, is_tls, 4096);
+                if nchunk == "" { return ""; }
+                chunk_buf = chunk_buf.slice(cpos, chunk_buf.length()) + nchunk;
+                cpos = 0;
+                line_end = chunk_buf.index_of_from(crlf, cpos);
+            }
+            sz := http_hex_to_int(chunk_buf.slice(cpos, line_end));
+            if sz < 0 { return ""; }
+            decoded_sb.push(chunk_buf.slice(cpos, line_end + 2));
+            cpos = line_end + 2;
+            if sz == 0 {
+                while true {
+                    while chunk_buf.length() - cpos < 2 {
+                        nchunk := http_io_read(fd, is_tls, 4096);
+                        if nchunk == "" { return ""; }
+                        chunk_buf = chunk_buf.slice(cpos, chunk_buf.length()) + nchunk;
+                        cpos = 0;
+                    }
+                    if chunk_buf.slice(cpos, cpos + 2) == crlf {
+                        decoded_sb.push(crlf);
+                        cpos += 2;
+                        if carry.length() > 0 and chunk_buf.length() > cpos {
+                            carry[0] = chunk_buf.slice(cpos, chunk_buf.length());
+                        }
+                        return hdr_prefix + decoded_sb.to_string();
+                    }
+                    tr_end := chunk_buf.index_of_from(crlf, cpos);
+                    while tr_end < 0 {
+                        if chunk_buf.length() - cpos > 8192 { return ""; }
+                        nchunk := http_io_read(fd, is_tls, 4096);
+                        if nchunk == "" { return ""; }
+                        chunk_buf = chunk_buf.slice(cpos, chunk_buf.length()) + nchunk;
+                        cpos = 0;
+                        tr_end = chunk_buf.index_of_from(crlf, cpos);
+                    }
+                    decoded_sb.push(chunk_buf.slice(cpos, tr_end + 2));
+                    cpos = tr_end + 2;
                 }
-                return buf.slice(0, end_idx);
             }
-            if end_idx == -2 {
-                return "";
+            total_decoded += sz;
+            if total_decoded > 67108864 { return ""; }
+            need_c := sz + 2;
+            if chunk_buf.length() - cpos < need_c {
+                csb := StringBuilder::new();
+                csb.push(chunk_buf.slice(cpos, chunk_buf.length()));
+                while csb.len() < need_c {
+                    nchunk := http_io_read(fd, is_tls, 4096);
+                    if nchunk == "" { return ""; }
+                    csb.push(nchunk);
+                }
+                chunk_buf = csb.to_string();
+                cpos = 0;
             }
-            chunk := http_io_read(fd, is_tls, 4096);
-            if chunk == "" {
-                return "";
-            }
-            sb.push(chunk);
+            if chunk_buf.slice(cpos + sz, cpos + sz + 2) != crlf { return ""; }
+            decoded_sb.push(chunk_buf.slice(cpos, cpos + need_c));
+            cpos += need_c;
         }
         return "";
     }
@@ -833,6 +892,15 @@ private fn http_strip_crlf(s: String) String {
     return s.replace("\r", "").replace("\n", "").replace(String::from_char_code(0), "");
 }
 
+private fn http_valid_header_name(name: String) Bool {
+    if name == "" { return false; }
+    for i in 0..name.length() {
+        b := name.byte_at(i);
+        if b <= 32 or b >= 127 or b == 58 { return false; }
+    }
+    return true;
+}
+
 private fn http_format_response(res: HttpResponse) String {
     crlf := http_crlf();
     parts: [String] = [];
@@ -840,7 +908,8 @@ private fn http_format_response(res: HttpResponse) String {
     has_len := false;
     has_conn := false;
     for k in res.headers.keys() {
-        sk := http_strip_crlf(k);
+        if !http_valid_header_name(k) { continue; }
+        sk := k;
         sv := http_strip_crlf(res.headers.get(k) ?? "");
         lk := sk.to_lower();
         if lk == "content-length" { has_len = true; }
@@ -1067,7 +1136,11 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
     has_conn := false;
     has_len := false;
     for k in headers.keys() {
-        sk := http_strip_crlf(k);
+        if !http_valid_header_name(k) {
+            http_io_close(fd, parsed.is_tls);
+            return Error::new("invalid HTTP header name");
+        }
+        sk := k;
         sv := http_strip_crlf(headers.get(k) ?? "");
         lk := sk.to_lower();
         if lk == "host" { has_host = true; }
@@ -1278,7 +1351,10 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
     has_host := false;
     has_len := false;
     for k in headers.keys() {
-        sk := http_strip_crlf(k);
+        if !http_valid_header_name(k) {
+            return Error::new("invalid HTTP header name");
+        }
+        sk := k;
         sv := http_strip_crlf(headers.get(k) ?? "");
         lk := sk.to_lower();
         if lk == "host" { has_host = true; }

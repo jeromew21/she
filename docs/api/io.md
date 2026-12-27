@@ -117,7 +117,7 @@ BufferedWriter :: struct {
 }
 ```
 
-_Defined at [`std/io.she:320`](https://github.com/jeromew21/she/blob/main/std/io.she#L320)_
+_Defined at [`std/io.she:324`](https://github.com/jeromew21/she/blob/main/std/io.she#L324)_
 
 ## Functions
 
@@ -289,7 +289,7 @@ Reads all remaining data from the `BufferedReader` until EOF.
 fn BufferedReader::read_all(br: BufferedReader) String ! Error
 ```
 
-_Defined at [`std/io.she:302`](https://github.com/jeromew21/she/blob/main/std/io.she#L302)_
+_Defined at [`std/io.she:306`](https://github.com/jeromew21/she/blob/main/std/io.she#L306)_
 
 ### `BufferedWriter::new`
 
@@ -299,7 +299,7 @@ Creates a `BufferedWriter` with a 4 KiB flush threshold.
 fn BufferedWriter::new(w: Writer) BufferedWriter
 ```
 
-_Defined at [`std/io.she:327`](https://github.com/jeromew21/she/blob/main/std/io.she#L327)_
+_Defined at [`std/io.she:331`](https://github.com/jeromew21/she/blob/main/std/io.she#L331)_
 
 ### `BufferedWriter::with_capacity`
 
@@ -309,7 +309,7 @@ Creates a `BufferedWriter` with a custom flush threshold in bytes.
 fn BufferedWriter::with_capacity(w: Writer, cap: Int) BufferedWriter
 ```
 
-_Defined at [`std/io.she:333`](https://github.com/jeromew21/she/blob/main/std/io.she#L333)_
+_Defined at [`std/io.she:337`](https://github.com/jeromew21/she/blob/main/std/io.she#L337)_
 
 ### `BufferedWriter::write`
 
@@ -319,7 +319,7 @@ Buffers `data` and flushes to the underlying `Writer` once the buffer threshold 
 fn BufferedWriter::write(bw: BufferedWriter, data: String) Int ! Error
 ```
 
-_Defined at [`std/io.she:341`](https://github.com/jeromew21/she/blob/main/std/io.she#L341)_
+_Defined at [`std/io.she:345`](https://github.com/jeromew21/she/blob/main/std/io.she#L345)_
 
 ### `BufferedWriter::write_line`
 
@@ -329,7 +329,7 @@ Buffers `line` followed by `"\n"`.
 fn BufferedWriter::write_line(bw: BufferedWriter, line: String) Int ! Error
 ```
 
-_Defined at [`std/io.she:350`](https://github.com/jeromew21/she/blob/main/std/io.she#L350)_
+_Defined at [`std/io.she:354`](https://github.com/jeromew21/she/blob/main/std/io.she#L354)_
 
 ### `BufferedWriter::flush`
 
@@ -339,7 +339,7 @@ Flushes all buffered data to the underlying `Writer`.
 fn BufferedWriter::flush(bw: BufferedWriter) Int ! Error
 ```
 
-_Defined at [`std/io.she:355`](https://github.com/jeromew21/she/blob/main/std/io.she#L355)_
+_Defined at [`std/io.she:364`](https://github.com/jeromew21/she/blob/main/std/io.she#L364)_
 
 ### `BufferedWriter::close`
 
@@ -349,7 +349,7 @@ Flushes any remaining buffered data and closes `BufferedWriter` (does not close 
 fn BufferedWriter::close(bw: BufferedWriter) ! Error
 ```
 
-_Defined at [`std/io.she:364`](https://github.com/jeromew21/she/blob/main/std/io.she#L364)_
+_Defined at [`std/io.she:373`](https://github.com/jeromew21/she/blob/main/std/io.she#L373)_
 
 ### `Io::copy`
 
@@ -359,7 +359,7 @@ Copies all data from `src` to `dst` in 8 KiB chunks, returning total bytes copie
 fn Io::copy(dst: Writer, src: Reader) Int ! Error
 ```
 
-_Defined at [`std/io.she:369`](https://github.com/jeromew21/she/blob/main/std/io.she#L369)_
+_Defined at [`std/io.she:378`](https://github.com/jeromew21/she/blob/main/std/io.she#L378)_
 
 ### `Io::read_all`
 
@@ -369,4 +369,4 @@ Reads all bytes from `src` into a `String` until EOF.
 fn Io::read_all(src: Reader) String ! Error
 ```
 
-_Defined at [`std/io.she:391`](https://github.com/jeromew21/she/blob/main/std/io.she#L391)_
+_Defined at [`std/io.she:400`](https://github.com/jeromew21/she/blob/main/std/io.she#L400)_

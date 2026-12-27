@@ -89,9 +89,19 @@ private fn cstr_to_she(p: Ptr[u8]) String {
     return String::from_ptr(p, sqlite_strlen(p));
 }
 
+private fn sqlite_has_nul(s: String) Bool {
+    for i in 0..s.length() {
+        if s.byte_at(i) == 0 { return true; }
+    }
+    return false;
+}
+
 /// Opens a SQLite3 database file (or `":memory:"` for an in-memory database).
 @[unsafe]
 fn Sqlite::open(path: String) SqliteDb ! Error {
+    if sqlite_has_nul(path) {
+        return Error::new("invalid NUL byte in sqlite3 database path");
+    }
     pp := Ptr::alloc[Ptr[u8]](1);
     pp.write(Ptr::nil[u8]());
     rc := c_sqlite3_open(Ptr::from_cstr(path), pp);
@@ -115,6 +125,9 @@ fn SqliteDb::exec(db: SqliteDb, sql: String) ! Error {
     if db.closed or db.handle.is_null() {
         return Error::new("sqlite3 database is closed");
     }
+    if sqlite_has_nul(sql) {
+        return Error::new("invalid NUL byte in SQL statement");
+    }
     err_pp := Ptr::alloc[Ptr[u8]](1);
     err_pp.write(Ptr::nil[u8]());
     rc := c_sqlite3_exec(db.handle, Ptr::from_cstr(sql), Ptr::nil[u8](), Ptr::nil[u8](), err_pp);
@@ -135,6 +148,9 @@ fn SqliteDb::exec(db: SqliteDb, sql: String) ! Error {
 fn SqliteDb::prepare(db: SqliteDb, sql: String) SqliteStmt ! Error {
     if db.closed or db.handle.is_null() {
         return Error::new("sqlite3 database is closed");
+    }
+    if sqlite_has_nul(sql) {
+        return Error::new("invalid NUL byte in SQL statement");
     }
     pp := Ptr::alloc[Ptr[u8]](1);
     pp.write(Ptr::nil[u8]());

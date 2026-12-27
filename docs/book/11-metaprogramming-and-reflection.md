@@ -137,7 +137,7 @@ fn main() {
 
 - **Values**: `Int`, `Double`, `Bool`, `String`, `List` (`[T]`), `Expr` (AST nodes), and `Void` (`Char` and byte `u8` literals evaluate as integer values at compile time).
 - **Operators**: arithmetic (`+`, `-`, `*`, `/`, `%`, unary `-`), compound assignment (`+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=`), bitwise (`&`, `|`, `^`, `<<`, `>>`, `~`), strict boolean logic (`and`, `or`, `!`), comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`), indexing (`xs[i]`, `s[i]`), and slicing (`xs[lo..hi]`, `s[lo..hi]`).
-- **Control flow**: `if` / `else`, `while`, `for i in lo..hi`, `for x in list`, `for ch in str`, `break`, `continue`, `return`, and `match` (literal, wildcard `_`, identifier binding, `|` multi-patterns, and `if` guards).
+- **Control flow**: `if` / `else`, `while`, `for i in lo..hi`, `for x in list`, `for ch in str` (including `for rev`), `break`, `continue`, `return`, and `match` (literal, wildcard `_`, identifier binding, `|` multi-patterns, and `if` guards).
 - **Methods & built-ins**: `String` methods (`.length()`, `.contains()`, `.starts_with()`, `.ends_with()`, `.slice()`, `.trim()`, `.to_upper()`, `.to_lower()`, `.replace()`, `.split()`, `.index_of()`, `.repeat()`), `List` methods (`.length()`, `.append()`, `.pop()`, `.contains()`, `.join()`), `String::from_int`, `String::from_double`, `String::from_bool`, `print`, `println`, `Comptime::*`, `Ast::*`, `Reflect::*`, and recursive calls to other `macro fn`s.
 
 **Current limitations:**

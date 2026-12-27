@@ -55,6 +55,7 @@ fn Task::sleep_ms(ms: Int) {
 
 Channel[T] :: struct {
     buf: [T],
+    head: Int,
     cap: Int,
     closed: Bool,
     recv_seq: Int,
@@ -76,6 +77,7 @@ fn Channel::new[T]() Channel[T] {
     buf: [T] = [];
     ch: Channel[T] = {
         .buf = buf,
+        .head = 0,
         .cap = 0,
         .closed = false,
         .recv_seq = 0,
@@ -94,6 +96,7 @@ fn Channel::buffered[T](cap: Int) Channel[T] {
     buf: [T] = [];
     ch: Channel[T] = {
         .buf = buf,
+        .head = 0,
         .cap = c,
         .closed = false,
         .recv_seq = 0,
@@ -109,7 +112,7 @@ fn Channel::send[T](ch: Channel[T], val: T) Bool {
     if limit == 0 {
         limit = 1;
     }
-    while ch.buf.length() >= limit and !ch.closed {
+    while (ch.buf.length() - ch.head) >= limit and !ch.closed {
         __builtin_waitq_wait(ch.send_wq);
     }
     if ch.closed {
@@ -123,8 +126,8 @@ fn Channel::send[T](ch: Channel[T], val: T) Bool {
             __builtin_waitq_wait(ch.ack_wq);
         }
         if ch.recv_seq < target_seq {
-            if ch.buf.length() > 0 {
-                ch.buf.delete(0);
+            if ch.buf.length() > ch.head {
+                ch.buf.delete(ch.buf.length() - 1);
             }
             return false;
         }
@@ -132,15 +135,31 @@ fn Channel::send[T](ch: Channel[T], val: T) Bool {
     return true;
 }
 
+private fn ch_pop_front[T](ch: Channel[T]) T {
+    val := ch.buf[ch.head];
+    ch.head += 1;
+    if ch.head >= ch.buf.length() {
+        ch.buf = [];
+        ch.head = 0;
+    } else if ch.head >= 256 and ch.head * 2 >= ch.buf.length() {
+        nb: [T] = [];
+        for i in ch.head..ch.buf.length() {
+            nb.append(ch.buf[i]);
+        }
+        ch.buf = nb;
+        ch.head = 0;
+    }
+    return val;
+}
+
 fn Channel::recv[T](ch: Channel[T]) ?T {
-    while ch.buf.length() == 0 and !ch.closed {
+    while (ch.buf.length() - ch.head) == 0 and !ch.closed {
         __builtin_waitq_wait(ch.recv_wq);
     }
-    if ch.buf.length() == 0 {
+    if (ch.buf.length() - ch.head) == 0 {
         return null;
     }
-    val := ch.buf[0];
-    ch.buf.delete(0);
+    val := ch_pop_front(ch);
     ch.recv_seq += 1;
     if ch.cap == 0 {
         __builtin_waitq_wake_one(ch.ack_wq);
@@ -150,11 +169,10 @@ fn Channel::recv[T](ch: Channel[T]) ?T {
 }
 
 fn Channel::try_recv[T](ch: Channel[T]) ?T {
-    if ch.buf.length() == 0 {
+    if (ch.buf.length() - ch.head) == 0 {
         return null;
     }
-    val := ch.buf[0];
-    ch.buf.delete(0);
+    val := ch_pop_front(ch);
     ch.recv_seq += 1;
     if ch.cap == 0 {
         __builtin_waitq_wake_one(ch.ack_wq);

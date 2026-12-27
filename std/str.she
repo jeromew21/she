@@ -226,18 +226,18 @@ fn String::to_upper(s: String) String {
         i += 1;
     }
     if !needs { return s; }
-    parts: [String] = [];
+    sb := StringBuilder::new();
     i = 0;
     while i < n {
         code := s.byte_at(i);
         if code >= 97 and code <= 122 {
-            parts.append(String::from_char_code(code - 32));
+            sb.push_byte((code - 32) as u8);
         } else {
-            parts.append(String::from_char_code(code));
+            sb.push_byte((code & 255) as u8);
         }
         i += 1;
     }
-    return String::join(parts, "");
+    return sb.to_string();
 }
 
 fn String::to_lower(s: String) String {
@@ -253,18 +253,18 @@ fn String::to_lower(s: String) String {
         i += 1;
     }
     if !needs { return s; }
-    parts: [String] = [];
+    sb := StringBuilder::new();
     i = 0;
     while i < n {
         code := s.byte_at(i);
         if code >= 65 and code <= 90 {
-            parts.append(String::from_char_code(code + 32));
+            sb.push_byte((code + 32) as u8);
         } else {
-            parts.append(String::from_char_code(code));
+            sb.push_byte((code & 255) as u8);
         }
         i += 1;
     }
-    return String::join(parts, "");
+    return sb.to_string();
 }
 
 /// Parses a base-10 integer from `s`, trimming surrounding ASCII whitespace.

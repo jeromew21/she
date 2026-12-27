@@ -260,19 +260,23 @@ fn BufferedReader::read_line(br: BufferedReader) ?String ! Error {
     saw_any := false;
     while true {
         if br.pos < br.buf.length() {
-            rem := br.buf.slice(br.pos, br.buf.length());
-            nl := rem.index_of("\n");
+            nl := br.buf.index_of_from("\n", br.pos);
             if nl >= 0 {
-                part := rem.slice(0, nl);
-                sb.push(part);
-                br.pos = br.pos + nl + 1;
+                if sb.len() + (nl - br.pos) > 16777216 {
+                    return Error::new("line exceeds maximum length (16 MiB)");
+                }
+                sb.push(br.buf.slice(br.pos, nl));
+                br.pos = nl + 1;
                 line := sb.to_string();
                 if line.ends_with("\r") {
                     line = line.slice(0, line.length() - 1);
                 }
                 return line;
             }
-            sb.push(rem);
+            if sb.len() + (br.buf.length() - br.pos) > 16777216 {
+                return Error::new("line exceeds maximum length (16 MiB)");
+            }
+            sb.push(br.buf.slice(br.pos, br.buf.length()));
             br.pos = br.buf.length();
             saw_any = true;
         }
@@ -348,7 +352,12 @@ fn BufferedWriter::write(bw: BufferedWriter, data: String) Int ! Error {
 
 /// Buffers `line` followed by `"\n"`.
 fn BufferedWriter::write_line(bw: BufferedWriter, line: String) Int ! Error {
-    return try bw.write(line + "\n");
+    bw.sb.push(line);
+    bw.sb.push("\n");
+    if bw.sb.len() >= bw.cap {
+        try bw.flush();
+    }
+    return line.length() + 1;
 }
 
 /// Flushes all buffered data to the underlying `Writer`.

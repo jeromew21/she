@@ -1,0 +1,10 @@
+BoxU :: union {
+    items: [Int],
+    empty,
+}
+
+fn main() {
+    c : const = [1, 2, 3];
+    u := BoxU::items(c);
+    println(u);
+}

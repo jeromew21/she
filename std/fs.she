@@ -40,6 +40,11 @@ private fn fs_read_stream_buf(f: Ptr[u8], out_len: Ptr[Int]) Ptr[u8] {
         return Ptr::nil[u8]();
     }
     while true {
+        if len + 4096 > 268435456 {
+            Ptr::free(buf);
+            out_len.write(0);
+            return Ptr::nil[u8]();
+        }
         if len + 4096 > cap {
             new_cap := cap * 2;
             nbuf := Ptr::alloc[u8](new_cap);
@@ -78,7 +83,7 @@ private fn fs_read_file_raw(path: String) ?String {
     if f.is_null() { return null; }
     if fs_fseek(f, 0, 2 as i32) == 0 as i32 {
         sz := fs_ftell(f);
-        if sz > 0 {
+        if sz > 0 and sz < 1073741824 {
             fs_fseek(f, 0, 0 as i32);
             buf := Ptr::alloc[u8](sz + 1);
             if buf.is_null() {
@@ -131,7 +136,7 @@ private fn fs_read_bytes_raw(path: String) ?[Int] {
     got := 0;
     if fs_fseek(f, 0, 2 as i32) == 0 as i32 {
         sz := fs_ftell(f);
-        if sz > 0 {
+        if sz > 0 and sz < 1073741824 {
             fs_fseek(f, 0, 0 as i32);
             buf = Ptr::alloc[u8](sz + 1);
             if buf.is_null() {

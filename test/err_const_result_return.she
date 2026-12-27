@@ -1,0 +1,11 @@
+fn bad(flag: Bool) [Int] ! String {
+    c : const = [1, 2];
+    if flag {
+        return "err";
+    }
+    return c;
+}
+
+fn main() {
+    _ := bad(false) catch {};
+}

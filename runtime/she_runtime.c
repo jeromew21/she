@@ -678,7 +678,8 @@ static void sched_wake_io(int timeout_ms) {
         f = f->next_sched;
     }
     int poll_timeout = timeout_ms;
-    if (__atomic_load_n(&g_multithreaded, __ATOMIC_ACQUIRE) && (poll_timeout < 0 || poll_timeout > 50)) {
+    bool has_other_threads = (__atomic_load_n(&g_active_threads, __ATOMIC_ACQUIRE) > 1);
+    if (has_other_threads && (poll_timeout < 0 || poll_timeout > 50)) {
         poll_timeout = 50;
     }
     she_gc_enter_blocking();
@@ -691,7 +692,7 @@ static void sched_wake_io(int timeout_ms) {
         while (cur != NULL) {
             SheFiber *next = cur->next_sched;
             bool closed = false;
-            if (pfds[idx].revents == 0 && rc == 0 && __atomic_load_n(&g_multithreaded, __ATOMIC_ACQUIRE)) {
+            if (pfds[idx].revents == 0 && rc == 0 && has_other_threads) {
                 int stype = 0;
                 socklen_t slen = sizeof(stype);
                 if (getsockopt(pfds[idx].fd, SOL_SOCKET, SO_TYPE, (char *)&stype, &slen) != 0) {
@@ -751,6 +752,7 @@ static void sched_run_next(void) {
             if (g_sched.io_head != NULL) {
                 sched_wake_io(timeout_ms);
             } else if (timeout_ms > 0) {
+                she_gc_enter_blocking();
 #ifdef _WIN32
                 Sleep((DWORD)timeout_ms);
 #else
@@ -759,6 +761,7 @@ static void sched_run_next(void) {
                 ts.tv_nsec = (timeout_ms % 1000) * 1000000L;
                 nanosleep(&ts, NULL);
 #endif
+                she_gc_leave_blocking();
             }
             continue;
         }
@@ -1807,6 +1810,10 @@ static void gc_maybe_collect(void) {
         }
         return;
     }
+    if (!__atomic_load_n(&she_gc_requested_flag, __ATOMIC_RELAXED) &&
+        __atomic_load_n(&g_gc.count, __ATOMIC_RELAXED) < __atomic_load_n(&g_gc.next_gc, __ATOMIC_RELAXED)) {
+        return;
+    }
     she_gc_sync_ensure();
     she_mutex_lock(&g_gc_lock);
     if (g_gc_requested) {
@@ -2141,6 +2148,8 @@ SheString *she_str_from_cstr(const char *s, int64_t len) {
     str->data = (char *)(str + 1);
     if (s != NULL) {
         memcpy(str->data, s, (size_t)len);
+    } else {
+        memset(str->data, 0, (size_t)len);
     }
     str->data[len] = '\0';
     if (is_small) {
@@ -2318,10 +2327,18 @@ SheString *she_str_join(const SheList *parts, const SheString *sep) {
         fprintf(stderr, "Runtime error: string join length overflow\n");
         exit(1);
     }
-    SheString *res = (SheString *)malloc(sizeof(SheString) + (size_t)total + 1);
-    if (!res) {
-        fprintf(stderr, "Runtime error: out of memory in she_str_join\n");
-        exit(1);
+    size_t total_sz = sizeof(SheString) + (size_t)total + 1;
+    bool is_small = total_sz <= GC_SMALL_MAX_SIZE;
+    SheString *res;
+    if (is_small) {
+        gc_maybe_collect();
+        res = (SheString *)gc_small_alloc(total_sz, false);
+    } else {
+        res = (SheString *)malloc(total_sz);
+        if (!res) {
+            fprintf(stderr, "Runtime error: out of memory in she_str_join\n");
+            exit(1);
+        }
     }
     res->length = total;
     res->data = (char *)(res + 1);
@@ -2337,7 +2354,10 @@ SheString *she_str_join(const SheList *parts, const SheString *sep) {
         }
     }
     res->data[total] = '\0';
-    gc_register(res, sizeof(SheString) + (size_t)total + 1, GC_STRING);
+    if (!is_small) {
+        gc_maybe_collect();
+        gc_register(res, (int64_t)total_sz, GC_STRING);
+    }
     (void)keep_parts;
     (void)keep_sep;
     return res;
@@ -2964,6 +2984,13 @@ static inline bool net_is_eintr(void) {
 }
 #endif
 
+static bool she_str_has_nul(const SheString *s) {
+    if (!s || !s->data || s->length <= 0) {
+        return false;
+    }
+    return memchr(s->data, '\0', (size_t)s->length) != NULL;
+}
+
 static void net_wait_fd(she_sock_t fd, short events) {
     if (g_sched.initialized) {
         SheFiber *cur = g_sched.current;
@@ -2980,7 +3007,8 @@ static void net_wait_fd(she_sock_t fd, short events) {
     pfd.events = events;
     pfd.revents = 0;
     for (;;) {
-        int timeout_ms = __atomic_load_n(&g_multithreaded, __ATOMIC_ACQUIRE) ? 50 : -1;
+        bool has_other_threads = (__atomic_load_n(&g_active_threads, __ATOMIC_ACQUIRE) > 1);
+        int timeout_ms = has_other_threads ? 50 : -1;
         she_gc_enter_blocking();
         int rc = she_poll(&pfd, 1, timeout_ms);
         she_gc_leave_blocking();
@@ -2996,7 +3024,7 @@ static void net_wait_fd(she_sock_t fd, short events) {
 }
 
 int64_t she_net_listen(const SheString *host, int64_t port) {
-    if (port < 0 || port > 65535) {
+    if (port < 0 || port > 65535 || she_str_has_nul(host)) {
         return -1;
     }
     net_init_once();
@@ -3062,7 +3090,7 @@ int64_t she_net_accept(int64_t listen_fd) {
 }
 
 int64_t she_net_connect(const SheString *host, int64_t port) {
-    if (!host || !host->data || host->length <= 0) {
+    if (!host || !host->data || host->length <= 0 || she_str_has_nul(host)) {
         return -1;
     }
     net_init_once();
@@ -3213,7 +3241,7 @@ void she_net_wait_fd(int64_t fd, int64_t want_write) {
 }
 
 int64_t she_udp_bind(const SheString *host, int64_t port) {
-    if (port < 0 || port > 65535) {
+    if (port < 0 || port > 65535 || she_str_has_nul(host)) {
         return -1;
     }
     net_init_once();
@@ -3256,7 +3284,7 @@ int64_t she_udp_open(void) {
 }
 
 int64_t she_udp_send(int64_t fd, const SheString *host, int64_t port, const SheString *data) {
-    if (fd < 0 || !host || !host->data || !data || !data->data || data->length < 0) {
+    if (fd < 0 || !host || !host->data || she_str_has_nul(host) || !data || !data->data || data->length < 0) {
         return -1;
     }
     struct addrinfo hints;

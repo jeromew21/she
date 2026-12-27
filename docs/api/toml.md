@@ -145,4 +145,4 @@ Parses a TOML document string into a root `TomlValue::TTable`.
 fn Toml::parse(src: String) TomlValue ! Error
 ```
 
-_Defined at [`std/toml.she:412`](https://github.com/jeromew21/she/blob/main/std/toml.she#L412)_
+_Defined at [`std/toml.she:480`](https://github.com/jeromew21/she/blob/main/std/toml.she#L480)_

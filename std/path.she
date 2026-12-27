@@ -144,6 +144,10 @@ fn Path::normalize(p: String) String {
         prefix = p[..2] + sep;
         is_abs = true;
         start = 3;
+    } else if n >= 2 and p[0] == "/" and p[1] == "/" and (n == 2 or p[2] != "/") {
+        prefix = "//";
+        is_abs = true;
+        start = 2;
     } else if p[0] == "/" or p[0] == "\\" {
         prefix = sep;
         is_abs = true;

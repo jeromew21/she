@@ -476,7 +476,7 @@ fn Regex::find(re: Regex, s: String) ?RegexMatch {
     empty_cont: [Int] = [];
     steps := [0];
     for i in 0..=n {
-        steps[0] = 0;
+        if steps[0] > 1000000 { break; }
         end_pos := re_match_here(re.nodes, re.root, s, i, n, empty_cont, steps, 0);
         if end_pos >= 0 {
             return { .start = i, .end = end_pos, .text = s[i..end_pos] };
@@ -498,7 +498,7 @@ fn Regex::find_all(re: Regex, s: String) [RegexMatch] {
     steps := [0];
     i := 0;
     while i <= n {
-        steps[0] = 0;
+        if steps[0] > 1000000 { break; }
         end_pos := re_match_here(re.nodes, re.root, s, i, n, empty_cont, steps, 0);
         if end_pos >= 0 {
             out.append({ .start = i, .end = end_pos, .text = s[i..end_pos] });

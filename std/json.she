@@ -54,8 +54,8 @@ private fn jp_utf8_codepoint(cp: Int) String {
 
 private fn jp_skip_ws(p: JsonParser) {
     while p.pos < p.len {
-        ch := p.src[p.pos];
-        if ch == " " or ch == String::from_char_code(9) or ch == String::from_char_code(10) or ch == String::from_char_code(13) {
+        b := p.src.byte_at(p.pos);
+        if b == 32 or b == 9 or b == 10 or b == 13 {
             p.pos += 1;
         } else {
             break;
@@ -68,7 +68,7 @@ private fn jp_parse_str(p: JsonParser) String {
     if p.src.byte_at(p.pos) != 34 { return ""; }
     p.pos += 1; // skip '"'
     start := p.pos;
-    // Fast path: scan until '"' or '\'
+    // Fast path: scan until '"', '\', or unescaped control byte (< 32)
     while p.pos < p.len {
         b := p.src.byte_at(p.pos);
         if b == 34 {
@@ -78,6 +78,10 @@ private fn jp_parse_str(p: JsonParser) String {
         }
         if b == 92 {
             break;
+        }
+        if b >= 0 and b < 32 {
+            jp_set_err(p, "unescaped control character in string");
+            return p.src.slice(start, p.pos);
         }
         p.pos += 1;
     }
@@ -174,7 +178,11 @@ private fn jp_parse_str(p: JsonParser) String {
 
 private fn jp_parse_val(p: JsonParser) Json {
     jp_skip_ws(p);
-    if p.pos >= p.len or p.depth > 128 { return Json::Null; }
+    if p.pos >= p.len { return Json::Null; }
+    if p.depth >= 128 {
+        jp_set_err(p, "maximum JSON nesting depth exceeded");
+        return Json::Null;
+    }
     ch := p.src[p.pos];
     q := String::from_char_code(34);
     if ch == q {
@@ -274,7 +282,7 @@ private fn jp_parse_val(p: JsonParser) Json {
     if ch == "-" { p.pos = p.pos + 1; }
     digit_start := p.pos;
     while p.pos < p.len {
-        c := String::char_code(p.src[p.pos]);
+        c := p.src.byte_at(p.pos);
         if c >= 48 and c <= 57 {
             p.pos += 1;
         } else {
@@ -293,27 +301,27 @@ private fn jp_parse_val(p: JsonParser) Json {
         jp_set_err(p, "leading zero in number");
     }
     is_float := false;
-    if p.pos < p.len and p.src[p.pos] == "." {
+    if p.pos < p.len and p.src.byte_at(p.pos) == 46 {
         is_float = true;
         p.pos += 1;
         frac_start := p.pos;
         while p.pos < p.len {
-            c := String::char_code(p.src[p.pos]);
+            c := p.src.byte_at(p.pos);
             if c >= 48 and c <= 57 { p.pos = p.pos + 1; } else { break; }
         }
         if p.pos == frac_start {
             jp_set_err(p, "expected digit after decimal point");
         }
     }
-    if p.pos < p.len and (p.src[p.pos] == "e" or p.src[p.pos] == "E") {
+    if p.pos < p.len and (p.src.byte_at(p.pos) == 101 or p.src.byte_at(p.pos) == 69) {
         is_float = true;
         p.pos += 1;
-        if p.pos < p.len and (p.src[p.pos] == "+" or p.src[p.pos] == "-") {
+        if p.pos < p.len and (p.src.byte_at(p.pos) == 43 or p.src.byte_at(p.pos) == 45) {
             p.pos += 1;
         }
         exp_start := p.pos;
         while p.pos < p.len {
-            c := String::char_code(p.src[p.pos]);
+            c := p.src.byte_at(p.pos);
             if c >= 48 and c <= 57 { p.pos = p.pos + 1; } else { break; }
         }
         if p.pos == exp_start {
@@ -321,7 +329,11 @@ private fn jp_parse_val(p: JsonParser) Json {
         }
     }
     if is_float {
-        return Json::Float(Double::parse(p.src.slice(start, p.pos)) catch 0.0);
+        fv := Double::parse(p.src.slice(start, p.pos)) catch {
+            jp_set_err(p, "invalid floating-point number");
+            return Json::Null;
+        };
+        return Json::Float(fv);
     }
     n := Int::parse(p.src.slice(start, int_end)) catch {
         jp_set_err(p, "integer overflow");
@@ -411,7 +423,14 @@ private fn json_stringify_into(j: Json, parts: [String]) {
             if b { parts.append("true"); } else { parts.append("false"); }
         },
         Int(n) => { parts.append(String::from_int(n)); },
-        Float(f) => { parts.append(Fmt::sprintf("%g", f)); },
+        Float(f) => {
+            fs := Fmt::sprintf("%g", f);
+            if fs == "nan" or fs == "inf" or fs == "-inf" or fs == "NaN" or fs == "Inf" or fs == "-Inf" {
+                parts.append("null");
+            } else {
+                parts.append(fs);
+            }
+        },
         Str(s) => {
             parts.append(q);
             parts.append(json_escape_str(s));
@@ -457,7 +476,14 @@ private fn json_pretty_rec(j: Json, indent: Int, parts: [String]) {
             if b { parts.append("true"); } else { parts.append("false"); }
         },
         Int(n) => { parts.append(String::from_int(n)); },
-        Float(f) => { parts.append(Fmt::sprintf("%g", f)); },
+        Float(f) => {
+            fs := Fmt::sprintf("%g", f);
+            if fs == "nan" or fs == "inf" or fs == "-inf" or fs == "NaN" or fs == "Inf" or fs == "-Inf" {
+                parts.append("null");
+            } else {
+                parts.append(fs);
+            }
+        },
         Str(s) => {
             parts.append(q);
             parts.append(json_escape_str(s));

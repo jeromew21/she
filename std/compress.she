@@ -396,12 +396,21 @@ fn Deflate::decompress_bytes(data: [Int]) [Int] ! Error {
                         }
                         prev := all_lens[all_lens.length() - 1];
                         rep := (try br_read(br, 2)) + 3;
+                        if all_lens.length() + rep > total_codes {
+                            return Error::new("invalid repeat count in dynamic Huffman header");
+                        }
                         for _ in 0..rep { all_lens.append(prev); }
                     } else if sym == 17 {
                         rep := (try br_read(br, 3)) + 3;
+                        if all_lens.length() + rep > total_codes {
+                            return Error::new("invalid repeat count in dynamic Huffman header");
+                        }
                         for _ in 0..rep { all_lens.append(0); }
                     } else if sym == 18 {
                         rep := (try br_read(br, 7)) + 11;
+                        if all_lens.length() + rep > total_codes {
+                            return Error::new("invalid repeat count in dynamic Huffman header");
+                        }
                         for _ in 0..rep { all_lens.append(0); }
                     } else {
                         return Error::new("invalid code-length symbol in deflate header");

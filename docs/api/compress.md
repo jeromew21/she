@@ -176,7 +176,7 @@ Compresses a byte list into an RFC 1952 GZIP container.
 fn Gzip::compress_bytes(data: [Int]) [Int]
 ```
 
-_Defined at [`std/compress.she:463`](https://github.com/jeromew21/she/blob/main/std/compress.she#L463)_
+_Defined at [`std/compress.she:472`](https://github.com/jeromew21/she/blob/main/std/compress.she#L472)_
 
 ### `Gzip::compress`
 
@@ -186,7 +186,7 @@ Compresses a `String` into an RFC 1952 GZIP byte string.
 fn Gzip::compress(s: String) String
 ```
 
-_Defined at [`std/compress.she:481`](https://github.com/jeromew21/she/blob/main/std/compress.she#L481)_
+_Defined at [`std/compress.she:490`](https://github.com/jeromew21/she/blob/main/std/compress.she#L490)_
 
 ### `Gzip::decompress_bytes`
 
@@ -196,7 +196,7 @@ Decompresses an RFC 1952 GZIP byte list and verifies its CRC-32 checksum.
 fn Gzip::decompress_bytes(data: [Int]) [Int] ! Error
 ```
 
-_Defined at [`std/compress.she:486`](https://github.com/jeromew21/she/blob/main/std/compress.she#L486)_
+_Defined at [`std/compress.she:495`](https://github.com/jeromew21/she/blob/main/std/compress.she#L495)_
 
 ### `Gzip::decompress`
 
@@ -206,7 +206,7 @@ Decompresses an RFC 1952 GZIP byte string into a `String`.
 fn Gzip::decompress(gz: String) String ! Error
 ```
 
-_Defined at [`std/compress.she:530`](https://github.com/jeromew21/she/blob/main/std/compress.she#L530)_
+_Defined at [`std/compress.she:539`](https://github.com/jeromew21/she/blob/main/std/compress.she#L539)_
 
 ### `Zlib::compress_bytes`
 
@@ -216,7 +216,7 @@ Compresses a byte list into an RFC 1950 ZLIB container.
 fn Zlib::compress_bytes(data: [Int]) [Int]
 ```
 
-_Defined at [`std/compress.she:536`](https://github.com/jeromew21/she/blob/main/std/compress.she#L536)_
+_Defined at [`std/compress.she:545`](https://github.com/jeromew21/she/blob/main/std/compress.she#L545)_
 
 ### `Zlib::compress`
 
@@ -226,7 +226,7 @@ Compresses a `String` into an RFC 1950 ZLIB byte string.
 fn Zlib::compress(s: String) String
 ```
 
-_Defined at [`std/compress.she:549`](https://github.com/jeromew21/she/blob/main/std/compress.she#L549)_
+_Defined at [`std/compress.she:558`](https://github.com/jeromew21/she/blob/main/std/compress.she#L558)_
 
 ### `Zlib::decompress_bytes`
 
@@ -236,7 +236,7 @@ Decompresses an RFC 1950 ZLIB byte list and verifies its Adler-32 checksum.
 fn Zlib::decompress_bytes(data: [Int]) [Int] ! Error
 ```
 
-_Defined at [`std/compress.she:554`](https://github.com/jeromew21/she/blob/main/std/compress.she#L554)_
+_Defined at [`std/compress.she:563`](https://github.com/jeromew21/she/blob/main/std/compress.she#L563)_
 
 ### `Zlib::decompress`
 
@@ -246,4 +246,4 @@ Decompresses an RFC 1950 ZLIB byte string into a `String`.
 fn Zlib::decompress(z: String) String ! Error
 ```
 
-_Defined at [`std/compress.she:578`](https://github.com/jeromew21/she/blob/main/std/compress.she#L578)_
+_Defined at [`std/compress.she:587`](https://github.com/jeromew21/she/blob/main/std/compress.she#L587)_

@@ -532,6 +532,9 @@ fn format_she_source(src: String, tab_size: Int) String {
         if cmt_depth[0] > 0 {
             out_lines.append(clean);
             fmt_advance_block_comment(clean, cmt_depth);
+            if cmt_depth[0] == 0 {
+                in_ml_str[1] = false;
+            }
             blank_run = 0;
             continue;
         }

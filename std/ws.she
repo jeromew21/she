@@ -183,6 +183,21 @@ private fn ws_gen_key() String ! Error {
     return ws_base64(raw);
 }
 
+private fn ws_xor_mask(data: String, m0: Int, m1: Int, m2: Int, m3: Int) String {
+    n := data.length();
+    if n <= 0 { return ""; }
+    sb := StringBuilder::new();
+    for i in 0..n {
+        rem := i & 3;
+        mk := m0;
+        if rem == 1 { mk = m1; }
+        else if rem == 2 { mk = m2; }
+        else if rem == 3 { mk = m3; }
+        sb.push_byte(((data.byte_at(i) ^ mk) & 255) as u8);
+    }
+    return sb.to_string();
+}
+
 private fn ws_send_frame(ws: WsConn, opcode: Int, payload: String) Bool {
     if ws.closed or ws.fd < 0 { return false; }
     plen := payload.length();
@@ -208,11 +223,7 @@ private fn ws_send_frame(ws: WsConn, opcode: Int, payload: String) Bool {
     if ws.is_client {
         mkey := Crypto::random_bytes(4) catch { return false; };
         hdr = hdr + String::from_char_code(mkey[0]) + String::from_char_code(mkey[1]) + String::from_char_code(mkey[2]) + String::from_char_code(mkey[3]);
-        mparts: [String] = [];
-        for i in 0..plen {
-            mparts.append(String::from_char_code(payload.byte_at(i) ^ mkey[i % 4]));
-        }
-        body = String::join(mparts, "");
+        body = ws_xor_mask(payload, mkey[0], mkey[1], mkey[2], mkey[3]);
     }
     return http_io_write(ws.fd, ws.is_tls, hdr + body) >= 0;
 }
@@ -238,6 +249,7 @@ fn WsConn::close(ws: WsConn) {
 fn WsConn::recv(ws: WsConn) ?String ! Error {
     frag_parts: [String] = [];
     frag_len := 0;
+    frag_count := 0;
     in_frag := false;
     while !ws.closed and ws.fd >= 0 {
         h2 := ws_read_exact(ws, 2);
@@ -298,11 +310,7 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
             payload = ws_read_exact(ws, plen);
             if payload == "" { ws.close(); return Error::new("truncated WebSocket payload"); }
             if masked {
-                uparts: [String] = [];
-                for i in 0..plen {
-                    uparts.append(String::from_char_code(payload.byte_at(i) ^ mkey[i % 4]));
-                }
-                payload = String::join(uparts, "");
+                payload = ws_xor_mask(payload, mkey[0], mkey[1], mkey[2], mkey[3]);
             }
         }
 
@@ -322,8 +330,9 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
                 ws.close();
                 return Error::new("unexpected WebSocket continuation frame");
             }
+            frag_count += 1;
             frag_len += payload.length();
-            if frag_len > 16777216 {
+            if frag_count > 16384 or frag_len > 16777216 {
                 ws.close();
                 return Error::new("WebSocket fragmented message exceeds maximum size");
             }
@@ -339,6 +348,7 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
         }
         if !fin {
             in_frag = true;
+            frag_count = 1;
             frag_len = payload.length();
             frag_parts.append(payload);
             continue;

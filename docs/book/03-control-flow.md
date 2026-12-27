@@ -74,8 +74,12 @@ for idx, x in xs {
 }
 
 // Reverse iteration (`for rev`) over ranges or sequences
+// (supports ranges, `[T]`, `[T; N]`, `Slice[T]`, `Ref`, and `String`; not `Map`)
 for rev i in 0..5 {
     println(i); // 4, 3, 2, 1, 0
+}
+for rev i in 1..=5 {
+    println(i); // 5, 4, 3, 2, 1
 }
 for rev idx, x in xs {
     println(idx, x); // (2, 30), (1, 20), (0, 10)
