@@ -2336,6 +2336,18 @@ fn emit_hash_val_inner(val: String, tid: Int) String {
         return r;
     }
     if k == TKIND_STRUCT {
+        st := structs[t.ref_id];
+        st_ll := "%struct." + sanitize_ir(st.name);
+        if st.is_cstruct {
+            acc := "17";
+            for i, ft in st.field_types {
+                fv := next_tmp();
+                emit("  " + fv + " = extractvalue " + st_ll + " " + val + ", " + String::from_int(i));
+                fh := emit_hash_val(fv, ft);
+                acc = emit_hash_combine(acc, fh);
+            }
+            return acc;
+        }
         res_slot := next_tmp();
         emit_alloca("  " + res_slot + " = alloca i64");
         emit("  store i64 0, ptr " + res_slot);
@@ -2345,8 +2357,6 @@ fn emit_hash_val_inner(val: String, tid: Int) String {
         emit("  " + nn + " = icmp ne ptr " + val + ", null");
         emit("  br i1 " + nn + ", label %" + nn_l + ", label %" + end_l);
         emit_label(nn_l);
-        st := structs[t.ref_id];
-        st_ll := "%struct." + sanitize_ir(st.name);
         acc := "17";
         for i, ft in st.field_types {
             fp := next_tmp();
@@ -3262,9 +3272,13 @@ fn emit_expr(nid: Int) String {
             if node.c >= 0 {
                 ev = emit_expr(node.c);
                 if node.flag {
+                    ev_max := next_tmp();
                     ev_p1 := next_tmp();
+                    ev_sat := next_tmp();
+                    emit("  " + ev_max + " = icmp eq i64 " + ev + ", 9223372036854775807");
                     emit("  " + ev_p1 + " = add i64 " + ev + ", 1");
-                    ev = ev_p1;
+                    emit("  " + ev_sat + " = select i1 " + ev_max + ", i64 9223372036854775807, i64 " + ev_p1);
+                    ev = ev_sat;
                 }
             }
             arr_slot := next_tmp();
@@ -3309,9 +3323,13 @@ fn emit_expr(nid: Int) String {
         if node.c >= 0 {
             ev = emit_expr(node.c);
             if node.flag {
+                ev_max := next_tmp();
                 ev_p1 := next_tmp();
+                ev_sat := next_tmp();
+                emit("  " + ev_max + " = icmp eq i64 " + ev + ", 9223372036854775807");
                 emit("  " + ev_p1 + " = add i64 " + ev + ", 1");
-                ev = ev_p1;
+                emit("  " + ev_sat + " = select i1 " + ev_max + ", i64 9223372036854775807, i64 " + ev_p1);
+                ev = ev_sat;
             }
         } else {
             if oty == TY_STRING {

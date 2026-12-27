@@ -15,8 +15,8 @@ Built-in directives begin with `#` and are evaluated during semantic analysis:
 | `#is_debug` | `Bool` | `true` when compiled with `-g` or `-O0`, `false` in release builds. |
 | `#env("VAR")` | `String` | Reads a build-time environment variable (compile error if unset). |
 | `#env_or("VAR", "def")` | `String` | Reads a build-time environment variable, falling back to `"def"`. |
-| `#embed("path")` | `String` | Embeds a file's UTF-8 text contents as a string constant. |
-| `#embed_bytes("path")` | `[u8]` / `[u8; N]` | Embeds a file's raw bytes as a byte array literal. |
+| `#embed("path")` | `String` | Embeds a file's UTF-8 text contents as a string constant (passing a directory path is a compile-time error). |
+| `#embed_bytes("path")` | `[u8]` / `[u8; N]` | Embeds a file's raw bytes as a byte array literal (passing a directory path is a compile-time error). |
 | `#size_of(T)` | `Int` | Compile-time byte size of type `T` (matching C/LLVM ABI layout). |
 | `#align_of(T)` | `Int` | Compile-time byte alignment of type `T`. |
 | `#offset_of(T, field)` | `Int` | Compile-time byte offset of `field` inside `struct` or `cstruct` `T`. |
@@ -78,7 +78,7 @@ fn main() {
 | `Ast::binary` | `(op: String \| Int, lhs: Expr, rhs: Expr) Expr` | Constructs a binary expression (`NK_BINARY`). |
 | `Ast::unary` | `(op: String \| Int, operand: Expr) Expr` | Constructs a unary expression (`NK_UNARY`). |
 | `Ast::block` | `(stmts: [Expr]) Expr` | Constructs a block statement (`NK_BLOCK`) from a list of statement/expression nodes. |
-| `Ast::if_stmt` | `(cond: Expr, then_blk: Expr, else_blk: Expr \| Int) Expr` | Constructs an `if` statement (`NK_IF`); pass `-1` for `else_blk` to omit the `else` branch. |
+| `Ast::if_stmt` | `(cond: Expr, then_blk: Expr, else_blk: Expr \| Int) Expr` | Constructs an `if` statement (`NK_IF`); pass `-1` or `null` (`Void`) for `else_blk` to omit the `else` branch. |
 | `Ast::while_stmt` | `(cond: Expr, body: Expr) Expr` | Constructs a `while` loop (`while cond { ... }`, `NK_WHILE`). |
 | `Ast::for_range` | `(var_name: String, lo: Expr, hi: Expr, body: Expr) Expr` | Constructs a range `for` loop (`for var_name in lo..hi { ... }`, `NK_FOR_EACH`). |
 | `Ast::decl` | `(name: String, init: Expr) Expr` | Constructs an inferred variable declaration (`name := init;`, `NK_DECL`). |
@@ -135,8 +135,8 @@ fn main() {
 
 **Supported at compile time:**
 
-- **Values**: `Int`, `Double`, `Bool`, `String`, `List` (`[T]`), `Expr` (AST nodes), and `Void`.
-- **Operators**: arithmetic (`+`, `-`, `*`, `/`, `%`, unary `-`), compound assignment (`+=`, `-=`, `*=`, `/=`, `%=`), bitwise (`&`, `|`, `^`, `<<`, `>>`, `~`), strict boolean logic (`and`, `or`, `!`), comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`), indexing (`xs[i]`, `s[i]`), and slicing (`xs[lo..hi]`, `s[lo..hi]`).
+- **Values**: `Int`, `Double`, `Bool`, `String`, `List` (`[T]`), `Expr` (AST nodes), and `Void` (`Char` and byte `u8` literals evaluate as integer values at compile time).
+- **Operators**: arithmetic (`+`, `-`, `*`, `/`, `%`, unary `-`), compound assignment (`+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=`), bitwise (`&`, `|`, `^`, `<<`, `>>`, `~`), strict boolean logic (`and`, `or`, `!`), comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`), indexing (`xs[i]`, `s[i]`), and slicing (`xs[lo..hi]`, `s[lo..hi]`).
 - **Control flow**: `if` / `else`, `while`, `for i in lo..hi`, `for x in list`, `for ch in str`, `break`, `continue`, `return`, and `match` (literal, wildcard `_`, identifier binding, `|` multi-patterns, and `if` guards).
 - **Methods & built-ins**: `String` methods (`.length()`, `.contains()`, `.starts_with()`, `.ends_with()`, `.slice()`, `.trim()`, `.to_upper()`, `.to_lower()`, `.replace()`, `.split()`, `.index_of()`, `.repeat()`), `List` methods (`.length()`, `.append()`, `.pop()`, `.contains()`, `.join()`), `String::from_int`, `String::from_double`, `String::from_bool`, `print`, `println`, `Comptime::*`, `Ast::*`, `Reflect::*`, and recursive calls to other `macro fn`s.
 
@@ -147,7 +147,7 @@ fn main() {
 3. **No type inference on arbitrary value `Expr` arguments**: Macros expand before their argument expressions are typechecked, so a `macro fn` cannot query the inferred type of an arbitrary value expression `Expr`. To inspect struct fields, attributes, or enum/union variants at compile time, pass the type explicitly via `Reflect::*` (e.g. `Reflect::of[Row]()` or `Reflect::field_names[ty]()`).
 4. **Not hygienic**: Declarations emitted via `Ast::decl` are not automatically renamed; wrap generated temporaries inside `Ast::block(...)` or use a unique prefix to avoid colliding with caller variables.
 5. **Single-node expansion**: A `macro fn` returns one `Expr` node (which can be an `Ast::block` of statements inside a function), and cannot splice multiple top-level `fn` or `struct` declarations directly.
-6. **Lazy checking & iteration cap**: `macro fn` bodies are not typechecked until invoked, and `while` loops abort with a compile-time error if they exceed `100,000` iterations.
+6. **Lazy checking, iteration cap, & recursion cap**: `macro fn` bodies are not typechecked until invoked, `while` and `for` range/collection loops abort with a compile-time error if they exceed `100,000` iterations, and recursive `macro fn` calls abort at a depth of `128`.
 7. **Limited declaration AST builders**: `Ast::*` covers expressions and control-flow statements, not top-level `fn`, `struct`, `enum`, `union`, or `match` node construction.
 
 ## 11.3 Attributes (`@[...]`)

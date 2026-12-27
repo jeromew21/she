@@ -33,7 +33,7 @@ fn main() {
 Compiling with `--shared` produces a platform dynamic library (`.dylib`, `.so`, or `.dll`). `she` provides two export attributes depending on the caller:
 
 - **`@[export]`**: Exports the function with an unmangled symbol name using `she`'s internal calling convention (supporting `struct`, `[T]`, and `String` directly). Intended for **`she`-to-`she` hot reloading** via `std/dl.she` (`Dl::open`, `Dl::sym`, `Dl::call1`, `Dl::close`), as demonstrated in `examples/neon_dodge/`.
-- **`@[export_c]`**: Exports the function using the **true platform C ABI** (no hidden closure environment parameter, `cstruct` ABI lowering, and restricted to C-ABI-safe types: primitives, `Ptr[T]`, `enum`, `cstruct`, and `Void` return). Intended for calling `she` libraries from C, Rust, Python (`ctypes`), or `Dl::call_c0`..`Dl::call_c4`.
+- **`@[export_c]`**: Exports the function using the **true platform C ABI** (no hidden closure environment parameter, `cstruct` ABI lowering, and restricted to C-ABI-safe types: primitives, `Ptr[T]`, `enum`, `cstruct`, `distinct` of C-ABI types, and `Void` return). Intended for calling `she` libraries from C, Rust, Python (`ctypes`), or `Dl::call_c0`..`Dl::call_c4`.
 
 ```sh
 shec build plugin.she -o libplugin.dylib --shared
@@ -57,6 +57,8 @@ See [Stability Guarantees](../stability.md) for the full C FFI ABI table and cro
 | `p.copy_from(src, n)` | Copies `n` elements from `src` to `p`. |
 
 Using `Ptr[T]` operations outside a function annotated with `@[unsafe]` emits a compiler warning.
+
+`Ptr[T const]` represents a read-only pointer target: `.write(...)` and `.copy_from(...)` are compile-time errors on `Ptr[T const]`. Mutable `Ptr[T]` coerces implicitly to `Ptr[T const]`, whereas converting `Ptr[T const]` to `Ptr[T]` is rejected.
 
 ```she
 @[unsafe]

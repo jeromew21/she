@@ -1,0 +1,21 @@
+Handler :: interface {
+    fn handle(self, xs: [Int const]);
+}
+
+MyHandler :: struct {
+    tag: Int,
+}
+
+fn MyHandler::handle(self: MyHandler, xs: [Int]) {
+    xs[0] = 999;
+}
+
+fn run(h: Handler, xs: [Int const]) {
+    h.handle(xs);
+}
+
+fn main() {
+    a: [Int] = [1];
+    ca: [Int const] = a;
+    run(MyHandler{ .tag = 1 }, ca);
+}

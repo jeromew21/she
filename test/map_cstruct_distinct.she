@@ -1,0 +1,24 @@
+import "std/map.she";
+import "std/set.she";
+
+Pt :: cstruct {
+    x: i16,
+    y: u8,
+    arr: [i8; 2],
+}
+
+KeyPt :: distinct Pt;
+
+fn main() {
+    p1 := Pt{ .x = 1 as i16, .y = 2 as u8, .arr = [3 as i8, 4 as i8] };
+    p2 := Pt{ .x = 5 as i16, .y = 6 as u8, .arr = [7 as i8, 8 as i8] };
+
+    m: Map[KeyPt, String] = Map{ (p1 as KeyPt): "one", (p2 as KeyPt): "two" };
+    println(m.get(p1 as KeyPt) ?? "missing");
+    println(m.get(p2 as KeyPt) ?? "missing");
+
+    s := Set::new[KeyPt]();
+    s.add(p1 as KeyPt);
+    println(s.has(p1 as KeyPt));
+    println(s.has(p2 as KeyPt));
+}

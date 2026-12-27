@@ -1,0 +1,1 @@
+error: recursive struct `A` cannot contain itself by value

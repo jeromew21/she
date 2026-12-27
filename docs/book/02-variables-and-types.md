@@ -21,7 +21,7 @@ PI_APPROX: Double const = 3.1415926535;
 
 ### Read-Only `const` Qualifiers
 
-The postfix `const` qualifier also applies to container elements, tuple slots, struct fields, and references/slices (`[T const]`, `(A, B const)`, `field: T const`, `Ref[T const]`, `Slice[T const]`):
+The postfix `const` qualifier also applies to container elements, tuple slots, struct fields, references/slices, and raw pointers (`[T const]`, `(A, B const)`, `field: T const`, `Ref[T const]`, `Slice[T const]`, `Ptr[T const]`):
 
 ```she
 xs: [Int const] = [1, 2, 3]; // `xs` may be reassigned, but `xs[0] = 9` and `xs.append(4)` are rejected
@@ -29,7 +29,7 @@ pair: (Int, Int const) = (1, 2);
 pair.0 = 9;                  // ok; `pair.1 = 9` is a compile-time error
 ```
 
-A read-only container (`[T const]`, `Ref[T const]`, `Slice[T const]`) cannot be passed where a mutable container (`[T]`, `Ref[T]`, `Slice[T]`) is expected.
+A read-only container or pointer (`[T const]`, `Ref[T const]`, `Slice[T const]`, `Ptr[T const]`) cannot be passed where a mutable one (`[T]`, `Ref[T]`, `Slice[T]`, `Ptr[T]`) is expected, though mutable `Ptr[T]` coerces implicitly to `Ptr[T const]`.
 
 Top-level global variables are **file-private** by default. Prefixing a global declaration with `public` exports it to importing modules:
 
@@ -83,7 +83,7 @@ f: f32 = d as f32;
 b: u8 = (n & 255) as u8;
 ```
 
-Implicit conversions between distinct numeric widths (for example, `Int` to `Double` or `i32` to `Int`) are rejected by the type checker.
+Narrower integers (`i8`, `i16`, `i32`, `u8`, `u16`, `u32`) implicitly widen to `Int` (and `u8`, `u16`, `u32` widen to `u64`). Narrowing conversions (`Int` to `i32`), `u64` <-> `Int`, `Int` <-> `Double`, and mixed-width/sign integer binary operations where neither operand widens to the other (for example, `u64 + Int` or `i8 + u8`) are rejected without an explicit `as` cast.
 
 ## 2.4 Operators
 
@@ -99,7 +99,7 @@ Logical conjunction, disjunction, and negation use `and`, `or`, and `!`. Both `a
 ### Bitwise Operators
 `&` (AND), `|` (OR), `^` (XOR), `~` (bitwise NOT), `<<` (left shift), `>>` (right shift), and compound assignments `&=`, `|=`, `^=`, `<<=`, `>>=`.
 
-Bitwise operators work on `Int`, `i32`, `u8`, `u16`, and `u32`. Right shift (`>>`, `>>=`) is logical (zero-filling) on unsigned types (`u8`, `u16`, `u32`) and arithmetic (sign-extending) on signed types (`Int`, `i32`).
+Bitwise operators work on `Int`, `i8`, `i16`, `i32`, `u8`, `u16`, `u32`, and `u64`. Right shift (`>>`, `>>=`) is logical (zero-filling) on unsigned types (`u8`, `u16`, `u32`, `u64`) and arithmetic (sign-extending) on signed types (`Int`, `i8`, `i16`, `i32`).
 
 ```she
 mask := (1 << 4) | (1 << 1);

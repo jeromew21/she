@@ -957,6 +957,8 @@ fn parse_primary() Int {
         p_error_lex(t);
     } else if t.kind == TK_RBRACE or t.kind == TK_RPAREN or t.kind == TK_RBRACKET or t.kind == TK_SEMICOLON or t.kind == TK_ELSE or t.kind == TK_CATCH or t.kind == TK_FAT_ARROW or t.kind == TK_COMMA {
         p_error("unexpected token `" + t.lexeme + "`");
+    } else if t.kind == TK_CONST {
+        p_error_help("unexpected `const` keyword", "use `NAME :: value;` for compile-time constants or `name: const = value;` for read-only variables");
     } else {
         p_error("unexpected token `" + t.lexeme + "` (expected expression)");
     }
@@ -1392,6 +1394,10 @@ fn parse_match(is_expr: Bool) Int {
         if p_check(TK_COLON) {
             p_error_help("expected `=>` in match arm, found `:`", "use `=>` between the pattern and arm body");
             p_advance();
+        } else if p_check(TK_MINUS) and p_peek(1).kind == TK_GREATER {
+            p_error_help("expected `=>` in match arm, found `->`", "use `=>` between the pattern and arm body");
+            p_advance();
+            p_advance();
         } else {
             p_expect(TK_FAT_ARROW, "Expected '=>' in match arm.");
         }
@@ -1422,7 +1428,12 @@ fn parse_match(is_expr: Bool) Int {
         }
         ast_nodes[arm].b = body;
         ast_nodes[n].children.append(arm);
-        p_match(TK_COMMA);
+        if !p_match(TK_COMMA) {
+            if p_check(TK_SEMICOLON) {
+                p_error_help("expected `,` after match arm, found `;`", "separate match arms with `,` (or wrap multi-statement arms in `{ ... }`)");
+                p_advance();
+            }
+        }
     }
     rb := p_expect(TK_RBRACE, "Expected '}' after match arms.");
     p_merge_span_tok(n, n, rb);
@@ -1937,6 +1948,12 @@ fn parse_decl_or_stmt() Int {
     if p_check(TK_ERROR) {
         t := p_cur();
         p_error_lex(t);
+        p_advance();
+        return new_node(NK_BLOCK, t.line);
+    }
+    if p_check(TK_CONST) {
+        t := p_cur();
+        p_error_help("unexpected `const` keyword at start of declaration", "use `NAME :: value;` for compile-time constants or `name: const = value;` for read-only variables");
         p_advance();
         return new_node(NK_BLOCK, t.line);
     }

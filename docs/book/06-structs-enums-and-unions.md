@@ -73,7 +73,7 @@ c: Shape = Shape::Empty;
 
 - Union and enum variants may be written either qualified (`Shape::Circle(r)`) or unqualified (`Circle(r)`).
 - Multiple patterns may be combined with `|`.
-- Integer (`Int`, `i32`, `u8`, `u16`, `u32`) and `Char` arms support inclusive (`..=`) and half-open (`..`) range patterns such as `'a'..='z'`, `0..60`, or `0x00..=0x7F`.
+- Integer (`Int`, `i8`, `i16`, `i32`, `u8`, `u16`, `u32`, `u64`) and `Char` arms support inclusive (`..=`) and half-open (`..`) range patterns such as `'a'..='z'`, `0..60`, or `0x00..=0x7F`.
 - Arms may attach a boolean guard with `if <cond>`.
 - `_` matches any remaining value.
 

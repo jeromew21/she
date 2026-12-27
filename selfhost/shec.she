@@ -124,6 +124,10 @@ fn parse_src_helper(src: String) Int {
 }
 
 fn load_module_dfs(path: String) Bool {
+    return load_module_dfs_at(path, -1);
+}
+
+fn load_module_dfs_at(path: String, import_nid: Int) Bool {
     if st := loaded_map.get(path) {
         if st == 1 {
             println("[Error] Circular import detected: " + path);
@@ -134,7 +138,12 @@ fn load_module_dfs(path: String) Bool {
     loaded_map.set(path, 1);
 
     src := Fs::read_file(path) catch err {
-        println("[Error] Could not read file: " + path + " (" + err.message() + ")");
+        if import_nid >= 0 {
+            imp_n := ast_nodes[import_nid];
+            diag_emit("error", "could not import `" + imp_n.text_val + "` (" + err.message() + ")", imp_n.file, imp_n.line, imp_n.col, imp_n.span_len, "file not found", "check the import path relative to `" + imp_n.file + "` or the project root");
+        } else {
+            println("[Error] Could not read file: " + path + " (" + err.message() + ")");
+        }
         return false;
     };
 
@@ -152,7 +161,7 @@ fn load_module_dfs(path: String) Bool {
         n := ast_nodes[nid];
         if n.kind == NK_IMPORT {
             imp_path := resolve_import_path(path, n.text_val);
-            if !load_module_dfs(imp_path) {
+            if !load_module_dfs_at(imp_path, nid) {
                 return false;
             }
         }

@@ -1,0 +1,7 @@
+A :: cstruct {
+    x: ?A,
+}
+
+fn main() {
+    println("hi");
+}

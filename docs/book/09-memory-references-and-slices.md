@@ -55,7 +55,7 @@ println(buf.length(), buf[0] + buf[1]); // 4 30
 
 - `x.view(start, end)` creates a `Slice[T]` covering `[start, end)`.
 - `x.as_slice()` creates a `Slice[T]` covering all elements of `x`.
-- `s[i]` reads or writes element `i` in place; `s[a..b]` produces a sub-slice; `s.to_list()` copies elements into a new `[T]`.
+- `s[i]` reads or writes element `i` in place; `s[a..b]` (or inclusive `s[a..=b]`, `s[..=b]`) produces a sub-slice; `s.to_list()` copies elements into a new `[T]`. Inclusive slicing (`[a..=b]`, `[..=b]`) is also supported on `[T]`, `[T; N]`, and `Ref[[T; N]]`.
 - Slices backed by a dynamic list `[T]` reference the list header rather than a raw data pointer, so they remain valid even if `list.append(...)` triggers backing-array reallocation.
 - Both `Ref[T const]` and `Slice[T const]` enforce read-only element access at compile time and cannot be implicitly converted to mutable `Ref[T]` or `Slice[T]`.
 

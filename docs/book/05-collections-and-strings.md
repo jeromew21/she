@@ -75,6 +75,7 @@ fn main() {
     println(xs[0]);       // 3
 
     sub := xs[1..4];      // new list [1, 4, 1]
+    inc := xs[1..=3];     // inclusive slicing ([1..=3], [..=3]) is also supported
     xs.sort();            // in-place sort via Ordered
     println(xs);
 
@@ -103,7 +104,7 @@ fn main() {
     b[0] = 99;
     println(a[0], b[0], a == b);    // 10 99 false
 
-    // Slicing produces a dynamic list [T]
+    // Slicing produces a dynamic list [T] (both `..` and inclusive `..=` are supported)
     sl: [Int] = a[1..3];            // [20, 30]
     println(sl.length(), c.length());
 }

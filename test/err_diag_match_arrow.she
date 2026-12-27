@@ -1,0 +1,6 @@
+fn main() {
+    y := 1;
+    match y {
+        1 -> println("one"),
+    }
+}

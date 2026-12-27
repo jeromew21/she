@@ -365,6 +365,17 @@ fn suggest_method_name(prefix: String, target: String) String {
     if best != "" {
         return "did you mean `" + best + "`?";
     }
+    if target == "len" or target == "size" or target == "count" {
+        if prefix == "String" {
+            return "use `.length()` (or `String::length(...)`)";
+        }
+        if prefix == "List" or prefix == "Slice" or prefix == "Array" or prefix == "Map" or prefix == "Set" {
+            return "use `.length()`";
+        }
+    }
+    if (target == "push" or target == "add") and prefix == "List" {
+        return "use `.append(...)`";
+    }
     return "";
 }
 
@@ -1081,7 +1092,8 @@ fn explain_interface_mismatch(concrete_ty: Int, iid: Int) {
         for pi, ep_raw in exp_params {
             ep := ep_raw;
             if ep == TY_SELF { ep = concrete_ty; }
-            if !types_compatible(ep, types[mfty].parts[pi + 1]) {
+            ap := types[mfty].parts[pi + 1];
+            if ((ep == TY_F32 and ap == TY_DOUBLE) or (ep == TY_DOUBLE and ap == TY_F32)) or (ep != TY_ANY and !(types_compatible(ep, ap) and types_compatible(ap, ep))) {
                 g_iface_fail_label = "method `" + mname + "` parameter type mismatch";
                 g_iface_fail_note_nid = mnid;
                 return;
@@ -1481,7 +1493,9 @@ fn satisfies_interface(concrete_ty: Int, iid: Int) Bool {
         if !types_compatible(exp_ret, types[mfty].elem_ty) { return false; }
         for pi, ep_raw in exp_params {
             ep := subst_self_type(ep_raw, concrete_ty);
-            if !types_compatible(ep, types[mfty].parts[pi + 1]) { return false; }
+            ap := types[mfty].parts[pi + 1];
+            if (ep == TY_F32 and ap == TY_DOUBLE) or (ep == TY_DOUBLE and ap == TY_F32) { return false; }
+            if ep != TY_ANY and !(types_compatible(ep, ap) and types_compatible(ap, ep)) { return false; }
         }
     }
     return true;
@@ -6500,6 +6514,27 @@ fn check_type_value_cycle(ty: Int, s_state: [Int], d_state: [Int]) Bool {
         if types[ty].elem_ty != TY_VOID and check_type_value_cycle(types[ty].elem_ty, s_state, d_state) { return true; }
         return check_type_value_cycle(types[ty].ref_id, s_state, d_state);
     }
+    if tk == TKIND_OPT {
+        eu := types[ty].elem_ty;
+        steps := 0;
+        while eu >= 0 and eu < types.length() and types[eu].kind == TKIND_DISTINCT and steps < 64 {
+            did := types[eu].ref_id;
+            if did < 0 or did >= distincts.length() { break; }
+            eu = distincts[did].base_ty;
+            steps = steps + 1;
+        }
+        if eu >= 0 and eu < types.length() {
+            ek := types[eu].kind;
+            if ek == TKIND_STRUCT and !structs[types[eu].ref_id].is_cstruct {
+                return false;
+            }
+            if ek == TKIND_STRING or ek == TKIND_LIST or ek == TKIND_UNION or ek == TKIND_FN or ek == TKIND_INTERFACE or ek == TKIND_REF or ek == TKIND_SLICE {
+                return false;
+            }
+            return check_type_value_cycle(types[ty].elem_ty, s_state, d_state);
+        }
+        return false;
+    }
     if tk == TKIND_DISTINCT {
         return check_distinct_cycle(types[ty].ref_id, s_state, d_state);
     }
@@ -6566,7 +6601,11 @@ fn check_all_value_cycles(start_sid: Int) {
     for _ in distincts { d_state.append(0); }
     for sid in start_sid..structs.length() {
         if s_state[sid] == 0 and check_struct_cycle(sid, s_state, d_state) {
-            an_error_node(structs[sid].def_node, "recursive struct `" + structs[sid].name + "` cannot contain itself by value", "direct or indirect cycle", "use `?" + structs[sid].name + "`");
+            cyc_help := "use `?" + structs[sid].name + "`";
+            if structs[sid].is_cstruct {
+                cyc_help = "use `Ptr[" + structs[sid].name + "]` or a heap `struct`";
+            }
+            an_error_node(structs[sid].def_node, "recursive struct `" + structs[sid].name + "` cannot contain itself by value", "direct or indirect cycle", cyc_help);
         }
     }
     for did in 0..distincts.length() {
@@ -6885,7 +6924,11 @@ fn analyze_modules(progs: [Int]) {
                             ft = resolve_type_node(n.children[i]);
                         }
                         if ft >= 0 and types[ft].kind == TKIND_STRUCT and types[ft].ref_id == sid {
-                            an_error_node(n.children[i], "recursive struct `" + n.text_val + "` cannot contain itself by value", "recursive value field", "use `?" + n.text_val + "`");
+                            rec_help := "use `?" + n.text_val + "`";
+                            if structs[sid].is_cstruct {
+                                rec_help = "use `Ptr[" + n.text_val + "]` or a heap `struct`";
+                            }
+                            an_error_node(n.children[i], "recursive struct `" + n.text_val + "` cannot contain itself by value", "recursive value field", rec_help);
                         }
                         if ft == TY_VOID {
                             an_error_node(n.children[i], "struct field `" + fnm + "` cannot have type `Void`", "invalid field type", "");

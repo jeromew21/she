@@ -996,7 +996,38 @@ fn tokenize(src: String) [Tok] {
                     }
                 }
                 if tokens.length() == before_len {
-                    tokens.append(make_tok(TK_ERROR, "Unexpected character '" + String::from_char_code(c) + "'.", line));
+                    bad_ch := "";
+                    if c < 128 {
+                        bad_ch = String::from_char_code(c);
+                    } else if c >= 192 and c < 224 and start + 1 < n {
+                        b1 := char_code_at(src, start + 1);
+                        if b1 >= 128 and b1 < 192 {
+                            bad_ch = src.slice(start, start + 2);
+                            i = start + 2;
+                        }
+                    } else if c >= 224 and c < 240 and start + 2 < n {
+                        b1 := char_code_at(src, start + 1);
+                        b2 := char_code_at(src, start + 2);
+                        if b1 >= 128 and b1 < 192 and b2 >= 128 and b2 < 192 {
+                            bad_ch = src.slice(start, start + 3);
+                            i = start + 3;
+                        }
+                    } else if c >= 240 and c < 248 and start + 3 < n {
+                        b1 := char_code_at(src, start + 1);
+                        b2 := char_code_at(src, start + 2);
+                        b3 := char_code_at(src, start + 3);
+                        if b1 >= 128 and b1 < 192 and b2 >= 128 and b2 < 192 and b3 >= 128 and b3 < 192 {
+                            bad_ch = src.slice(start, start + 4);
+                            i = start + 4;
+                        }
+                    }
+                    if bad_ch == "" {
+                        hex := "0123456789ABCDEF";
+                        hi := (c >> 4) & 15;
+                        lo := c & 15;
+                        bad_ch = "\\x" + hex.slice(hi, hi + 1) + hex.slice(lo, lo + 1);
+                    }
+                    tokens.append(make_tok(TK_ERROR, "Unexpected character '" + bad_ch + "'.", line));
                 }
             }
             if tokens.length() > before_tok_count {

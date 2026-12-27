@@ -1,0 +1,8 @@
+Color :: enum { Red, Blue }
+
+fn main() {
+    c := Color::Red;
+    match c {
+        Color::Red => println("r");
+    }
+}

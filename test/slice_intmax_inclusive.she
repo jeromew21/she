@@ -1,0 +1,23 @@
+import "std/list.she";
+
+fn main() {
+    b := 9223372036854775807;
+
+    xs := [10, 20, 30];
+    println(xs[0..=b].length());
+
+    arr: [Int; 3] = [1, 2, 3];
+    println(arr[0..=b].length());
+
+    s := "abc";
+    println(s[0..=b]);
+
+    sl := xs.as_slice();
+    println(sl[0..=b].length());
+
+    rb := Ref::new([7, 8, 9]);
+    println(rb[0..=b].length());
+
+    rl := Ref::new([4, 5, 6]);
+    println(rl[0..=b].length());
+}
