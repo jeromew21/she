@@ -218,6 +218,9 @@ fn WsConn::close(ws: WsConn) {
 }
 
 fn WsConn::recv(ws: WsConn) ?String {
+    frag_parts: [String] = [];
+    frag_len := 0;
+    in_frag := false;
     while !ws.closed and ws.fd >= 0 {
         h2 := ws_read_exact(ws.fd, ws.is_tls, 2);
         if h2 == "" {
@@ -228,9 +231,19 @@ fn WsConn::recv(ws: WsConn) ?String {
         }
         b0 := h2.byte_at(0) & 255;
         b1 := h2.byte_at(1) & 255;
+        fin := (b0 & 128) != 0;
         opcode := b0 & 15;
         masked := (b1 & 128) != 0;
         plen := b1 & 127;
+
+        if !ws.is_client and !masked {
+            ws.close();
+            return null;
+        }
+        if opcode >= 8 and (!fin or plen > 125) {
+            ws.close();
+            return null;
+        }
 
         if plen == 126 {
             ext := ws_read_exact(ws.fd, ws.is_tls, 2);
@@ -282,6 +295,32 @@ fn WsConn::recv(ws: WsConn) ?String {
         if opcode == 10 {
             continue;
         }
+        if opcode == 0 {
+            if !in_frag {
+                ws.close();
+                return null;
+            }
+            frag_len += payload.length();
+            if frag_len > 16777216 {
+                ws.close();
+                return null;
+            }
+            frag_parts.append(payload);
+            if fin {
+                return String::join(frag_parts, "");
+            }
+            continue;
+        }
+        if in_frag {
+            ws.close();
+            return null;
+        }
+        if !fin {
+            in_frag = true;
+            frag_len = payload.length();
+            frag_parts.append(payload);
+            continue;
+        }
         return payload;
     }
     return null;
@@ -305,6 +344,9 @@ fn Ws::connect(url: String) WsConn ! Error {
     parsed := http_parse_url(u);
     if parsed.error != "" {
         return Error::new("invalid WebSocket URL: " + parsed.error);
+    }
+    if parsed.host.contains("\r") or parsed.host.contains("\n") or parsed.path.contains("\r") or parsed.path.contains("\n") {
+        return Error::new("invalid WebSocket URL: control characters not allowed");
     }
     fd := -1;
     if parsed.is_tls {
@@ -379,7 +421,10 @@ fn WsServer::serve_n(srv: WsServer, count: Int, handler: fn(WsConn)) {
             }
             req := http_parse_request(raw);
             key := req.headers.get("sec-websocket-key") ?? "";
-            if key == "" {
+            upg := (req.headers.get("upgrade") ?? "").trim().to_lower();
+            conn_hdr := (req.headers.get("connection") ?? "").trim().to_lower();
+            ver := (req.headers.get("sec-websocket-version") ?? "").trim();
+            if req.method != "GET" or upg != "websocket" or !conn_hdr.contains("upgrade") or ver != "13" or key == "" {
                 __builtin_net_write(cfd, "HTTP/1.1 400 Bad Request" + crlf + "Content-Length: 0" + crlf + crlf);
                 __builtin_net_close(cfd);
                 return;
@@ -417,7 +462,10 @@ fn WsServer::serve(srv: WsServer, handler: fn(WsConn)) {
             }
             req := http_parse_request(raw);
             key := req.headers.get("sec-websocket-key") ?? "";
-            if key == "" {
+            upg := (req.headers.get("upgrade") ?? "").trim().to_lower();
+            conn_hdr := (req.headers.get("connection") ?? "").trim().to_lower();
+            ver := (req.headers.get("sec-websocket-version") ?? "").trim();
+            if req.method != "GET" or upg != "websocket" or !conn_hdr.contains("upgrade") or ver != "13" or key == "" {
                 __builtin_net_write(cfd, "HTTP/1.1 400 Bad Request" + crlf + "Content-Length: 0" + crlf + crlf);
                 __builtin_net_close(cfd);
                 return;

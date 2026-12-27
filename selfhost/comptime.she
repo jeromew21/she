@@ -6,6 +6,8 @@ import "std/str.she";
 import "std/list.she";
 import "std/map.she";
 
+extern fn she_os_realpath(path: String) String;
+
 CtVal :: union {
     Int: Int,
     Double: Double,
@@ -149,9 +151,34 @@ fn ct_resolve_path(path: String) String {
     dir := ct_dirname(ct_cur_file);
     if dir != "" {
         cand := dir + "/" + path;
-        if Fs::exists(cand) { return cand; }
+        if Fs::exists(cand) {
+            real_base := String::replace(she_os_realpath(dir), "\\", "/");
+            real_cand := String::replace(she_os_realpath(cand), "\\", "/");
+            if real_base == "" or real_cand == "" { return ""; }
+            if real_cand != real_base and !String::starts_with(real_cand, real_base + "/") {
+                return "";
+            }
+            return cand;
+        }
+    }
+    if !Fs::exists(path) {
+        return "";
+    }
+    real_cwd := String::replace(she_os_realpath("."), "\\", "/");
+    real_p := String::replace(she_os_realpath(path), "\\", "/");
+    if real_cwd == "" or real_p == "" { return ""; }
+    if real_p != real_cwd and !String::starts_with(real_p, real_cwd + "/") {
+        return "";
     }
     return path;
+}
+
+fn ct_str_concat_checked(ls: String, rs: String, nid: Int) String {
+    if String::length(ls) + String::length(rs) > 16777216 {
+        ct_error_node(nid, "compile-time string concatenation exceeded 16 MiB limit");
+        return "";
+    }
+    return ls + rs;
 }
 
 fn ct_string_repeat(s: String, cnt: Int, line: Int) String {
@@ -453,17 +480,23 @@ fn ct_ast_to_str(nid: Int) String {
     return ct_ast_to_str_d(nid, 0);
 }
 
-fn ct_as_str(v: CtVal) String {
+fn ct_as_str_d(v: CtVal, depth: Int) String {
+    if depth > 64 {
+        return "<cycle>";
+    }
     match v {
         Str(s) => return s,
         Int(n) => return String::from_int(n),
         Double(d) => return ct_double_to_str(d),
         Bool(b) => { if b { return "true"; } return "false"; },
-        Ast(nid) => return ct_ast_to_str(nid),
+        Ast(nid) => {
+            if nid < 0 { return ""; }
+            return ct_ast_to_str(nid);
+        },
         List(items) => {
             parts: [String] = [];
             for it in items {
-                parts.append(ct_as_str(it));
+                parts.append(ct_as_str_d(it, depth + 1));
             }
             return "[" + String::join(parts, ", ") + "]";
         },
@@ -472,9 +505,23 @@ fn ct_as_str(v: CtVal) String {
     return "";
 }
 
-fn ct_ast_node_to_expr(v: CtVal, line: Int) Int {
+fn ct_as_str(v: CtVal) String {
+    return ct_as_str_d(v, 0);
+}
+
+fn ct_ast_node_to_expr_d(v: CtVal, line: Int, depth: Int) Int {
+    if depth > 64 {
+        ct_error(line, "compile-time value nesting depth exceeded (cyclic list)");
+        return new_node(NK_NULL, line);
+    }
     match v {
-        Ast(id) => return id,
+        Ast(id) => {
+            if id < 0 {
+                ct_error(line, "invalid AST node handle (-1) in macro expression");
+                return new_node(NK_NULL, line);
+            }
+            return id;
+        },
         Int(n) => {
             nd := new_node(NK_INT, line);
             ast_nodes[nd].int_val = n;
@@ -500,7 +547,7 @@ fn ct_ast_node_to_expr(v: CtVal, line: Int) Int {
         List(xs) => {
             nd := new_node(NK_LIST, line);
             for x in xs {
-                ast_nodes[nd].children.append(ct_ast_node_to_expr(x, line));
+                ast_nodes[nd].children.append(ct_ast_node_to_expr_d(x, line, depth + 1));
             }
             return nd;
         },
@@ -510,6 +557,10 @@ fn ct_ast_node_to_expr(v: CtVal, line: Int) Int {
         },
     }
     return -1;
+}
+
+fn ct_ast_node_to_expr(v: CtVal, line: Int) Int {
+    return ct_ast_node_to_expr_d(v, line, 0);
 }
 
 fn ct_make_ident(name: String, line: Int) Int {
@@ -640,13 +691,13 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
     }
     if name == "Comptime::read_file" and args.length() >= 1 {
         raw_p := ct_as_str(args[0]);
-        if !ct_is_safe_rel_path(raw_p) {
-            ct_error(line, "Comptime::read_file: path '" + raw_p + "' is not allowed (absolute paths and '..' traversal escaping the source directory are forbidden).");
-            return CtVal::Str("");
-        }
         p := ct_resolve_path(raw_p);
-        if !Fs::exists(p) {
-            ct_error(line, "Comptime::read_file: file not found '" + raw_p + "'.");
+        if p == "" {
+            if !ct_is_safe_rel_path(raw_p) {
+                ct_error(line, "Comptime::read_file: path '" + raw_p + "' is not allowed (absolute paths, symlinks escaping the source directory, and '..' traversal are forbidden).");
+            } else {
+                ct_error(line, "Comptime::read_file: file not found or escapes source directory '" + raw_p + "'.");
+            }
             return CtVal::Str("");
         }
         content := Fs::read_file(p) catch "";
@@ -654,11 +705,8 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
     }
     if name == "Comptime::file_exists" and args.length() >= 1 {
         raw_p := ct_as_str(args[0]);
-        if !ct_is_safe_rel_path(raw_p) {
-            return CtVal::Bool(false);
-        }
         p := ct_resolve_path(raw_p);
-        return CtVal::Bool(Fs::exists(p));
+        return CtVal::Bool(p != "");
     }
     if name == "Comptime::error" and args.length() >= 1 {
         ct_error(line, ct_as_str(args[0]));
@@ -854,11 +902,24 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
     }
     if name.starts_with("Reflect::") and args.length() >= 1 {
         tname := ct_as_str(args[0]);
+        resolved_ti: ?CtTypeInfo = ct_type_infos.get(tname);
+        if resolved_ti == null {
+            lb := String::index_of(tname, "[");
+            if lb > 0 and String::ends_with(tname, "]") {
+                base_name := String::slice(tname, 0, lb);
+                args_str := String::slice(tname, lb + 1, String::length(tname) - 1);
+                mangled := base_name + "__" + String::replace(String::replace(args_str, ", ", "__"), ",", "__");
+                resolved_ti = ct_type_infos.get(mangled);
+                if resolved_ti == null {
+                    resolved_ti = ct_type_infos.get(base_name);
+                }
+            }
+        }
         if name == "Reflect::type_name" {
             return CtVal::Str(tname);
         }
         if name == "Reflect::type_kind" {
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 return CtVal::Str(ti.kind);
             }
             if tname.starts_with("[") {
@@ -870,27 +931,27 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
             return CtVal::Str("primitive");
         }
         if name == "Reflect::type_attrs" {
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 return CtVal::Str(ti.attrs);
             }
             return CtVal::Str("");
         }
         if name == "Reflect::field_count" {
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 return CtVal::Int(ti.fields.length());
             }
             return CtVal::Int(0);
         }
         if name == "Reflect::field_names" {
             out: [CtVal] = [];
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 for f in ti.fields { out.append(CtVal::Str(f.name)); }
             }
             return CtVal::List(out);
         }
         if name == "Reflect::field_name" and args.length() >= 2 {
             idx := ct_as_int(args[1]);
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 if idx >= 0 and idx < ti.fields.length() {
                     return CtVal::Str(ti.fields[idx].name);
                 }
@@ -899,7 +960,7 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
         }
         if name == "Reflect::field_type" and args.length() >= 2 {
             idx := ct_as_int(args[1]);
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 if idx >= 0 and idx < ti.fields.length() {
                     return CtVal::Str(ti.fields[idx].type_name);
                 }
@@ -908,7 +969,7 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
         }
         if name == "Reflect::field_tag" and args.length() >= 2 {
             idx := ct_as_int(args[1]);
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 if idx >= 0 and idx < ti.fields.length() {
                     return CtVal::Str(ti.fields[idx].attrs);
                 }
@@ -916,14 +977,14 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
             return CtVal::Str("");
         }
         if name == "Reflect::enum_count" or name == "Reflect::union_count" {
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 return CtVal::Int(ti.variants.length());
             }
             return CtVal::Int(0);
         }
         if (name == "Reflect::enum_variant_name" or name == "Reflect::union_variant_name") and args.length() >= 2 {
             idx := ct_as_int(args[1]);
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 if idx >= 0 and idx < ti.variants.length() {
                     return CtVal::Str(ti.variants[idx].name);
                 }
@@ -932,7 +993,7 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
         }
         if name == "Reflect::union_variant_type" and args.length() >= 2 {
             idx := ct_as_int(args[1]);
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 if idx >= 0 and idx < ti.variants.length() {
                     return CtVal::Str(ti.variants[idx].type_name);
                 }
@@ -941,7 +1002,7 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
         }
         if name == "Reflect::enum_variants" or name == "Reflect::union_variants" {
             out: [CtVal] = [];
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 for v in ti.variants { out.append(CtVal::Str(v.name)); }
             }
             return CtVal::List(out);
@@ -951,7 +1012,7 @@ fn ct_call_builtin(name: String, args: [CtVal], line: Int) ?CtVal {
             tm.set("name", CtVal::Str(tname));
             tm_attrs := "";
             tm_fields: [CtVal] = [];
-            if ti := ct_type_infos.get(tname) {
+            if ti := resolved_ti {
                 tm.set("name", CtVal::Str(ti.name));
                 tm_attrs = ti.attrs;
                 for f in ti.fields {
@@ -1092,7 +1153,7 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
             is_s := false;
             match lv { Str(_) => { is_s = true; }, _ => {}, }
             match rv { Str(_) => { is_s = true; }, _ => {}, }
-            if is_s { return CtVal::Str(ct_as_str(lv) + ct_as_str(rv)); }
+            if is_s { return CtVal::Str(ct_str_concat_checked(ct_as_str(lv), ct_as_str(rv), nid)); }
             if ct_is_double(lv) or ct_is_double(rv) {
                 return CtVal::Double(ct_as_double(lv) + ct_as_double(rv));
             }
@@ -1307,7 +1368,7 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
                     is_s := false;
                     match cur { Str(_) => { is_s = true; }, _ => {}, }
                     match rv { Str(_) => { is_s = true; }, _ => {}, }
-                    if is_s { rv = CtVal::Str(ct_as_str(cur) + ct_as_str(rv)); }
+                    if is_s { rv = CtVal::Str(ct_str_concat_checked(ct_as_str(cur), ct_as_str(rv), nid)); }
                     else if ct_is_double(cur) or ct_is_double(rv) { rv = CtVal::Double(ct_as_double(cur) + ct_as_double(rv)); }
                     else { rv = CtVal::Int(ct_as_int(cur) + ct_as_int(rv)); }
                 } else if node.op == OP_SUB {
@@ -1559,7 +1620,8 @@ fn ct_exec_stmt(nid: Int, env: CtEnv) {
             lo := ct_as_int(ct_eval_expr(node.a, env));
             hi := ct_as_int(ct_eval_expr(node.b, env));
             i := lo;
-            while i < hi and iters < 100000 and !ct_had_error {
+            while i <= hi and iters < 100000 and !ct_had_error {
+                if !node.flag and i == hi { break; }
                 iters = iters + 1;
                 if node.text_val2 != "" { ct_def(env, node.text_val2, CtVal::Int(i - lo)); }
                 ct_def(env, node.text_val, CtVal::Int(i));

@@ -1,0 +1,5 @@
+Box[T] :: struct { val: T }
+fn main() {
+    b := Box[Int const]{ .val = 10 };
+    b.val = 99;
+}

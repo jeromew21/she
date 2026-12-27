@@ -1,0 +1,6 @@
+Box :: struct { x: Int }
+fn Box::set(self: Box, v: Int) { self.x = v; }
+fn main() {
+    bc: Box const = Box { .x = 10 };
+    bc.set(88);
+}

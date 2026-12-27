@@ -1,0 +1,4 @@
+macro fn bad_ast() Expr {
+    return Ast::lhs(Ast::int(1));
+}
+fn main() { println(#bad_ast()); }

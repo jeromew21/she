@@ -1,0 +1,8 @@
+macro fn blowup() Int {
+    s := "A";
+    for i in 0..30 {
+        s = s + s;
+    }
+    return s.length();
+}
+fn main() { println(#blowup()); }

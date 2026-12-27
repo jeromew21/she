@@ -1,0 +1,6 @@
+macro fn cyc() Expr {
+    xs := [1];
+    xs.append(xs);
+    return xs;
+}
+fn main() { _ := #cyc(); }

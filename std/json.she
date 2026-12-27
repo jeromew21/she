@@ -39,10 +39,17 @@ private fn jp_utf8_codepoint(cp: Int) String {
         b1 := 128 | (cp & 63);
         return String::from_char_code(b0) + String::from_char_code(b1);
     }
-    b0 := 224 | ((cp >> 12) & 15);
-    b1 := 128 | ((cp >> 6) & 63);
-    b2 := 128 | (cp & 63);
-    return String::from_char_code(b0) + String::from_char_code(b1) + String::from_char_code(b2);
+    if cp < 65536 {
+        b0 := 224 | ((cp >> 12) & 15);
+        b1 := 128 | ((cp >> 6) & 63);
+        b2 := 128 | (cp & 63);
+        return String::from_char_code(b0) + String::from_char_code(b1) + String::from_char_code(b2);
+    }
+    b0 := 240 | ((cp >> 18) & 7);
+    b1 := 128 | ((cp >> 12) & 63);
+    b2 := 128 | ((cp >> 6) & 63);
+    b3 := 128 | (cp & 63);
+    return String::from_char_code(b0) + String::from_char_code(b1) + String::from_char_code(b2) + String::from_char_code(b3);
 }
 
 private fn jp_skip_ws(p: JsonParser) {
@@ -97,22 +104,52 @@ private fn jp_parse_str(p: JsonParser) String {
             else if esc == "r" { parts.append(String::from_char_code(13)); }
             else if esc == "b" { parts.append(String::from_char_code(8)); }
             else if esc == "f" { parts.append(String::from_char_code(12)); }
-            else if esc == "u" and p.pos + 4 < p.len {
-                cp := 0;
-                ok_hex := true;
-                for hi in 1..5 {
-                    hc := p.src.byte_at(p.pos + hi);
-                    if hc >= 48 and hc <= 57 { cp = cp * 16 + (hc - 48); }
-                    else if hc >= 97 and hc <= 102 { cp = cp * 16 + (hc - 87); }
-                    else if hc >= 65 and hc <= 70 { cp = cp * 16 + (hc - 55); }
-                    else { ok_hex = false; break; }
-                }
-                if ok_hex {
-                    parts.append(jp_utf8_codepoint(cp));
-                    p.pos += 4;
-                } else {
-                    jp_set_err(p, "invalid \\u escape");
+            else if esc == "u" {
+                if p.pos + 4 >= p.len {
+                    jp_set_err(p, "incomplete \\u escape");
                     parts.append(esc);
+                } else {
+                    cp := 0;
+                    ok_hex := true;
+                    for hi in 1..5 {
+                        hc := p.src.byte_at(p.pos + hi);
+                        if hc >= 48 and hc <= 57 { cp = cp * 16 + (hc - 48); }
+                        else if hc >= 97 and hc <= 102 { cp = cp * 16 + (hc - 87); }
+                        else if hc >= 65 and hc <= 70 { cp = cp * 16 + (hc - 55); }
+                        else { ok_hex = false; break; }
+                    }
+                    if !ok_hex {
+                        jp_set_err(p, "invalid \\u escape");
+                        parts.append(esc);
+                    } else if cp >= 0xD800 and cp <= 0xDBFF {
+                        p.pos += 4;
+                        if p.pos + 6 < p.len and p.src.byte_at(p.pos + 1) == 92 and p.src.byte_at(p.pos + 2) == 117 {
+                            lo := 0;
+                            ok_lo := true;
+                            for li in 3..7 {
+                                lc := p.src.byte_at(p.pos + li);
+                                if lc >= 48 and lc <= 57 { lo = lo * 16 + (lc - 48); }
+                                else if lc >= 97 and lc <= 102 { lo = lo * 16 + (lc - 87); }
+                                else if lc >= 65 and lc <= 70 { lo = lo * 16 + (lc - 55); }
+                                else { ok_lo = false; break; }
+                            }
+                            if ok_lo and lo >= 0xDC00 and lo <= 0xDFFF {
+                                full_cp := 0x10000 + (((cp - 0xD800) << 10) | (lo - 0xDC00));
+                                parts.append(jp_utf8_codepoint(full_cp));
+                                p.pos += 6;
+                            } else {
+                                jp_set_err(p, "invalid UTF-16 surrogate pair");
+                            }
+                        } else {
+                            jp_set_err(p, "unpaired UTF-16 high surrogate");
+                        }
+                    } else if cp >= 0xDC00 and cp <= 0xDFFF {
+                        jp_set_err(p, "unpaired UTF-16 low surrogate");
+                        p.pos += 4;
+                    } else {
+                        parts.append(jp_utf8_codepoint(cp));
+                        p.pos += 4;
+                    }
                 }
             } else {
                 parts.append(esc);

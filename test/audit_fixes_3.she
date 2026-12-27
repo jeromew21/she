@@ -1,0 +1,98 @@
+import "std/map.she";
+import "std/json.she";
+import "std/toml.she";
+import "std/http.she";
+import "std/gc.she";
+
+Box[T] :: struct {
+    val: T,
+}
+
+BoxList :: distinct [Int];
+
+g_dist: BoxList = ([111, 222, 333] as BoxList);
+
+Reader :: interface {
+    fn read(self) Int;
+}
+Impl :: struct { v: Int }
+fn Impl::read(self: Impl) Int { return self.v; }
+g_iface: Reader = Impl { .v = 777 };
+
+macro fn sum_inc(n: Int) Int {
+    s := 0;
+    for i in 1..=n {
+        s += i;
+    }
+    return s;
+}
+
+macro fn ct_field_cnt(ty: Expr) Int {
+    return Reflect::field_count[ty]();
+}
+
+fn inc(x: Int) Int { return x + 1; }
+
+fn skip_bad[T](x: T) Int {
+    #if #size_of(T) == 8 {
+        return 8;
+    } else {
+        return x + 1;
+    }
+}
+
+fn main() {
+    // 1. Comptime inclusive range
+    println(#sum_inc(5));
+
+    // 2. Comptime Reflect on generic struct
+    println(#ct_field_cnt(Box[Int]));
+
+    // 3. fn(...) inside generic type args
+    fmap := Map::new[String, fn(Int) Int]();
+    fmap.set("inc", inc);
+    f := fmap.get("inc") ?? inc;
+    println(f(41));
+
+    // 4. Box[Int const] expression syntax
+    bc := Box[Int const]{ .val = 10 };
+    println(bc.val);
+
+    // 5. match negative OR pattern
+    iv := -9;
+    mr := match iv {
+        -10 | -9 => 1,
+        _ => 0,
+    };
+    println(mr);
+
+    // 6. Generic #if pruning
+    println(skip_bad[String]("hello"));
+
+    // 7. Global GC roots for distinct & interface
+    for k in 0..50000 {
+        _ := [k, k + 1];
+    }
+    Gc::collect();
+    dl := (g_dist as [Int]);
+    println(dl[0] + dl[1] + dl[2]);
+    println(g_iface.read());
+
+    // 8. JSON UTF-16 surrogate pair
+    jv := Json::try_parse("\"\\uD83D\\uDE00\"") catch Json::Null;
+    match jv {
+        Str(s) => println(s.length()),
+        _ => println(-1),
+    }
+
+    // 9. URL parsing IPv6 & fragment
+    u := http_parse_url("http://[::1]:8080/test?a=1#frag");
+    println(u.host + ":" + String::from_int(u.port) + u.path);
+
+    // 10. TOML depth cap (no SIGSEGV)
+    deep := "a = " + "[".repeat(200) + "]".repeat(200);
+    _ := Toml::parse(deep) catch {
+        println("toml_depth_ok");
+        return;
+    };
+}

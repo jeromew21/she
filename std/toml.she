@@ -171,6 +171,13 @@ private fn toml_unquote_key(k: String) String {
 }
 
 private fn toml_parse_value(raw: String) TomlValue ! Error {
+    return try toml_parse_value_d(raw, 0);
+}
+
+private fn toml_parse_value_d(raw: String, depth: Int) TomlValue ! Error {
+    if depth > 128 {
+        return Error::new("TOML nesting depth limit exceeded");
+    }
     s := raw.trim();
     if s == "" {
         return Error::new("empty TOML value");
@@ -196,7 +203,7 @@ private fn toml_parse_value(raw: String) TomlValue ! Error {
             for item in toml_split_top_level(inner, 44) {
                 t := item.trim();
                 if t == "" { continue; }
-                v := try toml_parse_value(t);
+                v := try toml_parse_value_d(t, depth + 1);
                 arr.append(v);
             }
         }
@@ -215,7 +222,7 @@ private fn toml_parse_value(raw: String) TomlValue ! Error {
                     return Error::new("expected '=' in inline TOML table: " + t);
                 }
                 k := toml_unquote_key(t.slice(0, eq));
-                v := try toml_parse_value(t.slice(eq + 1, t.length()));
+                v := try toml_parse_value_d(t.slice(eq + 1, t.length()), depth + 1);
                 tbl.set(k, v);
             }
         }

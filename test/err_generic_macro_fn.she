@@ -1,0 +1,2 @@
+macro fn gen_m[T](x: Expr) Expr { return x; }
+fn main() {}

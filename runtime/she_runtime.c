@@ -2296,7 +2296,7 @@ SheList *she_list_new(int64_t elem_size, int64_t initial_count) {
         }
         return list;
     }
-    if ((uint64_t)initial_count > SIZE_MAX / (size_t)elem_size) {
+    if ((uint64_t)initial_count > (uint64_t)INT64_MAX / (uint64_t)elem_size) {
         fprintf(stderr, "Runtime error: list size overflow in she_list_new\n");
         exit(1);
     }
@@ -3247,6 +3247,32 @@ int8_t she_os_is_file(const SheString *path) {
     return (st.st_mode & _S_IFREG) != 0 ? 1 : 0;
 #else
     return S_ISREG(st.st_mode) ? 1 : 0;
+#endif
+}
+
+const char *she_os_realpath(const char *path) {
+    if (!path || path[0] == '\0') {
+        return "";
+    }
+#ifdef _WIN32
+    char buf[4096];
+    if (!_fullpath(buf, path, sizeof(buf))) {
+        return "";
+    }
+    size_t len = strlen(buf);
+    char *out = (char *)she_alloc_atomic((int64_t)(len + 1));
+    memcpy(out, buf, len + 1);
+    return out;
+#else
+    char *res = realpath(path, NULL);
+    if (!res) {
+        return "";
+    }
+    size_t len = strlen(res);
+    char *out = (char *)she_alloc_atomic((int64_t)(len + 1));
+    memcpy(out, res, len + 1);
+    free(res);
+    return out;
 #endif
 }
 

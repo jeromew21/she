@@ -446,7 +446,9 @@ fn make_list_type_c(elem_ty: Int, elem_const: Bool) Int {
         }
     }
     id := types.length();
-    t: TypeInfo = { .kind = TKIND_LIST, .elem_ty = elem_ty, .ref_id = -1, .name = "[" + types[elem_ty].name + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
+    csuf := "";
+    if elem_const { csuf = " const"; }
+    t: TypeInfo = { .kind = TKIND_LIST, .elem_ty = elem_ty, .ref_id = -1, .name = "[" + types[elem_ty].name + csuf + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
     return id;
 }
@@ -462,7 +464,9 @@ fn make_array_type_c(elem_ty: Int, len: Int, elem_const: Bool) Int {
         }
     }
     id := types.length();
-    t: TypeInfo = { .kind = TKIND_ARRAY, .elem_ty = elem_ty, .ref_id = len, .name = "[" + types[elem_ty].name + "; " + String::from_int(len) + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
+    csuf := "";
+    if elem_const { csuf = " const"; }
+    t: TypeInfo = { .kind = TKIND_ARRAY, .elem_ty = elem_ty, .ref_id = len, .name = "[" + types[elem_ty].name + csuf + "; " + String::from_int(len) + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
     return id;
 }
@@ -478,7 +482,9 @@ fn make_ref_type_c(elem_ty: Int, elem_const: Bool) Int {
         }
     }
     id := types.length();
-    t: TypeInfo = { .kind = TKIND_REF, .elem_ty = elem_ty, .ref_id = -1, .name = "Ref[" + types[elem_ty].name + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
+    csuf := "";
+    if elem_const { csuf = " const"; }
+    t: TypeInfo = { .kind = TKIND_REF, .elem_ty = elem_ty, .ref_id = -1, .name = "Ref[" + types[elem_ty].name + csuf + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
     return id;
 }
@@ -494,7 +500,9 @@ fn make_slice_type_c(elem_ty: Int, elem_const: Bool) Int {
         }
     }
     id := types.length();
-    t: TypeInfo = { .kind = TKIND_SLICE, .elem_ty = elem_ty, .ref_id = -1, .name = "Slice[" + types[elem_ty].name + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
+    csuf := "";
+    if elem_const { csuf = " const"; }
+    t: TypeInfo = { .kind = TKIND_SLICE, .elem_ty = elem_ty, .ref_id = -1, .name = "Slice[" + types[elem_ty].name + csuf + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
     return id;
 }
@@ -510,7 +518,9 @@ fn make_ptr_type_c(elem_ty: Int, elem_const: Bool) Int {
         }
     }
     id := types.length();
-    t: TypeInfo = { .kind = TKIND_PTR, .elem_ty = elem_ty, .ref_id = -1, .name = "Ptr[" + types[elem_ty].name + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
+    csuf := "";
+    if elem_const { csuf = " const"; }
+    t: TypeInfo = { .kind = TKIND_PTR, .elem_ty = elem_ty, .ref_id = -1, .name = "Ptr[" + types[elem_ty].name + csuf + "]", .parts = [], .elem_const = elem_const, .part_consts = [] };
     types.append(t);
     return id;
 }
@@ -1608,6 +1618,20 @@ fn types_compatible(expected: Int, actual: Int) Bool {
         err_match := ee == ae or ee == TY_ERROR or ae == TY_ERROR;
         return ok_match and err_match;
     }
+    if types[expected].kind == TKIND_STRUCT and types[actual].kind == TKIND_STRUCT {
+        est := structs[types[expected].ref_id];
+        ast_s := structs[types[actual].ref_id];
+        if est.gen_base != "" and est.gen_base == ast_s.gen_base and est.field_types.length() == ast_s.field_types.length() and est.type_args.length() == ast_s.type_args.length() {
+            for i, eta in est.type_args {
+                if eta != ast_s.type_args[i] { return false; }
+            }
+            for i, efc in est.field_consts {
+                if !efc and ast_s.field_consts[i] { return false; }
+            }
+            return true;
+        }
+        return false;
+    }
     if types[expected].kind == TKIND_INTERFACE {
         if actual == TY_NULL { return false; }
         return satisfies_interface(actual, types[expected].ref_id);
@@ -1822,6 +1846,74 @@ fn is_assignable_lvalue(nid: Int) Bool {
         return false;
     }
     return false;
+}
+
+fn is_const_ref_struct(nid: Int) Bool {
+    if !is_const_lvalue(nid) { return false; }
+    ty := ast_nodes[nid].type_id;
+    if ty < 0 or ty >= types.length() { return false; }
+    if types[ty].kind == TKIND_OPT {
+        ty = types[ty].elem_ty;
+        if ty < 0 or ty >= types.length() { return false; }
+    }
+    if types[ty].kind == TKIND_STRUCT and !structs[types[ty].ref_id].is_cstruct {
+        return true;
+    }
+    return false;
+}
+
+fn lvalue_root_ident(nid: Int) String {
+    cur := nid;
+    depth := 0;
+    while cur >= 0 and cur < ast_nodes.length() and depth < 32 {
+        n := ast_nodes[cur];
+        if n.kind == NK_IDENT {
+            if n.parts.length() > 0 { return n.parts[0]; }
+            return n.text_val;
+        }
+        if n.kind == NK_MEMBER or n.kind == NK_SUBSCRIPT {
+            cur = n.a;
+        } else {
+            return "";
+        }
+        depth = depth + 1;
+    }
+    return "";
+}
+
+fn fn_mutates_param_body(nid: Int, pname: String, depth: Int) Bool {
+    if nid < 0 or nid >= ast_nodes.length() or depth > 32 or pname == "" { return false; }
+    n := ast_nodes[nid];
+    if n.kind == NK_ASSIGN {
+        if lvalue_root_ident(n.a) == pname { return true; }
+    }
+    if n.kind == NK_CALL and n.a >= 0 and ast_nodes[n.a].kind == NK_MEMBER {
+        cn := ast_nodes[n.a];
+        if (cn.text_val == "append" or cn.text_val == "delete") and lvalue_root_ident(cn.a) == pname {
+            return true;
+        }
+    }
+    if n.a >= 0 and fn_mutates_param_body(n.a, pname, depth + 1) { return true; }
+    if n.b >= 0 and fn_mutates_param_body(n.b, pname, depth + 1) { return true; }
+    if n.c >= 0 and fn_mutates_param_body(n.c, pname, depth + 1) { return true; }
+    for ch in n.children {
+        if fn_mutates_param_body(ch, pname, depth + 1) { return true; }
+    }
+    return false;
+}
+
+fn check_const_struct_call_arg(arg_nid: Int, fn_nid: Int, param_idx: Int) {
+    if arg_nid < 0 or fn_nid < 0 or fn_nid >= ast_nodes.length() { return; }
+    if !is_const_ref_struct(arg_nid) { return; }
+    fn_n := ast_nodes[fn_nid];
+    if param_idx < 0 or param_idx >= fn_n.children.length() or param_idx >= fn_n.field_names.length() { return; }
+    p_nid := fn_n.children[param_idx];
+    if p_nid >= 0 and ast_nodes[p_nid].flag { return; }
+    pname := fn_n.field_names[param_idx];
+    if fn_mutates_param_body(fn_n.b, pname, 0) {
+        aty := ast_nodes[arg_nid].type_id;
+        an_error_2(arg_nid, "cannot pass `const` `" + types[aty].name + "` to mutating parameter `" + pname + "`", "drops `const` qualifier", "parameter declared here:", p_nid, "mark the parameter `const` or pass a mutable value");
+    }
 }
 
 fn is_const_lvalue(nid: Int) Bool {
@@ -2426,6 +2518,7 @@ fn resolve_type_node(nid: Int) Int {
         if nm != "Int" and nm != "Double" and nm != "Bool" and nm != "String" and nm != "Char" and nm != "Void" and nm != "f32" and nm != "u8" and nm != "u16" and nm != "u32" and nm != "i32" and nm != "u64" and nm != "i8" and nm != "i16" {
             if node.type_args.length() > 0 {
                 targs: [Int] = [];
+                targ_consts: [Bool] = [];
                 has_err_targ := false;
                 for ta in node.type_args {
                     tat := resolve_type_node(ta);
@@ -2435,6 +2528,7 @@ fn resolve_type_node(nid: Int) Int {
                     }
                     if tat == TY_ERROR { has_err_targ = true; }
                     targs.append(tat);
+                    targ_consts.append(ast_nodes[ta].flag);
                 }
                 if has_err_targ { return TY_ERROR; }
                 if nm == "Ref" or nm == "Slice" or nm == "Ptr" {
@@ -2462,6 +2556,9 @@ fn resolve_type_node(nid: Int) Int {
                             return TY_ERROR;
                         }
                         mangled := mangle_name(nm, targs);
+                        for tci, tcf in targ_consts {
+                            if tcf { mangled = mangled + "__c" + String::from_int(tci); }
+                        }
                         sid := find_struct(mangled);
                         if sid < 0 {
                             if an_gen_depth >= 64 {
@@ -2508,7 +2605,18 @@ fn resolve_type_node(nid: Int) Int {
                                     an_error_node(gdef.children[i], "`cstruct` field `" + fnm + "` cannot have GC-managed type `" + types[ft].name + "`", "unsupported `cstruct` field type", "use a `struct` instead of `cstruct`, or use C-ABI types (`Ptr[T]`, primitives, `[T; N]`, `cstruct`)");
                                 }
                                 structs[sid].field_types.append(ft);
-                                structs[sid].field_consts.append(gdef.field_consts[i]);
+                                fconst := gdef.field_consts[i];
+                                if !fconst and gdef.children[i] >= 0 {
+                                    ftn := ast_nodes[gdef.children[i]];
+                                    if ftn.kind == NK_TYPE and ftn.a < 0 and ftn.children.length() == 0 {
+                                        for tpi, tp_nm in gdef.type_params {
+                                            if ftn.text_val == tp_nm and tpi < targ_consts.length() and targ_consts[tpi] {
+                                                fconst = true;
+                                            }
+                                        }
+                                    }
+                                }
+                                structs[sid].field_consts.append(fconst);
                                 structs[sid].field_defaults.append(def_id);
                                 ftag := "";
                                 if i < gdef.binding_names.length() { ftag = gdef.binding_names[i]; }
@@ -2752,6 +2860,7 @@ fn expr_to_type_node(eid: Int) Int {
             full = full + p;
         }
         ast_nodes[tn].text_val = full;
+        ast_nodes[tn].flag = en.flag;
         return tn;
     }
     if en.kind == NK_LIST and en.children.length() == 1 {
@@ -2764,6 +2873,7 @@ fn expr_to_type_node(eid: Int) Int {
         if en.flag2 {
             ast_nodes[tn].b = en.b;
         }
+        ast_nodes[tn].flag = en.flag;
         return tn;
     }
     if en.kind == NK_TUPLE {
@@ -2774,6 +2884,7 @@ fn expr_to_type_node(eid: Int) Int {
         for c in en.children {
             ast_nodes[tn].children.append(expr_to_type_node(c));
         }
+        ast_nodes[tn].flag = en.flag;
         return tn;
     }
     if en.kind == NK_SUBSCRIPT {
@@ -2781,6 +2892,7 @@ fn expr_to_type_node(eid: Int) Int {
         for c in en.children {
             ast_nodes[base].type_args.append(expr_to_type_node(c));
         }
+        ast_nodes[base].flag = en.flag;
         return base;
     }
     an_error_node(eid, "expected type argument", "expected type", "");
@@ -4548,10 +4660,14 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                 }
                                 if types[fty].parts.length() > 0 and !types_compatible(types[fty].parts[0], recv_ty) {
                                     an_type_mismatch_err(cnode.a, "receiver type `" + types[recv_ty].name + "` is not compatible with `" + types[types[fty].parts[0]].name + "` in call to `" + mname + "`", types[fty].parts[0], recv_ty, "");
+                                } else {
+                                    check_const_struct_call_arg(cnode.a, syms[gsid].fn_node, 0);
                                 }
                                 for ai, aty in arg_tys {
                                     if ai + 1 < types[fty].parts.length() and !types_compatible(types[fty].parts[ai + 1], aty) {
                                         an_type_mismatch_err(node.children[ai], "argument " + String::from_int(ai + 1) + " type mismatch in call to `" + mname + "`", types[fty].parts[ai + 1], aty, "");
+                                    } else {
+                                        check_const_struct_call_arg(node.children[ai], syms[gsid].fn_node, ai + 1);
                                     }
                                 }
                             }
@@ -4594,6 +4710,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     }
                     if types[fty].parts.length() > 0 and !types_compatible(types[fty].parts[0], recv_ty) {
                         an_type_mismatch_err(cnode.a, "receiver type `" + types[recv_ty].name + "` is not compatible with `" + types[types[fty].parts[0]].name + "` in call to `" + mname + "`", types[fty].parts[0], recv_ty, "");
+                    } else {
+                        check_const_struct_call_arg(cnode.a, syms[sid].fn_node, 0);
                     }
                 }
                 for i, arg in node.children {
@@ -4606,6 +4724,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     aty := analyze_expr(arg, exp_a);
                     if exp_a >= 0 and !types_compatible(exp_a, aty) {
                         an_type_mismatch_err_2(arg, "argument " + String::from_int(i + 1) + " type mismatch in call to `" + mname + "`", exp_a, aty, "method `" + mname + "` defined here:", syms[sid].fn_node, "");
+                    } else {
+                        check_const_struct_call_arg(arg, syms[sid].fn_node, i + 1);
                     }
                 }
                 if cnode.flag {
@@ -5137,6 +5257,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                     p_nid = ast_nodes[def_nid].children[i];
                                 }
                                 an_type_mismatch_err_2(arg, "argument " + String::from_int(i + 1) + " type mismatch", exp_a, aty, "parameter declared here:", p_nid, "");
+                            } else if !is_variadic_print and !is_variadic_fmt and !is_assert_call and csid_err >= 0 {
+                                check_const_struct_call_arg(arg, syms[csid_err].fn_node, i);
                             }
                         }
                         if is_variadic_fmt and node.children.length() >= 1 and ast_nodes[node.children[0]].kind == NK_STRING {
@@ -6363,9 +6485,14 @@ fn analyze_stmt(nid: Int) {
                     decl_ty = TY_ERROR;
                 } else {
                     decl_ty = init_ty;
+                    if is_const_ref_struct(node.b) {
+                        is_c = true;
+                    }
                 }
             } else if !types_compatible(decl_ty, init_ty) {
                 an_type_mismatch_err(node.b, "cannot assign `" + types[init_ty].name + "` to `" + node.text_val + ": " + types[decl_ty].name + "`", decl_ty, init_ty, "");
+            } else if !is_c and is_const_ref_struct(node.b) {
+                an_error_node(node.b, "cannot bind `const` struct `" + types[init_ty].name + "` to non-`const` variable `" + node.text_val + "`", "drops `const` qualifier", "add `const` (`" + node.text_val + ": " + types[decl_ty].name + " const = ...`) or use `:=`");
             }
         }
         if decl_ty == TY_VOID {
@@ -6787,6 +6914,30 @@ fn sync_ct_type_infos() {
             .variants = vlist,
         };
         ct_type_infos.set(en.name, info);
+    }
+    for gname in gen_struct_map.keys() {
+        gsid := gen_struct_map.get(gname) ?? -1;
+        if gsid >= 0 {
+            gdef := ast_nodes[gsid];
+            kind := "struct";
+            if gdef.flag { kind = "cstruct"; }
+            flist: [CtFieldInfo] = [];
+            for i, fname in gdef.field_names {
+                ftag := "";
+                if i < gdef.binding_names.length() {
+                    ftag = gdef.binding_names[i];
+                }
+                flist.append(CtFieldInfo { .name = fname, .type_name = "", .attrs = ftag });
+            }
+            info: CtTypeInfo = {
+                .name = gname,
+                .kind = kind,
+                .attrs = gdef.attrs,
+                .fields = flist,
+                .variants = [],
+            };
+            ct_type_infos.set(gname, info);
+        }
     }
 }
 

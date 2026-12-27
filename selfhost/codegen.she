@@ -7856,6 +7856,29 @@ fn emit_register_global_roots(ptr_expr: String, tid: Int) {
         emit("  call void @she_gc_register_global(ptr " + ptr_expr + ")");
         return;
     }
+    if k == TKIND_DISTINCT {
+        emit_register_global_roots(ptr_expr, t.elem_ty);
+        return;
+    }
+    if k == TKIND_INTERFACE {
+        fp := next_tmp();
+        emit("  " + fp + " = getelementptr inbounds " + ll_type(tid) + ", ptr " + ptr_expr + ", i32 0, i32 0");
+        emit("  call void @she_gc_register_global(ptr " + fp + ")");
+        return;
+    }
+    if k == TKIND_RESULT {
+        if type_needs_gc(t.elem_ty) {
+            fp1 := next_tmp();
+            emit("  " + fp1 + " = getelementptr inbounds " + ll_type(tid) + ", ptr " + ptr_expr + ", i32 0, i32 1");
+            emit_register_global_roots(fp1, t.elem_ty);
+        }
+        if type_needs_gc(t.ref_id) {
+            fp2 := next_tmp();
+            emit("  " + fp2 + " = getelementptr inbounds " + ll_type(tid) + ", ptr " + ptr_expr + ", i32 0, i32 2");
+            emit_register_global_roots(fp2, t.ref_id);
+        }
+        return;
+    }
     if k == TKIND_OPT {
         if type_needs_gc(t.elem_ty) {
             fp := next_tmp();

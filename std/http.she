@@ -523,8 +523,11 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
                 content_len = cl;
             }
             if k == "transfer-encoding" {
+                if has_te {
+                    return "";
+                }
                 has_te = true;
-                if v.to_lower().contains("chunked") {
+                if v.trim().to_lower() == "chunked" {
                     is_chunked = true;
                 }
             }
@@ -546,6 +549,9 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
                 break;
             }
             buf += chunk;
+        }
+        if buf.length() < need {
+            return "";
         }
         if buf.length() > need {
             return buf.slice(0, need);
@@ -710,6 +716,7 @@ fn http_parse_request(raw: String) HttpRequest {
         q = http_parse_query(raw_path.slice(qidx + 1, raw_path.length()));
     }
 
+    has_te := false;
     is_chunked := false;
     for i in 1..lines.length() {
         line := lines[i];
@@ -718,8 +725,15 @@ fn http_parse_request(raw: String) HttpRequest {
             k := line.slice(0, col).trim().to_lower();
             v := line.slice(col + 1, line.length()).trim();
             hdrs.set(k, v);
-            if k == "transfer-encoding" and v.to_lower().contains("chunked") {
-                is_chunked = true;
+            if k == "transfer-encoding" {
+                if has_te {
+                    is_chunked = false;
+                } else {
+                    has_te = true;
+                    if v.trim().to_lower() == "chunked" {
+                        is_chunked = true;
+                    }
+                }
             }
         }
     }
@@ -811,8 +825,11 @@ fn http_parse_response(raw: String) HttpResponse {
                 has_cl = true;
             }
             if k == "transfer-encoding" {
+                if has_te {
+                    bad_framing = true;
+                }
                 has_te = true;
-                if v.to_lower().contains("chunked") {
+                if v.trim().to_lower() == "chunked" {
                     is_chunked = true;
                 }
             }
@@ -849,6 +866,10 @@ HttpUrl :: struct {
 }
 
 fn http_parse_url(url: String) HttpUrl {
+    if url.contains("\r") or url.contains("\n") or url.contains(String::from_char_code(0)) {
+        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid control character in URL" };
+        return bad;
+    }
     u := url;
     port := 80;
     is_tls := false;
@@ -858,22 +879,68 @@ fn http_parse_url(url: String) HttpUrl {
         u = u.slice(8, u.length());
         port = 443;
         is_tls = true;
+    } else {
+        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "unsupported URL scheme" };
+        return bad;
+    }
+    hash_idx := u.index_of("#");
+    if hash_idx >= 0 {
+        u = u.slice(0, hash_idx);
     }
     slash := u.index_of("/");
+    qidx := u.index_of("?");
+    split_at := -1;
+    if slash >= 0 and qidx >= 0 {
+        split_at = if slash < qidx { slash } else { qidx };
+    } else if slash >= 0 {
+        split_at = slash;
+    } else if qidx >= 0 {
+        split_at = qidx;
+    }
     hostport := u;
     path := "/";
-    if slash >= 0 {
-        hostport = u.slice(0, slash);
-        path = u.slice(slash, u.length());
+    if split_at >= 0 {
+        hostport = u.slice(0, split_at);
+        path = u.slice(split_at, u.length());
+        if path.starts_with("?") {
+            path = "/" + path;
+        }
+    }
+    if hostport.contains("@") {
+        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "userinfo not allowed in URL" };
+        return bad;
     }
     host := hostport;
-    col := hostport.index_of(":");
-    if col >= 0 {
-        host = hostport.slice(0, col);
-        port = Int::parse(hostport.slice(col + 1, hostport.length())) catch 0;
+    if hostport.starts_with("[") {
+        rb := hostport.index_of("]");
+        if rb < 0 {
+            bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "unclosed IPv6 host" };
+            return bad;
+        }
+        host = hostport.slice(1, rb);
+        rest := hostport.slice(rb + 1, hostport.length());
+        if rest != "" {
+            if !rest.starts_with(":") {
+                bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid IPv6 port" };
+                return bad;
+            }
+            port = Int::parse(rest.slice(1, rest.length())) catch {
+                bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid port" };
+                return bad;
+            };
+        }
+    } else {
+        col := hostport.index_of(":");
+        if col >= 0 {
+            host = hostport.slice(0, col);
+            port = Int::parse(hostport.slice(col + 1, hostport.length())) catch {
+                bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid port" };
+                return bad;
+            };
+        }
     }
-    if host == "" {
-        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid url host" };
+    if host == "" or port <= 0 or port > 65535 {
+        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid url host or port" };
         return bad;
     }
     ok: HttpUrl = { .host = host, .port = port, .path = path, .is_tls = is_tls, .error = "" };
