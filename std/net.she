@@ -25,7 +25,7 @@ TcpListener :: struct {
     closed: Bool,
 }
 
-/// Fiber-cooperative TCP stream socket. Satisfies `io.Reader` and `io.Writer`.
+/// Fiber-cooperative TCP stream socket. Satisfies `Reader` and `Writer`.
 TcpStream :: struct {
     fd: Int,
     closed: Bool,
@@ -160,10 +160,12 @@ fn UdpSocket::open() UdpSocket ! Error {
     return s;
 }
 
+/// Returns the bound local port of the UDP socket.
 fn UdpSocket::port(s: UdpSocket) Int {
     return s.port_num;
 }
 
+/// Sends a UDP datagram to `host:port` and returns the number of bytes sent.
 fn UdpSocket::send(s: UdpSocket, host: String, port: Int, data: String) Int ! Error {
     if s.closed or s.fd < 0 {
         return Error::new("UDP socket is closed");
@@ -175,6 +177,7 @@ fn UdpSocket::send(s: UdpSocket, host: String, port: Int, data: String) Int ! Er
     return sent;
 }
 
+/// Receives up to `max_bytes` from the UDP socket.
 fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) UdpPacket ! Error {
     if s.closed or s.fd < 0 {
         return Error::new("UDP socket is closed");
@@ -191,6 +194,7 @@ fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) UdpPacket ! Error {
     return pkt;
 }
 
+/// Closes the UDP socket.
 fn UdpSocket::close(s: UdpSocket) {
     if !s.closed and s.fd >= 0 {
         s.closed = true;

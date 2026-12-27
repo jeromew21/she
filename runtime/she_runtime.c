@@ -15,7 +15,15 @@
 #include <io.h>
 #include <process.h>
 #else
+#ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#endif
+#ifndef _XOPEN_SOURCE
+#define _XOPEN_SOURCE 700
+#endif
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE
+#endif
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <dlfcn.h>
@@ -1967,7 +1975,7 @@ SheString *she_str_from_cstr(const char *s, int64_t len) {
         return str;
     }
     gc_maybe_collect();
-    return (SheString *)gc_register(str, sizeof(SheString), GC_STRING);
+    return (SheString *)gc_register(str, (int64_t)total_sz, GC_STRING);
 }
 
 SheString *she_str_concat(const SheString *a, const SheString *b) {
@@ -2011,7 +2019,7 @@ SheString *she_str_concat(const SheString *a, const SheString *b) {
         return str;
     }
     gc_maybe_collect();
-    return (SheString *)gc_register(str, sizeof(SheString), GC_STRING);
+    return (SheString *)gc_register(str, (int64_t)total_sz, GC_STRING);
 }
 
 int8_t she_str_eq(const SheString *a, const SheString *b) {
@@ -2031,7 +2039,7 @@ SheString *she_str_at(const SheString *s, int64_t idx) {
     if (!s || idx < 0 || idx >= s->length) {
         return &g_empty_str;
     }
-    if (!g_ascii_inited) {
+    if (!__atomic_load_n(&g_ascii_inited, __ATOMIC_ACQUIRE)) {
         she_init_static_strings();
     }
     return &g_ascii_chars[(uint8_t)s->data[idx]];
@@ -2266,8 +2274,29 @@ SheString *she_double_to_str(double v) {
     return she_str_from_cstr(buf, n);
 }
 
+static int she_is_valid_double_fmt(const char *fmt) {
+    if (!fmt || fmt[0] != '%') return 0;
+    const char *p = fmt + 1;
+    while (*p == '-' || *p == '+' || *p == ' ' || *p == '#' || *p == '0') p++;
+    while (*p >= '0' && *p <= '9') p++;
+    if (*p == '.') {
+        p++;
+        while (*p >= '0' && *p <= '9') p++;
+    }
+    switch (*p) {
+        case 'f': case 'F': case 'e': case 'E':
+        case 'g': case 'G': case 'a': case 'A':
+            return p[1] == '\0';
+        default:
+            return 0;
+    }
+}
+
 int64_t she_fmt_double(char *buf, int64_t sz, const char *fmt, double val) {
-    if (!buf || sz <= 0 || !fmt) return 0;
+    if (!buf || sz <= 0 || !she_is_valid_double_fmt(fmt)) {
+        if (buf && sz > 0) buf[0] = '\0';
+        return 0;
+    }
     return (int64_t)snprintf(buf, (size_t)sz, fmt, val);
 }
 
@@ -2320,9 +2349,12 @@ SheList *she_list_new(int64_t elem_size, int64_t initial_count) {
 __attribute__((noinline))
 #endif
 static void she_list_append_grow(SheList *list) {
+    if (list->capacity > INT64_MAX / 2) {
+        fprintf(stderr, "Runtime error: list capacity overflow\n");
+        exit(1);
+    }
     int64_t new_cap = list->capacity == 0 ? 8 : list->capacity * 2;
-    if (list->capacity > INT64_MAX / 2 ||
-        (list->elem_size > 0 && (uint64_t)new_cap > (uint64_t)INT64_MAX / (uint64_t)list->elem_size)) {
+    if (list->elem_size > 0 && (uint64_t)new_cap > (uint64_t)INT64_MAX / (uint64_t)list->elem_size) {
         fprintf(stderr, "Runtime error: list capacity overflow\n");
         exit(1);
     }
@@ -3006,7 +3038,7 @@ int64_t she_udp_open(void) {
 }
 
 int64_t she_udp_send(int64_t fd, const SheString *host, int64_t port, const SheString *data) {
-    if (fd < 0 || !host || !host->data || !data || !data->data) {
+    if (fd < 0 || !host || !host->data || !data || !data->data || data->length < 0) {
         return -1;
     }
     struct addrinfo hints;
@@ -3273,6 +3305,30 @@ const char *she_os_realpath(const char *path) {
     memcpy(out, res, len + 1);
     free(res);
     return out;
+#endif
+}
+
+const char *she_os_mkdtemp(const char *tmpl) {
+    if (!tmpl || tmpl[0] == '\0') {
+        return "";
+    }
+    size_t len = strlen(tmpl);
+    char *buf = (char *)she_alloc_atomic((int64_t)(len + 1));
+    memcpy(buf, tmpl, len + 1);
+#ifdef _WIN32
+    if (_mktemp_s(buf, len + 1) != 0 || _mkdir(buf) != 0) {
+        return "";
+    }
+    return buf;
+#else
+#if defined(__APPLE__)
+    extern char *mkdtemp(char *);
+#endif
+    char *res = mkdtemp(buf);
+    if (!res) {
+        return "";
+    }
+    return res;
 #endif
 }
 

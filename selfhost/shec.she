@@ -13,6 +13,8 @@ import "std/fs.she";
 import "std/os.she";
 import "std/task.she";
 
+extern fn she_os_mkdtemp(tmpl: String) String;
+
 g_prog_active := AtomicInt::new(0);
 g_prog_msg := SyncMutex::new[String]("");
 g_prog_start_ms := 0;
@@ -128,14 +130,16 @@ fn load_module_dfs(path: String) Bool {
 }
 
 fn load_module_dfs_at(path: String, import_nid: Int) Bool {
-    if st := loaded_map.get(path) {
+    canon := she_os_realpath(path);
+    if canon == "" { canon = path; }
+    if st := loaded_map.get(canon) {
         if st == 1 {
             println("[Error] Circular import detected: " + path);
             return false;
         }
         return true;
     }
-    loaded_map.set(path, 1);
+    loaded_map.set(canon, 1);
 
     src := Fs::read_file(path) catch err {
         if import_nid >= 0 {
@@ -167,7 +171,7 @@ fn load_module_dfs_at(path: String, import_nid: Int) Bool {
         }
     }
 
-    loaded_map.set(path, 2);
+    loaded_map.set(canon, 2);
     ordered_progs.append(parsed_prog);
     return true;
 }
@@ -507,6 +511,7 @@ fn main_driver() Int {
     has_opt := false;
     extra_args := "";
     run_args := "";
+    run_dir := "";
 
     i := 1;
     if i < args.length() and args[i] == "build" {
@@ -514,9 +519,14 @@ fn main_driver() Int {
     } else if i < args.length() and args[i] == "run" {
         run_mode = true;
         tmp_dir := Os::getenv("TEMP") ?? Os::getenv("TMP") ?? "/tmp";
-        out_path = tmp_dir + "/shec_run_" + String::from_int(Os::pid());
+        run_dir = she_os_mkdtemp(tmp_dir + "/shec_run_XXXXXX");
+        if run_dir == "" {
+            println("[Error] Could not create temporary directory for shec run");
+            return 1;
+        }
+        out_path = run_dir + "/shec_run";
         if Os::platform() == "windows" {
-            out_path = tmp_dir + "/shec_run_" + String::from_int(Os::pid()) + ".exe";
+            out_path = run_dir + "/shec_run.exe";
         }
         i = 2;
     }
@@ -576,7 +586,7 @@ fn main_driver() Int {
             } else if run_mode {
                 run_args = run_args + " " + shec_sh_quote_(a);
             } else {
-                extra_args = extra_args + " " + a;
+                extra_args = extra_args + " " + shec_sh_quote_(a);
             }
             i = i + 1;
         }
@@ -923,6 +933,7 @@ fn main_driver() Int {
     if run_mode {
         run_rc := Os::exec(shec_sh_quote_(out_path) + run_args);
         Os::remove(out_path) catch {};
+        if run_dir != "" { Os::remove(run_dir) catch {}; }
         if run_rc != 0 { return 1; }
     }
     return 0;

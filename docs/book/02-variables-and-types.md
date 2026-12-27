@@ -9,7 +9,7 @@ Variables are introduced either with type inference (`:=`) or with an explicit t
 ```she
 count := 42;             // inferred as Int
 ratio: Double = 0.75;    // explicit type annotation
-uninitialized: Int;      // zero-initialized (0)
+total: Int = 0;          // explicit type with initial value
 ```
 
 Compile-time constants are declared with `: const = <expr>` or with a postfix `const` qualifier `: Type const = <expr>`. Constants cannot be reassigned and may be used in fixed-size array lengths and other constant contexts.

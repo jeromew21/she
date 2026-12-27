@@ -41,7 +41,7 @@ if [ "${1:-}" = "--worker" ]; then
             stem="${name%.she}"
             out="/tmp/she_test_err_${stem}_$$"
             elog="/tmp/she_test_err_${stem}_$$.log"
-            if [ "$name" = "err_list_oob.she" ]; then
+            if [ "$name" = "err_list_oob.she" ] || [ "$name" = "err_list_lvalue_oob.she" ]; then
                 if "$SHEC" build "$src" -o "$out" -O0 > "$elog" 2>&1; then
                     if "$out" >> "$elog" 2>&1; then
                         printf "\nFAIL (expected runtime error): %s\n" "$name" > "$RES_DIR/neg_${stem}.err"

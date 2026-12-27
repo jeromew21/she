@@ -1,0 +1,27 @@
+import "std/str.she";
+
+Show :: interface {
+    fn show(self) String;
+}
+
+Box[T] :: struct {
+    val: T,
+}
+
+fn Box::show[T](self: Box[T]) String {
+    return "box";
+}
+
+fn List::show(self: [Int]) String {
+    return "list:" + String::from_int(self.length());
+}
+
+fn main() {
+    b: Box[String] = { .val = "hi" };
+    s1: Show = b;
+    println(s1.show());
+
+    xs: [Int] = [10, 20, 30];
+    s2: Show = xs;
+    println(s2.show());
+}

@@ -130,6 +130,7 @@ SheList *she_os_listdir(const SheString *path);
 int8_t she_os_is_dir(const SheString *path);
 int8_t she_os_is_file(const SheString *path);
 const char *she_os_realpath(const char *path);
+const char *she_os_mkdtemp(const char *tmpl);
 int64_t she_os_pid(void);
 SheString *she_os_platform(void);
 SheString *she_os_arch(void);

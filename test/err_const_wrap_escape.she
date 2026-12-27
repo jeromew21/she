@@ -1,0 +1,15 @@
+P :: struct {
+    x: Int,
+}
+
+fn leak(p: P const) P {
+    return p;
+}
+
+fn main() {
+    p: P const = { .x = 1 };
+    r: Ref[P] = Ref::new(p);
+    ls: [P] = [p];
+    t: (P, Int) = (p, 1);
+    println(r.val.x + ls.length() + t.1 + leak(p).x);
+}

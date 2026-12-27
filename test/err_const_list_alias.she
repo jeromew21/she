@@ -1,0 +1,7 @@
+fn main() {
+    xs: [Int] const = [1, 2, 3];
+    ys: [Int] = xs;
+    sl := xs.as_slice();
+    sl[0] = 99;
+    println(ys.length());
+}

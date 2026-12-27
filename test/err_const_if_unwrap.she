@@ -1,0 +1,10 @@
+P :: struct {
+    x: Int,
+}
+
+fn main() {
+    o: ?P const = { .x = 1 };
+    if q := o {
+        q.x = 2;
+    }
+}

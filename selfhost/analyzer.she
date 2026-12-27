@@ -395,8 +395,18 @@ fn suggest_type_name(target: String) String {
 }
 
 fn sanitize_ir(s: String) String {
-    if s.index_of(":") < 0 { return s; }
-    return s.replace(":", "_");
+    out := "";
+    n := s.length();
+    for i in 0..n {
+        b := s.byte_at(i);
+        ok := (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or b == 95 or b == 46;
+        if ok {
+            out = out + s.slice(i, i + 1);
+        } else {
+            out = out + "_";
+        }
+    }
+    return out;
 }
 
 fn init_types() {
@@ -1768,7 +1778,22 @@ fn add_sym(name: String, type_id: Int, is_const: Bool, is_fn: Bool, is_extern: B
         ir = name;
         if is_extern and fn_node >= 0 and ast_nodes[fn_node].attrs != "" {
             ln_val := get_attr_val(ast_nodes[fn_node].attrs, "link_name");
-            if ln_val != "" { ir = ln_val; }
+            if ln_val != "" {
+                ln_ok := true;
+                for li in 0..ln_val.length() {
+                    lc := ln_val.byte_at(li);
+                    is_ok_ch := (lc >= 65 and lc <= 90) or (lc >= 97 and lc <= 122) or (lc >= 48 and lc <= 57) or lc == 95 or lc == 46 or lc == 36;
+                    if !is_ok_ch {
+                        ln_ok = false;
+                        break;
+                    }
+                }
+                if !ln_ok {
+                    an_error_node(fn_node, "invalid `@[link_name]` symbol `" + ln_val + "`", "invalid link_name", "use only `[A-Za-z0-9_.$]` characters in `@[link_name]`");
+                } else {
+                    ir = ln_val;
+                }
+            }
         }
     } else if is_fn {
         if fn_node >= 0 and (has_attr_key(ast_nodes[fn_node].attrs, "export") or has_attr_key(ast_nodes[fn_node].attrs, "export_c")) {
@@ -1922,7 +1947,7 @@ fn is_const_ref_struct(nid: Int) Bool {
         ty = types[ty].elem_ty;
         if ty < 0 or ty >= types.length() { return false; }
     }
-    if types[ty].kind == TKIND_STRUCT and !structs[types[ty].ref_id].is_cstruct {
+    if (types[ty].kind == TKIND_STRUCT and !structs[types[ty].ref_id].is_cstruct) or types[ty].kind == TKIND_LIST {
         return true;
     }
     return false;
@@ -3778,6 +3803,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     arr_err = true;
                 } else if !types_compatible(elem_exp, ety) {
                     an_type_mismatch_err(c, "array element type mismatch", elem_exp, ety, "");
+                } else if !types[list_exp_ty].elem_const and is_const_ref_struct(c) {
+                    an_error_node(c, "cannot store `const` `" + diag_type_name(ety) + "` in non-`const` array `" + diag_type_name(list_exp_ty) + "`", "drops `const` qualifier", "");
+                    arr_err = true;
                 }
             }
             if arr_err {
@@ -3792,6 +3820,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
             }
             elem_ty := analyze_expr(node.children[0], elem_exp);
             list_err := false;
+            has_const_ref := false;
             if elem_ty == TY_ERROR {
                 list_err = true;
             } else if elem_ty == TY_VOID {
@@ -3800,6 +3829,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
             } else if elem_exp < 0 and elem_ty == TY_NULL {
                 an_error_node(nid, "cannot infer element type from `null` in list literal", "type cannot be inferred", "add an explicit `[?T]` type annotation");
                 list_err = true;
+            }
+            if is_const_ref_struct(node.children[0]) {
+                has_const_ref = true;
             }
             if elem_exp >= 0 {
                 if !types_compatible(elem_exp, elem_ty) {
@@ -3814,16 +3846,26 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 } else if !list_err and !types_compatible(elem_ty, ety) {
                     an_type_mismatch_err(node.children[i], "list element type mismatch", elem_ty, ety, "");
                 }
+                if is_const_ref_struct(node.children[i]) {
+                    has_const_ref = true;
+                }
+            }
+            if !list_err and list_exp_ty >= 0 and types[list_exp_ty].kind == TKIND_LIST and !types[list_exp_ty].elem_const and has_const_ref {
+                an_error_node(nid, "cannot store `const` value in non-`const` list `" + diag_type_name(list_exp_ty) + "`", "drops `const` qualifier", "annotate as `[" + diag_type_name(elem_ty) + " const]`");
+                list_err = true;
             }
             if list_err {
                 ty = TY_ERROR;
+            } else if list_exp_ty >= 0 and types[list_exp_ty].kind == TKIND_LIST {
+                ty = make_list_type_c(elem_ty, types[list_exp_ty].elem_const or has_const_ref);
             } else {
-                ty = make_list_type(elem_ty);
+                ty = make_list_type_c(elem_ty, has_const_ref);
             }
         }
     }
     if k == NK_TUPLE {
         pts: [Int] = [];
+        p_consts: [Bool] = [];
         tup_err := false;
         for i, c in node.children {
             exp_p := -1;
@@ -3831,6 +3873,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 exp_p = types[expected_ty].parts[i];
             }
             pt := analyze_expr(c, exp_p);
+            pc := is_const_ref_struct(c);
             if pt == TY_ERROR {
                 tup_err = true;
             } else if pt == TY_VOID {
@@ -3839,13 +3882,17 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
             } else if exp_p < 0 and pt == TY_NULL {
                 an_error_node(c, "cannot infer element type from `null` in tuple literal", "type cannot be inferred", "add an explicit tuple type annotation with `?T`");
                 tup_err = true;
+            } else if expected_ty >= 0 and types[expected_ty].kind == TKIND_TUPLE and i < types[expected_ty].part_consts.length() and !types[expected_ty].part_consts[i] and pc {
+                an_error_node(c, "cannot store `const` `" + diag_type_name(pt) + "` in non-`const` tuple element", "drops `const` qualifier", "");
+                tup_err = true;
             }
             pts.append(pt);
+            p_consts.append(pc);
         }
         if tup_err {
             ty = TY_ERROR;
         } else {
-            ty = make_tuple_type(pts);
+            ty = make_tuple_type_c(pts, p_consts);
         }
     }
     if k == NK_STRUCT_LIT {
@@ -4492,7 +4539,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         }
                     }
                 }
-                ty = make_slice_type_c(types[obj_ty].elem_ty, types[obj_ty].elem_const);
+                ty = make_slice_type_c(types[obj_ty].elem_ty, types[obj_ty].elem_const or is_const_lvalue(cnode.a));
                 if cnode.flag { ty = make_opt_type(ty); }
                 ast_nodes[nid].type_id = ty;
                 return ty;
@@ -5008,11 +5055,15 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         exp_v = types[expected_ty].elem_ty;
                     }
                     vt := analyze_expr(node.children[0], exp_v);
+                    arg_is_const := is_const_ref_struct(node.children[0]);
                     if ref_explicit_targ >= 0 {
                         if ref_explicit_targ != TY_ERROR and vt != TY_ERROR and !types_compatible(ref_explicit_targ, vt) {
                             an_type_mismatch_err(node.children[0], "argument 1 type mismatch in `Ref::new`", ref_explicit_targ, vt, "");
-                        }
-                        if ref_explicit_targ == TY_ERROR {
+                            ty = TY_ERROR;
+                        } else if ref_explicit_targ == TY_ERROR {
+                            ty = TY_ERROR;
+                        } else if arg_is_const {
+                            an_error_node(node.children[0], "cannot box `const` `" + diag_type_name(vt) + "` in mutable `Ref`", "drops `const` qualifier", "use `Ref::new(val)` with `Ref[" + diag_type_name(vt) + " const]` or pass a mutable value");
                             ty = TY_ERROR;
                         } else {
                             ty = make_ref_type(ref_explicit_targ);
@@ -5022,8 +5073,11 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     } else if vt == TY_VOID {
                         an_error_node(node.children[0], "cannot box `Void` value in `Ref`", "invalid value type", "");
                         ty = TY_ERROR;
+                    } else if arg_is_const and expected_ty >= 0 and types[expected_ty].kind == TKIND_REF and !types[expected_ty].elem_const {
+                        an_error_node(node.children[0], "cannot box `const` `" + diag_type_name(vt) + "` in non-`const` `Ref`", "drops `const` qualifier", "annotate with `Ref[" + diag_type_name(vt) + " const]`");
+                        ty = TY_ERROR;
                     } else {
-                        ty = make_ref_type(vt);
+                        ty = make_ref_type_c(vt, arg_is_const);
                     }
                 }
             } else {
@@ -6154,7 +6208,7 @@ fn analyze_if_pat_impl(nid: Int, is_while: Bool, is_expr: Bool, expected_ty: Int
                 an_error_node(nid, "`else " + node.text_val2 + "` is only allowed for `T ! E` error unions", "invalid else binding for optional", "use a plain `else { ... }` block");
             }
             if node.text_val != "_" {
-                bsid := add_sym(node.text_val, types[subj_ty].elem_ty, false, false, false, false, nid);
+                bsid := add_sym(node.text_val, types[subj_ty].elem_ty, is_const_ref_struct(node.a), false, false, false, nid);
                 ast_nodes[nid].sym_id = bsid;
             }
         } else if types[subj_ty].kind == TKIND_RESULT {
@@ -6587,7 +6641,7 @@ fn analyze_stmt(nid: Int) {
             } else if !types_compatible(decl_ty, init_ty) {
                 an_type_mismatch_err(node.b, "cannot assign `" + types[init_ty].name + "` to `" + node.text_val + ": " + types[decl_ty].name + "`", decl_ty, init_ty, "");
             } else if !is_c and is_const_ref_struct(node.b) {
-                an_error_node(node.b, "cannot bind `const` struct `" + diag_type_name(init_ty) + "` to non-`const` variable `" + node.text_val + "`", "drops `const` qualifier", "add `const` (`" + node.text_val + ": " + diag_type_name(decl_ty) + " const = ...`) or use `:=`");
+                an_error_node(node.b, "cannot bind `const` `" + diag_type_name(init_ty) + "` to non-`const` variable `" + node.text_val + "`", "drops `const` qualifier", "add `const` (`" + node.text_val + ": " + diag_type_name(decl_ty) + " const = ...`) or use `:=`");
             }
         }
         if decl_ty == TY_VOID {
@@ -6804,6 +6858,12 @@ fn analyze_stmt(nid: Int) {
                 ret_ty_nid := ast_nodes[cur_fn_nid].a;
                 if ret_ty_nid < 0 { ret_ty_nid = cur_fn_nid; }
                 an_type_mismatch_err_2(node.a, "return type mismatch", an_cur_ret_ty, rty, "return type declared here:", ret_ty_nid, "");
+            } else if an_cur_ret_ty >= 0 and an_cur_ret_ty != TY_ERROR and is_const_ref_struct(node.a) {
+                chk_ret := an_cur_ret_ty;
+                if types[chk_ret].kind == TKIND_OPT { chk_ret = types[chk_ret].elem_ty; }
+                if chk_ret >= 0 and ((types[chk_ret].kind == TKIND_STRUCT and !structs[types[chk_ret].ref_id].is_cstruct) or (types[chk_ret].kind == TKIND_LIST and !types[chk_ret].elem_const)) {
+                    an_error_node(node.a, "cannot return `const` `" + diag_type_name(rty) + "` from function returning `" + diag_type_name(an_cur_ret_ty) + "`", "drops `const` qualifier", "copy or return a mutable value instead");
+                }
             }
         } else if an_cur_ret_ty >= 0 and an_cur_ret_ty != TY_VOID and an_cur_ret_ty != TY_ERROR {
             cur_fn_nid := cur_fn_stack[cur_fn_stack.length() - 1];
@@ -7084,6 +7144,8 @@ fn analyze_modules(progs: [Int]) {
     cur_fn_stack = [];
     cur_fn_scope_base = [];
     an_had_error = false;
+    an_err_count = 0;
+    in_interface_sig = false;
     ct_macro_fns = Map::new[String, Int]();
     ct_type_infos = Map::new[String, CtTypeInfo]();
     ct_macro_expansions = Map::new[Int, String]();

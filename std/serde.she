@@ -22,7 +22,7 @@
 /// p := Player{.name = "Ada", .score = 9900, .session_token = "tmp"};
 /// bytes := Serde::to_bytes(p);
 /// restored := Player{.name = "", .score = 0, .session_token = ""};
-/// restored = Serde::from_bytes(bytes, restored);
+/// restored = Serde::from_bytes(bytes, restored) catch restored;
 /// ```
 ///
 /// Manual streaming with `Codec`:
@@ -286,7 +286,7 @@ fn Codec::read_struct[T](c: Codec, obj: T) T {
 ///
 /// ```she
 /// bytes := Serde::to_bytes(player);
-/// restored := Serde::from_bytes(bytes, empty_player);
+/// restored := Serde::from_bytes(bytes, empty_player) catch empty_player;
 /// ```
 fn Serde::to_bytes[T](obj: T) [Int] {
     c := Codec::writer();
@@ -294,6 +294,7 @@ fn Serde::to_bytes[T](obj: T) [Int] {
     return c.to_bytes();
 }
 
+/// Deserializes `bytes` into `obj` using opt-in reflection (`T ! Error`).
 fn Serde::from_bytes[T](bytes: [Int], obj: T) T ! Error {
     if bytes.length() == 0 {
         return Error::new("Serde::from_bytes: empty input");

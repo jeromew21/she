@@ -1827,6 +1827,10 @@ fn ct_expand_directive(nid: Int) Int {
             ct_error_node(nid, "#embed_bytes: could not read '" + pval + "' (" + err.message() + ").");
             return nd;
         };
+        if bytes.length() > 16777216 {
+            ct_error_node_help(nid, "#embed_bytes: file `" + pval + "` exceeds 16 MiB limit (" + String::from_int(bytes.length()) + " bytes)", "file too large", "keep embedded byte assets at or below 16 MiB");
+            return nd;
+        }
         for bv in bytes {
             bn := new_node(NK_BYTE, line);
             ast_nodes[bn].int_val = bv;
@@ -1868,6 +1872,10 @@ fn ct_expand_directive(nid: Int) Int {
             ct_error_node(nid, "#embed: could not read '" + pval + "' (" + err.message() + ").");
             return new_node(NK_STRING, line);
         };
+        if content.length() > 16777216 {
+            ct_error_node_help(nid, "#embed: file `" + pval + "` exceeds 16 MiB limit (" + String::from_int(content.length()) + " bytes)", "file too large", "keep embedded text assets at or below 16 MiB");
+            return new_node(NK_STRING, line);
+        }
         nd := new_node(NK_STRING, line);
         ast_nodes[nd].text_val = content;
         return nd;

@@ -1,0 +1,35 @@
+import "std/list.she";
+import "std/reflect.she";
+
+@[link_name = "she_fmt_double"]
+extern fn raw_fmt_double(buf: Ptr[u8], sz: Int, fmt: String, val: Double) Int;
+
+PointC :: cstruct {
+    x: i32,
+    y: i32,
+}
+
+@[unsafe]
+fn main() {
+    // 1. for-loop iterator invalidation safety
+    xs := [10, 20, 30, 40];
+    seen: [Int] = [];
+    for x in xs {
+        seen.append(x);
+        if xs.length() > 1 {
+            List::delete(xs, 0);
+        }
+    }
+    println(seen.length(), " ", seen[0], " ", seen[1]);
+
+    // 2. she_fmt_double rejects non-float format specifiers
+    buf := Ptr::alloc[u8](32);
+    defer Ptr::free[u8](buf);
+    n_bad := raw_fmt_double(buf, 32, "%s%n", 1.5);
+    n_ok := raw_fmt_double(buf, 32, "%.1f", 1.5);
+    println(n_bad, " ", n_ok);
+
+    // 3. Reflection metadata on cstruct
+    ti := Reflect::of[PointC]();
+    println(ti.name, " ", Reflect::field_count[PointC]());
+}

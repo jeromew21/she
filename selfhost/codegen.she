@@ -641,11 +641,15 @@ fn ensure_iface_vtable(actual_ty: Int, iface_ty: Int) String {
     thunk_ptrs: [String] = [];
     for mi, mname in iface.method_names {
         msid := lookup_sym(prefix + "::" + mname);
+        if msid < 0 {
+            msid = resolve_gen_iface_method(actual_ty, prefix + "::" + mname);
+        }
         u_names: [String] = [];
         u_tys: [Int] = [];
         if msid < 0 and types[actual_ty].kind == TKIND_STRUCT {
             msid = resolve_using_method(types[actual_ty].ref_id, mname, 0, u_names, u_tys);
         }
+        if msid < 0 { continue; }
         msym := syms[msid];
         ret_ty := iface.method_ret_types[mi];
         ret_ll := ll_type(ret_ty);
@@ -1813,6 +1817,23 @@ fn emit_lvalue(nid: Int) String {
             lp := next_tmp();
             emit("  " + lp + " = load ptr, ptr " + rp);
             iv := emit_expr(node.b);
+            lgep := next_tmp();
+            lcnt := next_tmp();
+            emit("  " + lgep + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + lp + ", i32 0, i32 0");
+            emit("  " + lcnt + " = load i64, ptr " + lgep);
+            lt_z := next_tmp();
+            ge_n := next_tmp();
+            oob := next_tmp();
+            emit("  " + lt_z + " = icmp slt i64 " + iv + ", 0");
+            emit("  " + ge_n + " = icmp sge i64 " + iv + ", " + lcnt);
+            emit("  " + oob + " = or i1 " + lt_z + ", " + ge_n);
+            oob_l := next_lbl("rlist_oob");
+            ok_l := next_lbl("rlist_ok");
+            emit("  br i1 " + oob + ", label %" + oob_l + ", label %" + ok_l);
+            emit_label(oob_l);
+            emit("  call void @she_array_oob(i64 " + iv + ", i64 " + lcnt + ", i64 " + String::from_int(node.line) + ")");
+            emit("  unreachable");
+            emit_label(ok_l);
             dgep := next_tmp();
             dptr := next_tmp();
             ep := next_tmp();
@@ -1844,6 +1865,23 @@ fn emit_lvalue(nid: Int) String {
         }
         lp := emit_expr(node.a);
         iv := emit_expr(node.b);
+        lgep := next_tmp();
+        lcnt := next_tmp();
+        emit("  " + lgep + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + lp + ", i32 0, i32 0");
+        emit("  " + lcnt + " = load i64, ptr " + lgep);
+        lt_z := next_tmp();
+        ge_n := next_tmp();
+        oob := next_tmp();
+        emit("  " + lt_z + " = icmp slt i64 " + iv + ", 0");
+        emit("  " + ge_n + " = icmp sge i64 " + iv + ", " + lcnt);
+        emit("  " + oob + " = or i1 " + lt_z + ", " + ge_n);
+        oob_l := next_lbl("list_oob");
+        ok_l := next_lbl("list_ok");
+        emit("  br i1 " + oob + ", label %" + oob_l + ", label %" + ok_l);
+        emit_label(oob_l);
+        emit("  call void @she_array_oob(i64 " + iv + ", i64 " + lcnt + ", i64 " + String::from_int(node.line) + ")");
+        emit("  unreachable");
+        emit_label(ok_l);
         dgep := next_tmp();
         dptr := next_tmp();
         ep := next_tmp();
@@ -5177,7 +5215,7 @@ fn emit_reflect_call(nid: Int, nm: String) String {
     }
 
     end_lbl := next_lbl("ref_gs_end");
-    if target_tid >= 0 and types[target_tid].kind == TKIND_STRUCT {
+    if target_tid >= 0 and types[target_tid].kind == TKIND_STRUCT and !structs[types[target_tid].ref_id].is_cstruct {
         st := structs[types[target_tid].ref_id];
         st_ll := "%struct." + sanitize_ir(st.name);
         for i, ft in st.field_types {
@@ -5378,12 +5416,28 @@ fn emit_builtin_member_call(nid: Int, callee_nid: Int, obj_val: String, obj_ty: 
         if callee.text_val == "copy_from" {
             src_v := emit_expr(node.children[0]);
             cnt_v := emit_expr(node.children[1]);
+            neg := next_tmp();
+            emit("  " + neg + " = icmp slt i64 " + cnt_v + ", 0");
             bytes_v := cnt_v;
+            bad := neg;
             if pe != TY_VOID and pe != TY_U8 and pe != TY_BOOL {
                 sz := emit_sizeof(pe);
+                sm := next_tmp();
                 bytes_v = next_tmp();
-                emit("  " + bytes_v + " = mul i64 " + cnt_v + ", " + sz);
+                ovf := next_tmp();
+                bad = next_tmp();
+                emit("  " + sm + " = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 " + cnt_v + ", i64 " + sz + ")");
+                emit("  " + bytes_v + " = extractvalue { i64, i1 } " + sm + ", 0");
+                emit("  " + ovf + " = extractvalue { i64, i1 } " + sm + ", 1");
+                emit("  " + bad + " = or i1 " + neg + ", " + ovf);
             }
+            ovf_l := next_lbl("ptr_copy_ovf");
+            ok_l := next_lbl("ptr_copy_ok");
+            emit("  br i1 " + bad + ", label %" + ovf_l + ", label %" + ok_l);
+            emit_label(ovf_l);
+            emit("  call void @she_array_oob(i64 " + cnt_v + ", i64 0, i64 " + String::from_int(node.line) + ")");
+            emit("  unreachable");
+            emit_label(ok_l);
             emit("  call void @llvm.memcpy.p0.p0.i64(ptr " + obj_val + ", ptr " + src_v + ", i64 " + bytes_v + ", i1 false)");
             out_res.append("0");
             return true;
@@ -5673,12 +5727,28 @@ fn emit_call(nid: Int) String {
         if ptr_mem == "alloc" {
             cnt_v := emit_expr(node.children[0]);
             elem_ty := types[ty].elem_ty;
+            neg := next_tmp();
+            emit("  " + neg + " = icmp slt i64 " + cnt_v + ", 0");
             bytes_v := cnt_v;
+            bad := neg;
             if elem_ty != TY_VOID and elem_ty != TY_U8 and elem_ty != TY_BOOL {
                 sz := emit_sizeof(elem_ty);
+                sm := next_tmp();
                 bytes_v = next_tmp();
-                emit("  " + bytes_v + " = mul i64 " + cnt_v + ", " + sz);
+                ovf := next_tmp();
+                bad = next_tmp();
+                emit("  " + sm + " = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 " + cnt_v + ", i64 " + sz + ")");
+                emit("  " + bytes_v + " = extractvalue { i64, i1 } " + sm + ", 0");
+                emit("  " + ovf + " = extractvalue { i64, i1 } " + sm + ", 1");
+                emit("  " + bad + " = or i1 " + neg + ", " + ovf);
             }
+            ovf_l := next_lbl("ptr_alloc_ovf");
+            ok_l := next_lbl("ptr_alloc_ok");
+            emit("  br i1 " + bad + ", label %" + ovf_l + ", label %" + ok_l);
+            emit_label(ovf_l);
+            emit("  call void @she_array_oob(i64 " + cnt_v + ", i64 0, i64 " + String::from_int(node.line) + ")");
+            emit("  unreachable");
+            emit_label(ok_l);
             p := next_tmp();
             emit("  " + p + " = call ptr @malloc(i64 " + bytes_v + ")");
             return p;
@@ -7497,12 +7567,30 @@ fn emit_stmt(nid: Int) {
         end_lbl := next_lbl("fe_end");
         emit("  br label %" + cond_lbl);
         emit_label(cond_lbl);
+        eff_end := end_val;
+        if !is_range and !is_map {
+            if types[it_ty].kind == TKIND_LIST {
+                cur_len := emit_list_len(it_val);
+                use_cur := next_tmp();
+                emit("  " + use_cur + " = icmp slt i64 " + cur_len + ", " + end_val);
+                eff_end = next_tmp();
+                emit("  " + eff_end + " = select i1 " + use_cur + ", i64 " + cur_len + ", i64 " + end_val);
+            } else if types[it_ty].kind == TKIND_REF and types[types[it_ty].elem_ty].kind == TKIND_LIST {
+                cur_lp := next_tmp();
+                emit("  " + cur_lp + " = load ptr, ptr " + it_val);
+                cur_len := emit_list_len(cur_lp);
+                use_cur := next_tmp();
+                emit("  " + use_cur + " = icmp slt i64 " + cur_len + ", " + end_val);
+                eff_end = next_tmp();
+                emit("  " + eff_end + " = select i1 " + use_cur + ", i64 " + cur_len + ", i64 " + end_val);
+            }
+        }
         idx := next_tmp();
         emit("  " + idx + " = load i64, ptr " + iptr);
         cmp := next_tmp();
         fe_cmp_op := "slt";
         if is_range and node.flag { fe_cmp_op = "sle"; }
-        emit("  " + cmp + " = icmp " + fe_cmp_op + " i64 " + idx + ", " + end_val);
+        emit("  " + cmp + " = icmp " + fe_cmp_op + " i64 " + idx + ", " + eff_end);
         emit("  br i1 " + cmp + ", label %" + body_lbl + ", label %" + end_lbl);
         emit_label(body_lbl);
 
@@ -7593,8 +7681,10 @@ fn emit_stmt(nid: Int) {
             emit("  " + ev + " = load " + ll_type(vsym.type_id) + ", ptr " + ep);
             emit("  store " + ll_type(vsym.type_id) + " " + ev + ", ptr " + vaddr);
         } else if types[it_ty].kind == TKIND_REF and types[types[it_ty].elem_ty].kind == TKIND_LIST {
+            cur_lp2 := next_tmp();
+            emit("  " + cur_lp2 + " = load ptr, ptr " + it_val);
             dp := next_tmp();
-            emit("  " + dp + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + arr_fe_slot + ", i32 0, i32 3");
+            emit("  " + dp + " = getelementptr inbounds { i64, i64, i64, ptr }, ptr " + cur_lp2 + ", i32 0, i32 3");
             data_p := next_tmp();
             emit("  " + data_p + " = load ptr, ptr " + dp);
             ep := next_tmp();
@@ -8042,6 +8132,7 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare ptr @she_sys_args()",
         "declare i64 @she_hash_str(ptr)",
         "declare i64 @strlen(ptr)",
+        "declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)",
         ""
     ];
 

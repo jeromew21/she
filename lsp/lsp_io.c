@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,6 +7,18 @@
 #include <fcntl.h>
 #include <io.h>
 #endif
+
+static int she_lsp_strncasecmp(const char *a, const char *b, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        unsigned char ca = (unsigned char)a[i];
+        unsigned char cb = (unsigned char)b[i];
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca + ('a' - 'A'));
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb + ('a' - 'A'));
+        if (ca != cb) return (int)ca - (int)cb;
+        if (ca == '\0') return 0;
+    }
+    return 0;
+}
 
 static char *g_lsp_buf = NULL;
 static size_t g_lsp_cap = 0;
@@ -25,22 +38,50 @@ const char *she_lsp_read_msg(void) {
     she_lsp_ensure_binary_stdio();
     char line[1024];
     long content_len = -1;
+    int saw_header = 0;
+    int bad_len = 0;
 
     while (fgets(line, sizeof(line), stdin) != NULL) {
         size_t len = strlen(line);
+        int had_nl = (len > 0 && line[len - 1] == '\n');
+        if (!had_nl) {
+            int ch;
+            while ((ch = fgetc(stdin)) != EOF && ch != '\n') {}
+        }
         while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
             line[--len] = '\0';
         }
         if (len == 0) {
+            if (!saw_header) {
+                continue;
+            }
             break;
         }
-        if (strncmp(line, "Content-Length:", 15) == 0) {
-            content_len = strtol(line + 15, NULL, 10);
+        saw_header = 1;
+        if (she_lsp_strncasecmp(line, "Content-Length:", 15) == 0) {
+            const char *p = line + 15;
+            while (*p == ' ' || *p == '\t') p++;
+            if (*p == '\0') {
+                bad_len = 1;
+                continue;
+            }
+            errno = 0;
+            char *endp = NULL;
+            long v = strtol(p, &endp, 10);
+            while (endp && (*endp == ' ' || *endp == '\t')) endp++;
+            if (errno != 0 || !endp || *endp != '\0' || v <= 0 || v > 67108864L) {
+                bad_len = 1;
+            } else {
+                content_len = v;
+            }
         }
     }
 
-    if (content_len <= 0 || content_len > 67108864L) {
+    if (!saw_header) {
         return "";
+    }
+    if (bad_len || content_len <= 0 || content_len > 67108864L) {
+        return "__LSP_FRAME_ERR__";
     }
 
     if ((size_t)content_len + 1 > g_lsp_cap) {

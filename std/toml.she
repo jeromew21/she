@@ -5,8 +5,8 @@
 /// ```she
 /// import "std/toml.she";
 ///
-/// cfg := try Toml::parse("[server]\nhost = \"127.0.0.1\"\nport = 8080\n");
-/// port := cfg.get("server").get("port").as_int(); // 8080
+/// cfg := Toml::parse("[server]\nhost = \"127.0.0.1\"\nport = 8080\n") catch TomlValue::Null;
+/// port := cfg.get("server").get("port").as_int() ?? 8080; // 8080
 /// ```
 import "std/str.she";
 import "std/list.she";

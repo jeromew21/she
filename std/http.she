@@ -8,11 +8,10 @@
 /// import "std/fmt.she";
 ///
 /// fn main() {
-///     res := try Http::get("https://example.com");
-///     if res.error != "" {
-///         Fmt::printf("Request failed: %s\n", res.error);
+///     res := Http::get("https://example.com") catch err {
+///         Fmt::printf("Request failed: %s\n", err.message());
 ///         exit(1);
-///     }
+///     };
 ///     Fmt::printf("HTTP %d (%d bytes)\n", res.status, res.body.length());
 ///     Fs::write_file("index.html", res.body) catch err {
 ///         Fmt::printf("Failed to save file: %s\n", err.message());
@@ -356,6 +355,7 @@ fn tls_close(handle: Int) {
     }
 }
 
+/// Parsed incoming HTTP/1.1 request passed to `HttpServer` handlers.
 HttpRequest :: struct {
     method: String,
     path: String,
@@ -365,6 +365,7 @@ HttpRequest :: struct {
     body: String,
 }
 
+/// HTTP response returned by `Http::*` client calls or `HttpServer` handlers.
 HttpResponse :: struct {
     status: Int,
     headers: Map[String, String],
@@ -372,12 +373,14 @@ HttpResponse :: struct {
     error: String,
 }
 
+/// Fiber-aware HTTP/1.1 server listener.
 HttpServer :: struct {
     fd: Int,
     port_num: Int,
     closed: Bool,
 }
 
+/// Constructs an `HttpResponse` with the given status code, `Content-Type`, and body.
 fn HttpResponse::make(status: Int, content_type: String, body: String) HttpResponse {
     hdrs := Map::new[String, String]();
     hdrs.set("content-type", content_type);
@@ -1034,10 +1037,12 @@ fn Http::get(url: String) HttpResponse ! Error {
     return try Http::request("GET", url, Map[String, String]{}, "");
 }
 
+/// Performs an HTTP `POST` request with the given `Content-Type` and body.
 fn Http::post(url: String, content_type: String, body: String) HttpResponse ! Error {
     return try Http::request("POST", url, Map{ "Content-Type": content_type }, body);
 }
 
+/// Starts an HTTP server bound to `host:port` (pass `0` for an ephemeral port).
 fn HttpServer::listen_addr(host: String, port: Int) HttpServer ! Error {
     fd := __builtin_net_listen(host, port);
     if fd < 0 {
@@ -1064,10 +1069,12 @@ fn HttpServer::listen(port: Int) HttpServer ! Error {
     return try HttpServer::listen_addr("127.0.0.1", port);
 }
 
+/// Returns the bound port number of `srv`.
 fn HttpServer::port(srv: HttpServer) Int {
     return srv.port_num;
 }
 
+/// Closes the HTTP server listening socket.
 fn HttpServer::close(srv: HttpServer) {
     if !srv.closed {
         srv.closed = true;

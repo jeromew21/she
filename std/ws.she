@@ -6,6 +6,7 @@ import "std/http.she";
 import "std/error.she";
 import "std/crypto.she";
 
+/// WebSocket connection handle (`ws://` or `wss://`).
 WsConn :: struct {
     fd: Int,
     is_client: Bool,
@@ -13,6 +14,7 @@ WsConn :: struct {
     is_tls: Bool,
 }
 
+/// WebSocket server listener.
 WsServer :: struct {
     fd: Int,
     port_num: Int,
@@ -204,12 +206,14 @@ private fn ws_send_frame(ws: WsConn, opcode: Int, payload: String) Bool {
     return http_io_write(ws.fd, ws.is_tls, hdr + body) >= 0;
 }
 
+/// Sends a text WebSocket frame over `ws`.
 fn WsConn::send(ws: WsConn, msg: String) ! Error {
     if !ws_send_frame(ws, 1, msg) {
         return Error::new("WebSocket send failed");
     }
 }
 
+/// Sends a WebSocket close frame and closes the underlying socket.
 fn WsConn::close(ws: WsConn) {
     if !ws.closed and ws.fd >= 0 {
         ws_send_frame(ws, 8, "");
@@ -219,6 +223,7 @@ fn WsConn::close(ws: WsConn) {
     }
 }
 
+/// Receives the next text/binary WebSocket message, or `null` on clean close.
 fn WsConn::recv(ws: WsConn) ?String ! Error {
     frag_parts: [String] = [];
     frag_len := 0;

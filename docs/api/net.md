@@ -39,7 +39,7 @@ _Defined at [`std/net.she:22`](https://github.com/jeromew21/she/blob/main/std/ne
 
 ### `TcpStream` (Struct)
 
-Fiber-cooperative TCP stream socket. Satisfies `io.Reader` and `io.Writer`.
+Fiber-cooperative TCP stream socket. Satisfies `Reader` and `Writer`.
 
 ```she
 TcpStream :: struct {
@@ -192,32 +192,40 @@ _Defined at [`std/net.she:154`](https://github.com/jeromew21/she/blob/main/std/n
 
 ### `UdpSocket::port`
 
+Returns the bound local port of the UDP socket.
+
 ```she
 fn UdpSocket::port(s: UdpSocket) Int
 ```
 
-_Defined at [`std/net.she:163`](https://github.com/jeromew21/she/blob/main/std/net.she#L163)_
+_Defined at [`std/net.she:164`](https://github.com/jeromew21/she/blob/main/std/net.she#L164)_
 
 ### `UdpSocket::send`
+
+Sends a UDP datagram to `host:port` and returns the number of bytes sent.
 
 ```she
 fn UdpSocket::send(s: UdpSocket, host: String, port: Int, data: String) Int ! Error
 ```
 
-_Defined at [`std/net.she:167`](https://github.com/jeromew21/she/blob/main/std/net.she#L167)_
+_Defined at [`std/net.she:169`](https://github.com/jeromew21/she/blob/main/std/net.she#L169)_
 
 ### `UdpSocket::recv`
+
+Receives up to `max_bytes` from the UDP socket.
 
 ```she
 fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) UdpPacket ! Error
 ```
 
-_Defined at [`std/net.she:178`](https://github.com/jeromew21/she/blob/main/std/net.she#L178)_
+_Defined at [`std/net.she:181`](https://github.com/jeromew21/she/blob/main/std/net.she#L181)_
 
 ### `UdpSocket::close`
+
+Closes the UDP socket.
 
 ```she
 fn UdpSocket::close(s: UdpSocket)
 ```
 
-_Defined at [`std/net.she:194`](https://github.com/jeromew21/she/blob/main/std/net.she#L194)_
+_Defined at [`std/net.she:198`](https://github.com/jeromew21/she/blob/main/std/net.she#L198)_

@@ -79,15 +79,80 @@ fn unwrap_syms(opt: ?[LspSym]) [LspSym] {
     return res;
 }
 
+fn normalize_path(p: String) String {
+    norm := p.replace("\\", "/");
+    is_abs := norm.starts_with("/");
+    drive := "";
+    if norm.length() >= 2 and norm[1] == ":" {
+        drive = norm.slice(0, 2);
+        norm = norm.slice(2, norm.length());
+        if norm.starts_with("/") { is_abs = true; }
+    }
+    parts := norm.split("/");
+    stack: [String] = [];
+    for seg in parts {
+        if seg == "" or seg == "." { continue; }
+        if seg == ".." {
+            if stack.length() > 0 and stack[stack.length() - 1] != ".." {
+                stack.pop();
+            } else if !is_abs {
+                stack.append("..");
+            }
+        } else {
+            stack.append(seg);
+        }
+    }
+    joined := String::join(stack, "/");
+    if drive != "" {
+        if is_abs { return drive + "/" + joined; }
+        return drive + joined;
+    }
+    if is_abs { return "/" + joined; }
+    if joined == "" { return "."; }
+    return joined;
+}
+
+fn hex_val_byte(b: Int) Int {
+    if b >= 48 and b <= 57 { return b - 48; }
+    if b >= 65 and b <= 70 { return b - 55; }
+    if b >= 97 and b <= 102 { return b - 87; }
+    return -1;
+}
+
 fn uri_to_path(uri: String) String {
     if uri.starts_with("file://") {
-        p := uri.slice(7, uri.length()).replace("%20", " ").replace("%3A", ":").replace("%3a", ":");
+        rest := uri.slice(7, uri.length());
+        if rest.starts_with("localhost/") {
+            rest = rest.slice(9, rest.length());
+        }
+        sb := StringBuilder::new();
+        i := 0;
+        n := rest.length();
+        while i < n {
+            if rest.byte_at(i) == 37 and i + 2 < n {
+                h1 := hex_val_byte(rest.byte_at(i + 1));
+                h2 := hex_val_byte(rest.byte_at(i + 2));
+                if h1 >= 0 and h2 >= 0 {
+                    sb.push(String::from_char_code(h1 * 16 + h2));
+                    i += 3;
+                    continue;
+                }
+            }
+            sb.push(rest.slice(i, i + 1));
+            i += 1;
+        }
+        p := sb.to_string();
         if p.length() >= 3 and p[0] == "/" and p[2] == ":" {
             p = p.slice(1, p.length());
         }
-        return p;
+        return normalize_path(p);
     }
     return uri;
+}
+
+fn is_uri_unreserved(b: Int) Bool {
+    if (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or (b >= 48 and b <= 57) { return true; }
+    return b == 45 or b == 46 or b == 95 or b == 126 or b == 47;
 }
 
 fn path_to_uri(p: String) String {
@@ -97,12 +162,39 @@ fn path_to_uri(p: String) String {
     if !is_abs {
         abs = Os::cwd().replace("\\", "/") + "/" + abs;
     }
-    abs = abs.replace("/./", "/");
+    abs = normalize_path(abs);
     prefix := "file://";
     if !abs.starts_with("/") {
         prefix = "file:///";
     }
-    return prefix + abs.replace(" ", "%20");
+    hex := "0123456789ABCDEF";
+    sb := StringBuilder::new();
+    for i in 0..abs.length() {
+        b := abs.byte_at(i);
+        if is_uri_unreserved(b) or (i == 1 and b == 58) {
+            sb.push(abs.slice(i, i + 1));
+        } else {
+            sb.push("%");
+            sb.push(hex.slice((b >> 4) & 15, ((b >> 4) & 15) + 1));
+            sb.push(hex.slice(b & 15, (b & 15) + 1));
+        }
+    }
+    return prefix + sb.to_string();
+}
+
+fn lsp_lookup_doc_text(path: String) ?String {
+    u1 := path_to_uri(path);
+    if doc_texts.has(u1) {
+        return doc_texts.get(u1);
+    }
+    canon := she_os_realpath(path);
+    if canon != "" {
+        u2 := path_to_uri(canon);
+        if doc_texts.has(u2) {
+            return doc_texts.get(u2);
+        }
+    }
+    return null;
 }
 
 fn find_shec() String {
@@ -142,6 +234,17 @@ fn send_response(id_json: Json, result: Json) {
     })));
 }
 
+fn send_error(id_json: Json, code: Int, message: String) {
+    err_m := Map::new[String, Json]();
+    err_m.set("code", Json::Int(code));
+    err_m.set("message", Json::Str(message));
+    she_lsp_write_msg(Json::stringify(Json::Obj(Map{
+        "jsonrpc": Json::Str("2.0"),
+        "id": id_json,
+        "error": Json::Obj(err_m),
+    })));
+}
+
 fn send_notification(method: String, params: Json) {
     she_lsp_write_msg(Json::stringify(Json::Obj(Map{
         "jsonrpc": Json::Str("2.0"),
@@ -160,10 +263,7 @@ fn make_range(sl: Int, sc: Int, el: Int, ec: Int) Json {
 
 fn is_ident_char(ch: String) Bool {
     if ch.length() == 0 { return false; }
-    return match ch.byte_at(0) {
-        97..=122 | 65..=90 | 48..=57 | 95 | 58 => true,
-        _ => false,
-    };
+    return is_word_byte(ch.byte_at(0));
 }
 
 fn word_at(text: String, line: Int, col: Int) String {
@@ -186,10 +286,26 @@ fn word_at(text: String, line: Int, col: Int) String {
         return "";
     }
     s := c;
-    while s > 0 and is_ident_char(ln[s - 1]) { s = s - 1; }
+    while s > 0 {
+        if is_ident_char(ln[s - 1]) {
+            s = s - 1;
+        } else if s >= 3 and ln.slice(s - 2, s) == "::" and is_ident_char(ln[s - 3]) {
+            s = s - 2;
+        } else {
+            break;
+        }
+    }
     if s > 0 and ln[s - 1] == "#" { s = s - 1; }
     e := c + 1;
-    while e < ln.length() and is_ident_char(ln[e]) { e = e + 1; }
+    while e < ln.length() {
+        if is_ident_char(ln[e]) {
+            e = e + 1;
+        } else if e + 2 < ln.length() and ln.slice(e, e + 2) == "::" and is_ident_char(ln[e + 2]) {
+            e = e + 2;
+        } else {
+            break;
+        }
+    }
     return ln.slice(s, e);
 }
 
@@ -215,9 +331,26 @@ fn find_col(raw_ln: String, nm: String) Int {
     return 0;
 }
 
+fn strip_generics_seg(seg: String) String {
+    br := seg.index_of("[");
+    if br > 0 { return seg.slice(0, br).trim(); }
+    return seg.trim();
+}
+
 fn strip_generics(nm: String) String {
-    br := nm.index_of("[");
-    if br > 0 { return nm.slice(0, br).trim(); }
+    dc := nm.index_of("::");
+    if dc >= 0 {
+        left := strip_generics_seg(nm.slice(0, dc));
+        right := strip_generics_seg(nm.slice(dc + 2, nm.length()));
+        if right == "" { return left; }
+        return left + "::" + right;
+    }
+    return strip_generics_seg(nm);
+}
+
+fn bare_sym_name(nm: String) String {
+    dc := nm.index_of("::");
+    if dc >= 0 { return nm.slice(dc + 2, nm.length()); }
     return nm;
 }
 
@@ -246,10 +379,31 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
         pending_docs = [];
 
         if cur_block_kind != "" {
-            if tr.starts_with("}") {
+            for bi in 0..tr.length() {
+                bc := tr.byte_at(bi);
+                if bc == 123 { block_depth += 1; }
+                else if bc == 125 { block_depth -= 1; }
+            }
+            if block_depth <= 0 {
                 cur_block_kind = "";
                 cur_block_name = "";
                 block_depth = 0;
+                continue;
+            }
+            if cur_block_kind == "interface" {
+                work_i := tr;
+                if work_i.starts_with("fn ") {
+                    rest_i := work_i.slice(3, work_i.length());
+                    mnm := strip_generics(extract_name_before(rest_i, "("));
+                    if mnm != "" {
+                        qual_m := cur_block_name + "::" + mnm;
+                        sig_i := work_i;
+                        sc_i := sig_i.index_of(";");
+                        if sc_i >= 0 { sig_i = sig_i.slice(0, sc_i).trim(); }
+                        msym: LspSym = { .name = qual_m, .kind = 6, .comp_kind = 2, .line = ln_idx, .col = find_col(raw_ln, mnm), .detail = sig_i, .doc = doc_str, .uri = uri };
+                        syms.append(msym);
+                    }
+                }
                 continue;
             }
             if cur_block_kind == "struct" {
@@ -327,10 +481,15 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
             nm := strip_generics(extract_name_before(rest, "("));
             if nm != "" {
                 sig := work;
+                j_ml := ln_idx + 1;
+                while sig.contains("(") and !sig.contains(")") and !sig.contains("{") and j_ml < lines.length() {
+                    sig = sig + " " + lines[j_ml].trim();
+                    j_ml += 1;
+                }
                 ob := sig.index_of("{");
                 if ob >= 0 { sig = sig.slice(0, ob).trim(); }
                 if is_priv { sig = "private " + sig; }
-                s: LspSym = { .name = nm, .kind = 12, .comp_kind = 3, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = sig, .doc = doc_str, .uri = uri };
+                s: LspSym = { .name = nm, .kind = 12, .comp_kind = 3, .line = ln_idx, .col = find_col(raw_ln, bare_sym_name(nm)), .detail = sig, .doc = doc_str, .uri = uri };
                 syms.append(s);
             }
         } else if work.starts_with("fn ") {
@@ -338,10 +497,15 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
             nm := strip_generics(extract_name_before(rest, "("));
             if nm != "" {
                 sig := work;
+                j_ml := ln_idx + 1;
+                while sig.contains("(") and !sig.contains(")") and !sig.contains("{") and j_ml < lines.length() {
+                    sig = sig + " " + lines[j_ml].trim();
+                    j_ml += 1;
+                }
                 ob := sig.index_of("{");
                 if ob >= 0 { sig = sig.slice(0, ob).trim(); }
                 if is_priv { sig = "private " + sig; }
-                s: LspSym = { .name = nm, .kind = 12, .comp_kind = 3, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = sig, .doc = doc_str, .uri = uri };
+                s: LspSym = { .name = nm, .kind = 12, .comp_kind = 3, .line = ln_idx, .col = find_col(raw_ln, bare_sym_name(nm)), .detail = sig, .doc = doc_str, .uri = uri };
                 syms.append(s);
             }
         } else if work.contains(":: struct") or work.contains(":: cstruct") {
@@ -364,6 +528,11 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 11, .comp_kind = 8, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
                 syms.append(s);
+                if work.contains("{") and !work.contains("}") {
+                    cur_block_kind = "interface";
+                    cur_block_name = nm;
+                    block_depth = 1;
+                }
             }
         } else if work.contains(":: distinct") {
             nm := strip_generics(extract_name_before(work, "::"));
@@ -526,15 +695,15 @@ fn ensure_workspace_indexed() {
 }
 
 fn resolve_doc_import(doc_dir: String, imp: String) String {
-    c1 := doc_dir + "/" + imp;
-    if Fs::exists(c1) { return c1; }
+    c1 := normalize_path(doc_dir + "/" + imp);
+    if Fs::exists(c1) or lsp_lookup_doc_text(c1) != null { return c1; }
     if g_root_path != "" {
-        c2 := g_root_path + "/" + imp;
-        if Fs::exists(c2) { return c2; }
+        c2 := normalize_path(g_root_path + "/" + imp);
+        if Fs::exists(c2) or lsp_lookup_doc_text(c2) != null { return c2; }
     }
     std_dir := find_std_dir();
     if std_dir != "" and imp.starts_with("std/") {
-        c3 := Path::dir(std_dir) + "/" + imp;
+        c3 := normalize_path(Path::dir(std_dir) + "/" + imp);
         if Fs::exists(c3) { return c3; }
     }
     return "";
@@ -560,7 +729,13 @@ fn index_document(uri: String, text: String) {
                 imp := rest.slice(0, q);
                 resolved := resolve_doc_import(doc_dir, imp);
                 if resolved != "" and !imp.starts_with("std/") {
-                    imp_src := Fs::read_file(resolved) catch "";
+                    imp_src := "";
+                    open_opt := lsp_lookup_doc_text(resolved);
+                    if open_opt != null {
+                        imp_src = unwrap_str(open_opt, "");
+                    } else {
+                        imp_src = Fs::read_file(resolved) catch "";
+                    }
                     if imp_src != "" {
                         imp_uri := path_to_uri(resolved);
                         for s in parse_symbols_from_text(imp_uri, imp_src) {
@@ -607,24 +782,26 @@ fn lsp_resolve_import_(cur_file: String, imp: String, root: String) String {
     dir := Path::dir(cur_file);
     cand := imp;
     if dir != "." and dir != "" {
-        cand = Path::join(dir, imp);
+        cand = normalize_path(Path::join(dir, imp));
+    } else {
+        cand = normalize_path(imp);
     }
-    if Fs::exists(cand) or doc_texts.has(path_to_uri(cand)) {
+    if Fs::exists(cand) or lsp_lookup_doc_text(cand) != null {
         return cand;
     }
     if root != "" {
-        rc := Path::join(root, imp);
-        if Fs::exists(rc) or doc_texts.has(path_to_uri(rc)) {
+        rc := normalize_path(Path::join(root, imp));
+        if Fs::exists(rc) or lsp_lookup_doc_text(rc) != null {
             return rc;
         }
     }
-    if Fs::exists(imp) {
-        return imp;
+    if Fs::exists(imp) or lsp_lookup_doc_text(imp) != null {
+        return normalize_path(imp);
     }
     std_dir := find_std_dir();
     if std_dir != "" {
         base_dir := Path::dir(std_dir);
-        sc := Path::join(base_dir, imp);
+        sc := normalize_path(Path::join(base_dir, imp));
         if Fs::exists(sc) {
             return sc;
         }
@@ -632,31 +809,42 @@ fn lsp_resolve_import_(cur_file: String, imp: String, root: String) String {
     return cand;
 }
 
-fn lsp_load_module_dfs_(path: String, root: String, entry_path: String, entry_text: String, loaded: Map[String, Int], ordered: [Int]) Bool {
-    if loaded.has(path) {
-        st := loaded.get(path) ?? 0;
+fn lsp_load_module_dfs_at_(path: String, import_nid: Int, root: String, entry_path: String, entry_text: String, loaded: Map[String, Int], ordered: [Int]) Bool {
+    norm_p := normalize_path(path);
+    canon := she_os_realpath(norm_p);
+    if canon == "" { canon = norm_p; }
+    entry_norm := normalize_path(entry_path);
+    entry_canon := she_os_realpath(entry_norm);
+    if entry_canon == "" { entry_canon = entry_norm; }
+
+    if loaded.has(canon) {
+        st := loaded.get(canon) ?? 0;
         if st == 1 { return false; }
         return true;
     }
-    loaded.set(path, 1);
+    loaded.set(canon, 1);
 
     src := "";
-    if path == entry_path {
+    if canon == entry_canon or norm_p == entry_norm {
         src = entry_text;
     } else {
-        u := path_to_uri(path);
-        if doc_texts.has(u) {
-            src = unwrap_str(doc_texts.get(u), "");
+        open_opt := lsp_lookup_doc_text(norm_p);
+        if open_opt != null {
+            src = unwrap_str(open_opt, "");
         } else {
-            src = Fs::read_file(path) catch {
+            src = Fs::read_file(norm_p) catch err {
+                if import_nid >= 0 {
+                    imp_n := ast_nodes[import_nid];
+                    diag_emit("error", "could not import `" + imp_n.text_val + "` (" + err.message() + ")", imp_n.file, imp_n.line, imp_n.col, imp_n.span_len, "file not found", "check the import path relative to `" + imp_n.file + "` or the project root");
+                }
                 return false;
             };
         }
     }
 
-    diag_register_source(path, src);
+    diag_register_source(norm_p, src);
     toks := tokenize(src);
-    prog := parse_program(toks, path);
+    prog := parse_program(toks, norm_p);
     if prog < 0 {
         return false;
     }
@@ -664,14 +852,18 @@ fn lsp_load_module_dfs_(path: String, root: String, entry_path: String, entry_te
     pnode := ast_nodes[prog];
     for c in pnode.children {
         if ast_nodes[c].kind == NK_IMPORT {
-            imp_p := lsp_resolve_import_(path, ast_nodes[c].text_val, root);
-            _ := lsp_load_module_dfs_(imp_p, root, entry_path, entry_text, loaded, ordered);
+            imp_p := lsp_resolve_import_(norm_p, ast_nodes[c].text_val, root);
+            _ := lsp_load_module_dfs_at_(imp_p, c, root, entry_path, entry_text, loaded, ordered);
         }
     }
 
-    loaded.set(path, 2);
+    loaded.set(canon, 2);
     ordered.append(prog);
     return true;
+}
+
+fn lsp_load_module_dfs_(path: String, root: String, entry_path: String, entry_text: String, loaded: Map[String, Int], ordered: [Int]) Bool {
+    return lsp_load_module_dfs_at_(path, -1, root, entry_path, entry_text, loaded, ordered);
 }
 
 fn lsp_utf8_byte_to_utf16(line_str: String, byte_off: Int) Int {
@@ -701,6 +893,91 @@ fn lsp_utf8_byte_to_utf16(line_str: String, byte_off: Int) Int {
         }
     }
     return u16;
+}
+
+fn lsp_utf16_to_utf8_byte(line_str: String, u16_col: Int) Int {
+    if u16_col <= 0 { return 0; }
+    total := line_str.length();
+    u16 := 0;
+    i := 0;
+    while i < total and u16 < u16_col {
+        b := line_str.byte_at(i);
+        if b < 128 {
+            u16 = u16 + 1;
+            i = i + 1;
+        } else if b >= 240 {
+            u16 = u16 + 2;
+            i = i + 4;
+        } else if b >= 224 {
+            u16 = u16 + 1;
+            i = i + 3;
+        } else if b >= 192 {
+            u16 = u16 + 1;
+            i = i + 2;
+        } else {
+            u16 = u16 + 1;
+            i = i + 1;
+        }
+    }
+    if i > total { return total; }
+    return i;
+}
+
+fn lsp_pos_to_byte_col(text: String, line: Int, u16_col: Int) Int {
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
+    if line < 0 or line >= lines.length() { return 0; }
+    return lsp_utf16_to_utf8_byte(lines[line], u16_col);
+}
+
+fn make_utf16_range(lines: [String], sl: Int, sb: Int, el: Int, eb: Int) Json {
+    sc := sb;
+    ec := eb;
+    if sl >= 0 and sl < lines.length() {
+        sc = lsp_utf8_byte_to_utf16(lines[sl], sb);
+    }
+    if el >= 0 and el < lines.length() {
+        ec = lsp_utf8_byte_to_utf16(lines[el], eb);
+    }
+    return make_range(sl, sc, el, ec);
+}
+
+fn lsp_line_col_to_offset(text: String, line: Int, u16_col: Int) Int {
+    if line <= 0 {
+        nl_idx := text.index_of("\n");
+        first_ln := text;
+        if nl_idx >= 0 { first_ln = text.slice(0, nl_idx); }
+        return lsp_utf16_to_utf8_byte(first_ln, u16_col);
+    }
+    n := text.length();
+    cur_ln := 0;
+    i := 0;
+    while i < n and cur_ln < line {
+        if text.byte_at(i) == 10 {
+            cur_ln += 1;
+        }
+        i += 1;
+    }
+    if cur_ln < line { return n; }
+    ln_end := i;
+    while ln_end < n and text.byte_at(ln_end) != 10 {
+        ln_end += 1;
+    }
+    ln_str := text.slice(i, ln_end);
+    return i + lsp_utf16_to_utf8_byte(ln_str, u16_col);
+}
+
+fn apply_lsp_incremental_edit(text: String, rng: Json, new_text: String) String {
+    st := rng.get("start");
+    en := rng.get("end");
+    sl := j_int(st.get("line"), 0);
+    sc := j_int(st.get("character"), 0);
+    el := j_int(en.get("line"), 0);
+    ec := j_int(en.get("character"), 0);
+    s_off := lsp_line_col_to_offset(text, sl, sc);
+    e_off := lsp_line_col_to_offset(text, el, ec);
+    if e_off < s_off { e_off = s_off; }
+    return text.slice(0, s_off) + new_text + text.slice(e_off, text.length());
 }
 
 fn publish_diagnostics(uri: String, text: String) {
@@ -1574,8 +1851,9 @@ fn handle_completion(id: Json, params: Json) {
     ensure_stdlib_indexed();
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
-    ch := j_int(params.get("position").get("character"), 0);
+    u16_ch := j_int(params.get("position").get("character"), 0);
     text := unwrap_str(doc_texts.get(uri), "");
+    ch := lsp_pos_to_byte_col(text, line, u16_ch);
     items: [Json] = [];
     seen := Map::new[String, Bool]();
 
@@ -1588,9 +1866,18 @@ fn handle_completion(id: Json, params: Json) {
         ws := pos;
         while ws > 0 and is_word_byte(ln.byte_at(ws - 1)) { ws -= 1; }
 
-        // 1. Namespace / Enum / Union completion: `TypeName::prefix`
+        // 1. Namespace / Enum / Union completion: `TypeName::prefix` or `TypeName[T]::prefix`
         if ws >= 2 and ln.slice(ws - 2, ws) == "::" {
             ns_end := ws - 2;
+            if ns_end > 0 and ln.byte_at(ns_end - 1) == 93 {
+                gd := 1;
+                ns_end -= 1;
+                while ns_end > 0 and gd > 0 {
+                    ns_end -= 1;
+                    if ln.byte_at(ns_end) == 93 { gd += 1; }
+                    else if ln.byte_at(ns_end) == 91 { gd -= 1; }
+                }
+            }
             ns_start := ns_end;
             while ns_start > 0 and is_word_byte(ln.byte_at(ns_start - 1)) { ns_start -= 1; }
             ns := ln.slice(ns_start, ns_end);
@@ -1617,9 +1904,10 @@ fn handle_completion(id: Json, params: Json) {
             }
         }
 
-        // 2. Dot completion: `receiver.prefix` or struct literal `.field`
+        // 2. Dot completion: `receiver.prefix`, `receiver?.prefix`, or struct literal `.field`
         if ws >= 1 and ln.byte_at(ws - 1) == 46 { // '.'
             re := ws - 1;
+            if re > 0 and ln.byte_at(re - 1) == 63 { re -= 1; } // '?.'
             rs := re;
             while rs > 0 and is_word_byte(ln.byte_at(rs - 1)) { rs -= 1; }
             recv_ty := "";
@@ -1726,8 +2014,9 @@ fn handle_completion(id: Json, params: Json) {
 
         // 3. Directive completion: `#prefix`
         if ws >= 1 and ln.byte_at(ws - 1) == 35 { // '#'
-            for d in ["embed", "file", "line"] {
-                items.append(make_comp_item("#" + d, 14, "comptime directive"));
+            dirs_c := ["#embed", "#embed_bytes", "#file", "#line", "#col", "#func", "#os", "#arch", "#is_debug", "#env", "#env_or", "#size_of", "#align_of", "#offset_of", "#type_name", "#assert", "#error", "#warning", "#if"];
+            for d in dirs_c {
+                items.append(make_comp_item_doc(d, 14, "comptime directive", builtin_hover(d)));
             }
             send_response(id, Json::Arr(items));
             return;
@@ -1781,15 +2070,24 @@ fn handle_completion(id: Json, params: Json) {
 fn handle_doc_symbols(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     syms := get_doc_syms(uri);
+    text := unwrap_str(doc_texts.get(uri), "");
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
     out: [Json] = [];
     for s in syms {
         m := Map::new[String, Json]();
         m.set("name", Json::Str(s.name));
         m.set("detail", Json::Str(s.detail));
         m.set("kind", Json::Int(s.kind));
-        rng := make_range(s.line, 0, s.line, 80);
-        m.set("range", rng);
-        m.set("selectionRange", rng);
+        ln_len := 80;
+        if s.line >= 0 and s.line < lines.length() {
+            ln_len = lines[s.line].length();
+        }
+        bare_len := bare_sym_name(s.name).length();
+        full_rng := make_utf16_range(lines, s.line, 0, s.line, ln_len);
+        sel_rng := make_utf16_range(lines, s.line, s.col, s.line, s.col + bare_len);
+        m.set("range", full_rng);
+        m.set("selectionRange", sel_rng);
         out.append(Json::Obj(m));
     }
     send_response(id, Json::Arr(out));
@@ -1888,8 +2186,9 @@ fn enclosing_variant_decl_at(text: String, line: Int, col: Int, w: String) Strin
 fn handle_hover(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
-    ch := j_int(params.get("position").get("character"), 0);
+    u16_ch := j_int(params.get("position").get("character"), 0);
     text := unwrap_str(doc_texts.get(uri), "");
+    ch := lsp_pos_to_byte_col(text, line, u16_ch);
     w := word_at(text, line, ch);
     if w == "" {
         send_response(id, Json::Null);
@@ -1984,7 +2283,7 @@ fn split_top_level_params(pstr: String) [String] {
 fn handle_signature_help(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
-    ch := j_int(params.get("position").get("character"), 0);
+    u16_ch := j_int(params.get("position").get("character"), 0);
     text := unwrap_str(doc_texts.get(uri), "");
     nl := String::from_char_code(10);
     lines := text.split(nl);
@@ -1992,6 +2291,7 @@ fn handle_signature_help(id: Json, params: Json) {
         send_response(id, Json::Null);
         return;
     }
+    ch := lsp_utf16_to_utf8_byte(lines[line], u16_ch);
 
     // Walk backward to find the enclosing unclosed '(' and count active commas
     depth_p := 0;
@@ -2116,19 +2416,35 @@ fn handle_signature_help(id: Json, params: Json) {
         sym.detail = "fn Fmt::sprintf(fmt: String, ...) String";
     }
     op := sym.detail.index_of("(");
-    cp := sym.detail.index_of(")");
+    cp := -1;
+    if op >= 0 {
+        dp := 0;
+        for si in op..sym.detail.length() {
+            sc := sym.detail.byte_at(si);
+            if sc == 40 { dp += 1; }
+            else if sc == 41 {
+                dp -= 1;
+                if dp == 0 {
+                    cp = si;
+                    break;
+                }
+            }
+        }
+    }
     if op < 0 or cp <= op {
         send_response(id, Json::Null);
         return;
     }
     raw_params := split_top_level_params(sym.detail.slice(op + 1, cp));
     if is_dot_call and raw_params.length() > 0 {
-        // Skip implicit `self` / receiver parameter on UFCS dot calls if active_param aligns after it
-        // Keep parameter list as written, and shift active_param by +1 if first param is receiver
         p0 := raw_params[0];
         if p0 == "self" or !sym.name.starts_with("String::") or p0.contains(":") {
             if sym.name.contains("::") and raw_params.length() >= 1 {
-                active_param += 1;
+                trimmed_params: [String] = [];
+                for pi in 1..raw_params.length() {
+                    trimmed_params.append(raw_params[pi]);
+                }
+                raw_params = trimmed_params;
             }
         }
     }
@@ -2185,7 +2501,7 @@ fn find_local_def(uri: String, text: String, line: Int, w: String) ?Json {
             col := find_col(raw, w);
             lm := Map::new[String, Json]();
             lm.set("uri", Json::Str(uri));
-            lm.set("range", make_range(i, col, i, col + w.length()));
+            lm.set("range", make_utf16_range(lines, i, col, i, col + w.length()));
             return Json::Obj(lm);
         }
         // Check enclosing function parameters: `fn name(..., w: Type, ...)`
@@ -2194,7 +2510,7 @@ fn find_local_def(uri: String, text: String, line: Int, w: String) ?Json {
                 col := find_col(raw, w);
                 lm := Map::new[String, Json]();
                 lm.set("uri", Json::Str(uri));
-                lm.set("range", make_range(i, col, i, col + w.length()));
+                lm.set("range", make_utf16_range(lines, i, col, i, col + w.length()));
                 return Json::Obj(lm);
             }
             // Stop at function boundary
@@ -2205,11 +2521,30 @@ fn find_local_def(uri: String, text: String, line: Int, w: String) ?Json {
     return null;
 }
 
+fn sym_utf16_range(s: LspSym) Json {
+    bare_len := bare_sym_name(s.name).length();
+    txt := "";
+    if doc_texts.has(s.uri) {
+        txt = unwrap_str(doc_texts.get(s.uri), "");
+    } else if g_ws_texts.has(s.uri) {
+        txt = unwrap_str(g_ws_texts.get(s.uri), "");
+    } else {
+        txt = Fs::read_file(uri_to_path(s.uri)) catch "";
+    }
+    if txt != "" {
+        nl := String::from_char_code(10);
+        lns := txt.split(nl);
+        return make_utf16_range(lns, s.line, s.col, s.line, s.col + bare_len);
+    }
+    return make_range(s.line, s.col, s.line, s.col + bare_len);
+}
+
 fn handle_definition(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
-    ch := j_int(params.get("position").get("character"), 0);
+    u16_ch := j_int(params.get("position").get("character"), 0);
     text := unwrap_str(doc_texts.get(uri), "");
+    ch := lsp_pos_to_byte_col(text, line, u16_ch);
 
     // 1. Jump to imported file if cursor is on an `import "..."` line
     nl := String::from_char_code(10);
@@ -2246,7 +2581,7 @@ fn handle_definition(id: Json, params: Json) {
             s := unwrap_sym(vsym_opt);
             lm := Map::new[String, Json]();
             lm.set("uri", Json::Str(s.uri));
-            lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+            lm.set("range", sym_utf16_range(s));
             send_response(id, Json::Obj(lm));
             return;
         }
@@ -2263,7 +2598,7 @@ fn handle_definition(id: Json, params: Json) {
                 s := unwrap_sym(msym_exact);
                 lm := Map::new[String, Json]();
                 lm.set("uri", Json::Str(s.uri));
-                lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+                lm.set("range", sym_utf16_range(s));
                 send_response(id, Json::Obj(lm));
                 return;
             }
@@ -2274,7 +2609,7 @@ fn handle_definition(id: Json, params: Json) {
                 if fsym.name == w {
                     lm := Map::new[String, Json]();
                     lm.set("uri", Json::Str(fsym.uri));
-                    lm.set("range", make_range(fsym.line, fsym.col, fsym.line, fsym.col + fsym.name.length()));
+                    lm.set("range", sym_utf16_range(fsym));
                     send_response(id, Json::Obj(lm));
                     return;
                 }
@@ -2285,7 +2620,7 @@ fn handle_definition(id: Json, params: Json) {
             s := unwrap_sym(msym_opt);
             lm := Map::new[String, Json]();
             lm.set("uri", Json::Str(s.uri));
-            lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+            lm.set("range", sym_utf16_range(s));
             send_response(id, Json::Obj(lm));
             return;
         }
@@ -2297,7 +2632,7 @@ fn handle_definition(id: Json, params: Json) {
         s := unwrap_sym(sym_opt);
         lm := Map::new[String, Json]();
         lm.set("uri", Json::Str(s.uri));
-        lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+        lm.set("range", sym_utf16_range(s));
         send_response(id, Json::Obj(lm));
         return;
     }
@@ -2327,9 +2662,15 @@ fn handle_formatting(id: Json, params: Json) {
         return;
     }
     nl := String::from_char_code(10);
-    line_count := text.split(nl).length();
+    lines := text.split(nl);
+    last_line := lines.length() - 1;
+    if last_line < 0 { last_line = 0; }
+    last_col := 0;
+    if last_line < lines.length() {
+        last_col = lsp_utf8_byte_to_utf16(lines[last_line], lines[last_line].length());
+    }
     edit_m := Map::new[String, Json]();
-    edit_m.set("range", make_range(0, 0, line_count, 0));
+    edit_m.set("range", make_range(0, 0, last_line, last_col));
     edit_m.set("newText", Json::Str(formatted));
     send_response(id, Json::Arr([Json::Obj(edit_m)]));
 }
@@ -2452,7 +2793,7 @@ fn find_word_ranges(text: String, word: String, start_line: Int, end_line: Int) 
                 ws := i;
                 while i < n and is_word_byte(ln.byte_at(i)) { i += 1; }
                 if ln_i >= s_ln and i - ws == wn and ln.slice(ws, i) == word {
-                    out.append(make_range(ln_i, ws, ln_i, i));
+                    out.append(make_utf16_range(lines, ln_i, ws, ln_i, i));
                 }
                 continue;
             }
@@ -2463,11 +2804,23 @@ fn find_word_ranges(text: String, word: String, start_line: Int, end_line: Int) 
     return out;
 }
 
+fn is_non_renameable_word(w: String) Bool {
+    if w == "" or is_keyword_word(w) { return true; }
+    b0 := w.byte_at(0);
+    if b0 >= 48 and b0 <= 57 { return true; }
+    non_ren := ["print", "println", "exit", "assert", "Int", "Double", "Bool", "String", "Char", "Void", "Ref", "Slice", "Ptr", "u8", "u16", "u32", "i32", "u64", "i8", "i16", "f32"];
+    for nr in non_ren {
+        if nr == w { return true; }
+    }
+    return false;
+}
+
 fn handle_document_highlight(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
-    ch := j_int(params.get("position").get("character"), 0);
+    u16_ch := j_int(params.get("position").get("character"), 0);
     text := unwrap_str(doc_texts.get(uri), "");
+    ch := lsp_pos_to_byte_col(text, line, u16_ch);
     w, _, _ := bare_word_at(text, line, ch);
     if w == "" or is_keyword_word(w) {
         send_response(id, Json::Arr([]));
@@ -2494,8 +2847,9 @@ fn handle_document_highlight(id: Json, params: Json) {
 fn handle_references(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
-    ch := j_int(params.get("position").get("character"), 0);
+    u16_ch := j_int(params.get("position").get("character"), 0);
     text := unwrap_str(doc_texts.get(uri), "");
+    ch := lsp_pos_to_byte_col(text, line, u16_ch);
     w, _, _ := bare_word_at(text, line, ch);
     if w == "" or is_keyword_word(w) {
         send_response(id, Json::Arr([]));
@@ -2534,15 +2888,18 @@ fn handle_references(id: Json, params: Json) {
 fn handle_prepare_rename(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
-    ch := j_int(params.get("position").get("character"), 0);
+    u16_ch := j_int(params.get("position").get("character"), 0);
     text := unwrap_str(doc_texts.get(uri), "");
+    ch := lsp_pos_to_byte_col(text, line, u16_ch);
     w, sc, ec := bare_word_at(text, line, ch);
-    if w == "" or is_keyword_word(w) {
+    if is_non_renameable_word(w) {
         send_response(id, Json::Null);
         return;
     }
+    nl := String::from_char_code(10);
+    lines := text.split(nl);
     rm := Map::new[String, Json]();
-    rm.set("range", make_range(line, sc, line, ec));
+    rm.set("range", make_utf16_range(lines, line, sc, line, ec));
     rm.set("placeholder", Json::Str(w));
     send_response(id, Json::Obj(rm));
 }
@@ -2550,11 +2907,12 @@ fn handle_prepare_rename(id: Json, params: Json) {
 fn handle_rename(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
-    ch := j_int(params.get("position").get("character"), 0);
+    u16_ch := j_int(params.get("position").get("character"), 0);
     new_name := j_str(params.get("newName"), "");
     text := unwrap_str(doc_texts.get(uri), "");
+    ch := lsp_pos_to_byte_col(text, line, u16_ch);
     w, _, _ := bare_word_at(text, line, ch);
-    if w == "" or new_name == "" or is_keyword_word(w) {
+    if new_name == "" or is_non_renameable_word(w) {
         send_response(id, Json::Null);
         return;
     }
@@ -2626,7 +2984,7 @@ fn handle_workspace_symbol(id: Json, params: Json) {
             if query == "" or s.name.to_lower().contains(query) {
                 lm := Map::new[String, Json]();
                 lm.set("uri", Json::Str(s.uri));
-                lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+                lm.set("range", sym_utf16_range(s));
                 sm := Map::new[String, Json]();
                 sm.set("name", Json::Str(s.name));
                 sm.set("kind", Json::Int(s.kind));
@@ -2889,22 +3247,55 @@ fn handle_initialize(id: Json, params: Json) {
 fn main() {
     she_lsp_log("she-lsp started");
     running := true;
+    g_initialized := false;
+    g_shutdown_received := false;
     while running {
         raw := she_lsp_read_msg();
         if raw == "" {
             break;
         }
-        msg := Json::parse(raw) catch Json::Null;
+        if raw == "__LSP_FRAME_ERR__" {
+            send_error(Json::Null, -32700, "Invalid LSP frame or Content-Length");
+            continue;
+        }
+        msg := Json::parse(raw) catch {
+            send_error(Json::Null, -32700, "Parse error");
+            continue;
+        };
+        if msg.is_null() {
+            send_error(Json::Null, -32700, "Parse error");
+            continue;
+        }
         method := j_str(msg.get("method"), "");
         id_json := msg.get("id");
         params := msg.get("params");
 
+        if method == "exit" {
+            if !g_shutdown_received {
+                exit(1);
+            }
+            running = false;
+            continue;
+        }
+        if !g_initialized and method != "initialize" {
+            if !id_json.is_null() {
+                send_error(id_json, -32002, "Server not initialized");
+            }
+            continue;
+        }
+        if g_shutdown_received {
+            if !id_json.is_null() {
+                send_error(id_json, -32600, "Invalid request after shutdown");
+            }
+            continue;
+        }
+
         if method == "initialize" {
+            g_initialized = true;
             handle_initialize(id_json, params);
         } else if method == "shutdown" {
+            g_shutdown_received = true;
             send_response(id_json, Json::Null);
-        } else if method == "exit" {
-            running = false;
         } else if method == "textDocument/didOpen" {
             td := params.get("textDocument");
             uri := j_str(td.get("uri"), "");
@@ -2916,12 +3307,29 @@ fn main() {
             }
         } else if method == "textDocument/didChange" {
             uri := j_str(params.get("textDocument").get("uri"), "");
-            c0 := params.get("contentChanges").at(0);
-            text := j_str(c0.get("text"), "");
-            if uri != "" {
-                doc_texts.set(uri, text);
-                index_document(uri, text);
-                publish_diagnostics(uri, text);
+            changes_j := params.get("contentChanges");
+            if uri != "" and !changes_j.is_null() {
+                cur_text := unwrap_str(doc_texts.get(uri), "");
+                changed := false;
+                ci := 0;
+                while true {
+                    c_item := changes_j.at(ci);
+                    if c_item.is_null() { break; }
+                    rng := c_item.get("range");
+                    ntext := j_str(c_item.get("text"), "");
+                    if !rng.is_null() {
+                        cur_text = apply_lsp_incremental_edit(cur_text, rng, ntext);
+                    } else {
+                        cur_text = ntext;
+                    }
+                    changed = true;
+                    ci += 1;
+                }
+                if changed {
+                    doc_texts.set(uri, cur_text);
+                    index_document(uri, cur_text);
+                    publish_diagnostics(uri, cur_text);
+                }
             }
         } else if method == "textDocument/didSave" {
             uri := j_str(params.get("textDocument").get("uri"), "");
@@ -2933,6 +3341,23 @@ fn main() {
         } else if method == "textDocument/didClose" {
             uri := j_str(params.get("textDocument").get("uri"), "");
             if uri != "" {
+                doc_texts.delete(uri);
+                doc_syms.delete(uri);
+                doc_import_syms.delete(uri);
+                disk_p := uri_to_path(uri);
+                if Fs::exists(disk_p) {
+                    disk_src := Fs::read_file(disk_p) catch "";
+                    if disk_src != "" {
+                        g_ws_texts.set(uri, disk_src);
+                        g_ws_syms.set(uri, parse_symbols_from_text(uri, disk_src));
+                    } else {
+                        g_ws_texts.delete(uri);
+                        g_ws_syms.delete(uri);
+                    }
+                } else {
+                    g_ws_texts.delete(uri);
+                    g_ws_syms.delete(uri);
+                }
                 pm := Map::new[String, Json]();
                 pm.set("uri", Json::Str(uri));
                 pm.set("diagnostics", Json::Arr([]));
@@ -2965,7 +3390,7 @@ fn main() {
         } else if method == "textDocument/formatting" {
             handle_formatting(id_json, params);
         } else if !id_json.is_null() {
-            send_response(id_json, Json::Null);
+            send_error(id_json, -32601, "Method not found: " + method);
         }
     }
 }

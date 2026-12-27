@@ -101,7 +101,7 @@ Only four functions are globally available without an import:
 | `exit` | `fn exit(code: Int) Void` | Terminates the process immediately with exit status `code`. |
 | `assert` | `fn assert(cond: Bool, msg?: String) Void` | Checks `cond` at runtime; prints `file:line` and optional `msg` to stderr and exits with code 1 on failure. |
 
-See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`cmake --build build --target docs` to regenerate), [`docs/roadmap.md`](docs/roadmap.md), and [`docs/stability.md`](docs/stability.md) (`0.1` is frozen; current development is `0.2.0`).
+See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/index.html`](docs/api/index.html) (searchable browser UI with fuzzy search) and [`docs/api/README.md`](docs/api/README.md) (`cmake --build build --target docs` to regenerate), [`docs/roadmap.md`](docs/roadmap.md), and [`docs/stability.md`](docs/stability.md) (`0.1` is frozen; current release is `0.2.0`).
 
 | Module | Contents |
 | --- | --- |
@@ -130,7 +130,7 @@ See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/i
 | `std/encoding.she` | `Base64` (standard & URL-safe), `Hex`, and `Url` percent-encoding & query string parsing/building |
 | `std/crypto.she` | `Sha256`, `Sha512`, `HmacSha256`, OS CSPRNG (`Crypto::random_bytes`, `Crypto::uuid_v4`), and `Crypto::constant_time_eq` |
 | `std/compress.she` | Pure-`she` RFC 1951 `Deflate`, RFC 1952 `Gzip`, RFC 1950 `Zlib`, `Crc32`, and `Adler32` |
-| `std/json.she` | `Json` union, `Json::parse`, `Json::try_parse` (`Json ! Error`), `Json::stringify`, `Json::pretty`, `Json::encode`/`Json::decode` (`@[json]` / `@[json_skip]`) |
+| `std/json.she` | `Json` union, `Json::parse` / `Json::try_parse` (`Json ! Error`), `Json::stringify`, `Json::pretty`, `Json::encode`/`Json::decode` (`@[json]` / `@[json_skip]`) |
 | `std/toml.she` | Pure-`she` TOML configuration parser (`Toml::parse`, `TomlValue`, sections, nested tables, `[[array_of_tables]]`, inline tables) |
 | `std/csv.she` | RFC 4180 CSV/TSV parser and serializer (`Csv::parse`, `Csv::parse_delim`, `Csv::parse_with_headers`, `Csv::stringify`) |
 | `std/reflect.she` | Compile-time type reflection (`type_kind`, `elem_type`, `array_len`, `of[T]` for structs/cstructs/tuples/enums/unions) and universal debug formatting (`debug_str`, `pretty_str`, `@[secret]`, `@[debug_skip]`) |

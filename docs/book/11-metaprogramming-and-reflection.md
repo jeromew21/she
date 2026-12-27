@@ -256,10 +256,13 @@ import "std/json.she";
 c := Config{.port = 3000};
 encoded := Json::encode_pretty(c);
 restored := Config{};
-Json::decode(encoded, restored);
+restored = Json::decode(encoded, restored) catch err {
+    println("Decode failed: " + err.message());
+    Config{}
+};
 ```
 
-Dynamic JSON parsing is provided by `Json::parse(src)` (returning `Json`) and `Json::try_parse(src)` (returning `Json ! Error`).
+Dynamic JSON parsing is provided by `Json::parse(src)` and `Json::try_parse(src)` (both returning `Json ! Error`).
 
 ### Binary Serde (`std/serde.she`)
 
@@ -279,7 +282,10 @@ Player :: struct {
 p := Player{.name = "Ada", .score = 9900, .session_token = "tmp"};
 bytes := Serde::to_bytes(p);
 restored := Player{.name = "", .score = 0};
-Serde::from_bytes(bytes, restored);
+restored = Serde::from_bytes(bytes, restored) catch err {
+    println("Decode failed: " + err.message());
+    Player{.name = "", .score = 0}
+};
 ```
 
 ---

@@ -1,0 +1,4 @@
+@[link_name = "foo() nounwind"]
+extern fn bad_sym();
+
+bad_sym();

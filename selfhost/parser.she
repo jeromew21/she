@@ -384,7 +384,9 @@ fn parse_catch() Int {
             ast_nodes[n].b = parse_block();
             ast_nodes[n].flag = true;
         } else {
+            if !p_enter_depth() { return expr; }
             ast_nodes[n].b = parse_catch();
+            p_depth = p_depth - 1;
             ast_nodes[n].flag = false;
         }
         expr = n;
@@ -1473,9 +1475,10 @@ fn parse_match_pattern() Int {
 
 fn parse_match(is_expr: Bool) Int {
     t := p_expect(TK_MATCH, "Expected 'match'.");
+    n := p_node(NK_MATCH, t);
+    if !p_enter_depth() { return n; }
     subj := parse_header_expr();
     p_expect(TK_LBRACE, "Expected '{' after match subject.");
-    n := p_node(NK_MATCH, t);
     ast_nodes[n].a = subj;
     ast_nodes[n].flag = is_expr;
     while !p_check(TK_RBRACE) and !p_check(TK_EOF) and !p_had_error {
@@ -1534,6 +1537,7 @@ fn parse_match(is_expr: Bool) Int {
     }
     rb := p_expect(TK_RBRACE, "Expected '}' after match arms.");
     p_merge_span_tok(n, n, rb);
+    p_depth = p_depth - 1;
     return n;
 }
 
@@ -2001,7 +2005,9 @@ fn parse_decl_or_stmt() Int {
         if p_check(TK_LBRACE) {
             ast_nodes[dn].a = parse_block();
         } else {
+            if !p_enter_depth() { return dn; }
             ast_nodes[dn].a = parse_decl_or_stmt();
+            p_depth = p_depth - 1;
         }
         return dn;
     }
