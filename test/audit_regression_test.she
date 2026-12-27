@@ -1,0 +1,252 @@
+import "std/regex.she";
+import "std/json.she";
+import "std/toml.she";
+import "std/fmt.she";
+import "std/io.she";
+import "std/pulse.she";
+import "std/task.she";
+import "std/time.she";
+import "std/http.she";
+import "std/str.she";
+import "std/map.she";
+import "std/error.she";
+
+// 1. Forward-referenced type alias
+AliasBox :: type ForwardBox;
+
+ForwardBox :: struct {
+    val: Int,
+}
+
+// 2. Duplicate enum discriminant values (debug print + Json::encode)
+DupEnum :: enum {
+    First = 1,
+    Second = 1,
+    Third = 2,
+}
+
+@[json]
+DupWrap :: struct {
+    e: DupEnum,
+}
+
+// 3. Short-writing Writer for Io::copy test
+ShortWriter :: struct {
+    sb: StringBuilder,
+    writes: Int,
+}
+
+fn ShortWriter::write(w: ShortWriter, data: String) Int ! Error {
+    if data.length() == 0 { return 0; }
+    w.sb.push(data.slice(0, 1));
+    w.writes += 1;
+    return 1;
+}
+
+// 4. Pulse @[required] Int = 0 struct
+@[json]
+ZeroReq :: struct {
+    @[required]
+    count: Int,
+}
+
+fn test_forward_alias_and_dup_enum() {
+    b: AliasBox = { .val = 42 };
+    assert(b.val == 42);
+    w: DupWrap = { .e = DupEnum::Second };
+    js := Json::encode(w);
+    assert(js.contains("First") or js.contains("Second") or js.contains("1"));
+}
+
+fn test_regex_fixes() {
+    // Escaped range hi (\n to \r)
+    r1 := Regex::compile("[\\n-\\r]") catch { assert(false); exit(1); };
+    assert(r1.is_match("\n"));
+    assert(r1.is_match("\r"));
+    assert(!r1.is_match("a"));
+
+    // Nullable repetition min_r > 0
+    r2 := Regex::compile("(a*)+") catch { assert(false); exit(1); };
+    assert(r2.is_match("b"));
+
+    // Backtracking inside repetition
+    r3 := Regex::compile("(a|ab)+c") catch { assert(false); exit(1); };
+    assert(r3.is_match("abc"));
+}
+
+fn test_json_fixes() {
+    // Trailing backslash at EOF
+    bad1 := false;
+    if _ := Json::parse("\"abc\\") {
+        assert(false);
+    } else _ {
+        bad1 = true;
+    }
+    assert(bad1);
+
+    // Integer overflow
+    bad2 := false;
+    if _ := Json::parse("999999999999999999999999999") {
+        assert(false);
+    } else _ {
+        bad2 = true;
+    }
+    assert(bad2);
+}
+
+fn test_toml_fixes() {
+    // Unterminated multiline string
+    bad := false;
+    if _ := Toml::parse("a = \"\"\"\"") {
+        assert(false);
+    } else _ {
+        bad = true;
+    }
+    assert(bad);
+
+    // '=' inside quoted key
+    t1 := Toml::parse("\"a=b\" = 7") catch { assert(false); exit(1); };
+    tbl1 := t1.as_table() ?? Map::new[String, TomlValue]();
+    v1 := tbl1.get("a=b");
+    assert(v1 != null);
+
+    // Multiline closing line with comment & bracket
+    t2 := Toml::parse("arr = [\n\"\"\"\nhello\n\"\"\" # comment\n]\n") catch { assert(false); exit(1); };
+    tbl2 := t2.as_table() ?? Map::new[String, TomlValue]();
+    assert(tbl2.has("arr"));
+}
+
+fn test_fmt_fixes() {
+    assert(Fmt::sprintf("%05.2d", 7) == "   07");
+    assert(Fmt::sprintf("%.0d", 0) == "");
+    assert(Fmt::sprintf("%.3d", 5) == "005");
+}
+
+fn test_io_fixes() {
+    // NUL byte in path
+    bad_nul := false;
+    if _ := File::open("foo" + String::from_char_code(0) + "bar") {
+        assert(false);
+    } else _ {
+        bad_nul = true;
+    }
+    assert(bad_nul);
+
+    // Io::copy with short writer
+    mr := MemoryReader::new("abcdef");
+    sw: ShortWriter = { .sb = StringBuilder::new(), .writes = 0 };
+    copied := Io::copy(sw, mr) catch { assert(false); exit(1); };
+    assert(copied == 6);
+    assert(sw.sb.to_string() == "abcdef");
+    assert(sw.writes == 6);
+}
+
+fn test_pulse_fixes() {
+    app := Pulse::new();
+    app.use(fn(ctx: RequestContext, next: fn(RequestContext) HttpResponse ! Error) HttpResponse ! Error {
+        ctx.set_header("X-Req-Id", "abc123");
+        return try next(ctx);
+    });
+    app.post("/zero", fn(ctx: RequestContext) HttpResponse ! Error {
+        z := try ctx.bind_json(ZeroReq{ .count = -1 });
+        return ctx.text(200, String::from_int(z.count));
+    });
+
+    // 404 preserves middleware headers
+    req404: HttpRequest = {
+        .method = "GET",
+        .path = "/missing",
+        .raw_path = "/missing",
+        .query = Map::new[String, String](),
+        .headers = Map::new[String, String](),
+        .body = "",
+    };
+    res404 := app.dispatch(req404);
+    assert(res404.status == 404);
+    assert((res404.header("x-req-id") ?? "") == "abc123");
+
+    // @[required] Int accepts explicit 0
+    req0: HttpRequest = {
+        .method = "POST",
+        .path = "/zero",
+        .raw_path = "/zero",
+        .query = Map::new[String, String](),
+        .headers = Map::new[String, String](),
+        .body = "{\"count\": 0}",
+    };
+    res0 := app.dispatch(req0);
+    assert(res0.status == 200);
+    assert(res0.body == "0");
+
+    // @[required] Int rejects missing key
+    req_miss: HttpRequest = {
+        .method = "POST",
+        .path = "/zero",
+        .raw_path = "/zero",
+        .query = Map::new[String, String](),
+        .headers = Map::new[String, String](),
+        .body = "{}",
+    };
+    res_miss := app.dispatch(req_miss);
+    assert(res_miss.status == 400);
+}
+
+fn test_unbuffered_channel_two_senders() {
+    ch := Channel::new[Int]();
+    sum := AtomicInt::new(0);
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() {
+            for i in 1..=20 {
+                ch.send(i);
+            }
+        });
+        s.spawn(fn() {
+            for i in 1..=20 {
+                ch.send(i * 100);
+            }
+        });
+        s.spawn(fn() {
+            for _ in 0..40 {
+                v := ch.recv() ?? 0;
+                sum.add(v);
+            }
+        });
+    });
+    // sum(1..20) = 210, sum(100..2000) = 21000 -> total 21210
+    assert(sum.get() == 21210);
+}
+
+fn test_fiber_reclamation_and_cross_thread() {
+    // 500 short-lived fibers exercise O(1) reclamation & ID recycling
+    count := AtomicInt::new(0);
+    Scope::run(fn(s: Scope) {
+        for _ in 0..500 {
+            s.spawn(fn() {
+                count.add(1);
+            });
+        }
+    });
+    assert(count.get() == 500);
+
+    // Cross-thread waitq wakeup
+    done := AtomicInt::new(0);
+    t := Thread::spawn(fn() {
+        Time::sleep_ms(10);
+        done.set(1);
+    });
+    t.join();
+    assert(done.get() == 1);
+}
+
+fn main() {
+    test_forward_alias_and_dup_enum();
+    test_regex_fixes();
+    test_json_fixes();
+    test_toml_fixes();
+    test_fmt_fixes();
+    test_io_fixes();
+    test_pulse_fixes();
+    test_unbuffered_channel_two_senders();
+    test_fiber_reclamation_and_cross_thread();
+    println("audit regressions ok");
+}

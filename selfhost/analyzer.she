@@ -2048,16 +2048,35 @@ fn lvalue_root_ident(nid: Int) String {
     return "";
 }
 
+fn expr_refs_ident(nid: Int, pname: String, depth: Int) Bool {
+    if nid < 0 or nid >= ast_nodes.length() or depth > 16 or pname == "" { return false; }
+    n := ast_nodes[nid];
+    if n.kind == NK_IDENT {
+        if n.parts.length() == 1 and n.parts[0] == pname { return true; }
+        if n.text_val == pname { return true; }
+    }
+    if n.a >= 0 and expr_refs_ident(n.a, pname, depth + 1) { return true; }
+    if n.b >= 0 and expr_refs_ident(n.b, pname, depth + 1) { return true; }
+    if n.c >= 0 and expr_refs_ident(n.c, pname, depth + 1) { return true; }
+    for ch in n.children {
+        if expr_refs_ident(ch, pname, depth + 1) { return true; }
+    }
+    return false;
+}
+
 fn fn_mutates_param_body(nid: Int, pname: String, depth: Int) Bool {
     if nid < 0 or nid >= ast_nodes.length() or depth > 16 or pname == "" { return false; }
     n := ast_nodes[nid];
     if n.kind == NK_ASSIGN {
         if lvalue_root_ident(n.a) == pname { return true; }
+        if n.b >= 0 and type_contains_mut_ref(ast_nodes[n.b].type_id, 0) and expr_refs_ident(n.b, pname, 0) {
+            return true;
+        }
     }
-    if n.kind == NK_DECL and !n.flag and n.b >= 0 and lvalue_root_ident(n.b) == pname and type_contains_mut_ref(ast_nodes[n.b].type_id, 0) {
+    if n.kind == NK_DECL and !n.flag and n.b >= 0 and type_contains_mut_ref(ast_nodes[n.b].type_id, 0) and expr_refs_ident(n.b, pname, 0) {
         return true;
     }
-    if n.kind == NK_RETURN and n.a >= 0 and lvalue_root_ident(n.a) == pname and type_contains_mut_ref(ast_nodes[n.a].type_id, 0) {
+    if n.kind == NK_RETURN and n.a >= 0 and type_contains_mut_ref(ast_nodes[n.a].type_id, 0) and expr_refs_ident(n.a, pname, 0) {
         return true;
     }
     if n.kind == NK_CALL and n.a >= 0 {
@@ -2065,6 +2084,13 @@ fn fn_mutates_param_body(nid: Int, pname: String, depth: Int) Bool {
         if cn.kind == NK_MEMBER {
             if (cn.text_val == "append" or cn.text_val == "delete" or cn.text_val == "clear" or cn.text_val == "set" or cn.text_val == "add" or cn.text_val == "sort" or cn.text_val == "reverse" or cn.text_val == "pop") and lvalue_root_ident(cn.a) == pname {
                 return true;
+            }
+            if cn.text_val == "set" or cn.text_val == "append" or cn.text_val == "push" or cn.text_val == "add" {
+                for carg in n.children {
+                    if type_contains_mut_ref(ast_nodes[carg].type_id, 0) and expr_refs_ident(carg, pname, 0) {
+                        return true;
+                    }
+                }
             }
             if lvalue_root_ident(cn.a) == pname and cn.sym_id >= 0 and cn.sym_id < syms.length() {
                 mfn := syms[cn.sym_id].fn_node;
@@ -2116,6 +2142,16 @@ fn check_const_struct_call_arg(arg_nid: Int, fn_nid: Int, param_idx: Int) {
     p_nid := fn_n.children[param_idx];
     if p_nid >= 0 and ast_nodes[p_nid].flag { return; }
     pname := fn_n.field_names[param_idx];
+    p_ty := -1;
+    if p_nid >= 0 {
+        p_ty = ast_nodes[p_nid].type_id;
+        if p_ty < 0 { p_ty = resolve_type_node(p_nid); }
+    }
+    if p_ty >= 0 and types[p_ty].kind == TKIND_INTERFACE {
+        aty := ast_nodes[arg_nid].type_id;
+        an_error_2(arg_nid, "cannot pass `const` `" + diag_type_name(aty) + "` to interface parameter `" + pname + "`", "drops `const` qualifier on interface dispatch", "parameter declared here:", p_nid, "mark the parameter `const` or pass a mutable value");
+        return;
+    }
     if fn_mutates_param_body(fn_n.b, pname, 0) {
         aty := ast_nodes[arg_nid].type_id;
         an_error_2(arg_nid, "cannot pass `const` `" + diag_type_name(aty) + "` to mutating parameter `" + pname + "`", "drops `const` qualifier", "parameter declared here:", p_nid, "mark the parameter `const` or pass a mutable value");
@@ -5402,6 +5438,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                 }
                                 if exp_a >= 0 and !types_compatible(exp_a, aty) {
                                     an_type_mismatch_err(arg, "argument " + String::from_int(i + 1) + " type mismatch in call to `" + gnm + "`", exp_a, aty, "");
+                                } else {
+                                    check_const_struct_call_arg(arg, syms[gsid].fn_node, i);
                                 }
                             }
                             if node.flag {
@@ -5508,6 +5546,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                             }
                                             if !types_compatible(exp_a, aty) {
                                                 an_type_mismatch_err(node.children[ai], "argument " + String::from_int(ai + 1) + " type mismatch in call to `" + gnm + "`", exp_a, aty, "");
+                                            } else {
+                                                check_const_struct_call_arg(node.children[ai], syms[gsid].fn_node, ai);
                                             }
                                         }
                                     }
@@ -5593,9 +5633,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                     p_nid = ast_nodes[def_nid].children[i];
                                 }
                                 an_type_mismatch_err_2(arg, "argument " + String::from_int(i + 1) + " type mismatch", exp_a, aty, "parameter declared here:", p_nid, "");
-                            } else if !is_variadic_print and !is_variadic_fmt and !is_assert_call and csid_err >= 0 {
+                            } else if !is_variadic_print and !is_variadic_fmt and !is_assert_call and csid_err >= 0 and syms[csid_err].is_fn {
                                 check_const_struct_call_arg(arg, syms[csid_err].fn_node, i);
-                            } else if !is_variadic_print and !is_variadic_fmt and !is_assert_call and csid_err < 0 and is_const_ref_struct(arg) {
+                            } else if !is_variadic_print and !is_variadic_fmt and !is_assert_call and is_const_ref_struct(arg) {
                                 if ast_nodes[callee_id].kind == NK_FN {
                                     check_const_struct_call_arg(arg, callee_id, i);
                                 } else {
@@ -7449,11 +7489,6 @@ fn analyze_modules(progs: [Int]) {
                     interface_map.set(n.text_val, iid);
                 }
             }
-            if n.kind == NK_TYPE_ALIAS and n.type_params.length() == 0 {
-                alias_resolving_stack.append(n.text_val);
-                resolve_type_node(n.a);
-                List::delete(alias_resolving_stack, alias_resolving_stack.length() - 1);
-            }
             if n.kind == NK_DISTINCT_DEF {
                 if find_struct(n.text_val) >= 0 or find_union(n.text_val) >= 0 or find_enum(n.text_val) >= 0 or find_distinct(n.text_val) >= 0 or find_interface(n.text_val) >= 0 or find_gen_struct(n.text_val) >= 0 or find_gen_union(n.text_val) >= 0 {
                     an_error_2(nid, "redefinition of type `" + n.text_val + "`", "redefined here", "previously defined here:", find_prev_type_def_node(n.text_val), "");
@@ -7541,11 +7576,6 @@ fn analyze_modules(progs: [Int]) {
                         }
                     }
                 }
-            }
-            if n.kind == NK_TYPE_ALIAS and n.type_params.length() == 0 {
-                alias_resolving_stack.append(n.text_val);
-                resolve_type_node(n.a);
-                List::delete(alias_resolving_stack, alias_resolving_stack.length() - 1);
             }
             if n.kind == NK_DISTINCT_DEF {
                 did := find_distinct(n.text_val);

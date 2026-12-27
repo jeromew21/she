@@ -217,7 +217,11 @@ static GCState g_gc = {
 
 #ifdef _WIN32
 typedef CRITICAL_SECTION she_mutex_t;
+typedef CONDITION_VARIABLE she_cond_t;
 #define she_mutex_init(m) InitializeCriticalSection(m)
+#define she_mutex_destroy(m) DeleteCriticalSection(m)
+#define she_cond_init(c) InitializeConditionVariable(c)
+#define she_cond_destroy(c) ((void)(c))
 static INIT_ONCE g_gc_sync_once = INIT_ONCE_STATIC_INIT;
 static CRITICAL_SECTION g_gc_lock;
 static CRITICAL_SECTION g_env_lock;
@@ -244,7 +248,11 @@ static inline void she_gc_sync_ensure(void) {
 #define she_cond_wait(c, m) SleepConditionVariableCS((c), (m), INFINITE)
 #else
 typedef pthread_mutex_t she_mutex_t;
+typedef pthread_cond_t she_cond_t;
 #define she_mutex_init(m) pthread_mutex_init((m), NULL)
+#define she_mutex_destroy(m) pthread_mutex_destroy(m)
+#define she_cond_init(c) pthread_cond_init((c), NULL)
+#define she_cond_destroy(c) pthread_cond_destroy(c)
 static pthread_mutex_t g_gc_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_env_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_gc_req_cv = PTHREAD_COND_INITIALIZER;
@@ -342,7 +350,8 @@ typedef struct SheFiber {
     she_sock_t wait_fd;
     short wait_events;
     SheSchedState *owner_sched;
-    struct SheFiber *next_sched; /* ready, sleep, io, or waitq list */
+    struct SheFiber *next_sched; /* ready, sleep, io, done, or waitq list */
+    struct SheFiber *prev_all;   /* doubly-linked all fibers list */
     struct SheFiber *next_all;   /* all fibers list */
     struct SheFiber *join_head;
     struct SheFiber *join_tail;
@@ -362,9 +371,11 @@ struct SheSchedState {
     SheFiber main_fiber;
     SheFiber *current;
     SheFiber *all_head;
+    SheFiber *done_head;
     SheFiber *ready_head;
     SheFiber *ready_tail;
     she_mutex_t remote_mu;
+    she_cond_t remote_cv;
     SheFiber *remote_ready_head;
     SheFiber *remote_ready_tail;
     SheFiber *sleep_head;
@@ -509,8 +520,10 @@ static void sched_init_if_needed(void) {
     }
     g_sched.initialized = true;
     she_mutex_init(&g_sched.remote_mu);
+    she_cond_init(&g_sched.remote_cv);
     g_sched.remote_ready_head = NULL;
     g_sched.remote_ready_tail = NULL;
+    g_sched.done_head = NULL;
     memset(&g_sched.main_fiber, 0, sizeof(SheFiber));
     g_sched.main_fiber.id = 0;
     g_sched.main_fiber.state = FIBER_RUNNING;
@@ -523,18 +536,43 @@ static void sched_init_if_needed(void) {
 }
 
 static void sched_reclaim_done_stacks(void) {
-    SheFiber *f = g_sched.all_head;
+    SheFiber **prev = &g_sched.done_head;
+    SheFiber *f = g_sched.done_head;
     while (f != NULL) {
-        if (f->state == FIBER_DONE && f != g_sched.current && f->stack_base != NULL) {
-            if (g_sched.free_stack_count < SHE_FREE_STACK_POOL_MAX) {
-                g_sched.free_stacks[g_sched.free_stack_count++] = f->stack_base;
-            } else {
-                free(f->stack_base);
+        SheFiber *next_done = f->next_sched;
+        if (f != g_sched.current) {
+            *prev = next_done;
+            f->next_sched = NULL;
+            if (f->stack_base != NULL) {
+                if (g_sched.free_stack_count < SHE_FREE_STACK_POOL_MAX) {
+                    g_sched.free_stacks[g_sched.free_stack_count++] = f->stack_base;
+                } else {
+                    free(f->stack_base);
+                }
+                f->stack_base = NULL;
+                f->stack_top = NULL;
             }
-            f->stack_base = NULL;
-            f->stack_top = NULL;
+            if (f->id > 0 && (size_t)f->id < g_sched.by_id_cap && g_sched.by_id[f->id] == f) {
+                g_sched.by_id[f->id] = NULL;
+            }
+            if (f->prev_all != NULL) {
+                f->prev_all->next_all = f->next_all;
+            } else if (g_sched.all_head == f) {
+                g_sched.all_head = f->next_all;
+            }
+            if (f->next_all != NULL) {
+                f->next_all->prev_all = f->prev_all;
+            }
+            if (f != &g_sched.main_fiber) {
+                free(f);
+            }
+        } else {
+            prev = &f->next_sched;
         }
-        f = f->next_all;
+        f = next_done;
+    }
+    if (g_sched.live_count <= 1 && g_sched.done_head == NULL) {
+        g_sched.next_id = 1;
     }
 }
 
@@ -564,6 +602,7 @@ static void sched_push_ready_owner(SheFiber *f) {
         owner->remote_ready_head = f;
     }
     owner->remote_ready_tail = f;
+    she_cond_signal(&owner->remote_cv);
     she_mutex_unlock(&owner->remote_mu);
 }
 
@@ -638,16 +677,28 @@ static void sched_wake_io(int timeout_ms) {
         idx++;
         f = f->next_sched;
     }
+    int poll_timeout = timeout_ms;
+    if (__atomic_load_n(&g_multithreaded, __ATOMIC_ACQUIRE) && (poll_timeout < 0 || poll_timeout > 50)) {
+        poll_timeout = 50;
+    }
     she_gc_enter_blocking();
-    int rc = she_poll(pfds, (she_nfds_t)count, timeout_ms);
+    int rc = she_poll(pfds, (she_nfds_t)count, poll_timeout);
     she_gc_leave_blocking();
-    if (rc > 0) {
+    if (rc >= 0) {
         SheFiber **prev = &g_sched.io_head;
         SheFiber *cur = g_sched.io_head;
         idx = 0;
         while (cur != NULL) {
             SheFiber *next = cur->next_sched;
-            if (pfds[idx].revents != 0) {
+            bool closed = false;
+            if (pfds[idx].revents == 0 && rc == 0 && __atomic_load_n(&g_multithreaded, __ATOMIC_ACQUIRE)) {
+                int stype = 0;
+                socklen_t slen = sizeof(stype);
+                if (getsockopt(pfds[idx].fd, SOL_SOCKET, SO_TYPE, (char *)&stype, &slen) != 0) {
+                    closed = true;
+                }
+            }
+            if (pfds[idx].revents != 0 || closed) {
                 *prev = next;
                 cur->next_sched = NULL;
                 cur->wait_fd = SHE_INVALID_SOCK;
@@ -714,6 +765,19 @@ static void sched_run_next(void) {
         if (prev->state == FIBER_RUNNING) {
             return;
         }
+        if (__atomic_load_n(&g_multithreaded, __ATOMIC_ACQUIRE)) {
+            she_gc_enter_blocking();
+            she_mutex_lock(&g_sched.remote_mu);
+            while (g_sched.remote_ready_head == NULL && __atomic_load_n(&g_active_threads, __ATOMIC_ACQUIRE) > 1) {
+                she_cond_wait(&g_sched.remote_cv, &g_sched.remote_mu);
+            }
+            bool has_remote = (g_sched.remote_ready_head != NULL);
+            she_mutex_unlock(&g_sched.remote_mu);
+            she_gc_leave_blocking();
+            if (has_remote) {
+                continue;
+            }
+        }
         fprintf(stderr, "runtime error: deadlock (all fibers blocked)\n");
         exit(1);
     }
@@ -735,6 +799,8 @@ static void she_fiber_finish_current(void) {
     }
     f->join_head = NULL;
     f->join_tail = NULL;
+    f->next_sched = g_sched.done_head;
+    g_sched.done_head = f;
     sched_run_next();
 }
 
@@ -788,7 +854,11 @@ int64_t she_fiber_spawn(void *closure_ptr) {
     f->ctx.sp = (uint64_t)(sp_top - 8);
     f->ctx.rip = (uint64_t)(uintptr_t)she_fiber_trampoline;
 #endif
+    f->prev_all = NULL;
     f->next_all = g_sched.all_head;
+    if (g_sched.all_head != NULL) {
+        g_sched.all_head->prev_all = f;
+    }
     g_sched.all_head = f;
     g_sched.live_count++;
 
@@ -1965,6 +2035,7 @@ void she_gc_shutdown(void) {
     SheWaitQ *wq = g_waitqs;
     while (wq != NULL) {
         SheWaitQ *nxt = wq->next;
+        she_mutex_destroy(&wq->mu);
         free(wq);
         wq = nxt;
     }
@@ -2689,11 +2760,13 @@ SheString *she_input(void) {
         return NULL;
     }
     int c;
+    she_gc_enter_blocking();
     while ((c = fgetc(stdin)) != EOF) {
         if (len + 1 >= cap) {
             cap *= 2;
             char *nb = (char *)realloc(line, cap);
             if (!nb) {
+                she_gc_leave_blocking();
                 free(line);
                 return NULL;
             }
@@ -2704,6 +2777,7 @@ SheString *she_input(void) {
             break;
         }
     }
+    she_gc_leave_blocking();
     if (len == 0 && c == EOF) {
         free(line);
         return NULL;
@@ -2794,7 +2868,8 @@ void she_time_sleep_ms(int64_t ms) {
     if (g_sched.initialized && (g_sched.live_count > 1 || g_sched.ready_head != NULL || g_sched.sleep_head != NULL)) {
         SheFiber *cur = g_sched.current;
         cur->state = FIBER_BLOCKED;
-        cur->sleep_until_ms = sched_now_ms() + ms;
+        int64_t now = sched_now_ms();
+        cur->sleep_until_ms = (ms > INT64_MAX - now) ? INT64_MAX : (now + ms);
         cur->next_sched = g_sched.sleep_head;
         g_sched.sleep_head = cur;
         sched_run_next();
@@ -2904,12 +2979,26 @@ static void net_wait_fd(she_sock_t fd, short events) {
     pfd.fd = fd;
     pfd.events = events;
     pfd.revents = 0;
-    she_gc_enter_blocking();
-    she_poll(&pfd, 1, -1);
-    she_gc_leave_blocking();
+    for (;;) {
+        int timeout_ms = __atomic_load_n(&g_multithreaded, __ATOMIC_ACQUIRE) ? 50 : -1;
+        she_gc_enter_blocking();
+        int rc = she_poll(&pfd, 1, timeout_ms);
+        she_gc_leave_blocking();
+        if (rc != 0) {
+            break;
+        }
+        int stype = 0;
+        socklen_t slen = sizeof(stype);
+        if (getsockopt(fd, SOL_SOCKET, SO_TYPE, (char *)&stype, &slen) != 0) {
+            break;
+        }
+    }
 }
 
 int64_t she_net_listen(const SheString *host, int64_t port) {
+    if (port < 0 || port > 65535) {
+        return -1;
+    }
     net_init_once();
     she_sock_t fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd == SHE_INVALID_SOCK) {
@@ -2985,7 +3074,10 @@ int64_t she_net_connect(const SheString *host, int64_t port) {
     char port_buf[16];
     snprintf(port_buf, sizeof(port_buf), "%lld", (long long)port);
     struct addrinfo *res = NULL;
-    if (getaddrinfo(host->data, port_buf, &hints, &res) != 0 || !res) {
+    she_gc_enter_blocking();
+    int gai_rc = getaddrinfo(host->data, port_buf, &hints, &res);
+    she_gc_leave_blocking();
+    if (gai_rc != 0 || !res) {
         return -1;
     }
 
@@ -3121,6 +3213,9 @@ void she_net_wait_fd(int64_t fd, int64_t want_write) {
 }
 
 int64_t she_udp_bind(const SheString *host, int64_t port) {
+    if (port < 0 || port > 65535) {
+        return -1;
+    }
     net_init_once();
     she_sock_t fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd == SHE_INVALID_SOCK) {
@@ -3171,7 +3266,10 @@ int64_t she_udp_send(int64_t fd, const SheString *host, int64_t port, const SheS
     char port_buf[16];
     snprintf(port_buf, sizeof(port_buf), "%lld", (long long)port);
     struct addrinfo *res = NULL;
-    if (getaddrinfo(host->data, port_buf, &hints, &res) != 0 || !res) {
+    she_gc_enter_blocking();
+    int gai_rc = getaddrinfo(host->data, port_buf, &hints, &res);
+    she_gc_leave_blocking();
+    if (gai_rc != 0 || !res) {
         return -1;
     }
     for (;;) {
@@ -3550,11 +3648,14 @@ SheString *she_os_exec_capture(const SheString *cmd) {
         g_os_last_code = -1;
         return she_str_from_cstr("", 0);
     }
+    she_gc_sync_ensure();
+    she_mutex_lock(&g_env_lock);
 #ifdef _WIN32
     FILE *fp = _popen(cmd->data, "rb");
 #else
     FILE *fp = popen(cmd->data, "r");
 #endif
+    she_mutex_unlock(&g_env_lock);
     if (!fp) {
         g_os_last_code = -1;
         return she_str_from_cstr("", 0);
@@ -3643,7 +3744,14 @@ static void she_thread_run_common(void *arg) {
         }
         pp = &(*pp)->next;
     }
-    g_active_threads--;
+    __atomic_sub_fetch(&g_active_threads, 1, __ATOMIC_RELEASE);
+    for (SheThreadRecord *tr = g_threads; tr != NULL; tr = tr->next) {
+        if (tr->sched && tr->sched->initialized) {
+            she_mutex_lock(&tr->sched->remote_mu);
+            she_cond_broadcast(&tr->sched->remote_cv);
+            she_mutex_unlock(&tr->sched->remote_mu);
+        }
+    }
     she_cond_signal(&g_gc_req_cv);
     she_mutex_unlock(&g_gc_lock);
     t_thread_rec = NULL;
@@ -3664,6 +3772,7 @@ static void *she_thread_entry(void *arg) {
 
 int64_t she_thread_spawn(void *closure_ptr) {
     volatile int stack_anchor = 0;
+    volatile void *rooted_closure = closure_ptr;
     if (t_thread_rec == NULL) {
         void *sb = she_current_stack_bottom();
         she_gc_init(sb != NULL ? sb : (void *)&stack_anchor);
@@ -3671,15 +3780,15 @@ int64_t she_thread_spawn(void *closure_ptr) {
     __atomic_store_n(&g_multithreaded, true, __ATOMIC_RELEASE);
     she_gc_sync_ensure();
     SheThreadArg *ta = (SheThreadArg *)she_xmalloc(sizeof(SheThreadArg));
-    ta->closure = (SheClosure *)closure_ptr;
     ta->joined = false;
     she_mutex_lock(&g_gc_lock);
     while (g_gc_requested) {
         gc_safepoint_locked();
     }
+    ta->closure = (SheClosure *)rooted_closure;
     ta->next = g_thread_args;
     g_thread_args = ta;
-    g_active_threads++;
+    __atomic_add_fetch(&g_active_threads, 1, __ATOMIC_RELEASE);
     she_mutex_unlock(&g_gc_lock);
 #ifdef _WIN32
     ta->tid = CreateThread(NULL, 4 * 1024 * 1024, she_thread_entry, ta, 0, NULL);

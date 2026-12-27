@@ -1,0 +1,4 @@
+fn main() {
+    t := (10, 20);
+    println(t.1e5);
+}

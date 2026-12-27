@@ -75,7 +75,7 @@ MemoryReader :: struct {
 }
 ```
 
-_Defined at [`std/io.she:175`](https://github.com/jeromew21/she/blob/main/std/io.she#L175)_
+_Defined at [`std/io.she:187`](https://github.com/jeromew21/she/blob/main/std/io.she#L187)_
 
 ### `MemoryWriter` (Struct)
 
@@ -87,7 +87,7 @@ MemoryWriter :: struct {
 }
 ```
 
-_Defined at [`std/io.she:201`](https://github.com/jeromew21/she/blob/main/std/io.she#L201)_
+_Defined at [`std/io.she:213`](https://github.com/jeromew21/she/blob/main/std/io.she#L213)_
 
 ### `BufferedReader` (Struct)
 
@@ -103,7 +103,7 @@ BufferedReader :: struct {
 }
 ```
 
-_Defined at [`std/io.she:223`](https://github.com/jeromew21/she/blob/main/std/io.she#L223)_
+_Defined at [`std/io.she:235`](https://github.com/jeromew21/she/blob/main/std/io.she#L235)_
 
 ### `BufferedWriter` (Struct)
 
@@ -117,7 +117,7 @@ BufferedWriter :: struct {
 }
 ```
 
-_Defined at [`std/io.she:308`](https://github.com/jeromew21/she/blob/main/std/io.she#L308)_
+_Defined at [`std/io.she:320`](https://github.com/jeromew21/she/blob/main/std/io.she#L320)_
 
 ## Functions
 
@@ -127,7 +127,7 @@ _Defined at [`std/io.she:308`](https://github.com/jeromew21/she/blob/main/std/io
 fn File::open(path: String) File ! Error
 ```
 
-_Defined at [`std/io.she:55`](https://github.com/jeromew21/she/blob/main/std/io.she#L55)_
+_Defined at [`std/io.she:65`](https://github.com/jeromew21/she/blob/main/std/io.she#L65)_
 
 ### `File::create`
 
@@ -135,7 +135,7 @@ _Defined at [`std/io.she:55`](https://github.com/jeromew21/she/blob/main/std/io.
 fn File::create(path: String) File ! Error
 ```
 
-_Defined at [`std/io.she:69`](https://github.com/jeromew21/she/blob/main/std/io.she#L69)_
+_Defined at [`std/io.she:79`](https://github.com/jeromew21/she/blob/main/std/io.she#L79)_
 
 ### `File::append`
 
@@ -143,7 +143,7 @@ _Defined at [`std/io.she:69`](https://github.com/jeromew21/she/blob/main/std/io.
 fn File::append(path: String) File ! Error
 ```
 
-_Defined at [`std/io.she:83`](https://github.com/jeromew21/she/blob/main/std/io.she#L83)_
+_Defined at [`std/io.she:93`](https://github.com/jeromew21/she/blob/main/std/io.she#L93)_
 
 ### `File::read`
 
@@ -151,7 +151,7 @@ _Defined at [`std/io.she:83`](https://github.com/jeromew21/she/blob/main/std/io.
 fn File::read(f: File, max_bytes: Int) String ! Error
 ```
 
-_Defined at [`std/io.she:97`](https://github.com/jeromew21/she/blob/main/std/io.she#L97)_
+_Defined at [`std/io.she:107`](https://github.com/jeromew21/she/blob/main/std/io.she#L107)_
 
 ### `File::write`
 
@@ -159,7 +159,7 @@ _Defined at [`std/io.she:97`](https://github.com/jeromew21/she/blob/main/std/io.
 fn File::write(f: File, data: String) Int ! Error
 ```
 
-_Defined at [`std/io.she:117`](https://github.com/jeromew21/she/blob/main/std/io.she#L117)_
+_Defined at [`std/io.she:129`](https://github.com/jeromew21/she/blob/main/std/io.she#L129)_
 
 ### `File::flush`
 
@@ -167,7 +167,7 @@ _Defined at [`std/io.she:117`](https://github.com/jeromew21/she/blob/main/std/io
 fn File::flush(f: File) ! Error
 ```
 
-_Defined at [`std/io.she:132`](https://github.com/jeromew21/she/blob/main/std/io.she#L132)_
+_Defined at [`std/io.she:144`](https://github.com/jeromew21/she/blob/main/std/io.she#L144)_
 
 ### `File::close`
 
@@ -175,7 +175,7 @@ _Defined at [`std/io.she:132`](https://github.com/jeromew21/she/blob/main/std/io
 fn File::close(f: File)
 ```
 
-_Defined at [`std/io.she:143`](https://github.com/jeromew21/she/blob/main/std/io.she#L143)_
+_Defined at [`std/io.she:155`](https://github.com/jeromew21/she/blob/main/std/io.she#L155)_
 
 ### `Io::stdin`
 
@@ -183,7 +183,7 @@ _Defined at [`std/io.she:143`](https://github.com/jeromew21/she/blob/main/std/io
 fn Io::stdin() File
 ```
 
-_Defined at [`std/io.she:155`](https://github.com/jeromew21/she/blob/main/std/io.she#L155)_
+_Defined at [`std/io.she:167`](https://github.com/jeromew21/she/blob/main/std/io.she#L167)_
 
 ### `Io::stdout`
 
@@ -191,7 +191,7 @@ _Defined at [`std/io.she:155`](https://github.com/jeromew21/she/blob/main/std/io
 fn Io::stdout() File
 ```
 
-_Defined at [`std/io.she:162`](https://github.com/jeromew21/she/blob/main/std/io.she#L162)_
+_Defined at [`std/io.she:174`](https://github.com/jeromew21/she/blob/main/std/io.she#L174)_
 
 ### `Io::stderr`
 
@@ -199,7 +199,7 @@ _Defined at [`std/io.she:162`](https://github.com/jeromew21/she/blob/main/std/io
 fn Io::stderr() File
 ```
 
-_Defined at [`std/io.she:169`](https://github.com/jeromew21/she/blob/main/std/io.she#L169)_
+_Defined at [`std/io.she:181`](https://github.com/jeromew21/she/blob/main/std/io.she#L181)_
 
 ### `MemoryReader::new`
 
@@ -209,7 +209,7 @@ Creates a new `MemoryReader` positioned at the start of `data`.
 fn MemoryReader::new(data: String) MemoryReader
 ```
 
-_Defined at [`std/io.she:181`](https://github.com/jeromew21/she/blob/main/std/io.she#L181)_
+_Defined at [`std/io.she:193`](https://github.com/jeromew21/she/blob/main/std/io.she#L193)_
 
 ### `MemoryReader::read`
 
@@ -219,7 +219,7 @@ Reads up to `max_bytes` from the in-memory buffer.
 fn MemoryReader::read(r: MemoryReader, max_bytes: Int) String ! Error
 ```
 
-_Defined at [`std/io.she:187`](https://github.com/jeromew21/she/blob/main/std/io.she#L187)_
+_Defined at [`std/io.she:199`](https://github.com/jeromew21/she/blob/main/std/io.she#L199)_
 
 ### `MemoryWriter::new`
 
@@ -229,7 +229,7 @@ Creates a new empty `MemoryWriter`.
 fn MemoryWriter::new() MemoryWriter
 ```
 
-_Defined at [`std/io.she:206`](https://github.com/jeromew21/she/blob/main/std/io.she#L206)_
+_Defined at [`std/io.she:218`](https://github.com/jeromew21/she/blob/main/std/io.she#L218)_
 
 ### `MemoryWriter::write`
 
@@ -239,7 +239,7 @@ Appends `data` to the in-memory buffer and returns `data.length()`.
 fn MemoryWriter::write(w: MemoryWriter, data: String) Int ! Error
 ```
 
-_Defined at [`std/io.she:212`](https://github.com/jeromew21/she/blob/main/std/io.she#L212)_
+_Defined at [`std/io.she:224`](https://github.com/jeromew21/she/blob/main/std/io.she#L224)_
 
 ### `MemoryWriter::to_string`
 
@@ -249,7 +249,7 @@ Returns all bytes written so far as a `String`.
 fn MemoryWriter::to_string(w: MemoryWriter) String
 ```
 
-_Defined at [`std/io.she:218`](https://github.com/jeromew21/she/blob/main/std/io.she#L218)_
+_Defined at [`std/io.she:230`](https://github.com/jeromew21/she/blob/main/std/io.she#L230)_
 
 ### `BufferedReader::new`
 
@@ -259,7 +259,7 @@ Creates a `BufferedReader` with a 4 KiB read buffer.
 fn BufferedReader::new(r: Reader) BufferedReader
 ```
 
-_Defined at [`std/io.she:232`](https://github.com/jeromew21/she/blob/main/std/io.she#L232)_
+_Defined at [`std/io.she:244`](https://github.com/jeromew21/she/blob/main/std/io.she#L244)_
 
 ### `BufferedReader::with_capacity`
 
@@ -269,7 +269,7 @@ Creates a `BufferedReader` with a custom chunk size in bytes.
 fn BufferedReader::with_capacity(r: Reader, cap: Int) BufferedReader
 ```
 
-_Defined at [`std/io.she:238`](https://github.com/jeromew21/she/blob/main/std/io.she#L238)_
+_Defined at [`std/io.she:250`](https://github.com/jeromew21/she/blob/main/std/io.she#L250)_
 
 ### `BufferedReader::read_line`
 
@@ -279,7 +279,7 @@ Reads the next line (stripping trailing `\n` or `\r\n`). Returns `null` at EOF.
 fn BufferedReader::read_line(br: BufferedReader) ?String ! Error
 ```
 
-_Defined at [`std/io.she:246`](https://github.com/jeromew21/she/blob/main/std/io.she#L246)_
+_Defined at [`std/io.she:258`](https://github.com/jeromew21/she/blob/main/std/io.she#L258)_
 
 ### `BufferedReader::read_all`
 
@@ -289,7 +289,7 @@ Reads all remaining data from the `BufferedReader` until EOF.
 fn BufferedReader::read_all(br: BufferedReader) String ! Error
 ```
 
-_Defined at [`std/io.she:290`](https://github.com/jeromew21/she/blob/main/std/io.she#L290)_
+_Defined at [`std/io.she:302`](https://github.com/jeromew21/she/blob/main/std/io.she#L302)_
 
 ### `BufferedWriter::new`
 
@@ -299,7 +299,7 @@ Creates a `BufferedWriter` with a 4 KiB flush threshold.
 fn BufferedWriter::new(w: Writer) BufferedWriter
 ```
 
-_Defined at [`std/io.she:315`](https://github.com/jeromew21/she/blob/main/std/io.she#L315)_
+_Defined at [`std/io.she:327`](https://github.com/jeromew21/she/blob/main/std/io.she#L327)_
 
 ### `BufferedWriter::with_capacity`
 
@@ -309,7 +309,7 @@ Creates a `BufferedWriter` with a custom flush threshold in bytes.
 fn BufferedWriter::with_capacity(w: Writer, cap: Int) BufferedWriter
 ```
 
-_Defined at [`std/io.she:321`](https://github.com/jeromew21/she/blob/main/std/io.she#L321)_
+_Defined at [`std/io.she:333`](https://github.com/jeromew21/she/blob/main/std/io.she#L333)_
 
 ### `BufferedWriter::write`
 
@@ -319,7 +319,7 @@ Buffers `data` and flushes to the underlying `Writer` once the buffer threshold 
 fn BufferedWriter::write(bw: BufferedWriter, data: String) Int ! Error
 ```
 
-_Defined at [`std/io.she:329`](https://github.com/jeromew21/she/blob/main/std/io.she#L329)_
+_Defined at [`std/io.she:341`](https://github.com/jeromew21/she/blob/main/std/io.she#L341)_
 
 ### `BufferedWriter::write_line`
 
@@ -329,7 +329,7 @@ Buffers `line` followed by `"\n"`.
 fn BufferedWriter::write_line(bw: BufferedWriter, line: String) Int ! Error
 ```
 
-_Defined at [`std/io.she:338`](https://github.com/jeromew21/she/blob/main/std/io.she#L338)_
+_Defined at [`std/io.she:350`](https://github.com/jeromew21/she/blob/main/std/io.she#L350)_
 
 ### `BufferedWriter::flush`
 
@@ -339,7 +339,7 @@ Flushes all buffered data to the underlying `Writer`.
 fn BufferedWriter::flush(bw: BufferedWriter) Int ! Error
 ```
 
-_Defined at [`std/io.she:343`](https://github.com/jeromew21/she/blob/main/std/io.she#L343)_
+_Defined at [`std/io.she:355`](https://github.com/jeromew21/she/blob/main/std/io.she#L355)_
 
 ### `BufferedWriter::close`
 
@@ -349,7 +349,7 @@ Flushes any remaining buffered data and closes `BufferedWriter` (does not close 
 fn BufferedWriter::close(bw: BufferedWriter) ! Error
 ```
 
-_Defined at [`std/io.she:352`](https://github.com/jeromew21/she/blob/main/std/io.she#L352)_
+_Defined at [`std/io.she:364`](https://github.com/jeromew21/she/blob/main/std/io.she#L364)_
 
 ### `Io::copy`
 
@@ -359,7 +359,7 @@ Copies all data from `src` to `dst` in 8 KiB chunks, returning total bytes copie
 fn Io::copy(dst: Writer, src: Reader) Int ! Error
 ```
 
-_Defined at [`std/io.she:357`](https://github.com/jeromew21/she/blob/main/std/io.she#L357)_
+_Defined at [`std/io.she:369`](https://github.com/jeromew21/she/blob/main/std/io.she#L369)_
 
 ### `Io::read_all`
 
@@ -369,4 +369,4 @@ Reads all bytes from `src` into a `String` until EOF.
 fn Io::read_all(src: Reader) String ! Error
 ```
 
-_Defined at [`std/io.she:369`](https://github.com/jeromew21/she/blob/main/std/io.she#L369)_
+_Defined at [`std/io.she:391`](https://github.com/jeromew21/she/blob/main/std/io.she#L391)_

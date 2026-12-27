@@ -33,7 +33,7 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/gc.she`](gc.md) | 2 | std/gc.she - Garbage collector control and diagnostics |
 | [`std/hash.she`](hash.md) | 2 | std/hash.she - Structural hashing utilities |
 | [`std/heap.she`](heap.md) | 11 | std/heap.she - Generic binary min-heap / priority queue (`Heap[T: Ordered]`) |
-| [`std/http.she`](http.md) | 42 | std/http.she - Fiber-aware HTTP/1.1 & HTTPS/TLS Keep-Alive client and server |
+| [`std/http.she`](http.md) | 43 | std/http.she - Fiber-aware HTTP/1.1 & HTTPS/TLS Keep-Alive client and server |
 | [`std/io.she`](io.md) | 34 | std/io.she - Streaming I/O interfaces (`Reader`, `Writer`), files, buffered readers/writers, and standard streams |
 | [`std/json.she`](json.md) | 19 | std/json.she - JSON parser & serializer using `Map[String, Json]` (supports UFCS via `Json::*`) |
 | [`std/list.she`](list.md) | 33 | std/list.she - Generic and numeric list utilities (supports UFCS via `List::*`) |

@@ -1355,9 +1355,11 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
         match ov {
             List(xs) => {
                 if idx >= 0 and idx < xs.length() { return xs[idx]; }
+                ct_error_node(nid, "compile-time list index " + String::from_int(idx) + " out of bounds (length " + String::from_int(xs.length()) + ")");
             },
             Str(s) => {
                 if idx >= 0 and idx < String::length(s) { return CtVal::Str(s[idx]); }
+                ct_error_node(nid, "compile-time string index " + String::from_int(idx) + " out of bounds (length " + String::from_int(String::length(s)) + ")");
             },
             _ => {},
         }

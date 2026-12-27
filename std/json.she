@@ -97,7 +97,10 @@ private fn jp_parse_str(p: JsonParser) String {
         }
         if b == 92 {
             p.pos += 1;
-            if p.pos >= p.len { return String::join(parts, ""); }
+            if p.pos >= p.len {
+                jp_set_err(p, "unterminated string escape");
+                return String::join(parts, "");
+            }
             esc := p.src[p.pos];
             if esc == "n" { parts.append(String::from_char_code(10)); }
             else if esc == "t" { parts.append(String::from_char_code(9)); }
@@ -320,7 +323,11 @@ private fn jp_parse_val(p: JsonParser) Json {
     if is_float {
         return Json::Float(Double::parse(p.src.slice(start, p.pos)) catch 0.0);
     }
-    return Json::Int(Int::parse(p.src.slice(start, int_end)) catch 0);
+    n := Int::parse(p.src.slice(start, int_end)) catch {
+        jp_set_err(p, "integer overflow");
+        return Json::Null;
+    };
+    return Json::Int(n);
 }
 
 /// Strictly parses a JSON string into `Json ! Error`, returning an error

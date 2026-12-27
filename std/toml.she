@@ -204,12 +204,18 @@ private fn toml_parse_value_d(raw: String, depth: Int) TomlValue ! Error {
     if s == "false" { return TomlValue::TBool(false); }
 
     // Multi-line strings """...""" and '''...'''
-    if s.starts_with("\"\"\"") and s.ends_with("\"\"\"") and s.length() >= 6 {
+    if s.starts_with("\"\"\"") {
+        if !s.ends_with("\"\"\"") or s.length() < 6 {
+            return Error::new("unterminated multiline basic string");
+        }
         inner := s.slice(3, s.length() - 3);
         if inner.starts_with("\n") { inner = inner.slice(1, inner.length()); }
         return TomlValue::TStr(toml_unescape_basic(inner));
     }
-    if s.starts_with("'''") and s.ends_with("'''") and s.length() >= 6 {
+    if s.starts_with("'''") {
+        if !s.ends_with("'''") or s.length() < 6 {
+            return Error::new("unterminated multiline literal string");
+        }
         inner := s.slice(3, s.length() - 3);
         if inner.starts_with("\n") { inner = inner.slice(1, inner.length()); }
         return TomlValue::TStr(inner);
@@ -342,8 +348,16 @@ private fn toml_split_statements(src: String) [String] {
         ln := raw_ln;
         if ln.ends_with("\r") { ln = ln.slice(0, ln.length() - 1); }
         if in_ml_dq {
-            acc = acc + "\n" + ln;
-            if ln.contains("\"\"\"") { in_ml_dq = false; }
+            cpos := ln.index_of("\"\"\"");
+            if cpos >= 0 {
+                in_ml_dq = false;
+                head_p := ln.slice(0, cpos + 3);
+                tail_p := toml_strip_comment(ln.slice(cpos + 3, ln.length()));
+                depth += toml_bracket_delta(tail_p);
+                acc = acc + "\n" + head_p + tail_p;
+            } else {
+                acc = acc + "\n" + ln;
+            }
             if !in_ml_dq and depth <= 0 {
                 out.append(acc);
                 acc = "";
@@ -351,8 +365,16 @@ private fn toml_split_statements(src: String) [String] {
             continue;
         }
         if in_ml_sq {
-            acc = acc + "\n" + ln;
-            if ln.contains("'''") { in_ml_sq = false; }
+            cpos := ln.index_of("'''");
+            if cpos >= 0 {
+                in_ml_sq = false;
+                head_p := ln.slice(0, cpos + 3);
+                tail_p := toml_strip_comment(ln.slice(cpos + 3, ln.length()));
+                depth += toml_bracket_delta(tail_p);
+                acc = acc + "\n" + head_p + tail_p;
+            } else {
+                acc = acc + "\n" + ln;
+            }
             if !in_ml_sq and depth <= 0 {
                 out.append(acc);
                 acc = "";
@@ -436,8 +458,25 @@ fn Toml::parse(src: String) TomlValue ! Error {
             continue;
         }
 
-        // key = value
-        eq := clean.index_of("=");
+        // key = value (find '=' outside quotes)
+        eq := -1;
+        in_q_dq := false;
+        in_q_sq := false;
+        qi := 0;
+        while qi < clean.length() {
+            qc := clean.byte_at(qi);
+            if in_q_dq {
+                if qc == 92 and qi + 1 < clean.length() { qi += 2; continue; }
+                if qc == 34 { in_q_dq = false; }
+            } else if in_q_sq {
+                if qc == 39 { in_q_sq = false; }
+            } else {
+                if qc == 34 { in_q_dq = true; }
+                else if qc == 39 { in_q_sq = true; }
+                else if qc == 61 { eq = qi; break; }
+            }
+            qi += 1;
+        }
         if eq < 0 {
             return Error::new("invalid TOML line (expected '='): " + clean);
         }

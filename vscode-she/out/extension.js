@@ -64,10 +64,13 @@ function sendNotification(method, params) {
 }
 
 function handleMessage(msg) {
+    if (msg.error && outputChannel) {
+        outputChannel.appendLine(`LSP error response (${msg.error.code}): ${msg.error.message}`);
+    }
     if (msg.id !== undefined && pending.has(msg.id)) {
         const resolve = pending.get(msg.id);
         pending.delete(msg.id);
-        resolve(msg.result);
+        resolve(msg.error ? null : msg.result);
         return;
     }
     if (msg.method === "textDocument/publishDiagnostics" && msg.params && diagCollection) {
@@ -133,10 +136,22 @@ async function startClient(context) {
         : (path.isAbsolute(lspBin) ? path.dirname(path.dirname(lspBin)) : undefined);
 
     outputChannel.appendLine(`Starting she-lsp: ${lspBin} (cwd: ${cwd || "default"})`);
-    clientProc = cp.spawn(lspBin, [], { cwd, stdio: ["pipe", "pipe", "pipe"], env });
-    clientProc.stdout.on("data", onData);
-    clientProc.stderr.on("data", (d) => outputChannel.appendLine(d.toString("utf8").trim()));
-    clientProc.on("error", (err) => outputChannel.appendLine(`LSP error: ${err.message}`));
+    const proc = cp.spawn(lspBin, [], { cwd, stdio: ["pipe", "pipe", "pipe"], env });
+    clientProc = proc;
+    proc.stdout.on("data", onData);
+    proc.stderr.on("data", (d) => outputChannel.appendLine(d.toString("utf8").trim()));
+    proc.on("error", (err) => outputChannel.appendLine(`LSP error: ${err.message}`));
+    proc.on("exit", (code, signal) => {
+        outputChannel.appendLine(`she-lsp exited (code=${code}, signal=${signal})`);
+        if (clientProc === proc) {
+            clientProc = null;
+            for (const [, resolve] of pending) {
+                resolve(null);
+            }
+            pending.clear();
+            recvBuf = Buffer.alloc(0);
+        }
+    });
 
     await sendRequest("initialize", {
         processId: process.pid,

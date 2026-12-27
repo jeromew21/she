@@ -777,18 +777,23 @@ fn parse_postfix() Int {
                         dot_pos = fi;
                     }
                 }
-                p1 := "";
-                p2 := "";
-                for fi in 0..dot_pos { p1 = p1 + mem.lexeme[fi]; }
-                for fi in (dot_pos + 1)..String::length(mem.lexeme) { p2 = p2 + mem.lexeme[fi]; }
-                n1 := p_node(NK_MEMBER, mem);
-                ast_nodes[n1].a = expr;
-                ast_nodes[n1].text_val = p1;
-                ast_nodes[n1].flag = is_opt_chain;
-                n2 := p_node(NK_MEMBER, mem);
-                ast_nodes[n2].a = n1;
-                ast_nodes[n2].text_val = p2;
-                expr = n2;
+                if dot_pos < 0 {
+                    p_error("Invalid member name `" + mem.lexeme + "` after '.'.");
+                    cont = false;
+                } else {
+                    p1 := "";
+                    p2 := "";
+                    for fi in 0..dot_pos { p1 = p1 + mem.lexeme[fi]; }
+                    for fi in (dot_pos + 1)..String::length(mem.lexeme) { p2 = p2 + mem.lexeme[fi]; }
+                    n1 := p_node(NK_MEMBER, mem);
+                    ast_nodes[n1].a = expr;
+                    ast_nodes[n1].text_val = p1;
+                    ast_nodes[n1].flag = is_opt_chain;
+                    n2 := p_node(NK_MEMBER, mem);
+                    ast_nodes[n2].a = n1;
+                    ast_nodes[n2].text_val = p2;
+                    expr = n2;
+                }
             } else {
                 if is_opt_chain {
                     p_error("Expected member name after '?.'.");

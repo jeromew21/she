@@ -1,0 +1,12 @@
+Box :: struct {
+    x: Int,
+}
+
+fn mutate_any[T](v: T) {
+    v.x = 10;
+}
+
+fn main() {
+    b: Box const = { .x = 1 };
+    mutate_any(b);
+}

@@ -12,6 +12,7 @@ WsConn :: struct {
     is_client: Bool,
     closed: Bool,
     is_tls: Bool,
+    read_buf: String,
 }
 
 /// WebSocket server listener.
@@ -155,20 +156,30 @@ private fn ws_accept_key(client_key: String) String {
     return ws_base64(ws_sha1_bytes(client_key.trim() + guid));
 }
 
-private fn ws_read_exact(fd: Int, is_tls: Bool, count: Int) String {
-    buf := "";
-    while buf.length() < count {
-        chunk := http_io_read(fd, is_tls, count - buf.length());
+private fn ws_read_exact(ws: WsConn, count: Int) String {
+    if count <= 0 { return ""; }
+    sb := StringBuilder::new();
+    if ws.read_buf != "" {
+        if ws.read_buf.length() >= count {
+            out := ws.read_buf.slice(0, count);
+            ws.read_buf = ws.read_buf.slice(count, ws.read_buf.length());
+            return out;
+        }
+        sb.push(ws.read_buf);
+        ws.read_buf = "";
+    }
+    while sb.len() < count {
+        chunk := http_io_read(ws.fd, ws.is_tls, count - sb.len());
         if chunk == "" {
             return "";
         }
-        buf += chunk;
+        sb.push(chunk);
     }
-    return buf;
+    return sb.to_string();
 }
 
-private fn ws_gen_key() String {
-    raw := Crypto::random_bytes(16) catch [77, 117, 115, 116, 82, 97, 110, 100, 111, 109, 87, 83, 75, 101, 121, 33];
+private fn ws_gen_key() String ! Error {
+    raw := try Crypto::random_bytes(16);
     return ws_base64(raw);
 }
 
@@ -195,7 +206,7 @@ private fn ws_send_frame(ws: WsConn, opcode: Int, payload: String) Bool {
 
     body := payload;
     if ws.is_client {
-        mkey := Crypto::random_bytes(4) catch [19, 55, 171, 205];
+        mkey := Crypto::random_bytes(4) catch { return false; };
         hdr = hdr + String::from_char_code(mkey[0]) + String::from_char_code(mkey[1]) + String::from_char_code(mkey[2]) + String::from_char_code(mkey[3]);
         mparts: [String] = [];
         for i in 0..plen {
@@ -229,7 +240,7 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
     frag_len := 0;
     in_frag := false;
     while !ws.closed and ws.fd >= 0 {
-        h2 := ws_read_exact(ws.fd, ws.is_tls, 2);
+        h2 := ws_read_exact(ws, 2);
         if h2 == "" {
             ws.closed = true;
             http_io_close(ws.fd, ws.is_tls);
@@ -243,6 +254,10 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
         masked := (b1 & 128) != 0;
         plen := b1 & 127;
 
+        if (opcode >= 3 and opcode <= 7) or opcode >= 11 {
+            ws.close();
+            return Error::new("reserved WebSocket opcode");
+        }
         if !ws.is_client and !masked {
             ws.close();
             return Error::new("WebSocket client frame must be masked");
@@ -253,11 +268,11 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
         }
 
         if plen == 126 {
-            ext := ws_read_exact(ws.fd, ws.is_tls, 2);
+            ext := ws_read_exact(ws, 2);
             if ext == "" { ws.close(); return Error::new("truncated WebSocket frame length"); }
             plen = ((ext.byte_at(0) & 255) << 8) | (ext.byte_at(1) & 255);
         } else if plen == 127 {
-            ext := ws_read_exact(ws.fd, ws.is_tls, 8);
+            ext := ws_read_exact(ws, 8);
             if ext == "" { ws.close(); return Error::new("truncated WebSocket frame length"); }
             plen = 0;
             for i in 0..8 {
@@ -271,7 +286,7 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
 
         mkey := [0, 0, 0, 0];
         if masked {
-            mk := ws_read_exact(ws.fd, ws.is_tls, 4);
+            mk := ws_read_exact(ws, 4);
             if mk == "" { ws.close(); return Error::new("truncated WebSocket mask key"); }
             for i in 0..4 {
                 mkey[i] = mk.byte_at(i) & 255;
@@ -280,7 +295,7 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
 
         payload := "";
         if plen > 0 {
-            payload = ws_read_exact(ws.fd, ws.is_tls, plen);
+            payload = ws_read_exact(ws, plen);
             if payload == "" { ws.close(); return Error::new("truncated WebSocket payload"); }
             if masked {
                 uparts: [String] = [];
@@ -366,7 +381,10 @@ fn Ws::connect(url: String) WsConn ! Error {
     }
 
     crlf := http_crlf();
-    key := ws_gen_key();
+    key := ws_gen_key() catch err {
+        http_io_close(fd, parsed.is_tls);
+        return err;
+    };
     req := "GET " + parsed.path + " HTTP/1.1" + crlf +
            "Host: " + parsed.host + ":" + String::from_int(parsed.port) + crlf +
            "Upgrade: websocket" + crlf +
@@ -377,7 +395,8 @@ fn Ws::connect(url: String) WsConn ! Error {
         http_io_close(fd, parsed.is_tls);
         return Error::new("failed to write WebSocket handshake");
     }
-    raw := http_read_message_io(fd, parsed.is_tls, false);
+    carry := [""];
+    raw := http_read_message_buf(fd, parsed.is_tls, false, true, carry);
     resp := http_parse_response(raw);
     expected_acc := ws_accept_key(key);
     got_acc := (resp.headers.get("sec-websocket-accept") ?? "").trim();
@@ -385,7 +404,7 @@ fn Ws::connect(url: String) WsConn ! Error {
         http_io_close(fd, parsed.is_tls);
         return Error::new("WebSocket handshake rejected");
     }
-    conn: WsConn = { .fd = fd, .is_client = true, .closed = false, .is_tls = parsed.is_tls };
+    conn: WsConn = { .fd = fd, .is_client = true, .closed = false, .is_tls = parsed.is_tls, .read_buf = carry[0] };
     return conn;
 }
 
@@ -423,7 +442,8 @@ fn WsServer::serve_n(srv: WsServer, count: Int, handler: fn(WsConn)) {
         cfd := __builtin_net_accept(srv.fd);
         if cfd < 0 { break; }
         h := __builtin_fiber_spawn(fn() {
-            raw := http_read_message(cfd, false);
+            carry := [""];
+            raw := http_read_message_buf(cfd, false, false, true, carry);
             if raw == "" {
                 __builtin_net_close(cfd);
                 return;
@@ -447,7 +467,7 @@ fn WsServer::serve_n(srv: WsServer, count: Int, handler: fn(WsConn)) {
                 __builtin_net_close(cfd);
                 return;
             }
-            conn: WsConn = { .fd = cfd, .is_client = false, .closed = false, .is_tls = false };
+            conn: WsConn = { .fd = cfd, .is_client = false, .closed = false, .is_tls = false, .read_buf = carry[0] };
             handler(conn);
             conn.close();
         });
@@ -464,7 +484,8 @@ fn WsServer::serve(srv: WsServer, handler: fn(WsConn)) {
         cfd := __builtin_net_accept(srv.fd);
         if cfd < 0 { break; }
         __builtin_fiber_spawn(fn() {
-            raw := http_read_message(cfd, false);
+            carry := [""];
+            raw := http_read_message_buf(cfd, false, false, true, carry);
             if raw == "" {
                 __builtin_net_close(cfd);
                 return;
@@ -488,7 +509,7 @@ fn WsServer::serve(srv: WsServer, handler: fn(WsConn)) {
                 __builtin_net_close(cfd);
                 return;
             }
-            conn: WsConn = { .fd = cfd, .is_client = false, .closed = false, .is_tls = false };
+            conn: WsConn = { .fd = cfd, .is_client = false, .closed = false, .is_tls = false, .read_buf = carry[0] };
             handler(conn);
             conn.close();
         });

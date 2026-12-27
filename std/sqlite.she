@@ -183,15 +183,20 @@ fn SqliteDb::changes(db: SqliteDb) Int {
 @[unsafe]
 fn SqliteDb::close(db: SqliteDb) {
     if !db.closed and !db.handle.is_null() {
-        db.closed = true;
-        c_sqlite3_close(db.handle);
-        db.handle = Ptr::nil[u8]();
+        rc := c_sqlite3_close(db.handle);
+        if rc == 0 as i32 {
+            db.closed = true;
+            db.handle = Ptr::nil[u8]();
+        }
     }
 }
 
 /// Binds a 64-bit integer to 1-based parameter `idx`.
 @[unsafe]
 fn SqliteStmt::bind_int(st: SqliteStmt, idx: Int, val: Int) ! Error {
+    if st.finalized or st.handle.is_null() {
+        return Error::new("sqlite3 statement is finalized");
+    }
     rc := c_sqlite3_bind_int64(st.handle, idx as i32, val);
     if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
 }
@@ -199,6 +204,9 @@ fn SqliteStmt::bind_int(st: SqliteStmt, idx: Int, val: Int) ! Error {
 /// Binds a `Double` to 1-based parameter `idx`.
 @[unsafe]
 fn SqliteStmt::bind_double(st: SqliteStmt, idx: Int, val: Double) ! Error {
+    if st.finalized or st.handle.is_null() {
+        return Error::new("sqlite3 statement is finalized");
+    }
     rc := c_sqlite3_bind_double(st.handle, idx as i32, val);
     if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
 }
@@ -206,6 +214,12 @@ fn SqliteStmt::bind_double(st: SqliteStmt, idx: Int, val: Double) ! Error {
 /// Binds a UTF-8 `String` to 1-based parameter `idx` (`SQLITE_TRANSIENT` copy).
 @[unsafe]
 fn SqliteStmt::bind_text(st: SqliteStmt, idx: Int, val: String) ! Error {
+    if st.finalized or st.handle.is_null() {
+        return Error::new("sqlite3 statement is finalized");
+    }
+    if val.length() > 2147483647 {
+        return Error::new("sqlite3 text value exceeds 2 GiB limit");
+    }
     // SQLITE_TRANSIENT = (sqlite3_destructor_type)-1
     rc := c_sqlite3_bind_text(st.handle, idx as i32, Ptr::from_cstr(val), val.length() as i32, -1);
     if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
@@ -214,6 +228,9 @@ fn SqliteStmt::bind_text(st: SqliteStmt, idx: Int, val: String) ! Error {
 /// Binds SQL `NULL` to 1-based parameter `idx`.
 @[unsafe]
 fn SqliteStmt::bind_null(st: SqliteStmt, idx: Int) ! Error {
+    if st.finalized or st.handle.is_null() {
+        return Error::new("sqlite3 statement is finalized");
+    }
     rc := c_sqlite3_bind_null(st.handle, idx as i32);
     if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
 }
@@ -221,6 +238,9 @@ fn SqliteStmt::bind_null(st: SqliteStmt, idx: Int) ! Error {
 /// Advances the prepared statement. Returns `true` if a row is available (`SQLITE_ROW`), `false` when done (`SQLITE_DONE`).
 @[unsafe]
 fn SqliteStmt::step(st: SqliteStmt) Bool ! Error {
+    if st.finalized or st.handle.is_null() {
+        return Error::new("sqlite3 statement is finalized");
+    }
     rc := c_sqlite3_step(st.handle) as Int;
     if rc == 100 { return true; }  // SQLITE_ROW
     if rc == 101 { return false; } // SQLITE_DONE
@@ -238,36 +258,42 @@ fn SqliteStmt::reset(st: SqliteStmt) {
 /// Returns the number of columns in the result set.
 @[unsafe]
 fn SqliteStmt::col_count(st: SqliteStmt) Int {
+    if st.finalized or st.handle.is_null() { return 0; }
     return c_sqlite3_column_count(st.handle) as Int;
 }
 
 /// Returns the name of 0-based column `col`.
 @[unsafe]
 fn SqliteStmt::col_name(st: SqliteStmt, col: Int) String {
+    if st.finalized or st.handle.is_null() { return ""; }
     return cstr_to_she(c_sqlite3_column_name(st.handle, col as i32));
 }
 
 /// Returns `true` if 0-based column `col` is SQL `NULL`.
 @[unsafe]
 fn SqliteStmt::col_is_null(st: SqliteStmt, col: Int) Bool {
+    if st.finalized or st.handle.is_null() { return true; }
     return (c_sqlite3_column_type(st.handle, col as i32) as Int) == 5; // SQLITE_NULL
 }
 
 /// Returns the 64-bit integer value of 0-based column `col`.
 @[unsafe]
 fn SqliteStmt::col_int(st: SqliteStmt, col: Int) Int {
+    if st.finalized or st.handle.is_null() { return 0; }
     return c_sqlite3_column_int64(st.handle, col as i32);
 }
 
 /// Returns the `Double` value of 0-based column `col`.
 @[unsafe]
 fn SqliteStmt::col_double(st: SqliteStmt, col: Int) Double {
+    if st.finalized or st.handle.is_null() { return 0.0; }
     return c_sqlite3_column_double(st.handle, col as i32);
 }
 
 /// Returns the text value of 0-based column `col` (or `""` if `NULL`).
 @[unsafe]
 fn SqliteStmt::col_text(st: SqliteStmt, col: Int) String {
+    if st.finalized or st.handle.is_null() { return ""; }
     p := c_sqlite3_column_text(st.handle, col as i32);
     if p.is_null() { return ""; }
     n := c_sqlite3_column_bytes(st.handle, col as i32) as Int;

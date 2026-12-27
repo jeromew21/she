@@ -125,7 +125,7 @@ _Defined at [`std/sqlite.she:184`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::bind_int(st: SqliteStmt, idx: Int, val: Int) ! Error
 ```
 
-_Defined at [`std/sqlite.she:194`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L194)_
+_Defined at [`std/sqlite.she:196`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L196)_
 
 ### `SqliteStmt::bind_double`
 
@@ -133,7 +133,7 @@ _Defined at [`std/sqlite.she:194`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::bind_double(st: SqliteStmt, idx: Int, val: Double) ! Error
 ```
 
-_Defined at [`std/sqlite.she:201`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L201)_
+_Defined at [`std/sqlite.she:206`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L206)_
 
 ### `SqliteStmt::bind_text`
 
@@ -141,7 +141,7 @@ _Defined at [`std/sqlite.she:201`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::bind_text(st: SqliteStmt, idx: Int, val: String) ! Error
 ```
 
-_Defined at [`std/sqlite.she:208`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L208)_
+_Defined at [`std/sqlite.she:216`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L216)_
 
 ### `SqliteStmt::bind_null`
 
@@ -149,7 +149,7 @@ _Defined at [`std/sqlite.she:208`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::bind_null(st: SqliteStmt, idx: Int) ! Error
 ```
 
-_Defined at [`std/sqlite.she:216`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L216)_
+_Defined at [`std/sqlite.she:230`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L230)_
 
 ### `SqliteStmt::step`
 
@@ -157,7 +157,7 @@ _Defined at [`std/sqlite.she:216`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::step(st: SqliteStmt) Bool ! Error
 ```
 
-_Defined at [`std/sqlite.she:223`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L223)_
+_Defined at [`std/sqlite.she:240`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L240)_
 
 ### `SqliteStmt::reset`
 
@@ -165,7 +165,7 @@ _Defined at [`std/sqlite.she:223`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::reset(st: SqliteStmt)
 ```
 
-_Defined at [`std/sqlite.she:232`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L232)_
+_Defined at [`std/sqlite.she:252`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L252)_
 
 ### `SqliteStmt::col_count`
 
@@ -173,7 +173,7 @@ _Defined at [`std/sqlite.she:232`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::col_count(st: SqliteStmt) Int
 ```
 
-_Defined at [`std/sqlite.she:240`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L240)_
+_Defined at [`std/sqlite.she:260`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L260)_
 
 ### `SqliteStmt::col_name`
 
@@ -181,7 +181,7 @@ _Defined at [`std/sqlite.she:240`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::col_name(st: SqliteStmt, col: Int) String
 ```
 
-_Defined at [`std/sqlite.she:246`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L246)_
+_Defined at [`std/sqlite.she:267`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L267)_
 
 ### `SqliteStmt::col_is_null`
 
@@ -189,7 +189,7 @@ _Defined at [`std/sqlite.she:246`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::col_is_null(st: SqliteStmt, col: Int) Bool
 ```
 
-_Defined at [`std/sqlite.she:252`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L252)_
+_Defined at [`std/sqlite.she:274`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L274)_
 
 ### `SqliteStmt::col_int`
 
@@ -197,7 +197,7 @@ _Defined at [`std/sqlite.she:252`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::col_int(st: SqliteStmt, col: Int) Int
 ```
 
-_Defined at [`std/sqlite.she:258`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L258)_
+_Defined at [`std/sqlite.she:281`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L281)_
 
 ### `SqliteStmt::col_double`
 
@@ -205,7 +205,7 @@ _Defined at [`std/sqlite.she:258`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::col_double(st: SqliteStmt, col: Int) Double
 ```
 
-_Defined at [`std/sqlite.she:264`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L264)_
+_Defined at [`std/sqlite.she:288`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L288)_
 
 ### `SqliteStmt::col_text`
 
@@ -213,7 +213,7 @@ _Defined at [`std/sqlite.she:264`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::col_text(st: SqliteStmt, col: Int) String
 ```
 
-_Defined at [`std/sqlite.she:270`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L270)_
+_Defined at [`std/sqlite.she:295`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L295)_
 
 ### `SqliteStmt::finalize`
 
@@ -221,4 +221,4 @@ _Defined at [`std/sqlite.she:270`](https://github.com/jeromew21/she/blob/main/st
 fn SqliteStmt::finalize(st: SqliteStmt)
 ```
 
-_Defined at [`std/sqlite.she:279`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L279)_
+_Defined at [`std/sqlite.she:305`](https://github.com/jeromew21/she/blob/main/std/sqlite.she#L305)_

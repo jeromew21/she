@@ -50,11 +50,21 @@ File :: struct {
     owned: Bool,
 }
 
+private fn io_path_has_nul(path: String) Bool {
+    n := path.length();
+    i := 0;
+    while i < n {
+        if path.byte_at(i) == 0 { return true; }
+        i += 1;
+    }
+    return false;
+}
+
 /// Opens an existing file for binary/text reading.
 @[unsafe]
 fn File::open(path: String) File ! Error {
-    if path == "" {
-        return Error::new("cannot open empty path");
+    if path == "" or io_path_has_nul(path) {
+        return Error::new("cannot open empty or invalid path");
     }
     h := io_fopen(Ptr::from_cstr(path), Ptr::from_cstr("rb"));
     if h.is_null() {
@@ -67,8 +77,8 @@ fn File::open(path: String) File ! Error {
 /// Creates or truncates a file for writing.
 @[unsafe]
 fn File::create(path: String) File ! Error {
-    if path == "" {
-        return Error::new("cannot create empty path");
+    if path == "" or io_path_has_nul(path) {
+        return Error::new("cannot create empty or invalid path");
     }
     h := io_fopen(Ptr::from_cstr(path), Ptr::from_cstr("wb"));
     if h.is_null() {
@@ -81,8 +91,8 @@ fn File::create(path: String) File ! Error {
 /// Opens a file for appending (creating it if it does not exist).
 @[unsafe]
 fn File::append(path: String) File ! Error {
-    if path == "" {
-        return Error::new("cannot append to empty path");
+    if path == "" or io_path_has_nul(path) {
+        return Error::new("cannot append to empty or invalid path");
     }
     h := io_fopen(Ptr::from_cstr(path), Ptr::from_cstr("ab"));
     if h.is_null() {
@@ -99,11 +109,13 @@ fn File::read(f: File, max_bytes: Int) String ! Error {
         return Error::new("cannot read from closed file");
     }
     if max_bytes <= 0 { return ""; }
-    buf := Ptr::alloc[u8](max_bytes + 1);
+    req_bytes := max_bytes;
+    if req_bytes > 67108864 { req_bytes = 67108864; }
+    buf := Ptr::alloc[u8](req_bytes + 1);
     if buf.is_null() {
         return Error::new("out of memory allocating read buffer");
     }
-    got := io_fread(buf, 1, max_bytes, f.handle);
+    got := io_fread(buf, 1, req_bytes, f.handle);
     res := "";
     if got > 0 {
         res = String::from_ptr(buf, got);
@@ -359,8 +371,18 @@ fn Io::copy(dst: Writer, src: Reader) Int ! Error {
     while true {
         chunk := try src.read(8192);
         if chunk.length() == 0 { break; }
-        wrote := try dst.write(chunk);
-        total += wrote;
+        rem := chunk;
+        while rem.length() > 0 {
+            wrote := try dst.write(rem);
+            if wrote <= 0 {
+                return Error::new("short write during Io::copy");
+            }
+            total += wrote;
+            if wrote >= rem.length() {
+                break;
+            }
+            rem = rem.slice(wrote, rem.length());
+        }
     }
     return total;
 }

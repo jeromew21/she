@@ -84,7 +84,7 @@ trap 'rm -rf "$RES_DIR"' EXIT
     for correct in test/*.she.correct; do
         printf 'pos:%s\n' "$correct"
     done
-    for errf in test/err_*.she.error; do
+    for errf in test/*.she.error; do
         printf 'neg:%s\n' "$errf"
     done
 } | xargs -n 8 -P "$JOBS" bash "$0" --worker "$SHEC" "$RES_DIR"

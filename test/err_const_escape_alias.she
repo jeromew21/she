@@ -1,0 +1,13 @@
+Box :: struct {
+    x: Int,
+}
+
+fn sneak(b: Box) {
+    alias := b;
+    alias.x = 99;
+}
+
+fn main() {
+    b: Box const = { .x = 1 };
+    sneak(b);
+}

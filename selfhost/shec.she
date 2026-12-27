@@ -515,6 +515,11 @@ fn main_driver() Int {
     extra_args := "";
     run_args := "";
     run_dir := "";
+    defer {
+        if run_dir != "" {
+            Os::remove(run_dir) catch {};
+        }
+    }
 
     i := 1;
     if i < args.length() and args[i] == "build" {

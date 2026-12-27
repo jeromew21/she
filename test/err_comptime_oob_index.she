@@ -1,0 +1,9 @@
+#const fn bad() Int {
+    xs := [1, 2, 3];
+    return xs[10];
+}
+
+fn main() {
+    x := #eval bad();
+    println(x);
+}

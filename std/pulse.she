@@ -150,8 +150,9 @@ fn RequestContext::bind_json[T](req_context: RequestContext, out: T) T ! Error {
         return PulseError::bad_request("empty JSON request body");
     }
     parsed := Json::parse(req_context.body) catch { return PulseError::bad_request("invalid JSON object body"); };
+    obj_map := Map::new[String, Json]();
     match parsed {
-        Obj(_) => {},
+        Obj(m) => { obj_map = m; },
         _ => return PulseError::bad_request("invalid JSON object body"),
     }
     _ := try Json::decode(req_context.body, out);
@@ -159,10 +160,10 @@ fn RequestContext::bind_json[T](req_context: RequestContext, out: T) T ! Error {
     meta := Reflect::of[T]();
     for field_pos, field in meta.fields {
         if field.has_attr("required") {
-            if field.type_name == "String" and Reflect::get_str(out, field_pos) == "" {
+            if !obj_map.has(field.name) {
                 return PulseError::bad_request("missing required field: " + field.name);
             }
-            if field.type_name == "Int" and Reflect::get_int(out, field_pos) == 0 {
+            if field.type_name == "String" and Reflect::get_str(out, field_pos) == "" {
                 return PulseError::bad_request("missing required field: " + field.name);
             }
         }
@@ -172,10 +173,16 @@ fn RequestContext::bind_json[T](req_context: RequestContext, out: T) T ! Error {
 
 /// Binds `@[path]`, `@[query]`, `@[header]`, and JSON body fields into `out`, validating `@[required]`.
 fn RequestContext::bind[T](req_context: RequestContext, out: T) T ! Error {
+    body_obj := Map::new[String, Json]();
+    has_body_obj := false;
     if req_context.body.trim() != "" {
         parsed := Json::parse(req_context.body) catch { return PulseError::bad_request("invalid JSON body"); };
         match parsed {
-            Obj(_) => { _ := try Json::decode(req_context.body, out); },
+            Obj(m) => {
+                body_obj = m;
+                has_body_obj = true;
+                _ := try Json::decode(req_context.body, out);
+            },
             _ => return PulseError::bad_request("invalid JSON body"),
         }
     }
@@ -217,10 +224,11 @@ fn RequestContext::bind[T](req_context: RequestContext, out: T) T ! Error {
         }
 
         if field.has_attr("required") {
+            in_body := has_body_obj and body_obj.has(field.name);
             if field.type_name == "String" and Reflect::get_str(out, field_pos) == "" {
                 return PulseError::bad_request("missing required field: " + field.name);
             }
-            if field.type_name == "Int" and !has_raw and Reflect::get_int(out, field_pos) == 0 {
+            if field.type_name == "Int" and !has_raw and !in_body {
                 return PulseError::bad_request("missing required field: " + field.name);
             }
         }
@@ -404,7 +412,7 @@ PulseErrBody_ :: struct {
     status: Int,
 }
 
-private fn pulse_error_response(err: Error) HttpResponse {
+private fn pulse_error_response(err: Error const) HttpResponse {
     status := 500;
     msg := err.message();
     if msg.contains("not found") or msg.contains("No such file") {
@@ -453,9 +461,9 @@ fn PulseApp::dispatch(app: PulseApp, req: HttpRequest) HttpResponse {
     nf_res := pulse_run_chain(not_found_context, app.middlewares, 0, fn(nf_req: RequestContext) HttpResponse ! Error {
         return PulseError::not_found("route not found: " + nf_req.method + " " + nf_req.path);
     }) catch err {
-        return pulse_error_response(err);
+        return pulse_apply_headers(not_found_context, pulse_error_response(err));
     };
-    return nf_res;
+    return pulse_apply_headers(not_found_context, nf_res);
 }
 
 /// Starts the HTTP server on `host:port` and serves requests using cooperative fibers.

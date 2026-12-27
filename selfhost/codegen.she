@@ -1011,16 +1011,21 @@ fn ensure_dbg_str_fn(tid: Int) String {
         def_l := next_lbl("dbg_edef");
         sw := "  switch i64 %val, label %" + def_l + " [";
         arm_lbls: [String] = [];
+        arm_names: [String] = [];
+        seen_vals := Map::new[Int, Bool]();
         for vi, vv in en.variant_vals {
+            if seen_vals.has(vv) { continue; }
+            seen_vals.set(vv, true);
             al := next_lbl("dbg_earm");
             arm_lbls.append(al);
+            arm_names.append(en.variant_names[vi]);
             sw = sw + " i64 " + String::from_int(vv) + ", label %" + al;
         }
         sw = sw + " ]";
         emit(sw);
         for vi, al in arm_lbls {
             emit_label(al);
-            emit("  ret ptr " + intern_str_lit(en.name + "::" + en.variant_names[vi]));
+            emit("  ret ptr " + intern_str_lit(en.name + "::" + arm_names[vi]));
         }
         emit_label(def_l);
         iv := next_tmp();
@@ -4435,16 +4440,21 @@ fn ensure_json_write_fn(tid: Int, opt_in_only: Bool) String {
             def_lbl := next_lbl("je_def");
             sw := "  switch i64 %val, label %" + def_lbl + " [";
             arm_lbls: [String] = [];
+            arm_names: [String] = [];
+            seen_vals := Map::new[Int, Bool]();
             for vi, vv in ei.variant_vals {
+                if seen_vals.has(vv) { continue; }
+                seen_vals.set(vv, true);
                 al := next_lbl("je_arm");
                 arm_lbls.append(al);
+                arm_names.append(ei.variant_names[vi]);
                 sw = sw + " i64 " + String::from_int(vv) + ", label %" + al;
             }
             sw = sw + " ]";
             emit(sw);
             for vi, al in arm_lbls {
                 emit_label(al);
-                emit_json_append_str("%parts", intern_str_lit(q + ei.variant_names[vi] + q));
+                emit_json_append_str("%parts", intern_str_lit(q + arm_names[vi] + q));
                 emit("  ret void");
             }
             emit_label(def_lbl);

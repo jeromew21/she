@@ -93,6 +93,10 @@ private fn fs_read_file_raw(path: String) ?String {
         }
     }
     len_ptr := Ptr::alloc[Int](1);
+    if len_ptr.is_null() {
+        fs_fclose(f);
+        return null;
+    }
     buf := fs_read_stream_buf(f, len_ptr);
     got := len_ptr.read();
     Ptr::free(len_ptr);
@@ -139,6 +143,10 @@ private fn fs_read_bytes_raw(path: String) ?[Int] {
     }
     if buf.is_null() {
         len_ptr := Ptr::alloc[Int](1);
+        if len_ptr.is_null() {
+            fs_fclose(f);
+            return null;
+        }
         buf = fs_read_stream_buf(f, len_ptr);
         got = len_ptr.read();
         Ptr::free(len_ptr);
@@ -164,6 +172,10 @@ private fn fs_write_bytes_raw(path: String, bytes: [Int]) Bool {
     n := bytes.length();
     if n > 0 {
         buf := Ptr::alloc[u8](n);
+        if buf.is_null() {
+            fs_fclose(f);
+            return false;
+        }
         i := 0;
         while i < n {
             buf.offset(i).write((bytes[i] & 255) as u8);

@@ -42,6 +42,7 @@ file(GLOB SHE_STD_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/std/*.she"
 file(GLOB SHE_LSP_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lsp/*.she" "${CMAKE_CURRENT_SOURCE_DIR}/lsp/*.c")
 
 option(SHE_MUSL "Build static Linux binaries with musl-gcc" OFF)
+set(SHE_STAGE2_FLAGS "")
 if(SHE_MUSL)
     find_program(SHE_CLANG_BIN clang REQUIRED)
     set(SHE_STAGE2_FLAGS "--static")
@@ -130,7 +131,7 @@ add_custom_command(
 add_custom_command(
     OUTPUT "${SHE_LSP_EXE}"
     COMMAND "${CMAKE_COMMAND}" -E env "CC=${SHE_CC_ENV}"
-        "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/lsp/she_lsp.she" -o "${SHE_LSP_EXE}" "${SHE_LSP_IO_OBJ}"
+        "${SHEC_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/lsp/she_lsp.she" -o "${SHE_LSP_EXE}" "${SHE_LSP_IO_OBJ}" ${SHE_STAGE2_FLAGS}
     DEPENDS "${SHEC_EXE}" "${SHE_LSP_IO_OBJ}" ${SHE_LSP_SRCS} ${SHE_STD_SRCS}
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Building she-lsp"

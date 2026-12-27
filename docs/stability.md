@@ -105,11 +105,11 @@ The following syntactic constructs are **stable** and will not break across `1.x
 ## 5. Standard Library (`std/*`) Stability Guarantees
 
 - All public symbols documented in `docs/api/` (excluding internal runtime `extern fn` helpers) are part of the stable `std/*` surface:
-  - Core & Collections: `std/str.she`, `std/list.she`, `std/map.she`, `std/math.she`, `std/rand.she`, `std/encoding.she`, `std/compress.she`, `std/error.she`, `std/testing.she`.
-  - Systems & I/O: `std/fs.she`, `std/os.she`, `std/io.she`, `std/path.she`, `std/time.she`, `std/cli.she`, `std/log.she`, `std/dl.she`, `std/build.she`.
+  - Core & Collections: `std/str.she`, `std/fmt.she`, `std/list.she`, `std/map.she`, `std/set.she`, `std/deque.she`, `std/heap.she`, `std/sort.she`, `std/math.she`, `std/rand.she`, `std/encoding.she`, `std/compress.she`, `std/error.she`, `std/testing.she`.
+  - Systems & I/O: `std/fs.she`, `std/os.she`, `std/io.she`, `std/path.she`, `std/time.she`, `std/cli.she`, `std/log.she`, `std/dl.she`, `std/build.she`, `std/sqlite.she`.
   - Concurrency & Networking: `std/task.she`, `std/net.she`, `std/http.she`, `std/ws.she`, `std/pulse.she`, `std/crypto.she`.
-  - Data & Reflection: `std/json.she`, `std/serde.she`, `std/regex.she`, `std/reflect.she`.
-  - Graphics & Math: `std/vec.she`, `std/mat.she`, `std/raylib.she`.
+  - Data & Reflection: `std/json.she`, `std/serde.she`, `std/toml.she`, `std/csv.she`, `std/xml.she`, `std/template.she`, `std/regex.she`, `std/reflect.she`.
+  - Graphics & Math: `std/vec.she`, `std/mat.she`, `std/color.she`, `std/tween.she`, `std/raylib.she`.
 - **Method & Collection Conventions**:
   - `.length()` and `.is_empty()` are standardized across `[T]`, `Map[K, V]`, `String`, and `StringBuilder`, and `.clear()` is standardized across mutable collections/builders (`[T]`, `Map[K, V]`, `Set[T]`, `StringBuilder`).
   - Existing public function signatures, struct field names, and error return shapes (`?T`, `T ! Error`) will not change incompatibly within `1.x`.

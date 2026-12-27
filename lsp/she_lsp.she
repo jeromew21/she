@@ -34,6 +34,7 @@ doc_import_syms := Map::new[String, [LspSym]]();
 g_type_fields := Map::new[String, [LspSym]]();
 g_type_variants := Map::new[String, [LspSym]]();
 g_type_using := Map::new[String, [String]]();
+g_uri_types := Map::new[String, [String]]();
 std_syms: [LspSym] = [];
 std_sym_map := Map::new[String, LspSym]();
 g_std_sym_mod := Map::new[String, String]();
@@ -354,7 +355,19 @@ fn bare_sym_name(nm: String) String {
     return nm;
 }
 
+fn prune_uri_types(uri: String) {
+    old := g_uri_types.get(uri) ?? [];
+    for tn in old {
+        g_type_fields.delete(tn);
+        g_type_variants.delete(tn);
+        g_type_using.delete(tn);
+    }
+    g_uri_types.delete(uri);
+}
+
 fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
+    prune_uri_types(uri);
+    uri_types: [String] = [];
     syms: [LspSym] = [];
     nl := String::from_char_code(10);
     lines := text.split(nl);
@@ -362,6 +375,7 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
     cur_block_kind := ""; // "struct", "enum", "union", "interface", ""
     cur_block_name := "";
     block_depth := 0;
+    in_ml_blk := [false, false];
 
     for ln_idx, raw_ln in lines {
         tr := raw_ln.trim();
@@ -379,15 +393,14 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
         pending_docs = [];
 
         if cur_block_kind != "" {
-            for bi in 0..tr.length() {
-                bc := tr.byte_at(bi);
-                if bc == 123 { block_depth += 1; }
-                else if bc == 125 { block_depth -= 1; }
-            }
+            _, bdelta := format_line_brace_delta(raw_ln, in_ml_blk);
+            block_depth += bdelta;
             if block_depth <= 0 {
                 cur_block_kind = "";
                 cur_block_name = "";
                 block_depth = 0;
+                in_ml_blk[0] = false;
+                in_ml_blk[1] = false;
                 continue;
             }
             if cur_block_kind == "interface" {
@@ -513,14 +526,36 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 23, .comp_kind = 22, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
                 syms.append(s);
+                uri_types.append(nm);
+                empty_fields: [LspSym] = [];
+                empty_using: [String] = [];
+                g_type_fields.set(nm, empty_fields);
+                g_type_using.set(nm, empty_using);
                 if work.contains("{") and !work.contains("}") {
                     cur_block_kind = "struct";
                     cur_block_name = nm;
-                    empty_fields: [LspSym] = [];
-                    empty_using: [String] = [];
-                    g_type_fields.set(nm, empty_fields);
-                    g_type_using.set(nm, empty_using);
                     block_depth = 1;
+                    in_ml_blk[0] = false;
+                    in_ml_blk[1] = false;
+                } else if work.contains("{") and work.contains("}") {
+                    lb := work.index_of("{");
+                    rb := work.index_of("}");
+                    if lb >= 0 and rb > lb {
+                        inner := work.slice(lb + 1, rb).trim();
+                        for part in inner.split(",") {
+                            pf := part.trim();
+                            cf := pf.index_of(":");
+                            if cf > 0 and !pf.starts_with("fn ") {
+                                fnm := pf.slice(0, cf).trim();
+                                if fnm != "" and !fnm.contains(" ") {
+                                    fsym: LspSym = { .name = fnm, .kind = 8, .comp_kind = 5, .line = ln_idx, .col = find_col(raw_ln, fnm), .detail = pf, .doc = "", .uri = uri };
+                                    flist := g_type_fields.get(nm) ?? [];
+                                    flist.append(fsym);
+                                    g_type_fields.set(nm, flist);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         } else if work.contains(":: interface") {
@@ -532,6 +567,8 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
                     cur_block_kind = "interface";
                     cur_block_name = nm;
                     block_depth = 1;
+                    in_ml_blk[0] = false;
+                    in_ml_blk[1] = false;
                 }
             }
         } else if work.contains(":: distinct") {
@@ -551,12 +588,34 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 10, .comp_kind = 13, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
                 syms.append(s);
+                uri_types.append(nm);
+                empty_vars: [LspSym] = [];
+                g_type_variants.set(nm, empty_vars);
                 if work.contains("{") and !work.contains("}") {
                     cur_block_kind = "enum";
                     cur_block_name = nm;
-                    empty_vars: [LspSym] = [];
-                    g_type_variants.set(nm, empty_vars);
                     block_depth = 1;
+                    in_ml_blk[0] = false;
+                    in_ml_blk[1] = false;
+                } else if work.contains("{") and work.contains("}") {
+                    lb := work.index_of("{");
+                    rb := work.index_of("}");
+                    if lb >= 0 and rb > lb {
+                        inner := work.slice(lb + 1, rb).trim();
+                        for part in inner.split(",") {
+                            vnm := part.trim();
+                            eq_v := vnm.index_of("=");
+                            if eq_v >= 0 { vnm = vnm.slice(0, eq_v).trim(); }
+                            if vnm != "" and !vnm.contains(" ") {
+                                qual_v := nm + "::" + vnm;
+                                vsym: LspSym = { .name = qual_v, .kind = 22, .comp_kind = 20, .line = ln_idx, .col = find_col(raw_ln, vnm), .detail = nm + "::" + part.trim(), .doc = "", .uri = uri };
+                                vlist := g_type_variants.get(nm) ?? [];
+                                vlist.append(vsym);
+                                g_type_variants.set(nm, vlist);
+                                syms.append(vsym);
+                            }
+                        }
+                    }
                 }
             }
         } else if work.contains(":: union") {
@@ -564,12 +623,15 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
             if nm != "" {
                 s: LspSym = { .name = nm, .kind = 10, .comp_kind = 13, .line = ln_idx, .col = find_col(raw_ln, nm), .detail = work, .doc = doc_str, .uri = uri };
                 syms.append(s);
+                uri_types.append(nm);
+                empty_vars: [LspSym] = [];
+                g_type_variants.set(nm, empty_vars);
                 if work.contains("{") and !work.contains("}") {
                     cur_block_kind = "union";
                     cur_block_name = nm;
-                    empty_vars: [LspSym] = [];
-                    g_type_variants.set(nm, empty_vars);
                     block_depth = 1;
+                    in_ml_blk[0] = false;
+                    in_ml_blk[1] = false;
                 }
             }
         } else if work.contains(": const =") or (work.contains(":") and work.contains(" const =")) {
@@ -591,6 +653,9 @@ fn parse_symbols_from_text(uri: String, text: String) [LspSym] {
                 syms.append(s);
             }
         }
+    }
+    if uri_types.length() > 0 {
+        g_uri_types.set(uri, uri_types);
     }
     return syms;
 }
@@ -709,14 +774,7 @@ fn resolve_doc_import(doc_dir: String, imp: String) String {
     return "";
 }
 
-fn index_document(uri: String, text: String) {
-    ensure_stdlib_indexed();
-    syms := parse_symbols_from_text(uri, text);
-    doc_syms.set(uri, syms);
-    g_ws_texts.set(uri, text);
-    g_ws_syms.set(uri, syms);
-
-    // Index imported files for cross-file hover & jump-to-definition
+fn rebuild_doc_imports(uri: String, text: String) {
     imp_syms: [LspSym] = [];
     doc_dir := Path::dir(uri_to_path(uri));
     nl := String::from_char_code(10);
@@ -749,6 +807,29 @@ fn index_document(uri: String, text: String) {
         }
     }
     doc_import_syms.set(uri, imp_syms);
+}
+
+fn index_document(uri: String, text: String) {
+    ensure_stdlib_indexed();
+    syms := parse_symbols_from_text(uri, text);
+    doc_syms.set(uri, syms);
+    g_ws_texts.set(uri, text);
+    g_ws_syms.set(uri, syms);
+
+    // Index imported files for cross-file hover & jump-to-definition
+    rebuild_doc_imports(uri, text);
+
+    // Refresh import caches of other open documents that may import this file
+    changed_base := Path::base(uri_to_path(uri));
+    if changed_base != "" {
+        for other_uri in doc_texts.keys() {
+            if other_uri == uri { continue; }
+            other_txt := unwrap_str(doc_texts.get(other_uri), "");
+            if other_txt.contains(changed_base) {
+                rebuild_doc_imports(other_uri, other_txt);
+            }
+        }
+    }
 }
 
 fn find_sym_in_list(syms: [LspSym], name: String) ?LspSym {
@@ -3256,7 +3337,7 @@ fn handle_initialize(id: Json, params: Json) {
     }
     sync_m := Map::new[String, Json]();
     sync_m.set("openClose", Json::Bool(true));
-    sync_m.set("change", Json::Int(1)); // Full document sync
+    sync_m.set("change", Json::Int(2)); // Incremental document sync (also accepts full text)
     sync_m.set("save", Json::Bool(true));
 
     comp_m := Map::new[String, Json]();
@@ -3314,6 +3395,15 @@ fn main() {
         };
         if msg.is_null() {
             send_error(Json::Null, -32700, "Parse error");
+            continue;
+        }
+        is_obj := false;
+        match msg {
+            Obj(_) => { is_obj = true; },
+            _ => {},
+        }
+        if !is_obj {
+            send_error(Json::Null, -32600, "Invalid Request");
             continue;
         }
         method := j_str(msg.get("method"), "");
@@ -3401,10 +3491,12 @@ fn main() {
                         g_ws_texts.set(uri, disk_src);
                         g_ws_syms.set(uri, parse_symbols_from_text(uri, disk_src));
                     } else {
+                        prune_uri_types(uri);
                         g_ws_texts.delete(uri);
                         g_ws_syms.delete(uri);
                     }
                 } else {
+                    prune_uri_types(uri);
                     g_ws_texts.delete(uri);
                     g_ws_syms.delete(uri);
                 }

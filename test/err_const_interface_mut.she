@@ -1,0 +1,20 @@
+Mutator :: interface {
+    fn bump(self);
+}
+
+Counter :: struct {
+    n: Int,
+}
+
+fn Counter::bump(c: Counter) {
+    c.n += 1;
+}
+
+fn run_mut(m: Mutator) {
+    m.bump();
+}
+
+fn main() {
+    c: Counter const = { .n = 0 };
+    run_mut(c);
+}

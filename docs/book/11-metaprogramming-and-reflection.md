@@ -258,7 +258,7 @@ encoded := Json::encode_pretty(c);
 restored := Config{};
 restored = Json::decode(encoded, restored) catch err {
     println("Decode failed: " + err.message());
-    Config{}
+    exit(1);
 };
 ```
 
@@ -284,7 +284,7 @@ bytes := Serde::to_bytes(p);
 restored := Player{.name = "", .score = 0};
 restored = Serde::from_bytes(bytes, restored) catch err {
     println("Decode failed: " + err.message());
-    Player{.name = "", .score = 0}
+    exit(1);
 };
 ```
 

@@ -96,7 +96,7 @@ fn read_port(path: String) Int ! Error {
 `catch` handles an error union inline in two forms:
 
 1. **Fallback expression**: `expr catch default_val` produces `default_val` if `expr` fails.
-2. **Error block**: `expr catch err { ... }` binds the error to `err` and executes the block (which must diverge via `return`/`break`/`continue`/`exit` or evaluate to a value of type `T`).
+2. **Error block**: `expr catch err { ... }` binds the error to `err` and executes the block (which must diverge via `return`, `break`, `continue`, or `exit` when `expr` produces a non-`Void` value; for `Void ! E` expressions, the block may fall through).
 
 ```she
 banner := Fs::read_file("banner.txt") catch "default";

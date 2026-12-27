@@ -258,6 +258,15 @@ fn tls_read(handle: Int, max_bytes: Int) String {
         return "";
     }
     while true {
+        is_closing := g_tls_mu.with(fn(_v: Int) Int {
+            if g_tls_slots[handle].closing { return 1; }
+            return 0;
+        });
+        if is_closing != 0 {
+            Ptr::free(buf);
+            tls_release_slot(handle);
+            return "";
+        }
         n := (she_dl_call_c3(g_ssl_read, ssl, buf.to_int(), mb) as i32) as Int;
         if n > 0 {
             s := String::from_ptr(buf, n);
@@ -299,6 +308,14 @@ fn tls_write(handle: Int, data: String) Int {
     total := 0;
     base := Ptr::from_cstr(data);
     while total < dlen {
+        is_closing := g_tls_mu.with(fn(_v: Int) Int {
+            if g_tls_slots[handle].closing { return 1; }
+            return 0;
+        });
+        if is_closing != 0 {
+            tls_release_slot(handle);
+            return -1;
+        }
         rem := dlen - total;
         chunk := rem;
         if chunk > 1073741824 { chunk = 1073741824; }
@@ -473,12 +490,37 @@ fn http_io_close(fd: Int, is_tls: Bool) {
     }
 }
 
-fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) String {
-    buf := "";
+private fn http_split_spaces(s: String) [String] {
+    out: [String] = [];
+    for p in s.trim().split(" ") {
+        if p != "" {
+            out.append(p);
+        }
+    }
+    return out;
+}
+
+private fn http_status_no_body(status_line: String) Bool {
+    sl := status_line.trim();
+    if !sl.starts_with("HTTP/1.") { return false; }
+    parts := http_split_spaces(sl);
+    if parts.length() < 2 { return false; }
+    sc := Int::parse(parts[1]) catch 0;
+    return (sc >= 100 and sc < 200) or sc == 204 or sc == 304;
+}
+
+fn http_read_message_buf(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool, no_body: Bool, carry: [String]) String {
+    sb := StringBuilder::new();
+    if carry.length() > 0 and carry[0] != "" {
+        sb.push(carry[0]);
+        carry[0] = "";
+    }
     crlf := http_crlf();
     sep := crlf + crlf;
+    buf := "";
     hdr_end := -1;
     while true {
+        buf = sb.to_string();
         hdr_end = buf.index_of(sep);
         if hdr_end >= 0 {
             break;
@@ -488,9 +530,9 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
         }
         chunk := http_io_read(fd, is_tls, 4096);
         if chunk == "" {
-            return buf;
+            return "";
         }
-        buf += chunk;
+        sb.push(chunk);
     }
 
     body_start := hdr_end + 4;
@@ -500,6 +542,10 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
     has_te := false;
     is_chunked := false;
     lines := hdr_text.split(crlf);
+    resp_no_body := no_body;
+    if lines.length() > 0 and http_status_no_body(lines[0]) {
+        resp_no_body = true;
+    }
     for i in 1..lines.length() {
         line := lines[i];
         col := line.index_of(":");
@@ -544,28 +590,43 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
         return "";
     }
 
+    if resp_no_body {
+        if carry.length() > 0 and buf.length() > body_start {
+            carry[0] = buf.slice(body_start, buf.length());
+        }
+        return buf.slice(0, body_start);
+    }
+
     if content_len >= 0 and !is_chunked {
         need := body_start + content_len;
-        while buf.length() < need {
+        while sb.len() < need {
             chunk := http_io_read(fd, is_tls, 4096);
             if chunk == "" {
                 break;
             }
-            buf += chunk;
+            sb.push(chunk);
         }
+        buf = sb.to_string();
         if buf.length() < need {
             return "";
         }
         if buf.length() > need {
+            if carry.length() > 0 {
+                carry[0] = buf.slice(need, buf.length());
+            }
             return buf.slice(0, need);
         }
         return buf;
     }
 
     if is_chunked {
-        while buf.length() < 67108864 {
+        while sb.len() < 67108864 {
+            buf = sb.to_string();
             end_idx := http_chunked_complete_end(buf, body_start);
             if end_idx >= 0 {
+                if carry.length() > 0 and buf.length() > end_idx {
+                    carry[0] = buf.slice(end_idx, buf.length());
+                }
                 return buf.slice(0, end_idx);
             }
             if end_idx == -2 {
@@ -575,21 +636,33 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
             if chunk == "" {
                 return "";
             }
-            buf += chunk;
+            sb.push(chunk);
         }
         return "";
     }
 
     if read_until_eof_if_no_len {
-        while buf.length() < 67108864 {
+        while true {
             chunk := http_io_read(fd, is_tls, 4096);
             if chunk == "" {
                 break;
             }
-            buf += chunk;
+            if sb.len() + chunk.length() > 67108864 {
+                return "";
+            }
+            sb.push(chunk);
         }
+        return sb.to_string();
     }
-    return buf;
+    if carry.length() > 0 and buf.length() > body_start {
+        carry[0] = buf.slice(body_start, buf.length());
+    }
+    return buf.slice(0, body_start);
+}
+
+fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) String {
+    carry := [""];
+    return http_read_message_buf(fd, is_tls, read_until_eof_if_no_len, false, carry);
 }
 
 private fn http_chunked_complete_end(buf: String, body_start: Int) Int {
@@ -707,7 +780,7 @@ fn http_parse_request(raw: String) HttpRequest {
     method := "GET";
     raw_path := "/";
     if lines.length() > 0 {
-        parts := lines[0].trim().split(" ");
+        parts := http_split_spaces(lines[0]);
         if parts.length() >= 1 { method = parts[0].to_upper(); }
         if parts.length() >= 2 { raw_path = parts[1]; }
     }
@@ -757,7 +830,7 @@ fn http_parse_request(raw: String) HttpRequest {
 }
 
 private fn http_strip_crlf(s: String) String {
-    return s.replace("\r", "").replace("\n", "");
+    return s.replace("\r", "").replace("\n", "").replace(String::from_char_code(0), "");
 }
 
 private fn http_format_response(res: HttpResponse) String {
@@ -811,7 +884,7 @@ fn http_parse_response(raw: String) HttpResponse {
     if lines.length() > 0 {
         sl := lines[0].trim();
         if sl.starts_with("HTTP/1.") {
-            parts := sl.split(" ");
+            parts := http_split_spaces(sl);
             if parts.length() >= 2 {
                 sc := Int::parse(parts[1]) catch 0;
                 if sc >= 100 and sc <= 599 {
@@ -886,8 +959,8 @@ HttpUrl :: struct {
 }
 
 fn http_parse_url(url: String) HttpUrl {
-    if url.contains("\r") or url.contains("\n") or url.contains(String::from_char_code(0)) {
-        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid control character in URL" };
+    if url.contains("\r") or url.contains("\n") or url.contains(" ") or url.contains("\t") or url.contains(String::from_char_code(0)) {
+        bad: HttpUrl = { .host = "", .port = 0, .path = "/", .is_tls = false, .error = "invalid control or whitespace character in URL" };
         return bad;
     }
     u := url;
@@ -983,8 +1056,13 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
     }
 
     crlf := http_crlf();
+    up_method := http_strip_crlf(method.to_upper());
+    if up_method == "" or up_method.contains(" ") or up_method.contains("\t") {
+        http_io_close(fd, parsed.is_tls);
+        return Error::new("invalid HTTP method");
+    }
     parts: [String] = [];
-    parts.append(http_strip_crlf(method.to_upper()) + " " + http_strip_crlf(parsed.path) + " HTTP/1.1" + crlf);
+    parts.append(up_method + " " + http_strip_crlf(parsed.path) + " HTTP/1.1" + crlf);
     has_host := false;
     has_conn := false;
     has_len := false;
@@ -1003,7 +1081,7 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
     if !has_conn {
         parts.append("Connection: close" + crlf);
     }
-    if !has_len and body.length() > 0 {
+    if !has_len and (body.length() > 0 or up_method == "POST" or up_method == "PUT" or up_method == "PATCH") {
         parts.append("Content-Length: " + String::from_int(body.length()) + crlf);
     }
     parts.append(crlf);
@@ -1016,7 +1094,8 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
         return Error::new("HTTP write failed");
     }
 
-    raw := http_read_message_io(fd, parsed.is_tls, true);
+    carry := [""];
+    raw := http_read_message_buf(fd, parsed.is_tls, true, up_method == "HEAD", carry);
     http_io_close(fd, parsed.is_tls);
     res := http_parse_response(raw);
     if res.error != "" {
@@ -1136,8 +1215,9 @@ fn HttpServer::serve(srv: HttpServer, handler: fn(HttpRequest) HttpResponse) {
             break;
         }
         __builtin_fiber_spawn(fn() {
+            carry := [""];
             while true {
-                raw := http_read_message(cfd, false);
+                raw := http_read_message_buf(cfd, false, false, false, carry);
                 if raw == "" {
                     break;
                 }
@@ -1166,11 +1246,12 @@ HttpClient :: struct {
     port: Int,
     fd: Int,
     is_tls: Bool,
+    read_buf: String,
 }
 
 fn HttpClient::new(base_url: String) HttpClient {
     parsed := http_parse_url(base_url);
-    c: HttpClient = { .host = parsed.host, .port = parsed.port, .fd = -1, .is_tls = parsed.is_tls };
+    c: HttpClient = { .host = parsed.host, .port = parsed.port, .fd = -1, .is_tls = parsed.is_tls, .read_buf = "" };
     return c;
 }
 
@@ -1179,6 +1260,7 @@ fn HttpClient::close(c: HttpClient) {
         http_io_close(c.fd, c.is_tls);
         c.fd = -1;
     }
+    c.read_buf = "";
 }
 
 fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map[String, String], body: String) HttpResponse ! Error {
@@ -1186,9 +1268,13 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
         return Error::new("invalid client host");
     }
     up_method := http_strip_crlf(method.to_upper());
+    clean_path := http_strip_crlf(path);
+    if up_method == "" or up_method.contains(" ") or up_method.contains("\t") or clean_path.contains(" ") or clean_path.contains("\t") {
+        return Error::new("invalid HTTP method or path");
+    }
     crlf := http_crlf();
     parts: [String] = [];
-    parts.append(up_method + " " + http_strip_crlf(path) + " HTTP/1.1" + crlf);
+    parts.append(up_method + " " + clean_path + " HTTP/1.1" + crlf);
     has_host := false;
     has_len := false;
     for k in headers.keys() {
@@ -1203,7 +1289,7 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
         parts.append("Host: " + c.host + ":" + String::from_int(c.port) + crlf);
     }
     parts.append("Connection: keep-alive" + crlf);
-    if !has_len and body.length() > 0 {
+    if !has_len and (body.length() > 0 or up_method == "POST" or up_method == "PUT" or up_method == "PATCH") {
         parts.append("Content-Length: " + String::from_int(body.length()) + crlf);
     }
     parts.append(crlf);
@@ -1224,13 +1310,17 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
             if c.fd < 0 {
                 return Error::new("HTTP connect failed");
             }
+            c.read_buf = "";
         }
         wrote := http_io_write(c.fd, c.is_tls, req_str);
         if wrote >= 0 {
-            raw := http_read_message_io(c.fd, c.is_tls, false);
+            carry := [c.read_buf];
+            raw := http_read_message_buf(c.fd, c.is_tls, false, up_method == "HEAD", carry);
+            c.read_buf = carry[0];
             if raw != "" {
                 res := http_parse_response(raw);
-                if (res.headers.get("connection") ?? "").to_lower() == "close" {
+                conn_hdr := (res.headers.get("connection") ?? "").to_lower();
+                if conn_hdr == "close" or (raw.starts_with("HTTP/1.0") and conn_hdr != "keep-alive") {
                     c.close();
                 }
                 if res.error != "" {

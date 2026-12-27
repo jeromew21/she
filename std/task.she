@@ -57,6 +57,7 @@ Channel[T] :: struct {
     buf: [T],
     cap: Int,
     closed: Bool,
+    recv_seq: Int,
     send_wq: Int,
     recv_wq: Int,
     ack_wq: Int,
@@ -77,6 +78,7 @@ fn Channel::new[T]() Channel[T] {
         .buf = buf,
         .cap = 0,
         .closed = false,
+        .recv_seq = 0,
         .send_wq = __builtin_waitq_new(),
         .recv_wq = __builtin_waitq_new(),
         .ack_wq = __builtin_waitq_new(),
@@ -94,6 +96,7 @@ fn Channel::buffered[T](cap: Int) Channel[T] {
         .buf = buf,
         .cap = c,
         .closed = false,
+        .recv_seq = 0,
         .send_wq = __builtin_waitq_new(),
         .recv_wq = __builtin_waitq_new(),
         .ack_wq = __builtin_waitq_new(),
@@ -112,14 +115,17 @@ fn Channel::send[T](ch: Channel[T], val: T) Bool {
     if ch.closed {
         return false;
     }
+    target_seq := ch.recv_seq + 1;
     ch.buf.append(val);
     __builtin_waitq_wake_one(ch.recv_wq);
     if ch.cap == 0 {
-        while ch.buf.length() > 0 and !ch.closed {
+        while ch.recv_seq < target_seq and !ch.closed {
             __builtin_waitq_wait(ch.ack_wq);
         }
-        if ch.buf.length() > 0 {
-            ch.buf.delete(0);
+        if ch.recv_seq < target_seq {
+            if ch.buf.length() > 0 {
+                ch.buf.delete(0);
+            }
             return false;
         }
     }
@@ -135,6 +141,7 @@ fn Channel::recv[T](ch: Channel[T]) ?T {
     }
     val := ch.buf[0];
     ch.buf.delete(0);
+    ch.recv_seq += 1;
     if ch.cap == 0 {
         __builtin_waitq_wake_one(ch.ack_wq);
     }
@@ -148,6 +155,7 @@ fn Channel::try_recv[T](ch: Channel[T]) ?T {
     }
     val := ch.buf[0];
     ch.buf.delete(0);
+    ch.recv_seq += 1;
     if ch.cap == 0 {
         __builtin_waitq_wake_one(ch.ack_wq);
     }

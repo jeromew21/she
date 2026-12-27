@@ -273,6 +273,8 @@ fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String {
             alt_form := false;
             zero_pad := false;
             width := 0;
+            has_prec := false;
+            prec := 0;
             k := spec_start + 1;
             while k < i - 1 {
                 fc := f.offset(k).read() as Int;
@@ -280,11 +282,18 @@ fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String {
                 else if fc == 43 { plus_sign = true; }
                 else if fc == 32 { space_sign = true; }
                 else if fc == 35 { alt_form = true; }
-                else if fc == 48 and width == 0 { zero_pad = true; }
-                else if fc >= 48 and fc <= 57 { width = width * 10 + (fc - 48); }
+                else if fc == 46 { has_prec = true; }
+                else if fc == 48 and width == 0 and !has_prec { zero_pad = true; }
+                else if fc >= 48 and fc <= 57 {
+                    if has_prec {
+                        prec = prec * 10 + (fc - 48);
+                    } else {
+                        width = width * 10 + (fc - 48);
+                    }
+                }
                 k += 1;
             }
-            if left_align { zero_pad = false; }
+            if left_align or has_prec { zero_pad = false; }
             base := 10;
             if conv == 120 or conv == 88 { base = 16; }
             else if conv == 111 { base = 8; }
@@ -353,6 +362,22 @@ fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String {
                     if conv == 120 { prefix = "0x"; }
                     else if conv == 88 { prefix = "0X"; }
                     else if conv == 111 { prefix = "0"; }
+                }
+            }
+            if has_prec {
+                if prec == 0 and ai == 0 {
+                    digits = "";
+                } else {
+                    dlen_p := __builtin_str_length(digits);
+                    if prec > dlen_p {
+                        zpad := "";
+                        zp := 0;
+                        while zp < prec - dlen_p {
+                            zpad = zpad + "0";
+                            zp += 1;
+                        }
+                        digits = zpad + digits;
+                    }
                 }
             }
             total_len := __builtin_str_length(prefix) + __builtin_str_length(digits);

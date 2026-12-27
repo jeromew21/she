@@ -45,7 +45,7 @@ text := Fs::read_file("notes.txt") catch "";
 fn Fs::read_file(path: String) String ! Error
 ```
 
-_Defined at [`std/fs.she:184`](https://github.com/jeromew21/she/blob/main/std/fs.she#L184)_
+_Defined at [`std/fs.she:196`](https://github.com/jeromew21/she/blob/main/std/fs.she#L196)_
 
 ### `Fs::write_file`
 
@@ -55,7 +55,7 @@ Writes `content` to `path`, returning an `Error` on failure.
 fn Fs::write_file(path: String, content: String) ! Error
 ```
 
-_Defined at [`std/fs.she:195`](https://github.com/jeromew21/she/blob/main/std/fs.she#L195)_
+_Defined at [`std/fs.she:207`](https://github.com/jeromew21/she/blob/main/std/fs.she#L207)_
 
 ### `Fs::read_bytes`
 
@@ -65,7 +65,7 @@ Reads an entire file as raw bytes (`[Int]` in `0..255`), or returns an `Error`.
 fn Fs::read_bytes(path: String) [Int] ! Error
 ```
 
-_Defined at [`std/fs.she:204`](https://github.com/jeromew21/she/blob/main/std/fs.she#L204)_
+_Defined at [`std/fs.she:216`](https://github.com/jeromew21/she/blob/main/std/fs.she#L216)_
 
 ### `Fs::write_bytes`
 
@@ -75,7 +75,7 @@ Writes raw bytes (`[Int]` in `0..255`) to `path`, returning an `Error` on failur
 fn Fs::write_bytes(path: String, bytes: [Int]) ! Error
 ```
 
-_Defined at [`std/fs.she:216`](https://github.com/jeromew21/she/blob/main/std/fs.she#L216)_
+_Defined at [`std/fs.she:228`](https://github.com/jeromew21/she/blob/main/std/fs.she#L228)_
 
 ### `Fs::exists`
 
@@ -85,7 +85,7 @@ Returns `true` if `path` exists on disk.
 fn Fs::exists(path: String) Bool
 ```
 
-_Defined at [`std/fs.she:225`](https://github.com/jeromew21/she/blob/main/std/fs.she#L225)_
+_Defined at [`std/fs.she:237`](https://github.com/jeromew21/she/blob/main/std/fs.she#L237)_
 
 ### `Fs::mtime`
 
@@ -95,4 +95,4 @@ Returns the modification timestamp (seconds) of `path`, or `-1` if missing.
 fn Fs::mtime(path: String) Int
 ```
 
-_Defined at [`std/fs.she:230`](https://github.com/jeromew21/she/blob/main/std/fs.she#L230)_
+_Defined at [`std/fs.she:242`](https://github.com/jeromew21/she/blob/main/std/fs.she#L242)_

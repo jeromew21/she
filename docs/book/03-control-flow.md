@@ -73,7 +73,8 @@ for idx, x in xs {
     println(idx, x);
 }
 
-// Map key-value iteration
+// Map key-value iteration (requires `import "std/map.she";`)
+import "std/map.she";
 scores := Map{ "alice": 10, "bob": 20 };
 for k, v in scores {
     println(k, v);

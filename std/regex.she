@@ -221,8 +221,12 @@ private fn re_parse_class(pat: String, pos: [Int], nodes: [ReNode]) Int ! Error 
             hi := pat.byte_at(pos[0]);
             pos[0] += 1;
             if hi == 92 and pos[0] < n {
-                hi = pat.byte_at(pos[0]);
+                esc_hi := pat.byte_at(pos[0]);
                 pos[0] += 1;
+                if esc_hi == 110 { hi = 10; }
+                else if esc_hi == 116 { hi = 9; }
+                else if esc_hi == 114 { hi = 13; }
+                else { hi = esc_hi; }
             }
             nodes[id].ranges_lo.append(c);
             nodes[id].ranges_hi.append(hi);
@@ -427,7 +431,16 @@ private fn re_match_rep(nodes: [ReNode], atom_id: Int, min_r: Int, max_r: Int, s
     empty_cont: [Int] = [];
     while max_r < 0 or count < max_r {
         nxt := re_match_here(nodes, atom_id, s, cur, slen, empty_cont, steps, depth + 1);
-        if nxt < 0 or nxt == cur {
+        if nxt < 0 {
+            break;
+        }
+        if nxt == cur {
+            if count < min_r {
+                count = min_r;
+                while positions.length() <= count {
+                    positions.append(cur);
+                }
+            }
             break;
         }
         cur = nxt;
@@ -444,6 +457,16 @@ private fn re_match_rep(nodes: [ReNode], atom_id: Int, min_r: Int, max_r: Int, s
         if res >= 0 { return res; }
         i -= 1;
     }
+    // Backtrack inside atom_id for alternations like (a|ab)+c
+    j := count;
+    while j >= 0 {
+        if steps[0] > 200000 { return -1; }
+        if (j + 1) >= min_r and (max_r < 0 or (j + 1) <= max_r) {
+            res := re_match_here(nodes, atom_id, s, positions[j], slen, cont, steps, depth + 1);
+            if res >= 0 { return res; }
+        }
+        j -= 1;
+    }
     return -1;
 }
 
@@ -453,7 +476,7 @@ fn Regex::find(re: Regex, s: String) ?RegexMatch {
     empty_cont: [Int] = [];
     steps := [0];
     for i in 0..=n {
-        if steps[0] > 200000 { return null; }
+        steps[0] = 0;
         end_pos := re_match_here(re.nodes, re.root, s, i, n, empty_cont, steps, 0);
         if end_pos >= 0 {
             return { .start = i, .end = end_pos, .text = s[i..end_pos] };
@@ -475,7 +498,7 @@ fn Regex::find_all(re: Regex, s: String) [RegexMatch] {
     steps := [0];
     i := 0;
     while i <= n {
-        if steps[0] > 200000 { break; }
+        steps[0] = 0;
         end_pos := re_match_here(re.nodes, re.root, s, i, n, empty_cont, steps, 0);
         if end_pos >= 0 {
             out.append({ .start = i, .end = end_pos, .text = s[i..end_pos] });

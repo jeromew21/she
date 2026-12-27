@@ -12,7 +12,7 @@ User-facing changes, breaking updates, new features, and tooling improvements ac
 - **`std/vec.she`**: `Vec2` and `Vec3` are now value `cstruct` types (matching `Vec4` and `Mat2`/`Mat3`/`Mat4`) instead of heap-allocated reference `struct` types.
 - **`std/json.she`**:
   - `Json::parse(src)` now returns `Json ! Error` (instead of silently returning `Json::Null` on invalid JSON).
-  - `Json::decode(src, target)` now returns `Void ! Error`.
+  - `Json::decode(src, target)` now returns `T ! Error`.
   - `Json::to_obj` / `JsonValue::to_obj` now return `Map[String, Json] ! Error`.
 - **`std/toml.she`**: `TomlValue` accessors (`as_str`, `as_int`, `as_double`, `as_bool`, `as_arr`, `as_table`) now return `?T` instead of sentinel default values.
 - **`std/serde.she`**: `Serde::from_bytes`, `Serde::from_hex`, and `Codec::reader_hex` now return `T ! Error`.

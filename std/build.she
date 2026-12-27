@@ -291,7 +291,7 @@ private fn run_test_dir_parallel(shec: String, dir: String) Bool {
     for e in entries {
         if e.ends_with(".she.correct") {
             pos_files.append(Path::join(dir, e));
-        } else if e.starts_with("err_") and e.ends_with(".she.error") {
+        } else if e.ends_with(".she.error") {
             neg_files.append(Path::join(dir, e));
         }
     }

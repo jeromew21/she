@@ -137,7 +137,7 @@ See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/i
 | `std/serde.she` | `Serde` (binary struct serialization via `@[serde]` / `@[serde_skip]`) and `Codec` (manual streaming byte/hex reader-writer) |
 | `std/template.she` | HTML-escaping template engine (`TemplateContext`, `Template::render`, `render_struct`, `render_json`, `{{#if}}`, `{{#each}}`, `{{{raw}}}`) |
 | `std/sqlite.she` | Thin SQLite3 FFI bindings (`Sqlite::open`, `SqliteDb::exec`/`query`/`prepare`, `SqliteStmt` parameter binding; link with `-lsqlite3`) |
-| `std/task.she` | `Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`, `Thread`, `SyncMutex[T]`, `AtomicInt` |
+| `std/task.she` | `Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`, `Thread`, `SyncMutex[T]`, `AtomicInt`, `AtomicBool` |
 | `std/log.she` | `spdlog`-style async `Logger` (`LogLevel`, `LogSink`, `AsyncOverflowPolicy`, rotating file & colored console sinks, `Log::default`) |
 | `std/http.she` | Fiber-aware HTTP/1.1 & HTTPS/TLS Keep-Alive client (`Http`, `HttpClient`) and server (`HttpServer`) |
 | `std/pulse.she` | `Pulse`, `PulseApp`, `RequestContext` (`using req: HttpRequest`), middleware, `PulseError`, `HttpError`, `RequestContext::bind` (`@[path]`, `@[query]`, `@[header]`, `@[json]`, `@[required]`) |
@@ -188,7 +188,7 @@ ln -s /path/to/she/vscode-she ~/.vscode/extensions/she-lang
 - `examples/concurrency.she`: `Scope`, `Channel[T]`, `Mutex[T]`, `Thread::parallel_for`
 - `examples/hello_world.she`, `examples/guessing_game.she`, `examples/match.she`, `examples/error_handling.she`, `examples/oop.she`, `examples/refs_and_slices.she`, `examples/json_and_serde.she`, `examples/macros_and_comptime.she`, `examples/lisp.she`, `examples/dungeon.she`
 - `examples/editor.she`: Graphical Vim-modal text editor (Raylib + `std/she_raylib.c`)
-- `examples/tanks.she`, `examples/tanks_server.she` + `examples/tanks_client.she`: Local and multiplayer tank arena (`./build/shec tanks`)
+- `examples/tanks.she`, `examples/tanks_server.she` + `examples/tanks_client.she`: Local and multiplayer tank arena (`./build/shec run examples/tanks.she`)
 - `examples/fps_arena.she`, `examples/space_invaders.she`, `examples/pong.she`, `examples/dungeon_gui.she`, `examples/raylib_demo.she` (with `examples/shaders/`)
 
 ---
