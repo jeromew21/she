@@ -2132,6 +2132,58 @@ fn block_tail_is_const_lvalue(bid: Int) Bool {
     return is_const_lvalue(bid);
 }
 
+fn is_thread_unsafe_fiber_type(ty: Int) Bool {
+    if ty < 0 or types[ty].kind != TKIND_STRUCT {
+        return false;
+    }
+    st := structs[types[ty].ref_id];
+    if st.name == "Scope" { return true; }
+    if st.gen_base == "Channel" or st.gen_base == "Mutex" or st.gen_base == "Task" {
+        return true;
+    }
+    return false;
+}
+
+fn check_thread_body_mut(nid: Int, cap_inners: [Int]) {
+    if nid < 0 or nid >= ast_nodes.length() { return; }
+    nd := ast_nodes[nid];
+    if nd.kind == NK_FN { return; }
+    if nd.kind == NK_ASSIGN {
+        lhs := nd.a;
+        while lhs >= 0 and (ast_nodes[lhs].kind == NK_MEMBER or ast_nodes[lhs].kind == NK_SUBSCRIPT) {
+            lhs = ast_nodes[lhs].a;
+        }
+        if lhs >= 0 and ast_nodes[lhs].kind == NK_IDENT {
+            lsid := ast_nodes[lhs].sym_id;
+            for cid in cap_inners {
+                if cid == lsid {
+                    an_error_node(nd.a, "cannot mutate captured local variable `" + syms[lsid].name + "` inside an OS thread", "concurrent mutation causes a data race", "use `AtomicInt`, `AtomicBool`, or `SyncMutex[T]` to share mutable state across threads");
+                    break;
+                }
+            }
+        }
+    }
+    check_thread_body_mut(nd.a, cap_inners);
+    check_thread_body_mut(nd.b, cap_inners);
+    check_thread_body_mut(nd.c, cap_inners);
+    for ch in nd.children {
+        check_thread_body_mut(ch, cap_inners);
+    }
+}
+
+fn check_thread_closure_safety(fn_nid: Int) {
+    if fn_nid < 0 or ast_nodes[fn_nid].kind != NK_FN { return; }
+    for osid in ast_nodes[fn_nid].cap_outer {
+        oty := syms[osid].type_id;
+        if is_thread_unsafe_fiber_type(oty) {
+            an_error_node(fn_nid, "cannot capture cooperative fiber primitive `" + diag_type_name(oty) + "` across an OS thread boundary", "not safe to share across OS threads", "use `SyncMutex[T]`, `AtomicInt`, or `AtomicBool` with `Thread::spawn`, or use `Scope::spawn` for fibers");
+        }
+    }
+    if ast_nodes[fn_nid].cap_inner.length() > 0 {
+        check_thread_body_mut(ast_nodes[fn_nid].b, ast_nodes[fn_nid].cap_inner);
+    }
+}
+
 fn is_const_lvalue(nid: Int) Bool {
     if nid < 0 { return false; }
     n := ast_nodes[nid];
@@ -2285,6 +2337,7 @@ fn register_all_builtins() {
     register_builtin("__builtin_atomic_load", [TY_INT], TY_INT);
     register_builtin("__builtin_atomic_store", [TY_INT, TY_INT], TY_VOID);
     register_builtin("__builtin_atomic_add", [TY_INT, TY_INT], TY_INT);
+    register_builtin("__builtin_atomic_swap", [TY_INT, TY_INT], TY_INT);
     register_builtin("__builtin_atomic_cas", [TY_INT, TY_INT, TY_INT], TY_BOOL);
     register_builtin("__builtin_net_listen", [TY_STRING, TY_INT], TY_INT);
     register_builtin("__builtin_net_listen_port", [TY_INT], TY_INT);
@@ -5547,6 +5600,13 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                                     check_const_struct_call_arg(arg, callee_id, i);
                                 } else {
                                     an_error_node(arg, "cannot pass `const` `" + diag_type_name(aty) + "` to indirect call", "drops `const` qualifier", "indirect function calls may mutate non-`const` parameters");
+                                }
+                            }
+                        }
+                        if cnode.kind == NK_IDENT and ((cnode.parts.length() == 2 and cnode.parts[0] == "Thread" and (cnode.parts[1] == "spawn" or cnode.parts[1] == "parallel_for")) or (cnode.parts.length() == 1 and cnode.parts[0] == "__builtin_thread_spawn")) {
+                            for arg in node.children {
+                                if ast_nodes[arg].kind == NK_FN {
+                                    check_thread_closure_safety(arg);
                                 }
                             }
                         }

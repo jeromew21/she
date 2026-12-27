@@ -1,0 +1,9 @@
+import "std/task.she";
+
+fn main() {
+    x := 0;
+    t := Thread::spawn(fn() {
+        x += 1;
+    });
+    t.join();
+}

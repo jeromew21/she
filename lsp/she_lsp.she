@@ -2353,8 +2353,15 @@ fn handle_signature_help(id: Json, params: Json) {
         }
     }
     cs := ce;
-    while cs > 0 and (is_ident_char(cln[cs - 1]) or cln.byte_at(cs - 1) == 46) {
-        cs -= 1;
+    while cs > 0 {
+        b := cln.byte_at(cs - 1);
+        if is_ident_char(cln[cs - 1]) or b == 46 {
+            cs -= 1;
+        } else if b == 58 and cs >= 2 and cln.byte_at(cs - 2) == 58 {
+            cs -= 2;
+        } else {
+            break;
+        }
     }
     callee := cln.slice(cs, ce);
     if callee == "" {
@@ -2491,13 +2498,23 @@ fn find_local_def(uri: String, text: String, line: Int, w: String) ?Json {
     while i >= 0 {
         raw := lines[i];
         tr := raw.trim();
-        // Check local variable declaration: `w := ...` or `w: Type = ...`
-        is_for_bind := tr.starts_with("for ") and tr.contains(" in ") and (tr.starts_with("for " + w + " in ") or tr.starts_with("for " + w + ",") or tr.contains(", " + w + " in "));
-        is_pat_bind := false;
-        for pbnm in extract_if_pat_bindings_(tr) {
-            if pbnm == w { is_pat_bind = true; }
+        // Check local variable declaration across `;` or `{` separated statements on the line
+        found_local_decl := false;
+        segs := raw.split(";");
+        for seg_raw in segs {
+            seg := seg_raw.trim();
+            if seg.starts_with("{") { seg = seg.slice(1, seg.length()).trim(); }
+            is_for_bind := seg.starts_with("for ") and seg.contains(" in ") and (seg.starts_with("for " + w + " in ") or seg.starts_with("for " + w + ",") or seg.contains(", " + w + " in "));
+            is_pat_bind := false;
+            for pbnm in extract_if_pat_bindings_(seg) {
+                if pbnm == w { is_pat_bind = true; }
+            }
+            if seg.starts_with(w + " :=") or seg.starts_with(w + ":=") or seg.starts_with(w + ":") or is_for_bind or is_pat_bind or seg.contains("catch " + w + " {") {
+                found_local_decl = true;
+                break;
+            }
         }
-        if tr.starts_with(w + " :=") or tr.starts_with(w + ":=") or tr.starts_with(w + ":") or is_for_bind or is_pat_bind or tr.contains("catch " + w + " {") {
+        if found_local_decl {
             col := find_col(raw, w);
             lm := Map::new[String, Json]();
             lm.set("uri", Json::Str(uri));
@@ -2715,7 +2732,7 @@ fn enclosing_fn_bounds(lines: [String], line: Int) (Int, Int) {
     depth := 0;
     seen_open := false;
     end_ln := start_ln;
-    in_ml := [false];
+    in_ml := [false, false];
     while end_ln < lines.length() {
         _, delta := format_line_brace_delta(lines[end_ln], in_ml);
         if delta > 0 or lines[end_ln].contains("{") { seen_open = true; }
@@ -2740,6 +2757,7 @@ fn find_word_ranges(text: String, word: String, start_line: Int, end_line: Int) 
     if e_ln < 0 or e_ln >= lines.length() { e_ln = lines.length() - 1; }
     wn := word.length();
     in_ml := false;
+    in_blk_cmt := false;
 
     ln_i := 0;
     while ln_i <= e_ln {
@@ -2747,6 +2765,7 @@ fn find_word_ranges(text: String, word: String, start_line: Int, end_line: Int) 
         n := ln.length();
         i := 0;
         in_str := false;
+        in_raw_str := false;
         in_char := false;
         while i < n {
             if in_ml {
@@ -2758,7 +2777,21 @@ fn find_word_ranges(text: String, word: String, start_line: Int, end_line: Int) 
                 }
                 continue;
             }
+            if in_blk_cmt {
+                if i + 1 < n and ln.byte_at(i) == 42 and ln.byte_at(i + 1) == 47 {
+                    in_blk_cmt = false;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
             c := ln.byte_at(i);
+            if in_raw_str {
+                if c == 34 { in_raw_str = false; }
+                i += 1;
+                continue;
+            }
             if in_str {
                 if c == 92 { i += 2; }
                 else if c == 34 { in_str = false; i += 1; }
@@ -2773,6 +2806,19 @@ fn find_word_ranges(text: String, word: String, start_line: Int, end_line: Int) 
             }
             if c == 47 and i + 1 < n and ln.byte_at(i + 1) == 47 {
                 break;
+            }
+            if c == 47 and i + 1 < n and ln.byte_at(i + 1) == 42 {
+                in_blk_cmt = true;
+                i += 2;
+                continue;
+            }
+            if c == 114 and i + 1 < n and ln.byte_at(i + 1) == 34 {
+                prev_is_ident := i > 0 and is_word_byte(ln.byte_at(i - 1));
+                if !prev_is_ident {
+                    in_raw_str = true;
+                    i += 2;
+                    continue;
+                }
             }
             if c == 34 {
                 if i + 2 < n and ln.byte_at(i + 1) == 34 and ln.byte_at(i + 2) == 34 {
@@ -2912,7 +2958,7 @@ fn handle_rename(id: Json, params: Json) {
     text := unwrap_str(doc_texts.get(uri), "");
     ch := lsp_pos_to_byte_col(text, line, u16_ch);
     w, _, _ := bare_word_at(text, line, ch);
-    if new_name == "" or is_non_renameable_word(w) {
+    if new_name == "" or is_keyword_word(new_name) or is_non_renameable_word(w) {
         send_response(id, Json::Null);
         return;
     }
@@ -3001,7 +3047,7 @@ fn handle_workspace_symbol(id: Json, params: Json) {
         if query == "" or s.name.to_lower().contains(query) {
             lm := Map::new[String, Json]();
             lm.set("uri", Json::Str(s.uri));
-            lm.set("range", make_range(s.line, s.col, s.line, s.col + s.name.length()));
+            lm.set("range", sym_utf16_range(s));
             sm := Map::new[String, Json]();
             sm.set("name", Json::Str(s.name));
             sm.set("kind", Json::Int(s.kind));
@@ -3020,7 +3066,7 @@ fn handle_folding_range(id: Json, params: Json) {
     lines := text.split(nl);
     out: [Json] = [];
     stack: [Int] = [];
-    in_ml := [false];
+    in_ml := [false, false];
     cmt_start := -1;
 
     for ln_i, raw in lines {
@@ -3141,7 +3187,7 @@ fn handle_code_action(id: Json, params: Json) {
     ins_line := find_import_insert_line(text);
 
     di := 0;
-    while di < 20 {
+    while true {
         d := diags.at(di);
         if d.is_null() { break; }
         msg := j_str(d.get("message"), "");
@@ -3165,7 +3211,11 @@ fn handle_code_action(id: Json, params: Json) {
         if msg.contains("requires `std/map`") {
             add_import_action(uri, text, "std/map.she", ins_line, seen_mods, out);
         }
-        sym := extract_quoted_sym(msg);
+        is_missing_sym := msg.starts_with("undefined ") or msg.starts_with("unknown ") or msg.contains("not found") or msg.contains("undeclared");
+        sym := "";
+        if is_missing_sym {
+            sym = extract_quoted_sym(msg);
+        }
         if sym != "" {
             cands: [String] = [sym];
             sc := sym.index_of("::");

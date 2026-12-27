@@ -65,7 +65,7 @@ Returns the number of elements in the deque.
 fn Deque::length[T](d: Deque[T]) Int
 ```
 
-_Defined at [`std/deque.she:37`](https://github.com/jeromew21/she/blob/main/std/deque.she#L37)_
+_Defined at [`std/deque.she:36`](https://github.com/jeromew21/she/blob/main/std/deque.she#L36)_
 
 ### `Deque::len[T]`
 
@@ -75,7 +75,7 @@ Returns the number of elements in the deque (alias for `Deque::length`).
 fn Deque::len[T](d: Deque[T]) Int
 ```
 
-_Defined at [`std/deque.she:42`](https://github.com/jeromew21/she/blob/main/std/deque.she#L42)_
+_Defined at [`std/deque.she:41`](https://github.com/jeromew21/she/blob/main/std/deque.she#L41)_
 
 ### `Deque::is_empty[T]`
 
@@ -85,7 +85,7 @@ Returns `true` if the deque contains no elements.
 fn Deque::is_empty[T](d: Deque[T]) Bool
 ```
 
-_Defined at [`std/deque.she:47`](https://github.com/jeromew21/she/blob/main/std/deque.she#L47)_
+_Defined at [`std/deque.she:46`](https://github.com/jeromew21/she/blob/main/std/deque.she#L46)_
 
 ### `Deque::push_back[T]`
 
@@ -95,7 +95,7 @@ Appends `val` to the back of the deque in amortized O(1).
 fn Deque::push_back[T](d: Deque[T], val: T)
 ```
 
-_Defined at [`std/deque.she:76`](https://github.com/jeromew21/she/blob/main/std/deque.she#L76)_
+_Defined at [`std/deque.she:75`](https://github.com/jeromew21/she/blob/main/std/deque.she#L75)_
 
 ### `Deque::push_front[T]`
 
@@ -105,7 +105,7 @@ Prepends `val` to the front of the deque in amortized O(1).
 fn Deque::push_front[T](d: Deque[T], val: T)
 ```
 
-_Defined at [`std/deque.she:81`](https://github.com/jeromew21/she/blob/main/std/deque.she#L81)_
+_Defined at [`std/deque.she:80`](https://github.com/jeromew21/she/blob/main/std/deque.she#L80)_
 
 ### `Deque::pop_front[T]`
 
@@ -115,7 +115,7 @@ Removes and returns the front element, or `null` if empty.
 fn Deque::pop_front[T](d: Deque[T]) ?T
 ```
 
-_Defined at [`std/deque.she:86`](https://github.com/jeromew21/she/blob/main/std/deque.she#L86)_
+_Defined at [`std/deque.she:85`](https://github.com/jeromew21/she/blob/main/std/deque.she#L85)_
 
 ### `Deque::pop_back[T]`
 
@@ -125,7 +125,7 @@ Removes and returns the back element, or `null` if empty.
 fn Deque::pop_back[T](d: Deque[T]) ?T
 ```
 
-_Defined at [`std/deque.she:96`](https://github.com/jeromew21/she/blob/main/std/deque.she#L96)_
+_Defined at [`std/deque.she:95`](https://github.com/jeromew21/she/blob/main/std/deque.she#L95)_
 
 ### `Deque::front[T]`
 
@@ -135,7 +135,7 @@ Peeks at the front element without removing it, or `null` if empty.
 fn Deque::front[T](d: Deque[T]) ?T
 ```
 
-_Defined at [`std/deque.she:106`](https://github.com/jeromew21/she/blob/main/std/deque.she#L106)_
+_Defined at [`std/deque.she:105`](https://github.com/jeromew21/she/blob/main/std/deque.she#L105)_
 
 ### `Deque::back[T]`
 
@@ -145,7 +145,7 @@ Peeks at the back element without removing it, or `null` if empty.
 fn Deque::back[T](d: Deque[T]) ?T
 ```
 
-_Defined at [`std/deque.she:114`](https://github.com/jeromew21/she/blob/main/std/deque.she#L114)_
+_Defined at [`std/deque.she:113`](https://github.com/jeromew21/she/blob/main/std/deque.she#L113)_
 
 ### `Deque::get[T]`
 
@@ -155,7 +155,7 @@ Returns the element at logical index `i`, or `null` if out of bounds.
 fn Deque::get[T](d: Deque[T], i: Int) ?T
 ```
 
-_Defined at [`std/deque.she:122`](https://github.com/jeromew21/she/blob/main/std/deque.she#L122)_
+_Defined at [`std/deque.she:121`](https://github.com/jeromew21/she/blob/main/std/deque.she#L121)_
 
 ### `Deque::clear[T]`
 
@@ -165,7 +165,7 @@ Removes all elements from the deque.
 fn Deque::clear[T](d: Deque[T])
 ```
 
-_Defined at [`std/deque.she:133`](https://github.com/jeromew21/she/blob/main/std/deque.she#L133)_
+_Defined at [`std/deque.she:132`](https://github.com/jeromew21/she/blob/main/std/deque.she#L132)_
 
 ### `Deque::to_list[T]`
 
@@ -175,4 +175,4 @@ Copies the deque's elements from front to back into a new `[T]`.
 fn Deque::to_list[T](d: Deque[T]) [T]
 ```
 
-_Defined at [`std/deque.she:139`](https://github.com/jeromew21/she/blob/main/std/deque.she#L139)_
+_Defined at [`std/deque.she:138`](https://github.com/jeromew21/she/blob/main/std/deque.she#L138)_

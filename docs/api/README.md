@@ -53,7 +53,7 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/set.she`](set.md) | 14 | std/set.she - Generic hash set `Set[T]` backed by `Map[T, Bool]` (supports UFCS via `Set::*`) |
 | [`std/sqlite.she`](sqlite.md) | 23 | std/sqlite.she - Thin SQLite3 FFI bindings (link with `-lsqlite3`) |
 | [`std/str.she`](str.md) | 49 | std/str.she - String manipulation utilities (supports UFCS via `String::*`) |
-| [`std/task.she`](task.md) | 39 | std/task.she - Structured concurrency (`Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`) and OS `Thread`s |
+| [`std/task.she`](task.md) | 46 | std/task.she - Structured concurrency (`Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`) and OS `Thread`s |
 | [`std/template.she`](template.md) | 14 | std/template.she - HTML/text template engine with auto-escaping, conditionals, and loops |
 | [`std/testing.she`](testing.md) | 16 | std/testing.she - Unit testing assertions, test runner, and micro-benchmarking harness |
 | [`std/time.she`](time.md) | 9 | std/time.she - Monotonic / wall-clock time, sleep, and UTC calendar DateTime helpers |

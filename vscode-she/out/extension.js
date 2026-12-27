@@ -159,10 +159,13 @@ async function startClient(context) {
     }
 }
 
-function stopClient() {
+async function stopClient() {
     if (clientProc) {
         try {
-            sendRequest("shutdown", {});
+            await Promise.race([
+                sendRequest("shutdown", {}),
+                new Promise((resolve) => setTimeout(resolve, 1000)),
+            ]);
             sendNotification("exit", {});
             clientProc.kill();
         } catch (_) {}
@@ -249,8 +252,21 @@ function activate(context) {
                 });
                 if (!Array.isArray(res)) return [];
                 return res.map((s) => {
-                    const r = new vscode.Range(s.range.start.line, 0, s.range.end.line, s.range.end.character);
-                    return new vscode.DocumentSymbol(s.name, s.detail || "", s.kind, r, r);
+                    const r = new vscode.Range(
+                        s.range.start.line,
+                        s.range.start.character,
+                        s.range.end.line,
+                        s.range.end.character
+                    );
+                    const sr = s.selectionRange
+                        ? new vscode.Range(
+                              s.selectionRange.start.line,
+                              s.selectionRange.start.character,
+                              s.selectionRange.end.line,
+                              s.selectionRange.end.character
+                          )
+                        : r;
+                    return new vscode.DocumentSymbol(s.name, s.detail || "", s.kind, r, sr);
                 });
             },
         }),
@@ -379,7 +395,13 @@ function activate(context) {
                     textDocument: { uri: doc.uri.toString() },
                 });
                 if (!Array.isArray(res)) return [];
-                return res.map((f) => new vscode.FoldingRange(f.startLine, f.endLine));
+                return res.map((f) => {
+                    let kind = undefined;
+                    if (f.kind === "comment") kind = vscode.FoldingRangeKind.Comment;
+                    else if (f.kind === "imports") kind = vscode.FoldingRangeKind.Imports;
+                    else if (f.kind === "region") kind = vscode.FoldingRangeKind.Region;
+                    return new vscode.FoldingRange(f.startLine, f.endLine, kind);
+                });
             },
         }),
         vscode.languages.registerCodeActionsProvider("she", {
@@ -394,7 +416,10 @@ function activate(context) {
                 });
                 if (!Array.isArray(res)) return [];
                 return res.map((ca) => {
-                    const act = new vscode.CodeAction(ca.title, vscode.CodeActionKind.QuickFix);
+                    let kind = vscode.CodeActionKind.QuickFix;
+                    if (ca.kind === "refactor") kind = vscode.CodeActionKind.Refactor;
+                    else if (ca.kind === "source") kind = vscode.CodeActionKind.Source;
+                    const act = new vscode.CodeAction(ca.title, kind);
                     if (ca.edit && ca.edit.changes) {
                         const we = new vscode.WorkspaceEdit();
                         for (const [u, edits] of Object.entries(ca.edit.changes)) {
@@ -445,7 +470,7 @@ function activate(context) {
 }
 
 function deactivate() {
-    stopClient();
+    return stopClient();
 }
 
 module.exports = { activate, deactivate };

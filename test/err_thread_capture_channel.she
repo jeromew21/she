@@ -1,0 +1,9 @@
+import "std/task.she";
+
+fn main() {
+    ch := Channel::new[Int]();
+    t := Thread::spawn(fn() {
+        ch.send(1);
+    });
+    t.join();
+}

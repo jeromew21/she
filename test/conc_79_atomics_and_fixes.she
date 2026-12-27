@@ -1,0 +1,86 @@
+import "std/task.she";
+import "std/str.she";
+import "std/gc.she";
+
+fn main() {
+    // 1. AtomicInt::swap & AtomicBool
+    ai := AtomicInt::new(10);
+    assert(ai.swap(42) == 10);
+    assert(ai.get() == 42);
+
+    ab := AtomicBool::new(false);
+    assert(!ab.get());
+    assert(!ab.swap(true));
+    assert(ab.get());
+    assert(!ab.cas(false, true));
+    assert(ab.cas(true, false));
+    assert(!ab.get());
+    ab.set(true);
+    assert(ab.get());
+
+    // 2. STW GC safepoint with AtomicBool spinloop + allocations
+    ready := AtomicBool::new(false);
+    done := AtomicBool::new(false);
+    spinner := Thread::spawn(fn() {
+        ready.set(true);
+        while !done.get() {
+        }
+    });
+    while !ready.get() {}
+    for i in 0..200 {
+        s := "gc-" + String::from_int(i);
+        if i % 50 == 0 { Gc::collect(); }
+    }
+    done.set(true);
+    spinner.join();
+    spinner.join(); // double-join must be safe
+
+    // 3. Unbuffered Channel with 2 senders + 2 receivers
+    ch := Channel::new[Int]();
+    sum := Mutex::new(0);
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() { assert(ch.send(1)); assert(ch.send(2)); });
+        s.spawn(fn() { assert(ch.send(3)); assert(ch.send(4)); });
+        s.spawn(fn() {
+            for _ in 0..2 {
+                v := ch.recv() ?? 0;
+                sum.update(fn(c: Int) Int { return c + v; });
+            }
+        });
+        s.spawn(fn() {
+            for _ in 0..2 {
+                v := ch.recv() ?? 0;
+                sum.update(fn(c: Int) Int { return c + v; });
+            }
+        });
+    });
+    assert(sum.get() == 10);
+
+    // 4. Unbuffered Channel send returns false if closed before recv
+    ch2 := Channel::new[Int]();
+    Scope::run(fn(s: Scope) {
+        res := s.fork(fn() Bool { return ch2.send(99); });
+        s.spawn(fn() { ch2.close(); });
+        assert(!res.join());
+    });
+
+    // 5. Scope::run joins fibers spawned by child fibers
+    nested_done := Mutex::new(false);
+    Scope::run(fn(s: Scope) {
+        s.spawn(fn() {
+            s.spawn(fn() {
+                Task::sleep_ms(5);
+                nested_done.set(true);
+            });
+        });
+    });
+    assert(nested_done.get());
+
+    // 6. Reentrant Mutex and SyncMutex
+    mu := Mutex::new(7);
+    assert(mu.with(fn(v: Int) Int { return v + mu.get(); }) == 14);
+    smu := SyncMutex::new(8);
+    assert(smu.with(fn(v: Int) Int { return v + smu.get(); }) == 16);
+
+    println("ok");
+}

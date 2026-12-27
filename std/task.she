@@ -1,6 +1,8 @@
 /// std/task.she - Structured concurrency (`Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`) and OS `Thread`s
 import "std/list.she";
 
+extern fn she_fiber_current_id() Int;
+
 Task[T] :: struct {
     handle: Int,
     box: [T],
@@ -13,8 +15,10 @@ Scope :: struct {
 fn Scope::run(body: fn(Scope)) {
     s: Scope = { .handles = [] };
     body(s);
-    for h in s.handles {
-        __builtin_fiber_join(h);
+    i := 0;
+    while i < s.handles.length() {
+        __builtin_fiber_join(s.handles[i]);
+        i += 1;
     }
 }
 
@@ -55,6 +59,7 @@ Channel[T] :: struct {
     closed: Bool,
     send_wq: Int,
     recv_wq: Int,
+    ack_wq: Int,
 }
 
 /// Creates a synchronous unbuffered cooperative channel (`cap = 0`; sender waits until a receiver consumes).
@@ -74,6 +79,7 @@ fn Channel::new[T]() Channel[T] {
         .closed = false,
         .send_wq = __builtin_waitq_new(),
         .recv_wq = __builtin_waitq_new(),
+        .ack_wq = __builtin_waitq_new(),
     };
     return ch;
 }
@@ -90,6 +96,7 @@ fn Channel::buffered[T](cap: Int) Channel[T] {
         .closed = false,
         .send_wq = __builtin_waitq_new(),
         .recv_wq = __builtin_waitq_new(),
+        .ack_wq = __builtin_waitq_new(),
     };
     return ch;
 }
@@ -109,7 +116,11 @@ fn Channel::send[T](ch: Channel[T], val: T) Bool {
     __builtin_waitq_wake_one(ch.recv_wq);
     if ch.cap == 0 {
         while ch.buf.length() > 0 and !ch.closed {
-            __builtin_waitq_wait(ch.send_wq);
+            __builtin_waitq_wait(ch.ack_wq);
+        }
+        if ch.buf.length() > 0 {
+            ch.buf.delete(0);
+            return false;
         }
     }
     return true;
@@ -124,6 +135,9 @@ fn Channel::recv[T](ch: Channel[T]) ?T {
     }
     val := ch.buf[0];
     ch.buf.delete(0);
+    if ch.cap == 0 {
+        __builtin_waitq_wake_one(ch.ack_wq);
+    }
     __builtin_waitq_wake_one(ch.send_wq);
     return val;
 }
@@ -134,6 +148,9 @@ fn Channel::try_recv[T](ch: Channel[T]) ?T {
     }
     val := ch.buf[0];
     ch.buf.delete(0);
+    if ch.cap == 0 {
+        __builtin_waitq_wake_one(ch.ack_wq);
+    }
     __builtin_waitq_wake_one(ch.send_wq);
     return val;
 }
@@ -141,6 +158,7 @@ fn Channel::try_recv[T](ch: Channel[T]) ?T {
 fn Channel::close[T](ch: Channel[T]) {
     ch.closed = true;
     __builtin_waitq_wake_all(ch.send_wq);
+    __builtin_waitq_wake_all(ch.ack_wq);
     __builtin_waitq_wake_all(ch.recv_wq);
 }
 
@@ -151,6 +169,8 @@ fn Channel::is_closed[T](ch: Channel[T]) Bool {
 Mutex[T] :: struct {
     val: T,
     locked: Bool,
+    owner: Int,
+    depth: Int,
     wq: Int,
 }
 
@@ -158,51 +178,57 @@ fn Mutex::new[T](val: T) Mutex[T] {
     m: Mutex[T] = {
         .val = val,
         .locked = false,
+        .owner = -1,
+        .depth = 0,
         .wq = __builtin_waitq_new(),
     };
     return m;
 }
 
-fn Mutex::with[T, R](m: Mutex[T], f: fn(T) R) R {
-    while m.locked {
+private fn mutex_acquire[T](m: Mutex[T]) {
+    me := she_fiber_current_id();
+    while m.locked and m.owner != me {
         __builtin_waitq_wait(m.wq);
     }
     m.locked = true;
+    m.owner = me;
+    m.depth += 1;
+}
+
+private fn mutex_release[T](m: Mutex[T]) {
+    m.depth -= 1;
+    if m.depth <= 0 {
+        m.depth = 0;
+        m.owner = -1;
+        m.locked = false;
+        __builtin_waitq_wake_one(m.wq);
+    }
+}
+
+fn Mutex::with[T, R](m: Mutex[T], f: fn(T) R) R {
+    mutex_acquire(m);
     res := f(m.val);
-    m.locked = false;
-    __builtin_waitq_wake_one(m.wq);
+    mutex_release(m);
     return res;
 }
 
 fn Mutex::update[T](m: Mutex[T], f: fn(T) T) {
-    while m.locked {
-        __builtin_waitq_wait(m.wq);
-    }
-    m.locked = true;
+    mutex_acquire(m);
     m.val = f(m.val);
-    m.locked = false;
-    __builtin_waitq_wake_one(m.wq);
+    mutex_release(m);
 }
 
 fn Mutex::get[T](m: Mutex[T]) T {
-    while m.locked {
-        __builtin_waitq_wait(m.wq);
-    }
-    m.locked = true;
+    mutex_acquire(m);
     v := m.val;
-    m.locked = false;
-    __builtin_waitq_wake_one(m.wq);
+    mutex_release(m);
     return v;
 }
 
 fn Mutex::set[T](m: Mutex[T], val: T) {
-    while m.locked {
-        __builtin_waitq_wait(m.wq);
-    }
-    m.locked = true;
+    mutex_acquire(m);
     m.val = val;
-    m.locked = false;
-    __builtin_waitq_wake_one(m.wq);
+    mutex_release(m);
 }
 
 Thread :: struct {
@@ -314,6 +340,58 @@ fn AtomicInt::sub(a: AtomicInt, delta: Int) Int {
     return __builtin_atomic_add(a.handle, 0 - delta);
 }
 
+fn AtomicInt::swap(a: AtomicInt, val: Int) Int {
+    while true {
+        cur := __builtin_atomic_load(a.handle);
+        if __builtin_atomic_cas(a.handle, cur, val) {
+            return cur;
+        }
+    }
+    return 0;
+}
+
 fn AtomicInt::cas(a: AtomicInt, expected: Int, desired: Int) Bool {
     return __builtin_atomic_cas(a.handle, expected, desired);
+}
+
+/// Lock-free sequentially-consistent atomic boolean safe across OS threads.
+AtomicBool :: struct {
+    handle: Int,
+}
+
+fn AtomicBool::new(val: Bool) AtomicBool {
+    iv := 0;
+    if val { iv = 1; }
+    a: AtomicBool = { .handle = __builtin_atomic_new(iv) };
+    return a;
+}
+
+fn AtomicBool::get(a: AtomicBool) Bool {
+    return __builtin_atomic_load(a.handle) != 0;
+}
+
+fn AtomicBool::set(a: AtomicBool, val: Bool) {
+    iv := 0;
+    if val { iv = 1; }
+    __builtin_atomic_store(a.handle, iv);
+}
+
+fn AtomicBool::swap(a: AtomicBool, val: Bool) Bool {
+    iv := 0;
+    if val { iv = 1; }
+    while true {
+        cur := __builtin_atomic_load(a.handle);
+        if __builtin_atomic_cas(a.handle, cur, iv) {
+            return cur != 0;
+        }
+    }
+    return false;
+}
+
+fn AtomicBool::cas(a: AtomicBool, expected: Bool, desired: Bool) Bool {
+    ev := 0;
+    if expected { ev = 1; }
+    dv := 0;
+    if desired { dv = 1; }
+    return __builtin_atomic_cas(a.handle, ev, dv);
 }

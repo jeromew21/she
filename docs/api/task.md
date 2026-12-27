@@ -17,7 +17,7 @@ Task[T] :: struct {
 }
 ```
 
-_Defined at [`std/task.she:4`](https://github.com/jeromew21/she/blob/main/std/task.she#L4)_
+_Defined at [`std/task.she:6`](https://github.com/jeromew21/she/blob/main/std/task.she#L6)_
 
 ### `Scope` (Struct)
 
@@ -27,7 +27,7 @@ Scope :: struct {
 }
 ```
 
-_Defined at [`std/task.she:9`](https://github.com/jeromew21/she/blob/main/std/task.she#L9)_
+_Defined at [`std/task.she:11`](https://github.com/jeromew21/she/blob/main/std/task.she#L11)_
 
 ### `Channel[T]` (Struct)
 
@@ -38,10 +38,11 @@ Channel[T] :: struct {
     closed: Bool,
     send_wq: Int,
     recv_wq: Int,
+    ack_wq: Int,
 }
 ```
 
-_Defined at [`std/task.she:52`](https://github.com/jeromew21/she/blob/main/std/task.she#L52)_
+_Defined at [`std/task.she:56`](https://github.com/jeromew21/she/blob/main/std/task.she#L56)_
 
 ### `Mutex[T]` (Struct)
 
@@ -49,11 +50,13 @@ _Defined at [`std/task.she:52`](https://github.com/jeromew21/she/blob/main/std/t
 Mutex[T] :: struct {
     val: T,
     locked: Bool,
+    owner: Int,
+    depth: Int,
     wq: Int,
 }
 ```
 
-_Defined at [`std/task.she:151`](https://github.com/jeromew21/she/blob/main/std/task.she#L151)_
+_Defined at [`std/task.she:169`](https://github.com/jeromew21/she/blob/main/std/task.she#L169)_
 
 ### `Thread` (Struct)
 
@@ -63,7 +66,7 @@ Thread :: struct {
 }
 ```
 
-_Defined at [`std/task.she:208`](https://github.com/jeromew21/she/blob/main/std/task.she#L208)_
+_Defined at [`std/task.she:234`](https://github.com/jeromew21/she/blob/main/std/task.she#L234)_
 
 ### `SyncMutex[T]` (Struct)
 
@@ -74,7 +77,7 @@ SyncMutex[T] :: struct {
 }
 ```
 
-_Defined at [`std/task.she:253`](https://github.com/jeromew21/she/blob/main/std/task.she#L253)_
+_Defined at [`std/task.she:279`](https://github.com/jeromew21/she/blob/main/std/task.she#L279)_
 
 ### `AtomicInt` (Struct)
 
@@ -84,7 +87,19 @@ AtomicInt :: struct {
 }
 ```
 
-_Defined at [`std/task.she:292`](https://github.com/jeromew21/she/blob/main/std/task.she#L292)_
+_Defined at [`std/task.she:318`](https://github.com/jeromew21/she/blob/main/std/task.she#L318)_
+
+### `AtomicBool` (Struct)
+
+Lock-free sequentially-consistent atomic boolean safe across OS threads.
+
+```she
+AtomicBool :: struct {
+    handle: Int,
+}
+```
+
+_Defined at [`std/task.she:358`](https://github.com/jeromew21/she/blob/main/std/task.she#L358)_
 
 ## Functions
 
@@ -94,7 +109,7 @@ _Defined at [`std/task.she:292`](https://github.com/jeromew21/she/blob/main/std/
 fn Scope::run(body: fn(Scope))
 ```
 
-_Defined at [`std/task.she:13`](https://github.com/jeromew21/she/blob/main/std/task.she#L13)_
+_Defined at [`std/task.she:15`](https://github.com/jeromew21/she/blob/main/std/task.she#L15)_
 
 ### `Scope::fork[T]`
 
@@ -102,7 +117,7 @@ _Defined at [`std/task.she:13`](https://github.com/jeromew21/she/blob/main/std/t
 fn Scope::fork[T](s: Scope, f: fn() T) Task[T]
 ```
 
-_Defined at [`std/task.she:21`](https://github.com/jeromew21/she/blob/main/std/task.she#L21)_
+_Defined at [`std/task.she:25`](https://github.com/jeromew21/she/blob/main/std/task.she#L25)_
 
 ### `Scope::spawn`
 
@@ -110,7 +125,7 @@ _Defined at [`std/task.she:21`](https://github.com/jeromew21/she/blob/main/std/t
 fn Scope::spawn(s: Scope, f: fn())
 ```
 
-_Defined at [`std/task.she:32`](https://github.com/jeromew21/she/blob/main/std/task.she#L32)_
+_Defined at [`std/task.she:36`](https://github.com/jeromew21/she/blob/main/std/task.she#L36)_
 
 ### `Task::join[T]`
 
@@ -118,7 +133,7 @@ _Defined at [`std/task.she:32`](https://github.com/jeromew21/she/blob/main/std/t
 fn Task::join[T](t: Task[T]) T
 ```
 
-_Defined at [`std/task.she:37`](https://github.com/jeromew21/she/blob/main/std/task.she#L37)_
+_Defined at [`std/task.she:41`](https://github.com/jeromew21/she/blob/main/std/task.she#L41)_
 
 ### `Task::yield`
 
@@ -128,7 +143,7 @@ Yields the current cooperative fiber to the scheduler.
 fn Task::yield()
 ```
 
-_Defined at [`std/task.she:43`](https://github.com/jeromew21/she/blob/main/std/task.she#L43)_
+_Defined at [`std/task.she:47`](https://github.com/jeromew21/she/blob/main/std/task.she#L47)_
 
 ### `Task::sleep_ms`
 
@@ -138,7 +153,7 @@ Sleeps the current OS thread for `ms` milliseconds.
 fn Task::sleep_ms(ms: Int)
 ```
 
-_Defined at [`std/task.she:48`](https://github.com/jeromew21/she/blob/main/std/task.she#L48)_
+_Defined at [`std/task.she:52`](https://github.com/jeromew21/she/blob/main/std/task.she#L52)_
 
 ### `Channel::new[T]`
 
@@ -156,7 +171,7 @@ Scope::run(fn(s: Scope) {
 fn Channel::new[T]() Channel[T]
 ```
 
-_Defined at [`std/task.she:69`](https://github.com/jeromew21/she/blob/main/std/task.she#L69)_
+_Defined at [`std/task.she:74`](https://github.com/jeromew21/she/blob/main/std/task.she#L74)_
 
 ### `Channel::buffered[T]`
 
@@ -164,7 +179,7 @@ _Defined at [`std/task.she:69`](https://github.com/jeromew21/she/blob/main/std/t
 fn Channel::buffered[T](cap: Int) Channel[T]
 ```
 
-_Defined at [`std/task.she:81`](https://github.com/jeromew21/she/blob/main/std/task.she#L81)_
+_Defined at [`std/task.she:87`](https://github.com/jeromew21/she/blob/main/std/task.she#L87)_
 
 ### `Channel::send[T]`
 
@@ -172,7 +187,7 @@ _Defined at [`std/task.she:81`](https://github.com/jeromew21/she/blob/main/std/t
 fn Channel::send[T](ch: Channel[T], val: T) Bool
 ```
 
-_Defined at [`std/task.she:97`](https://github.com/jeromew21/she/blob/main/std/task.she#L97)_
+_Defined at [`std/task.she:104`](https://github.com/jeromew21/she/blob/main/std/task.she#L104)_
 
 ### `Channel::recv[T]`
 
@@ -180,7 +195,7 @@ _Defined at [`std/task.she:97`](https://github.com/jeromew21/she/blob/main/std/t
 fn Channel::recv[T](ch: Channel[T]) ?T
 ```
 
-_Defined at [`std/task.she:118`](https://github.com/jeromew21/she/blob/main/std/task.she#L118)_
+_Defined at [`std/task.she:129`](https://github.com/jeromew21/she/blob/main/std/task.she#L129)_
 
 ### `Channel::try_recv[T]`
 
@@ -188,7 +203,7 @@ _Defined at [`std/task.she:118`](https://github.com/jeromew21/she/blob/main/std/
 fn Channel::try_recv[T](ch: Channel[T]) ?T
 ```
 
-_Defined at [`std/task.she:131`](https://github.com/jeromew21/she/blob/main/std/task.she#L131)_
+_Defined at [`std/task.she:145`](https://github.com/jeromew21/she/blob/main/std/task.she#L145)_
 
 ### `Channel::close[T]`
 
@@ -196,7 +211,7 @@ _Defined at [`std/task.she:131`](https://github.com/jeromew21/she/blob/main/std/
 fn Channel::close[T](ch: Channel[T])
 ```
 
-_Defined at [`std/task.she:141`](https://github.com/jeromew21/she/blob/main/std/task.she#L141)_
+_Defined at [`std/task.she:158`](https://github.com/jeromew21/she/blob/main/std/task.she#L158)_
 
 ### `Channel::is_closed[T]`
 
@@ -204,7 +219,7 @@ _Defined at [`std/task.she:141`](https://github.com/jeromew21/she/blob/main/std/
 fn Channel::is_closed[T](ch: Channel[T]) Bool
 ```
 
-_Defined at [`std/task.she:147`](https://github.com/jeromew21/she/blob/main/std/task.she#L147)_
+_Defined at [`std/task.she:165`](https://github.com/jeromew21/she/blob/main/std/task.she#L165)_
 
 ### `Mutex::new[T]`
 
@@ -212,7 +227,7 @@ _Defined at [`std/task.she:147`](https://github.com/jeromew21/she/blob/main/std/
 fn Mutex::new[T](val: T) Mutex[T]
 ```
 
-_Defined at [`std/task.she:157`](https://github.com/jeromew21/she/blob/main/std/task.she#L157)_
+_Defined at [`std/task.she:177`](https://github.com/jeromew21/she/blob/main/std/task.she#L177)_
 
 ### `Mutex::with[T, R]`
 
@@ -220,7 +235,7 @@ _Defined at [`std/task.she:157`](https://github.com/jeromew21/she/blob/main/std/
 fn Mutex::with[T, R](m: Mutex[T], f: fn(T) R) R
 ```
 
-_Defined at [`std/task.she:166`](https://github.com/jeromew21/she/blob/main/std/task.she#L166)_
+_Defined at [`std/task.she:208`](https://github.com/jeromew21/she/blob/main/std/task.she#L208)_
 
 ### `Mutex::update[T]`
 
@@ -228,7 +243,7 @@ _Defined at [`std/task.she:166`](https://github.com/jeromew21/she/blob/main/std/
 fn Mutex::update[T](m: Mutex[T], f: fn(T) T)
 ```
 
-_Defined at [`std/task.she:177`](https://github.com/jeromew21/she/blob/main/std/task.she#L177)_
+_Defined at [`std/task.she:215`](https://github.com/jeromew21/she/blob/main/std/task.she#L215)_
 
 ### `Mutex::get[T]`
 
@@ -236,7 +251,7 @@ _Defined at [`std/task.she:177`](https://github.com/jeromew21/she/blob/main/std/
 fn Mutex::get[T](m: Mutex[T]) T
 ```
 
-_Defined at [`std/task.she:187`](https://github.com/jeromew21/she/blob/main/std/task.she#L187)_
+_Defined at [`std/task.she:221`](https://github.com/jeromew21/she/blob/main/std/task.she#L221)_
 
 ### `Mutex::set[T]`
 
@@ -244,7 +259,7 @@ _Defined at [`std/task.she:187`](https://github.com/jeromew21/she/blob/main/std/
 fn Mutex::set[T](m: Mutex[T], val: T)
 ```
 
-_Defined at [`std/task.she:198`](https://github.com/jeromew21/she/blob/main/std/task.she#L198)_
+_Defined at [`std/task.she:228`](https://github.com/jeromew21/she/blob/main/std/task.she#L228)_
 
 ### `Thread::spawn`
 
@@ -252,7 +267,7 @@ _Defined at [`std/task.she:198`](https://github.com/jeromew21/she/blob/main/std/
 fn Thread::spawn(f: fn()) Thread
 ```
 
-_Defined at [`std/task.she:212`](https://github.com/jeromew21/she/blob/main/std/task.she#L212)_
+_Defined at [`std/task.she:238`](https://github.com/jeromew21/she/blob/main/std/task.she#L238)_
 
 ### `Thread::join`
 
@@ -260,7 +275,7 @@ _Defined at [`std/task.she:212`](https://github.com/jeromew21/she/blob/main/std/
 fn Thread::join(t: Thread)
 ```
 
-_Defined at [`std/task.she:218`](https://github.com/jeromew21/she/blob/main/std/task.she#L218)_
+_Defined at [`std/task.she:244`](https://github.com/jeromew21/she/blob/main/std/task.she#L244)_
 
 ### `Thread::parallel_for`
 
@@ -278,7 +293,7 @@ Thread::parallel_for(100, 4, fn(s: Int, e: Int) {
 fn Thread::parallel_for(n: Int, workers: Int, body: fn(Int, Int))
 ```
 
-_Defined at [`std/task.she:231`](https://github.com/jeromew21/she/blob/main/std/task.she#L231)_
+_Defined at [`std/task.she:257`](https://github.com/jeromew21/she/blob/main/std/task.she#L257)_
 
 ### `SyncMutex::new[T]`
 
@@ -286,7 +301,7 @@ _Defined at [`std/task.she:231`](https://github.com/jeromew21/she/blob/main/std/
 fn SyncMutex::new[T](val: T) SyncMutex[T]
 ```
 
-_Defined at [`std/task.she:258`](https://github.com/jeromew21/she/blob/main/std/task.she#L258)_
+_Defined at [`std/task.she:284`](https://github.com/jeromew21/she/blob/main/std/task.she#L284)_
 
 ### `SyncMutex::with[T, R]`
 
@@ -294,7 +309,7 @@ _Defined at [`std/task.she:258`](https://github.com/jeromew21/she/blob/main/std/
 fn SyncMutex::with[T, R](m: SyncMutex[T], f: fn(T) R) R
 ```
 
-_Defined at [`std/task.she:266`](https://github.com/jeromew21/she/blob/main/std/task.she#L266)_
+_Defined at [`std/task.she:292`](https://github.com/jeromew21/she/blob/main/std/task.she#L292)_
 
 ### `SyncMutex::update[T]`
 
@@ -302,7 +317,7 @@ _Defined at [`std/task.she:266`](https://github.com/jeromew21/she/blob/main/std/
 fn SyncMutex::update[T](m: SyncMutex[T], f: fn(T) T)
 ```
 
-_Defined at [`std/task.she:273`](https://github.com/jeromew21/she/blob/main/std/task.she#L273)_
+_Defined at [`std/task.she:299`](https://github.com/jeromew21/she/blob/main/std/task.she#L299)_
 
 ### `SyncMutex::get[T]`
 
@@ -310,7 +325,7 @@ _Defined at [`std/task.she:273`](https://github.com/jeromew21/she/blob/main/std/
 fn SyncMutex::get[T](m: SyncMutex[T]) T
 ```
 
-_Defined at [`std/task.she:279`](https://github.com/jeromew21/she/blob/main/std/task.she#L279)_
+_Defined at [`std/task.she:305`](https://github.com/jeromew21/she/blob/main/std/task.she#L305)_
 
 ### `SyncMutex::set[T]`
 
@@ -318,7 +333,7 @@ _Defined at [`std/task.she:279`](https://github.com/jeromew21/she/blob/main/std/
 fn SyncMutex::set[T](m: SyncMutex[T], val: T)
 ```
 
-_Defined at [`std/task.she:286`](https://github.com/jeromew21/she/blob/main/std/task.she#L286)_
+_Defined at [`std/task.she:312`](https://github.com/jeromew21/she/blob/main/std/task.she#L312)_
 
 ### `AtomicInt::new`
 
@@ -326,7 +341,7 @@ _Defined at [`std/task.she:286`](https://github.com/jeromew21/she/blob/main/std/
 fn AtomicInt::new(val: Int) AtomicInt
 ```
 
-_Defined at [`std/task.she:296`](https://github.com/jeromew21/she/blob/main/std/task.she#L296)_
+_Defined at [`std/task.she:322`](https://github.com/jeromew21/she/blob/main/std/task.she#L322)_
 
 ### `AtomicInt::get`
 
@@ -334,7 +349,7 @@ _Defined at [`std/task.she:296`](https://github.com/jeromew21/she/blob/main/std/
 fn AtomicInt::get(a: AtomicInt) Int
 ```
 
-_Defined at [`std/task.she:301`](https://github.com/jeromew21/she/blob/main/std/task.she#L301)_
+_Defined at [`std/task.she:327`](https://github.com/jeromew21/she/blob/main/std/task.she#L327)_
 
 ### `AtomicInt::set`
 
@@ -342,7 +357,7 @@ _Defined at [`std/task.she:301`](https://github.com/jeromew21/she/blob/main/std/
 fn AtomicInt::set(a: AtomicInt, val: Int)
 ```
 
-_Defined at [`std/task.she:305`](https://github.com/jeromew21/she/blob/main/std/task.she#L305)_
+_Defined at [`std/task.she:331`](https://github.com/jeromew21/she/blob/main/std/task.she#L331)_
 
 ### `AtomicInt::add`
 
@@ -350,7 +365,7 @@ _Defined at [`std/task.she:305`](https://github.com/jeromew21/she/blob/main/std/
 fn AtomicInt::add(a: AtomicInt, delta: Int) Int
 ```
 
-_Defined at [`std/task.she:309`](https://github.com/jeromew21/she/blob/main/std/task.she#L309)_
+_Defined at [`std/task.she:335`](https://github.com/jeromew21/she/blob/main/std/task.she#L335)_
 
 ### `AtomicInt::sub`
 
@@ -358,7 +373,15 @@ _Defined at [`std/task.she:309`](https://github.com/jeromew21/she/blob/main/std/
 fn AtomicInt::sub(a: AtomicInt, delta: Int) Int
 ```
 
-_Defined at [`std/task.she:313`](https://github.com/jeromew21/she/blob/main/std/task.she#L313)_
+_Defined at [`std/task.she:339`](https://github.com/jeromew21/she/blob/main/std/task.she#L339)_
+
+### `AtomicInt::swap`
+
+```she
+fn AtomicInt::swap(a: AtomicInt, val: Int) Int
+```
+
+_Defined at [`std/task.she:343`](https://github.com/jeromew21/she/blob/main/std/task.she#L343)_
 
 ### `AtomicInt::cas`
 
@@ -366,4 +389,44 @@ _Defined at [`std/task.she:313`](https://github.com/jeromew21/she/blob/main/std/
 fn AtomicInt::cas(a: AtomicInt, expected: Int, desired: Int) Bool
 ```
 
-_Defined at [`std/task.she:317`](https://github.com/jeromew21/she/blob/main/std/task.she#L317)_
+_Defined at [`std/task.she:353`](https://github.com/jeromew21/she/blob/main/std/task.she#L353)_
+
+### `AtomicBool::new`
+
+```she
+fn AtomicBool::new(val: Bool) AtomicBool
+```
+
+_Defined at [`std/task.she:362`](https://github.com/jeromew21/she/blob/main/std/task.she#L362)_
+
+### `AtomicBool::get`
+
+```she
+fn AtomicBool::get(a: AtomicBool) Bool
+```
+
+_Defined at [`std/task.she:369`](https://github.com/jeromew21/she/blob/main/std/task.she#L369)_
+
+### `AtomicBool::set`
+
+```she
+fn AtomicBool::set(a: AtomicBool, val: Bool)
+```
+
+_Defined at [`std/task.she:373`](https://github.com/jeromew21/she/blob/main/std/task.she#L373)_
+
+### `AtomicBool::swap`
+
+```she
+fn AtomicBool::swap(a: AtomicBool, val: Bool) Bool
+```
+
+_Defined at [`std/task.she:379`](https://github.com/jeromew21/she/blob/main/std/task.she#L379)_
+
+### `AtomicBool::cas`
+
+```she
+fn AtomicBool::cas(a: AtomicBool, expected: Bool, desired: Bool) Bool
+```
+
+_Defined at [`std/task.she:391`](https://github.com/jeromew21/she/blob/main/std/task.she#L391)_

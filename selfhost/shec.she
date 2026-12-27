@@ -403,6 +403,9 @@ fn run_fmt_command(args: [String]) Int {
         formatted := format_she_source(src, 4);
         if stdout_mode {
             print(formatted);
+            if check_mode and formatted != src {
+                unformatted += 1;
+            }
         } else if formatted != src {
             if check_mode {
                 println(f);
@@ -538,7 +541,11 @@ fn main_driver() Int {
         } else if a == "-V" or a == "--version" {
             println("shec " + SHEC_VERSION);
             return 0;
-        } else if a == "-o" and i + 1 < args.length() {
+        } else if a == "-o" {
+            if i + 1 >= args.length() {
+                println("[Error] Missing output path after `-o`");
+                return 1;
+            }
             out_path = args[i + 1];
             i = i + 2;
         } else if a == "--emit-ll" {
@@ -556,9 +563,25 @@ fn main_driver() Int {
         } else if a == "--error-format=json" {
             diag_json_mode = true;
             i = i + 1;
-        } else if a == "--error-format" and i + 1 < args.length() {
-            if args[i + 1] == "json" {
+        } else if a == "--error-format=human" {
+            diag_json_mode = false;
+            i = i + 1;
+        } else if a.starts_with("--error-format=") {
+            println("[Error] Invalid `--error-format` value: " + a + " (expected `json` or `human`)");
+            return 1;
+        } else if a == "--error-format" {
+            if i + 1 >= args.length() {
+                println("[Error] Missing value after `--error-format` (expected `json` or `human`)");
+                return 1;
+            }
+            fmt_val := args[i + 1];
+            if fmt_val == "json" {
                 diag_json_mode = true;
+            } else if fmt_val == "human" {
+                diag_json_mode = false;
+            } else {
+                println("[Error] Invalid `--error-format` value: " + fmt_val + " (expected `json` or `human`)");
+                return 1;
             }
             i = i + 2;
         } else if a == "--color=always" {
@@ -580,6 +603,9 @@ fn main_driver() Int {
             opt_flag = a;
             has_opt = true;
             i = i + 1;
+        } else if a.starts_with("--") and input_path == "" {
+            println("[Error] Unknown flag: " + a);
+            return 1;
         } else {
             if input_path == "" {
                 input_path = a;
