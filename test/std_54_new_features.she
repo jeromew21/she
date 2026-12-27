@@ -98,7 +98,7 @@ fn main() {
     js := Json::encode(cfg);
     if js.contains("hidden") { println("FAIL json skip"); exit(1); }
     cfg2: JsonCfg = { .host = "", .port = 0, .rate = 0.0 };
-    Json::decode(js, cfg2);
+    _ := Json::decode(js, cfg2) catch { println("FAIL json decode"); exit(1); };
     if cfg2.host != "localhost" or cfg2.port != 8080 or cfg2.rate < 1.74 or cfg2.rate > 1.76 or cfg2.secret != "hidden" {
         println("FAIL json roundtrip");
         exit(1);
@@ -155,7 +155,7 @@ fn main() {
         .items = [],
         .flags = [],
     };
-    Serde::from_bytes(Serde::to_bytes(st), fresh);
+    _ := Serde::from_bytes(Serde::to_bytes(st), fresh) catch { println("FAIL from_bytes"); exit(1); };
     if fresh.items.length() != 2 or fresh.items[1].name != "shield" { println("FAIL fresh struct list"); exit(1); }
 
     println("std_54_new_features OK");

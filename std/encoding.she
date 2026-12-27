@@ -61,21 +61,46 @@ private fn b64_decode_impl(s: String, url_safe: Bool) [Int] ! Error {
     out: [Int] = [];
     buf := 0;
     bits := 0;
+    pad := 0;
+    sym_count := 0;
     n := s.length();
     for i in 0..n {
         c := s.byte_at(i);
-        if c == 61 or c == 10 or c == 13 or c == 32 or c == 9 {
+        if c == 10 or c == 13 or c == 32 or c == 9 {
             continue;
+        }
+        if c == 61 {
+            pad += 1;
+            if pad > 2 {
+                return Error::new("invalid Base64 padding at index " + String::from_int(i));
+            }
+            continue;
+        }
+        if pad > 0 {
+            return Error::new("unexpected Base64 character after padding at index " + String::from_int(i));
         }
         v := b64_val(c, url_safe);
         if v < 0 {
             return Error::new("invalid Base64 character at index " + String::from_int(i));
         }
+        sym_count += 1;
         buf = (buf << 6) | v;
         bits += 6;
         if bits >= 8 {
             bits -= 8;
             out.append((buf >> bits) & 255);
+        }
+    }
+    if (sym_count % 4) == 1 {
+        return Error::new("invalid Base64 length");
+    }
+    if pad > 0 and ((sym_count + pad) % 4) != 0 {
+        return Error::new("invalid Base64 padding length");
+    }
+    if bits > 0 {
+        rem_mask := (1 << bits) - 1;
+        if (buf & rem_mask) != 0 {
+            return Error::new("invalid Base64 trailing non-zero bits");
         }
     }
     return out;

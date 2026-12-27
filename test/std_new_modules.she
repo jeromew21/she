@@ -69,11 +69,11 @@ fn run_all() Bool ! Error {
     // 5. TOML
     toml_src := "title = \"she\"\n[server]\nhost = \"127.0.0.1\"\nport = 8080\ntags = [\"fast\", \"safe\"]\n[[items]]\nname = \"a\"\n[[items]]\nname = \"b\"\n";
     doc := try Toml::parse(toml_src);
-    assert(doc.get("title").as_str() == "she", "toml title");
-    assert(doc.get("server").get("port").as_int() == 8080, "toml port");
-    assert(doc.get("server").get("tags").as_arr().length() == 2, "toml tags");
-    items := doc.get("items").as_arr();
-    assert(items.length() == 2 and items[1].get("name").as_str() == "b", "toml aot");
+    assert((doc.get("title").as_str() ?? "") == "she", "toml title");
+    assert((doc.get("server").get("port").as_int() ?? 0) == 8080, "toml port");
+    assert((doc.get("server").get("tags").as_arr() ?? []).length() == 2, "toml tags");
+    items := doc.get("items").as_arr() ?? [];
+    assert(items.length() == 2 and (items[1].get("name").as_str() ?? "") == "b", "toml aot");
 
     // 6. CSV
     csv_src := "name,note\nAda,\"hello, \"\"world\"\"\"\nGrace,compiler\n";

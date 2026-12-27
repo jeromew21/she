@@ -1,0 +1,2 @@
+expected `(Box[String], Int)`, found `(Box[Int], Int)`
+expected `fn(Int) String`, found `fn(String) String`

@@ -1,0 +1,82 @@
+import "std/vec.she";
+import "std/str.she";
+import "std/toml.she";
+import "std/fmt.she";
+import "std/deque.she";
+import "std/math.she";
+import "std/encoding.she";
+import "std/http.she";
+import "std/path.she";
+import "std/json.she";
+import "std/regex.she";
+
+@[json]
+Pt :: struct { x: Int, y: Int }
+@[json]
+Outer :: struct { name: String, pt: Pt }
+
+fn main() {
+    // 1. Vec2/Vec3 value semantics
+    v2a := Vec2::new(1.0, 2.0);
+    v2b := v2a;
+    v2b.x = 99.0;
+    println(v2a.x == 1.0);
+
+    v3a := Vec3::new(1.0, 2.0, 3.0);
+    v3b := v3a;
+    v3b.z = 99.0;
+    println(v3a.z == 3.0);
+
+    // 2. Int::parse overflow
+    ov := false;
+    if _ := Int::parse("99999999999999999999999") { } else { ov = true; }
+    println(ov);
+
+    // 3. Toml multi-line array + ?T accessors
+    tdoc := Toml::parse("arr = [\n  10,\n  20\n]\npi = 3.5\n") catch TomlValue::Null;
+    arr := tdoc.get("arr").as_arr() ?? [];
+    println(arr.len());
+    println((tdoc.get("pi").as_double() ?? 0.0) > 3.4);
+
+    // 4. Fmt long float specifier
+    s := Fmt::sprintf("%000000000000000000000000008.2f", 3.14);
+    println(s.length() >= 8);
+
+    // 5. Deque[Int] & .len()
+    dq := Deque::new[Int]();
+    dq.push_back(42);
+    dq.push_front(7);
+    println(dq.len());
+    println((dq.pop_front() ?? 0) == 7);
+    println((dq.pop_front() ?? 0) == 42);
+
+    // 6. Math::sign_f & Math::pow(2, -1)
+    println(Math::sign_f(-3.5) == -1.0);
+    println(Math::pow(2, -1));
+
+    // 7. Base64 strict validation
+    b1_err := false;
+    if _ := Base64::decode_bytes("A") { } else { b1_err = true; }
+    b2_err := false;
+    if _ := Base64::decode_bytes("YQ=Z=w==") { } else { b2_err = true; }
+    println(b1_err and b2_err);
+
+    // 8. http_parse_response garbage
+    hr := http_parse_response("GARBAGE");
+    println(hr.status == 0 and hr.error != "");
+
+    // 9. Path::dir / base on drive root
+    println(Path::dir("C:/"));
+    println(Path::base("C:/"));
+
+    // 10. Json::to_obj & Json::decode error on unsupported nested struct
+    o: Outer = { .name = "hi", .pt = Pt { .x = 3, .y = 4 } };
+    jo := Json::to_obj(o);
+    println((jo.get("pt").get("x").as_int() ?? 0) == 3);
+    dec_err := false;
+    if _ := Json::decode(Json::encode(o), o) { } else { dec_err = true; }
+    println(dec_err);
+
+    // 11. Regex::glob_match
+    println(Regex::glob_match("*.she", "main.she"));
+}

@@ -122,6 +122,8 @@ fn p_merge_span(nid: Int, left_nid: Int, right_nid: Int) {
             rn := ast_nodes[right_nid];
             if rn.line == ln.line and rn.col >= ln.col {
                 ast_nodes[nid].span_len = (rn.col + rn.span_len) - ln.col;
+            } else if rn.line > ln.line {
+                ast_nodes[nid].span_len = 1024;
             }
         }
     }
@@ -135,6 +137,8 @@ fn p_merge_span_tok(nid: Int, left_nid: Int, end_tok: Tok) {
         ast_nodes[nid].span_len = ln.span_len;
         if end_tok.line == ln.line and end_tok.col >= ln.col {
             ast_nodes[nid].span_len = (end_tok.col + end_tok.span_len) - ln.col;
+        } else if end_tok.line > ln.line {
+            ast_nodes[nid].span_len = 1024;
         }
     }
 }
@@ -962,7 +966,7 @@ fn parse_primary() Int {
     if p_match(TK_LPAREN) {
         first := parse_expr();
         if p_match(TK_COMMA) {
-            n := new_node(NK_TUPLE, t.line);
+            n := p_node(NK_TUPLE, t);
             ast_nodes[n].children.append(first);
             if !p_check(TK_RPAREN) {
                 ast_nodes[n].children.append(parse_expr());
@@ -971,7 +975,12 @@ fn parse_primary() Int {
                     ast_nodes[n].children.append(parse_expr());
                 }
             }
-            p_expect(TK_RPAREN, "Expected ')' after tuple.");
+            rp := p_expect(TK_RPAREN, "Expected ')' after tuple.");
+            if rp.line == t.line and rp.col >= t.col {
+                ast_nodes[n].span_len = (rp.col + rp.span_len) - t.col;
+            } else if rp.line > t.line {
+                ast_nodes[n].span_len = 1024;
+            }
             return n;
         }
         p_expect(TK_RPAREN, "Expected ')' after expression.");

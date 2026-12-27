@@ -57,55 +57,85 @@ fn TomlValue::get(v: TomlValue, key: String) TomlValue
 
 _Defined at [`std/toml.she:31`](https://github.com/jeromew21/she/blob/main/std/toml.she#L31)_
 
-### `TomlValue::as_str`
+### `TomlValue::is_null`
 
-Extracts a `String` from `TomlValue::TStr` (or `""` otherwise).
+Returns `true` if `v` is `TomlValue::Null`.
 
 ```she
-fn TomlValue::as_str(v: TomlValue) String
+fn TomlValue::is_null(v: TomlValue) Bool
 ```
 
 _Defined at [`std/toml.she:41`](https://github.com/jeromew21/she/blob/main/std/toml.she#L41)_
 
-### `TomlValue::as_int`
+### `TomlValue::as_str`
 
-Extracts an `Int` from `TomlValue::TInt` (or `0` otherwise).
+Extracts a `String` from `TomlValue::TStr`, or `null` otherwise.
 
 ```she
-fn TomlValue::as_int(v: TomlValue) Int
+fn TomlValue::as_str(v: TomlValue) ?String
 ```
 
 _Defined at [`std/toml.she:49`](https://github.com/jeromew21/she/blob/main/std/toml.she#L49)_
 
-### `TomlValue::as_float`
+### `TomlValue::as_int`
 
-Extracts a `Double` from `TomlValue::TFloat` or `TomlValue::TInt` (or `0.0` otherwise).
+Extracts an `Int` from `TomlValue::TInt`, or `null` otherwise.
 
 ```she
-fn TomlValue::as_float(v: TomlValue) Double
+fn TomlValue::as_int(v: TomlValue) ?Int
 ```
 
 _Defined at [`std/toml.she:57`](https://github.com/jeromew21/she/blob/main/std/toml.she#L57)_
 
-### `TomlValue::as_bool`
+### `TomlValue::as_double`
 
-Extracts a `Bool` from `TomlValue::TBool` (or `false` otherwise).
+Extracts a `Double` from `TomlValue::TFloat` or `TomlValue::TInt`, or `null` otherwise.
 
 ```she
-fn TomlValue::as_bool(v: TomlValue) Bool
+fn TomlValue::as_double(v: TomlValue) ?Double
 ```
 
-_Defined at [`std/toml.she:66`](https://github.com/jeromew21/she/blob/main/std/toml.she#L66)_
+_Defined at [`std/toml.she:65`](https://github.com/jeromew21/she/blob/main/std/toml.she#L65)_
 
-### `TomlValue::as_arr`
+### `TomlValue::as_float`
 
-Extracts a `[TomlValue]` from `TomlValue::TArr` (or `[]` otherwise).
+Extracts a `Double` from `TomlValue::TFloat` or `TomlValue::TInt`, or `null` otherwise (alias for `as_double`).
 
 ```she
-fn TomlValue::as_arr(v: TomlValue) [TomlValue]
+fn TomlValue::as_float(v: TomlValue) ?Double
 ```
 
 _Defined at [`std/toml.she:74`](https://github.com/jeromew21/she/blob/main/std/toml.she#L74)_
+
+### `TomlValue::as_bool`
+
+Extracts a `Bool` from `TomlValue::TBool`, or `null` otherwise.
+
+```she
+fn TomlValue::as_bool(v: TomlValue) ?Bool
+```
+
+_Defined at [`std/toml.she:79`](https://github.com/jeromew21/she/blob/main/std/toml.she#L79)_
+
+### `TomlValue::as_arr`
+
+Extracts a `[TomlValue]` from `TomlValue::TArr`, or `null` otherwise.
+
+```she
+fn TomlValue::as_arr(v: TomlValue) ?[TomlValue]
+```
+
+_Defined at [`std/toml.she:87`](https://github.com/jeromew21/she/blob/main/std/toml.she#L87)_
+
+### `TomlValue::as_table`
+
+Extracts a `Map[String, TomlValue]` from `TomlValue::TTable`, or `null` otherwise.
+
+```she
+fn TomlValue::as_table(v: TomlValue) ?Map[String, TomlValue]
+```
+
+_Defined at [`std/toml.she:95`](https://github.com/jeromew21/she/blob/main/std/toml.she#L95)_
 
 ### `Toml::parse`
 
@@ -115,4 +145,4 @@ Parses a TOML document string into a root `TomlValue::TTable`.
 fn Toml::parse(src: String) TomlValue ! Error
 ```
 
-_Defined at [`std/toml.she:283`](https://github.com/jeromew21/she/blob/main/std/toml.she#L283)_
+_Defined at [`std/toml.she:390`](https://github.com/jeromew21/she/blob/main/std/toml.she#L390)_

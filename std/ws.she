@@ -204,8 +204,10 @@ private fn ws_send_frame(ws: WsConn, opcode: Int, payload: String) Bool {
     return http_io_write(ws.fd, ws.is_tls, hdr + body) >= 0;
 }
 
-fn WsConn::send(ws: WsConn, msg: String) Bool {
-    return ws_send_frame(ws, 1, msg);
+fn WsConn::send(ws: WsConn, msg: String) ! Error {
+    if !ws_send_frame(ws, 1, msg) {
+        return Error::new("WebSocket send failed");
+    }
 }
 
 fn WsConn::close(ws: WsConn) {
@@ -217,7 +219,7 @@ fn WsConn::close(ws: WsConn) {
     }
 }
 
-fn WsConn::recv(ws: WsConn) ?String {
+fn WsConn::recv(ws: WsConn) ?String ! Error {
     frag_parts: [String] = [];
     frag_len := 0;
     in_frag := false;
@@ -238,20 +240,20 @@ fn WsConn::recv(ws: WsConn) ?String {
 
         if !ws.is_client and !masked {
             ws.close();
-            return null;
+            return Error::new("WebSocket client frame must be masked");
         }
         if opcode >= 8 and (!fin or plen > 125) {
             ws.close();
-            return null;
+            return Error::new("invalid WebSocket control frame");
         }
 
         if plen == 126 {
             ext := ws_read_exact(ws.fd, ws.is_tls, 2);
-            if ext == "" { ws.close(); return null; }
+            if ext == "" { ws.close(); return Error::new("truncated WebSocket frame length"); }
             plen = ((ext.byte_at(0) & 255) << 8) | (ext.byte_at(1) & 255);
         } else if plen == 127 {
             ext := ws_read_exact(ws.fd, ws.is_tls, 8);
-            if ext == "" { ws.close(); return null; }
+            if ext == "" { ws.close(); return Error::new("truncated WebSocket frame length"); }
             plen = 0;
             for i in 0..8 {
                 plen = (plen << 8) | (ext.byte_at(i) & 255);
@@ -259,13 +261,13 @@ fn WsConn::recv(ws: WsConn) ?String {
         }
         if plen < 0 or plen > 16777216 {
             ws.close();
-            return null;
+            return Error::new("WebSocket frame exceeds maximum size");
         }
 
         mkey := [0, 0, 0, 0];
         if masked {
             mk := ws_read_exact(ws.fd, ws.is_tls, 4);
-            if mk == "" { ws.close(); return null; }
+            if mk == "" { ws.close(); return Error::new("truncated WebSocket mask key"); }
             for i in 0..4 {
                 mkey[i] = mk.byte_at(i) & 255;
             }
@@ -274,7 +276,7 @@ fn WsConn::recv(ws: WsConn) ?String {
         payload := "";
         if plen > 0 {
             payload = ws_read_exact(ws.fd, ws.is_tls, plen);
-            if payload == "" { ws.close(); return null; }
+            if payload == "" { ws.close(); return Error::new("truncated WebSocket payload"); }
             if masked {
                 uparts: [String] = [];
                 for i in 0..plen {
@@ -298,12 +300,12 @@ fn WsConn::recv(ws: WsConn) ?String {
         if opcode == 0 {
             if !in_frag {
                 ws.close();
-                return null;
+                return Error::new("unexpected WebSocket continuation frame");
             }
             frag_len += payload.length();
             if frag_len > 16777216 {
                 ws.close();
-                return null;
+                return Error::new("WebSocket fragmented message exceeds maximum size");
             }
             frag_parts.append(payload);
             if fin {
@@ -313,7 +315,7 @@ fn WsConn::recv(ws: WsConn) ?String {
         }
         if in_frag {
             ws.close();
-            return null;
+            return Error::new("interleaved WebSocket data frame during fragmentation");
         }
         if !fin {
             in_frag = true;
@@ -330,8 +332,8 @@ fn WsConn::recv(ws: WsConn) ?String {
 ///
 /// ```she
 /// ws := try Ws::connect("ws://127.0.0.1:8080");
-/// try ws.send_text("hello");
-/// msg := try ws.recv_text();
+/// try ws.send("hello");
+/// msg := try ws.recv();
 /// ws.close();
 /// ```
 fn Ws::connect(url: String) WsConn ! Error {
@@ -382,16 +384,18 @@ fn Ws::connect(url: String) WsConn ! Error {
     return conn;
 }
 
-fn WsServer::listen_addr(host: String, port: Int) WsServer {
+fn WsServer::listen_addr(host: String, port: Int) WsServer ! Error {
     fd := __builtin_net_listen(host, port);
-    p := port;
-    if fd >= 0 { p = __builtin_net_listen_port(fd); }
-    srv: WsServer = { .fd = fd, .port_num = p, .closed = fd < 0 };
+    if fd < 0 {
+        return Error::new("WsServer failed to listen on " + host + ":" + String::from_int(port));
+    }
+    p := __builtin_net_listen_port(fd);
+    srv: WsServer = { .fd = fd, .port_num = p, .closed = false };
     return srv;
 }
 
-fn WsServer::listen(port: Int) WsServer {
-    return WsServer::listen_addr("127.0.0.1", port);
+fn WsServer::listen(port: Int) WsServer ! Error {
+    return try WsServer::listen_addr("127.0.0.1", port);
 }
 
 fn WsServer::port(srv: WsServer) Int {

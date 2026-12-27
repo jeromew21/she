@@ -50,16 +50,14 @@ fn show_r(r: String) { println(r); }
 us := UdpSocket::bind("127.0.0.1", 0) catch err { println(err.message()); exit(1); };
 uc := UdpSocket::open() catch err { println(err.message()); exit(1); };
 uc.send("127.0.0.1", us.port(), "udp_ping") catch {};
-pkt := us.recv(256);
-if pkt != null {
-    show_pkt?(pkt);
-}
+pkt := us.recv(256) catch err { println(err.message()); exit(1); };
+show_pkt(pkt);
 uc.close();
 us.close();
 
 // 5. HTTP Keep-Alive
 Scope::run(fn(s: Scope) {
-    srv := HttpServer::listen(0);
+    srv := HttpServer::listen(0) catch err { println(err.message()); exit(1); };
     port := srv.port();
     s.spawn(fn() {
         srv.serve(fn(req: HttpRequest) HttpResponse {
@@ -67,31 +65,31 @@ Scope::run(fn(s: Scope) {
         });
     });
     hc := HttpClient::new("http://127.0.0.1:" + String::from_int(port));
-    r1 := hc.post("/a", "text/plain", "one");
-    r2 := hc.post("/b", "text/plain", "two");
+    r1 := hc.post("/a", "text/plain", "one") catch HttpResponse::text(0, "err");
+    r2 := hc.post("/b", "text/plain", "two") catch HttpResponse::text(0, "err");
     println(r1.body + "|" + r2.body);
     hc.close();
     srv.close();
 });
 
 fn ws_echo_reply(txt: String, conn: WsConn) {
-    conn.send("ws:" + txt);
+    conn.send("ws:" + txt) catch {};
 }
 
 fn ws_echo_conn(conn: WsConn) {
-    m := conn.recv();
+    m := conn.recv() catch null;
     ws_echo_reply?(m, conn);
 }
 
 fn ws_run_cli(c: WsConn) {
-    c.send("hello");
-    reply := c.recv();
+    c.send("hello") catch {};
+    reply := c.recv() catch null;
     show_r?(reply);
     c.close();
 }
 
 Scope::run(fn(s: Scope) {
-    ws_srv := WsServer::listen(0);
+    ws_srv := WsServer::listen(0) catch err { println(err.message()); exit(1); };
     wport := ws_srv.port();
     s.spawn(fn() {
         ws_srv.serve_n(1, ws_echo_conn);

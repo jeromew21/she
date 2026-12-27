@@ -39,10 +39,12 @@ fn Task::join[T](t: Task[T]) T {
     return t.box[0];
 }
 
+/// Yields the current cooperative fiber to the scheduler.
 fn Task::yield() {
     __builtin_fiber_yield();
 }
 
+/// Sleeps the current OS thread for `ms` milliseconds.
 fn Task::sleep_ms(ms: Int) {
     __builtin_time_sleep_ms(ms);
 }
@@ -55,12 +57,14 @@ Channel[T] :: struct {
     recv_wq: Int,
 }
 
-/// Creates an unbounded cooperative channel for fiber communication.
+/// Creates a synchronous unbuffered cooperative channel (`cap = 0`; sender waits until a receiver consumes).
 ///
 /// ```she
 /// ch := Channel::new[Int]();
-/// Fiber::spawn(fn() { ch.send(42); });
-/// val := ch.recv();
+/// Scope::run(fn(s: Scope) {
+///     s.spawn(fn() { ch.send(42); });
+///     val := ch.recv();
+/// });
 /// ```
 fn Channel::new[T]() Channel[T] {
     buf: [T] = [];
@@ -184,7 +188,11 @@ fn Mutex::get[T](m: Mutex[T]) T {
     while m.locked {
         __builtin_waitq_wait(m.wq);
     }
-    return m.val;
+    m.locked = true;
+    v := m.val;
+    m.locked = false;
+    __builtin_waitq_wake_one(m.wq);
+    return v;
 }
 
 fn Mutex::set[T](m: Mutex[T], val: T) {

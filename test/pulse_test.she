@@ -66,7 +66,7 @@ PulseApp::handle_json[CreateItemReq, ItemResp](app, "POST", "/orgs/:org/items", 
 }, create_item);
 
 Scope::run(fn(s: Scope) {
-    srv := HttpServer::listen(0);
+    srv := HttpServer::listen(0) catch err { println(err.message()); exit(1); };
     port := srv.port();
     s.spawn(fn() {
         srv.serve_n(6, fn(req: HttpRequest) HttpResponse {
@@ -76,23 +76,23 @@ Scope::run(fn(s: Scope) {
 
     hc := HttpClient::new("http://127.0.0.1:" + String::from_int(port));
 
-    r1 := hc.get("/hello");
+    r1 := hc.get("/hello") catch HttpResponse::text(0, "err");
     println(String::from_int(r1.status) + ":" + r1.body);
 
-    r1s := hc.get("/hello-struct");
+    r1s := hc.get("/hello-struct") catch HttpResponse::text(0, "err");
     println(String::from_int(r1s.status) + ":" + r1s.body);
 
-    r2 := hc.get("/users/42?q=ok");
+    r2 := hc.get("/users/42?q=ok") catch HttpResponse::text(0, "err");
     println(String::from_int(r2.status) + ":" + r2.body);
 
-    r3 := hc.get("/users/0");
+    r3 := hc.get("/users/0") catch HttpResponse::text(0, "err");
     println(String::from_int(r3.status) + ":" + r3.body);
 
-    r4 := hc.post("/orgs/acme/items?tag=hw", "application/json", "{\"name\":\"widget\",\"qty\":3}");
+    r4 := hc.post("/orgs/acme/items?tag=hw", "application/json", "{\"name\":\"widget\",\"qty\":3}") catch HttpResponse::text(0, "err");
     println(String::from_int(r4.status) + ":" + r4.body);
 
     // Missing @[required] field `name` -> 400
-    r5 := hc.post("/orgs/acme/items", "application/json", "{\"qty\":2}");
+    r5 := hc.post("/orgs/acme/items", "application/json", "{\"qty\":2}") catch HttpResponse::text(0, "err");
     println(String::from_int(r5.status) + ":" + r5.body);
 
     hc.close();

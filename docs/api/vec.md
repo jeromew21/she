@@ -8,12 +8,12 @@ import "std/vec.she";
 
 ## Types
 
-### `Vec2` (Struct)
+### `Vec2` (CStruct)
 
 2D vector with `x`, `y` components and arithmetic operator overloads.
 
 ```she
-Vec2 :: struct {
+Vec2 :: cstruct {
     x: Double,
     y: Double,
 }
@@ -21,12 +21,12 @@ Vec2 :: struct {
 
 _Defined at [`std/vec.she:5`](https://github.com/jeromew21/she/blob/main/std/vec.she#L5)_
 
-### `Vec3` (Struct)
+### `Vec3` (CStruct)
 
 3D vector with `x`, `y`, `z` components and arithmetic operator overloads.
 
 ```she
-Vec3 :: struct {
+Vec3 :: cstruct {
     x: Double,
     y: Double,
     z: Double,

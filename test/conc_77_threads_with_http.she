@@ -4,14 +4,14 @@ import "std/http.she";
 done := AtomicInt::new(0);
 Thread::parallel_for(2, 2, fn(s: Int, e: Int) {
     Scope::run(fn(sc: Scope) {
-        srv := HttpServer::listen(0);
+        srv := HttpServer::listen(0) catch { return; };
         p := srv.port();
         sc.spawn(fn() {
             srv.serve_n(1, fn(req: HttpRequest) HttpResponse {
                 return HttpResponse::text(200, "ok");
             });
         });
-        r := Http::get("http://127.0.0.1:" + String::from_int(p) + "/");
+        r := Http::get("http://127.0.0.1:" + String::from_int(p) + "/") catch { srv.close(); return; };
         if r.body == "ok" { done.add(1); }
         srv.close();
     });

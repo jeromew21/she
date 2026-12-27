@@ -24,7 +24,7 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/compress.she`](compress.md) | 22 | std/compress.she - Pure-she RFC 1951 DEFLATE, RFC 1952 GZIP, RFC 1950 ZLIB, CRC-32, and Adler-32 |
 | [`std/crypto.she`](crypto.md) | 11 | std/crypto.she - Cryptographic hashing (SHA-256, SHA-512, HMAC-SHA256), OS CSPRNG, UUID v4, and constant-time compare |
 | [`std/csv.she`](csv.md) | 6 | std/csv.she - RFC 4180 CSV / TSV parser and serializer |
-| [`std/deque.she`](deque.md) | 14 | std/deque.she - Generic O(1) double-ended queue (`Deque[T]`) backed by a growing ring buffer |
+| [`std/deque.she`](deque.md) | 15 | std/deque.she - Generic O(1) double-ended queue (`Deque[T]`) |
 | [`std/dl.she`](dl.md) | 10 | std/dl.she - Dynamic shared library loading (`dlopen` / `dlsym` / `dlclose`) for plugins and hot reloading |
 | [`std/encoding.she`](encoding.md) | 16 | std/encoding.she - Base64 (standard & URL-safe), Hex, and URL percent-encoding / query string helpers |
 | [`std/error.she`](error.md) | 6 | std/error.she - Standard error interface and reusable base error types |
@@ -32,15 +32,15 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/fs.she`](fs.md) | 8 | std/fs.she - Filesystem read, write, existence, and mtime helpers |
 | [`std/gc.she`](gc.md) | 2 | std/gc.she - Garbage collector control and diagnostics |
 | [`std/hash.she`](hash.md) | 2 | std/hash.she - Structural hashing utilities |
-| [`std/heap.she`](heap.md) | 10 | std/heap.she - Generic binary min-heap / priority queue (`Heap[T: Ordered]`) |
+| [`std/heap.she`](heap.md) | 11 | std/heap.she - Generic binary min-heap / priority queue (`Heap[T: Ordered]`) |
 | [`std/http.she`](http.md) | 42 | std/http.she - Fiber-aware HTTP/1.1 & HTTPS/TLS Keep-Alive client and server |
-| [`std/io.she`](io.md) | 33 | std/io.she - Streaming I/O interfaces (`Reader`, `Writer`), files, buffered readers/writers, and standard streams |
+| [`std/io.she`](io.md) | 34 | std/io.she - Streaming I/O interfaces (`Reader`, `Writer`), files, buffered readers/writers, and standard streams |
 | [`std/json.she`](json.md) | 19 | std/json.she - JSON parser & serializer using `Map[String, Json]` (supports UFCS via `Json::*`) |
-| [`std/list.she`](list.md) | 32 | std/list.she - Generic and numeric list utilities (supports UFCS via `List::*`) |
+| [`std/list.she`](list.md) | 33 | std/list.she - Generic and numeric list utilities (supports UFCS via `List::*`) |
 | [`std/log.she`](log.md) | 41 | std/log.she - High-throughput async logger inspired by `spdlog` |
 | [`std/map.she`](map.md) | 12 | std/map.she - Generic open-addressing HashMap `Map[K, V]` (supports UFCS via `Map::*`) |
 | [`std/mat.she`](mat.md) | 63 | std/mat.she - Row-major 2x2, 3x3, and 4x4 value matrices (`cstruct`) for 2D/3D transforms and linear algebra |
-| [`std/math.she`](math.md) | 33 | std/math.she - Mathematical constants, integer/float helpers, and trig bindings |
+| [`std/math.she`](math.md) | 34 | std/math.she - Mathematical constants, integer/float helpers, and trig bindings |
 | [`std/net.she`](net.md) | 19 | std/net.she - Fiber-cooperative non-blocking TCP (`TcpListener`, `TcpStream`) and UDP (`UdpSocket`) networking |
 | [`std/os.she`](os.md) | 21 | std/os.she - OS process execution, environment, filesystem, and platform utilities |
 | [`std/path.she`](path.md) | 9 | std/path.she - Cross-platform filesystem path manipulation helpers |
@@ -48,16 +48,16 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/rand.she`](rand.md) | 8 | std/rand.she - SplitMix64-seeded xorshift64* PRNG |
 | [`std/raylib.she`](raylib.md) | 169 | std/raylib.she - Raylib graphics, 3D, audio, and input bindings (link with `std/she_raylib.c` and `-lraylib`) |
 | [`std/reflect.she`](reflect.md) | 54 | std/reflect.she - Compile-time & runtime reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting |
-| [`std/regex.she`](regex.md) | 10 | std/regex.she - Regular expression engine and glob matching |
+| [`std/regex.she`](regex.md) | 11 | std/regex.she - Regular expression engine and glob matching |
 | [`std/serde.she`](serde.md) | 20 | std/serde.she - Reflection-based binary struct serialization (`Serde`) and manual binary streams (`Codec`) |
 | [`std/set.she`](set.md) | 14 | std/set.she - Generic hash set `Set[T]` backed by `Map[T, Bool]` (supports UFCS via `Set::*`) |
 | [`std/sqlite.she`](sqlite.md) | 23 | std/sqlite.she - Thin SQLite3 FFI bindings (link with `-lsqlite3`) |
-| [`std/str.she`](str.md) | 48 | std/str.she - String manipulation utilities (supports UFCS via `String::*`) |
+| [`std/str.she`](str.md) | 49 | std/str.she - String manipulation utilities (supports UFCS via `String::*`) |
 | [`std/task.she`](task.md) | 39 | std/task.she - Structured concurrency (`Scope`, `Task[T]`, `Channel[T]`, `Mutex[T]`) and OS `Thread`s |
 | [`std/template.she`](template.md) | 14 | std/template.she - HTML/text template engine with auto-escaping, conditionals, and loops |
 | [`std/testing.she`](testing.md) | 16 | std/testing.she - Unit testing assertions, test runner, and micro-benchmarking harness |
 | [`std/time.she`](time.md) | 9 | std/time.she - Monotonic / wall-clock time, sleep, and UTC calendar DateTime helpers |
-| [`std/toml.she`](toml.md) | 9 | std/toml.she - Pure-she TOML configuration file parser (`Toml::parse`, `TomlValue`) |
+| [`std/toml.she`](toml.md) | 12 | std/toml.she - Pure-she TOML configuration file parser (`Toml::parse`, `TomlValue`) |
 | [`std/tween.she`](tween.md) | 24 | std/tween.she - Easing functions (`Ease::*`) and stateful `Tween` interpolation |
 | [`std/vec.she`](vec.md) | 42 | std/vec.she - 2D, 3D, and 4D floating-point vectors with operator overloading |
 | [`std/ws.she`](ws.md) | 12 | std/ws.she - Cooperative RFC 6455 WebSocket client & server |

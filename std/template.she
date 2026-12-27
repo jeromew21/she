@@ -62,7 +62,7 @@ fn TemplateContext::set_json(c: TemplateContext, key: String, val: Json) Templat
 private fn tmpl_struct_to_json[T](obj: T) Json {
     parts: [String] = [];
     __builtin_reflect_to_json_all(obj, parts);
-    return Json::parse(String::join(parts, ""));
+    return (Json::parse(String::join(parts, ""))) catch Json::Null;
 }
 
 /// Reflects all fields of struct `obj` (recursively) into `c` under `key` without requiring `@[json]`.

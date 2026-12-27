@@ -2894,7 +2894,7 @@ fn main() {
         if raw == "" {
             break;
         }
-        msg := Json::parse(raw);
+        msg := Json::parse(raw) catch Json::Null;
         method := j_str(msg.get("method"), "");
         id_json := msg.get("id");
         params := msg.get("params");

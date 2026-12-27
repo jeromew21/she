@@ -16,7 +16,7 @@ Item :: struct {
 }
 
 fn handle_ws_notify(msg: String, conn: WsConn) {
-    conn.send("ack:" + msg);
+    conn.send("ack:" + msg) catch {};
 }
 
 fn print_str(txt: String) {
@@ -32,8 +32,8 @@ fn ws_recv_print(m: ?String) {
 }
 
 fn ws_client_flow(ws: WsConn) {
-    ws.send("watch:alpha");
-    ws_recv_print(ws.recv());
+    ws.send("watch:alpha") catch {};
+    ws_recv_print(ws.recv() catch null);
     ws.close();
 }
 
@@ -49,10 +49,10 @@ udp_src := UdpSocket::open() catch err { println(err.message()); exit(1); };
 udp_port := udp_sink.port();
 
 Scope::run(fn(s: Scope) {
-    srv := HttpServer::listen(0);
+    srv := HttpServer::listen(0) catch err { println(err.message()); exit(1); };
     hport := srv.port();
 
-    ws_srv := WsServer::listen(0);
+    ws_srv := WsServer::listen(0) catch err { println(err.message()); exit(1); };
     wport := ws_srv.port();
 
     s.spawn(fn() {
@@ -60,7 +60,7 @@ Scope::run(fn(s: Scope) {
             req_count.add(1);
             if req.method == "POST" and req.path == "/put" {
                 item: Item = { .key = "", .val = 0 };
-                Json::decode(req.body, item);
+                _ := Json::decode(req.body, item) catch { return HttpResponse::text(400, "bad_json"); };
                 store.set(item.key, item.val);
                 total_sum.update(fn(cur: Int) Int { return cur + item.val; });
                 udp_src.send("127.0.0.1", udp_port, "put:" + item.key) catch {};
@@ -81,7 +81,7 @@ Scope::run(fn(s: Scope) {
 
     s.spawn(fn() {
         ws_srv.serve_n(1, fn(conn: WsConn) {
-            m := conn.recv();
+            m := conn.recv() catch null;
             if m != null {
                 handle_ws_notify?(m, conn);
             }
@@ -92,20 +92,21 @@ Scope::run(fn(s: Scope) {
     a: Item = { .key = "alpha", .val = 15, .secret = "xyz" };
     b: Item = { .key = "beta", .val = 27, .secret = "abc" };
 
-    r1 := hc.post("/put", "application/json", Json::encode(a));
-    r2 := hc.post("/put", "application/json", Json::encode(b));
-    r3 := hc.get("/get?k=alpha");
-    r4 := hc.get("/get?k=missing");
+    r1 := hc.post("/put", "application/json", Json::encode(a)) catch HttpResponse::text(0, "err");
+    r2 := hc.post("/put", "application/json", Json::encode(b)) catch HttpResponse::text(0, "err");
+    r3 := hc.get("/get?k=alpha") catch HttpResponse::text(0, "err");
+    r4 := hc.get("/get?k=missing") catch HttpResponse::text(0, "err");
 
     println(r1.body);
     println(r2.body);
     println(r3.body);
     println(String::from_int(r4.status) + ":" + r4.body);
 
-    p1 := udp_sink.recv(256);
-    p2 := udp_sink.recv(256);
-    handle_udp_pkt?(p1);
-    handle_udp_pkt?(p2);
+    empty_pkt: UdpPacket = { .data = "", .host = "", .port = 0 };
+    p1 := udp_sink.recv(256) catch empty_pkt;
+    p2 := udp_sink.recv(256) catch empty_pkt;
+    handle_udp_pkt(p1);
+    handle_udp_pkt(p2);
 
     wc := Ws::connect("ws://127.0.0.1:" + String::from_int(wport) + "/events") catch err {
         println(err.message());

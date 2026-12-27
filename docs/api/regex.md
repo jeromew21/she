@@ -125,3 +125,13 @@ fn glob_match(pattern: String, text: String) Bool
 ```
 
 _Defined at [`std/regex.she:518`](https://github.com/jeromew21/she/blob/main/std/regex.she#L518)_
+
+### `Regex::glob_match`
+
+Matches `text` against glob `pattern` (`*`, `?`, `[abc]`, `[a-z]`, `[!a-z]`).
+
+```she
+fn Regex::glob_match(pattern: String, text: String) Bool
+```
+
+_Defined at [`std/regex.she:601`](https://github.com/jeromew21/she/blob/main/std/regex.she#L601)_

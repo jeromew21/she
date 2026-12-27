@@ -27,7 +27,7 @@ Encodes a byte list (`0..255`) using standard Base64 with `=` padding.
 fn Base64::encode_bytes(bytes: [Int]) String
 ```
 
-_Defined at [`std/encoding.she:101`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L101)_
+_Defined at [`std/encoding.she:126`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L126)_
 
 ### `Base64::encode`
 
@@ -37,7 +37,7 @@ Encodes a string using standard Base64 with `=` padding.
 fn Base64::encode(s: String) String
 ```
 
-_Defined at [`std/encoding.she:106`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L106)_
+_Defined at [`std/encoding.she:131`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L131)_
 
 ### `Base64::decode_bytes`
 
@@ -47,7 +47,7 @@ Decodes a standard Base64 string into a list of byte values (`0..255`).
 fn Base64::decode_bytes(s: String) [Int] ! Error
 ```
 
-_Defined at [`std/encoding.she:111`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L111)_
+_Defined at [`std/encoding.she:136`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L136)_
 
 ### `Base64::decode`
 
@@ -57,7 +57,7 @@ Decodes a standard Base64 string into a `String`.
 fn Base64::decode(s: String) String ! Error
 ```
 
-_Defined at [`std/encoding.she:116`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L116)_
+_Defined at [`std/encoding.she:141`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L141)_
 
 ### `Base64::encode_url_bytes`
 
@@ -67,7 +67,7 @@ Encodes a byte list using URL-safe Base64 (`-` and `_`, unpadded).
 fn Base64::encode_url_bytes(bytes: [Int]) String
 ```
 
-_Defined at [`std/encoding.she:122`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L122)_
+_Defined at [`std/encoding.she:147`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L147)_
 
 ### `Base64::encode_url`
 
@@ -77,7 +77,7 @@ Encodes a string using URL-safe Base64 (`-` and `_`, unpadded).
 fn Base64::encode_url(s: String) String
 ```
 
-_Defined at [`std/encoding.she:127`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L127)_
+_Defined at [`std/encoding.she:152`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L152)_
 
 ### `Base64::decode_url_bytes`
 
@@ -87,7 +87,7 @@ Decodes a URL-safe Base64 string into a list of byte values (`0..255`).
 fn Base64::decode_url_bytes(s: String) [Int] ! Error
 ```
 
-_Defined at [`std/encoding.she:132`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L132)_
+_Defined at [`std/encoding.she:157`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L157)_
 
 ### `Base64::decode_url`
 
@@ -97,7 +97,7 @@ Decodes a URL-safe Base64 string into a `String`.
 fn Base64::decode_url(s: String) String ! Error
 ```
 
-_Defined at [`std/encoding.she:137`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L137)_
+_Defined at [`std/encoding.she:162`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L162)_
 
 ### `Hex::encode_bytes`
 
@@ -107,7 +107,7 @@ Encodes a byte list (`0..255`) as lowercase hexadecimal.
 fn Hex::encode_bytes(bytes: [Int]) String
 ```
 
-_Defined at [`std/encoding.she:150`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L150)_
+_Defined at [`std/encoding.she:175`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L175)_
 
 ### `Hex::encode`
 
@@ -117,7 +117,7 @@ Encodes a string's UTF-8 bytes as lowercase hexadecimal.
 fn Hex::encode(s: String) String
 ```
 
-_Defined at [`std/encoding.she:162`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L162)_
+_Defined at [`std/encoding.she:187`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L187)_
 
 ### `Hex::decode_bytes`
 
@@ -127,7 +127,7 @@ Decodes a hexadecimal string into a list of byte values (`0..255`).
 fn Hex::decode_bytes(s: String) [Int] ! Error
 ```
 
-_Defined at [`std/encoding.she:167`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L167)_
+_Defined at [`std/encoding.she:192`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L192)_
 
 ### `Hex::decode`
 
@@ -137,7 +137,7 @@ Decodes a hexadecimal string into a `String`.
 fn Hex::decode(s: String) String ! Error
 ```
 
-_Defined at [`std/encoding.she:186`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L186)_
+_Defined at [`std/encoding.she:211`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L211)_
 
 ### `Url::encode`
 
@@ -147,7 +147,7 @@ Percent-encodes `s` per RFC 3986 (leaving unreserved characters untouched).
 fn Url::encode(s: String) String
 ```
 
-_Defined at [`std/encoding.she:199`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L199)_
+_Defined at [`std/encoding.she:224`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L224)_
 
 ### `Url::decode`
 
@@ -157,7 +157,7 @@ Decodes a percent-encoded string (also converting `+` to space).
 fn Url::decode(s: String) String ! Error
 ```
 
-_Defined at [`std/encoding.she:216`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L216)_
+_Defined at [`std/encoding.she:241`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L241)_
 
 ### `Url::parse_query`
 
@@ -167,7 +167,7 @@ Parses a URL query string (with or without leading `?`) into a `Map[String, Stri
 fn Url::parse_query(query: String) Map[String, String] ! Error
 ```
 
-_Defined at [`std/encoding.she:245`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L245)_
+_Defined at [`std/encoding.she:270`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L270)_
 
 ### `Url::build_query`
 
@@ -177,4 +177,4 @@ Serializes a `Map[String, String]` into a URL-encoded query string (`k1=v1&k2=v2
 fn Url::build_query(params: Map[String, String]) String
 ```
 
-_Defined at [`std/encoding.she:268`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L268)_
+_Defined at [`std/encoding.she:293`](https://github.com/jeromew21/she/blob/main/std/encoding.she#L293)_

@@ -42,13 +42,13 @@ _Defined at [`std/path.she:17`](https://github.com/jeromew21/she/blob/main/std/p
 
 ### `Path::dir`
 
-Returns the parent directory of `p` (or `"."` / `"/"`).
+Returns the parent directory of `p` (or `"."` / `"/"` / drive root).
 
 ```she
 fn Path::dir(p: String) String
 ```
 
-_Defined at [`std/path.she:36`](https://github.com/jeromew21/she/blob/main/std/path.she#L36)_
+_Defined at [`std/path.she:37`](https://github.com/jeromew21/she/blob/main/std/path.she#L37)_
 
 ### `Path::base`
 
@@ -58,7 +58,7 @@ Returns the final path component (filename) of `p`.
 fn Path::base(p: String) String
 ```
 
-_Defined at [`std/path.she:51`](https://github.com/jeromew21/she/blob/main/std/path.she#L51)_
+_Defined at [`std/path.she:53`](https://github.com/jeromew21/she/blob/main/std/path.she#L53)_
 
 ### `Path::ext`
 
@@ -68,7 +68,7 @@ Returns the file extension (including leading `.`) or `""`.
 fn Path::ext(p: String) String
 ```
 
-_Defined at [`std/path.she:66`](https://github.com/jeromew21/she/blob/main/std/path.she#L66)_
+_Defined at [`std/path.she:71`](https://github.com/jeromew21/she/blob/main/std/path.she#L71)_
 
 ### `Path::join`
 
@@ -88,7 +88,7 @@ print(Path::ext(p));                // ".she"
 fn Path::join(a: String, b: String) String
 ```
 
-_Defined at [`std/path.she:89`](https://github.com/jeromew21/she/blob/main/std/path.she#L89)_
+_Defined at [`std/path.she:94`](https://github.com/jeromew21/she/blob/main/std/path.she#L94)_
 
 ### `Path::join_all`
 
@@ -104,7 +104,7 @@ p := Path::join_all(["src", "app", "main.she"]);
 fn Path::join_all(parts: [String]) String
 ```
 
-_Defined at [`std/path.she:107`](https://github.com/jeromew21/she/blob/main/std/path.she#L107)_
+_Defined at [`std/path.she:112`](https://github.com/jeromew21/she/blob/main/std/path.she#L112)_
 
 ### `Path::normalize`
 
@@ -121,4 +121,4 @@ clean := Path::normalize("src//app/../lib/./util.she"); // "src/lib/util.she"
 fn Path::normalize(p: String) String
 ```
 
-_Defined at [`std/path.she:129`](https://github.com/jeromew21/she/blob/main/std/path.she#L129)_
+_Defined at [`std/path.she:134`](https://github.com/jeromew21/she/blob/main/std/path.she#L134)_

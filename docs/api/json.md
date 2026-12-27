@@ -42,33 +42,29 @@ _Defined at [`std/json.she:19`](https://github.com/jeromew21/she/blob/main/std/j
 
 ### `Json::parse`
 
-Parses a JSON string into a `Json` value (returns `Json::Null` on invalid input).
-
-```she
-doc := Json::parse("{\"port\": 8080}");
-port := doc.get("port").as_int() ?? 80;
-```
-
-```she
-fn Json::parse(s: String) Json
-```
-
-_Defined at [`std/json.she:332`](https://github.com/jeromew21/she/blob/main/std/json.she#L332)_
-
-### `Json::try_parse`
-
 Strictly parses a JSON string into `Json ! Error`, returning an error
 on empty input, malformed syntax, or trailing characters.
 
 ```she
-doc := try Json::try_parse("{\"port\": 8080}");
+doc := try Json::parse("{\"port\": 8080}");
+port := doc.get("port").as_int() ?? 80;
 ```
+
+```she
+fn Json::parse(s: String) Json ! Error
+```
+
+_Defined at [`std/json.she:333`](https://github.com/jeromew21/she/blob/main/std/json.she#L333)_
+
+### `Json::try_parse`
+
+Alias for `Json::parse(s)`.
 
 ```she
 fn Json::try_parse(s: String) Json ! Error
 ```
 
-_Defined at [`std/json.she:343`](https://github.com/jeromew21/she/blob/main/std/json.she#L343)_
+_Defined at [`std/json.she:351`](https://github.com/jeromew21/she/blob/main/std/json.she#L351)_
 
 ### `Json::stringify`
 
@@ -76,7 +72,7 @@ _Defined at [`std/json.she:343`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::stringify(j: Json) String
 ```
 
-_Defined at [`std/json.she:443`](https://github.com/jeromew21/she/blob/main/std/json.she#L443)_
+_Defined at [`std/json.she:438`](https://github.com/jeromew21/she/blob/main/std/json.she#L438)_
 
 ### `Json::pretty`
 
@@ -84,7 +80,7 @@ _Defined at [`std/json.she:443`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::pretty(j: Json) String
 ```
 
-_Defined at [`std/json.she:503`](https://github.com/jeromew21/she/blob/main/std/json.she#L503)_
+_Defined at [`std/json.she:498`](https://github.com/jeromew21/she/blob/main/std/json.she#L498)_
 
 ### `Json::is_null`
 
@@ -92,7 +88,7 @@ _Defined at [`std/json.she:503`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::is_null(j: Json) Bool
 ```
 
-_Defined at [`std/json.she:510`](https://github.com/jeromew21/she/blob/main/std/json.she#L510)_
+_Defined at [`std/json.she:505`](https://github.com/jeromew21/she/blob/main/std/json.she#L505)_
 
 ### `Json::as_bool`
 
@@ -100,7 +96,7 @@ _Defined at [`std/json.she:510`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::as_bool(j: Json) ?Bool
 ```
 
-_Defined at [`std/json.she:519`](https://github.com/jeromew21/she/blob/main/std/json.she#L519)_
+_Defined at [`std/json.she:514`](https://github.com/jeromew21/she/blob/main/std/json.she#L514)_
 
 ### `Json::as_int`
 
@@ -108,7 +104,7 @@ _Defined at [`std/json.she:519`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::as_int(j: Json) ?Int
 ```
 
-_Defined at [`std/json.she:528`](https://github.com/jeromew21/she/blob/main/std/json.she#L528)_
+_Defined at [`std/json.she:523`](https://github.com/jeromew21/she/blob/main/std/json.she#L523)_
 
 ### `Json::as_double`
 
@@ -116,7 +112,7 @@ _Defined at [`std/json.she:528`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::as_double(j: Json) ?Double
 ```
 
-_Defined at [`std/json.she:537`](https://github.com/jeromew21/she/blob/main/std/json.she#L537)_
+_Defined at [`std/json.she:532`](https://github.com/jeromew21/she/blob/main/std/json.she#L532)_
 
 ### `Json::as_str`
 
@@ -124,7 +120,7 @@ _Defined at [`std/json.she:537`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::as_str(j: Json) ?String
 ```
 
-_Defined at [`std/json.she:547`](https://github.com/jeromew21/she/blob/main/std/json.she#L547)_
+_Defined at [`std/json.she:542`](https://github.com/jeromew21/she/blob/main/std/json.she#L542)_
 
 ### `Json::as_arr`
 
@@ -132,7 +128,7 @@ _Defined at [`std/json.she:547`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::as_arr(j: Json) ?[Json]
 ```
 
-_Defined at [`std/json.she:556`](https://github.com/jeromew21/she/blob/main/std/json.she#L556)_
+_Defined at [`std/json.she:551`](https://github.com/jeromew21/she/blob/main/std/json.she#L551)_
 
 ### `Json::as_obj`
 
@@ -140,7 +136,7 @@ _Defined at [`std/json.she:556`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::as_obj(j: Json) ?Map[String, Json]
 ```
 
-_Defined at [`std/json.she:565`](https://github.com/jeromew21/she/blob/main/std/json.she#L565)_
+_Defined at [`std/json.she:560`](https://github.com/jeromew21/she/blob/main/std/json.she#L560)_
 
 ### `Json::get`
 
@@ -148,7 +144,7 @@ _Defined at [`std/json.she:565`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::get(j: Json, key: String) Json
 ```
 
-_Defined at [`std/json.she:574`](https://github.com/jeromew21/she/blob/main/std/json.she#L574)_
+_Defined at [`std/json.she:569`](https://github.com/jeromew21/she/blob/main/std/json.she#L569)_
 
 ### `Json::at`
 
@@ -156,7 +152,7 @@ _Defined at [`std/json.she:574`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::at(j: Json, idx: Int) Json
 ```
 
-_Defined at [`std/json.she:583`](https://github.com/jeromew21/she/blob/main/std/json.she#L583)_
+_Defined at [`std/json.she:578`](https://github.com/jeromew21/she/blob/main/std/json.she#L578)_
 
 ### `Json::to_obj[T]`
 
@@ -164,7 +160,7 @@ _Defined at [`std/json.she:583`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::to_obj[T](obj: T) Json
 ```
 
-_Defined at [`std/json.she:612`](https://github.com/jeromew21/she/blob/main/std/json.she#L612)_
+_Defined at [`std/json.she:607`](https://github.com/jeromew21/she/blob/main/std/json.she#L607)_
 
 ### `Json::encode[T]`
 
@@ -179,14 +175,14 @@ maps, concurrency primitives) emit a compile-time error.
 
 ```she
 json_str := Json::encode(cfg);
-restored := Json::decode(json_str, default_cfg);
+restored := try Json::decode(json_str, default_cfg);
 ```
 
 ```she
 fn Json::encode[T](obj: T) String
 ```
 
-_Defined at [`std/json.she:654`](https://github.com/jeromew21/she/blob/main/std/json.she#L654)_
+_Defined at [`std/json.she:624`](https://github.com/jeromew21/she/blob/main/std/json.she#L624)_
 
 ### `Json::encode_pretty[T]`
 
@@ -194,12 +190,15 @@ _Defined at [`std/json.she:654`](https://github.com/jeromew21/she/blob/main/std/
 fn Json::encode_pretty[T](obj: T) String
 ```
 
-_Defined at [`std/json.she:660`](https://github.com/jeromew21/she/blob/main/std/json.she#L660)_
+_Defined at [`std/json.she:630`](https://github.com/jeromew21/she/blob/main/std/json.she#L630)_
 
 ### `Json::decode[T]`
 
+Deserializes a JSON object string into `obj` using reflection (`T ! Error`).
+Returns `Error` on malformed JSON, non-object root, or unsupported field types.
+
 ```she
-fn Json::decode[T](src: String, obj: T) T
+fn Json::decode[T](src: String, obj: T) T ! Error
 ```
 
-_Defined at [`std/json.she:664`](https://github.com/jeromew21/she/blob/main/std/json.she#L664)_
+_Defined at [`std/json.she:637`](https://github.com/jeromew21/she/blob/main/std/json.she#L637)_

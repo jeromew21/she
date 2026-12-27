@@ -378,25 +378,23 @@ fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String {
             }
             ad := Ptr::cast[Double](ap.offset(16)).read();
             spec_len := i - spec_start;
-            if spec_len < 28 {
-                cfmt := Ptr::alloc[u8](spec_len + 1);
-                cfmt.copy_from(f.offset(spec_start), spec_len);
-                cfmt.offset(spec_len).write(0 as u8);
-                tmp := Ptr::alloc[u8](128);
-                wrote := she_fmt_double(tmp, 128, cfmt, ad);
-                if wrote > 0 {
-                    if wrote < 128 {
-                        buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, tmp, wrote);
-                    } else {
-                        dyn := Ptr::alloc[u8](wrote + 1);
-                        she_fmt_double(dyn, wrote + 1, cfmt, ad);
-                        buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, dyn, wrote);
-                        Ptr::free(dyn);
-                    }
+            cfmt := Ptr::alloc[u8](spec_len + 1);
+            cfmt.copy_from(f.offset(spec_start), spec_len);
+            cfmt.offset(spec_len).write(0 as u8);
+            tmp := Ptr::alloc[u8](128);
+            wrote := she_fmt_double(tmp, 128, cfmt, ad);
+            if wrote > 0 {
+                if wrote < 128 {
+                    buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, tmp, wrote);
+                } else {
+                    dyn := Ptr::alloc[u8](wrote + 1);
+                    she_fmt_double(dyn, wrote + 1, cfmt, ad);
+                    buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, dyn, wrote);
+                    Ptr::free(dyn);
                 }
-                Ptr::free(tmp);
-                Ptr::free(cfmt);
             }
+            Ptr::free(tmp);
+            Ptr::free(cfmt);
         } else {
             __builtin_eprint("Runtime error: unknown format specifier\n");
             exit(1);

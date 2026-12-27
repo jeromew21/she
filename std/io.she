@@ -129,14 +129,13 @@ fn File::write(f: File, data: String) Int ! Error {
 
 /// Flushes any buffered output to the underlying OS stream.
 @[unsafe]
-fn File::flush(f: File) Bool ! Error {
+fn File::flush(f: File) ! Error {
     if f.closed or f.handle.is_null() {
         return Error::new("cannot flush closed file");
     }
     if io_fflush(f.handle) != 0 as i32 {
         return Error::new("flush failed on file: " + f.path);
     }
-    return true;
 }
 
 /// Closes the file if it is owned (standard streams are not closed).
@@ -344,8 +343,14 @@ fn BufferedWriter::write_line(bw: BufferedWriter, line: String) Int ! Error {
 fn BufferedWriter::flush(bw: BufferedWriter) Int ! Error {
     if bw.sb.len() == 0 { return 0; }
     out := bw.sb.to_string();
+    wrote := try bw.inner.write(out);
     bw.sb.clear();
-    return try bw.inner.write(out);
+    return wrote;
+}
+
+/// Flushes any remaining buffered data and closes `BufferedWriter` (does not close underlying `Writer` unless it supports it).
+fn BufferedWriter::close(bw: BufferedWriter) ! Error {
+    _ := try bw.flush();
 }
 
 /// Copies all data from `src` to `dst` in 8 KiB chunks, returning total bytes copied.

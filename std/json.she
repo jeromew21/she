@@ -323,24 +323,14 @@ private fn jp_parse_val(p: JsonParser) Json {
     return Json::Int(Int::parse(p.src.slice(start, int_end)) catch 0);
 }
 
-/// Parses a JSON string into a `Json` value (returns `Json::Null` on invalid input).
-///
-/// ```she
-/// doc := Json::parse("{\"port\": 8080}");
-/// port := doc.get("port").as_int() ?? 80;
-/// ```
-fn Json::parse(s: String) Json {
-    p: JsonParser = { .src = s, .pos = 0, .len = s.length(), .depth = 0, .err = "" };
-    return jp_parse_val(p);
-}
-
 /// Strictly parses a JSON string into `Json ! Error`, returning an error
 /// on empty input, malformed syntax, or trailing characters.
 ///
 /// ```she
-/// doc := try Json::try_parse("{\"port\": 8080}");
+/// doc := try Json::parse("{\"port\": 8080}");
+/// port := doc.get("port").as_int() ?? 80;
 /// ```
-fn Json::try_parse(s: String) Json ! Error {
+fn Json::parse(s: String) Json ! Error {
     p: JsonParser = { .src = s, .pos = 0, .len = s.length(), .depth = 0, .err = "" };
     jp_skip_ws(p);
     if p.pos >= p.len {
@@ -355,6 +345,11 @@ fn Json::try_parse(s: String) Json ! Error {
         return Error::new("unexpected trailing token in JSON at byte " + String::from_int(p.pos));
     }
     return val;
+}
+
+/// Alias for `Json::parse(s)`.
+fn Json::try_parse(s: String) Json ! Error {
+    return try Json::parse(s);
 }
 
 private fn json_escape_str(s: String) String {
@@ -610,32 +605,7 @@ private fn json_field_skipped(f: FieldMeta) Bool {
 }
 
 fn Json::to_obj[T](obj: T) Json {
-    m := Map::new[String, Json]();
-    meta := Reflect::of[T]();
-    include_all := meta.has_attr("json");
-    for i, f in meta.fields {
-        if (include_all or f.has_attr("json")) and !json_field_skipped(f) {
-            key := json_field_key(f);
-            if f.type_name == "Int" {
-                m.set(key, Json::Int(Reflect::get_int(obj, i)));
-            } else if f.type_name == "Double" {
-                m.set(key, Json::Float(Reflect::get_double(obj, i)));
-            } else if f.type_name == "Bool" {
-                m.set(key, Json::Bool(Reflect::get_bool(obj, i)));
-            } else if f.type_name == "String" {
-                m.set(key, Json::Str(Reflect::get_str(obj, i)));
-            } else if f.type_name == "[Int]" {
-                arr: [Json] = [];
-                for x in Reflect::get_int_list(obj, i) { arr.append(Json::Int(x)); }
-                m.set(key, Json::Arr(arr));
-            } else if f.type_name == "[String]" {
-                arr: [Json] = [];
-                for s in Reflect::get_str_list(obj, i) { arr.append(Json::Str(s)); }
-                m.set(key, Json::Arr(arr));
-            }
-        }
-    }
-    return Json::Obj(m);
+    return (Json::parse(Json::encode[T](obj))) catch Json::Null;
 }
 
 /// Serializes a value `obj` into a JSON string using reflection.
@@ -649,7 +619,7 @@ fn Json::to_obj[T](obj: T) Json {
 ///
 /// ```she
 /// json_str := Json::encode(cfg);
-/// restored := Json::decode(json_str, default_cfg);
+/// restored := try Json::decode(json_str, default_cfg);
 /// ```
 fn Json::encode[T](obj: T) String {
     parts: [String] = [];
@@ -658,11 +628,18 @@ fn Json::encode[T](obj: T) String {
 }
 
 fn Json::encode_pretty[T](obj: T) String {
-    return Json::parse(Json::encode[T](obj)).pretty();
+    doc := (Json::parse(Json::encode[T](obj))) catch Json::Null;
+    return doc.pretty();
 }
 
-fn Json::decode[T](src: String, obj: T) T {
-    root := Json::parse(src);
+/// Deserializes a JSON object string into `obj` using reflection (`T ! Error`).
+/// Returns `Error` on malformed JSON, non-object root, or unsupported field types.
+fn Json::decode[T](src: String, obj: T) T ! Error {
+    root := try Json::parse(src);
+    match root {
+        Obj(_) => {},
+        _ => return Error::new("Json::decode: expected JSON object"),
+    }
     meta := Reflect::of[T]();
     include_all := meta.has_attr("json");
     for i, f in meta.fields {
@@ -699,6 +676,8 @@ fn Json::decode[T](src: String, obj: T) T {
                     },
                     _ => {},
                 }
+            } else {
+                return Error::new("Json::decode: unsupported field type `" + f.type_name + "` for field `" + f.name + "`");
             }
         }
     }

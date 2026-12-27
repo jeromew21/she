@@ -67,9 +67,17 @@ fn Math::sign(x: Int) Int {
     return 0;
 }
 
-/// Raises integer `base` to non-negative integer `exp`.
+/// Returns `-1.0`, `0.0`, or `1.0` indicating the sign of `x`.
+fn Math::sign_f(x: Double) Double {
+    if x < 0.0 { return -1.0; }
+    if x > 0.0 { return 1.0; }
+    return 0.0;
+}
+
+/// Raises integer `base` to non-negative integer `exp` (returns `0` for `exp < 0`).
 fn Math::pow(base: Int, exp: Int) Int {
-    if exp <= 0 { return 1; }
+    if exp < 0 { return 0; }
+    if exp == 0 { return 1; }
     res := 1;
     b := base;
     e := exp;

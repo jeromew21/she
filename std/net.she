@@ -175,11 +175,13 @@ fn UdpSocket::send(s: UdpSocket, host: String, port: Int, data: String) Int ! Er
     return sent;
 }
 
-fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) ?UdpPacket {
-    if s.closed or s.fd < 0 { return null; }
+fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) UdpPacket ! Error {
+    if s.closed or s.fd < 0 {
+        return Error::new("UDP socket is closed");
+    }
     parts := __builtin_udp_recv(s.fd, max_bytes);
     if parts.length() < 3 {
-        return null;
+        return Error::new("UDP recv failed");
     }
     pkt: UdpPacket = {
         .data = parts[0],

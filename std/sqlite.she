@@ -111,7 +111,7 @@ fn Sqlite::open(path: String) SqliteDb ! Error {
 
 /// Executes one or more SQL statements that do not return rows.
 @[unsafe]
-fn SqliteDb::exec(db: SqliteDb, sql: String) Bool ! Error {
+fn SqliteDb::exec(db: SqliteDb, sql: String) ! Error {
     if db.closed or db.handle.is_null() {
         return Error::new("sqlite3 database is closed");
     }
@@ -128,7 +128,6 @@ fn SqliteDb::exec(db: SqliteDb, sql: String) Bool ! Error {
         }
         return Error::new(msg);
     }
-    return true;
 }
 
 /// Prepares a parameterized SQL statement (`?` placeholders, 1-indexed).
@@ -192,35 +191,31 @@ fn SqliteDb::close(db: SqliteDb) {
 
 /// Binds a 64-bit integer to 1-based parameter `idx`.
 @[unsafe]
-fn SqliteStmt::bind_int(st: SqliteStmt, idx: Int, val: Int) Bool ! Error {
+fn SqliteStmt::bind_int(st: SqliteStmt, idx: Int, val: Int) ! Error {
     rc := c_sqlite3_bind_int64(st.handle, idx as i32, val);
     if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
-    return true;
 }
 
 /// Binds a `Double` to 1-based parameter `idx`.
 @[unsafe]
-fn SqliteStmt::bind_double(st: SqliteStmt, idx: Int, val: Double) Bool ! Error {
+fn SqliteStmt::bind_double(st: SqliteStmt, idx: Int, val: Double) ! Error {
     rc := c_sqlite3_bind_double(st.handle, idx as i32, val);
     if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
-    return true;
 }
 
 /// Binds a UTF-8 `String` to 1-based parameter `idx` (`SQLITE_TRANSIENT` copy).
 @[unsafe]
-fn SqliteStmt::bind_text(st: SqliteStmt, idx: Int, val: String) Bool ! Error {
+fn SqliteStmt::bind_text(st: SqliteStmt, idx: Int, val: String) ! Error {
     // SQLITE_TRANSIENT = (sqlite3_destructor_type)-1
     rc := c_sqlite3_bind_text(st.handle, idx as i32, Ptr::from_cstr(val), val.length() as i32, -1);
     if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
-    return true;
 }
 
 /// Binds SQL `NULL` to 1-based parameter `idx`.
 @[unsafe]
-fn SqliteStmt::bind_null(st: SqliteStmt, idx: Int) Bool ! Error {
+fn SqliteStmt::bind_null(st: SqliteStmt, idx: Int) ! Error {
     rc := c_sqlite3_bind_null(st.handle, idx as i32);
     if rc != 0 as i32 { return Error::new(cstr_to_she(c_sqlite3_errmsg(st.db_handle))); }
-    return true;
 }
 
 /// Advances the prepared statement. Returns `true` if a row is available (`SQLITE_ROW`), `false` when done (`SQLITE_DONE`).

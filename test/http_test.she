@@ -3,7 +3,7 @@ import "std/task.she";
 import "std/map.she";
 import "std/fmt.she";
 
-srv := HttpServer::listen(0);
+srv := HttpServer::listen(0) catch err { println(err.message()); exit(1); };
 port := srv.port();
 base := Fmt::sprintf("http://127.0.0.1:%d", port);
 
@@ -31,19 +31,19 @@ Scope::run(fn(s: Scope) {
 
     // Fire 4 concurrent client requests via fork/join
     t1 := s.fork(fn() HttpResponse {
-        return Http::get(base + "/hello?name=she");
+        return Http::get(base + "/hello?name=she") catch HttpResponse::text(0, "err");
     });
     t2 := s.fork(fn() HttpResponse {
         q := String::from_char_code(34);
-        return Http::post(base + "/echo", "application/json", "{" + q + "ok" + q + ":true}");
+        return Http::post(base + "/echo", "application/json", "{" + q + "ok" + q + ":true}") catch HttpResponse::text(0, "err");
     });
     t3 := s.fork(fn() HttpResponse {
         hdrs := Map::new[String, String]();
         hdrs.set("X-She-Token", "abc123");
-        return Http::request("GET", base + "/hdr", hdrs, "");
+        return Http::request("GET", base + "/hdr", hdrs, "") catch HttpResponse::text(0, "err");
     });
     t4 := s.fork(fn() HttpResponse {
-        return Http::get(base + "/missing");
+        return Http::get(base + "/missing") catch HttpResponse::text(0, "err");
     });
 
     r1 := t1.join();

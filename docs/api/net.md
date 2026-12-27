@@ -209,7 +209,7 @@ _Defined at [`std/net.she:167`](https://github.com/jeromew21/she/blob/main/std/n
 ### `UdpSocket::recv`
 
 ```she
-fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) ?UdpPacket
+fn UdpSocket::recv(s: UdpSocket, max_bytes: Int) UdpPacket ! Error
 ```
 
 _Defined at [`std/net.she:178`](https://github.com/jeromew21/she/blob/main/std/net.she#L178)_
@@ -220,4 +220,4 @@ _Defined at [`std/net.she:178`](https://github.com/jeromew21/she/blob/main/std/n
 fn UdpSocket::close(s: UdpSocket)
 ```
 
-_Defined at [`std/net.she:192`](https://github.com/jeromew21/she/blob/main/std/net.she#L192)_
+_Defined at [`std/net.she:194`](https://github.com/jeromew21/she/blob/main/std/net.she#L194)_

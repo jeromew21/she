@@ -12,9 +12,10 @@ cli := UdpSocket::open() catch err {
 for i in 0..4 {
     cli.send("127.0.0.1", srv.port(), String::from_int(i)) catch {};
 }
+empty_pkt: UdpPacket = { .data = "", .host = "", .port = 0 };
 for i in 0..4 {
-    pkt := srv.recv(64);
-    show?(pkt);
+    pkt := srv.recv(64) catch empty_pkt;
+    show(pkt);
 }
 println("");
 cli.close();

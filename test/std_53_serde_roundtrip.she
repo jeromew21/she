@@ -11,6 +11,6 @@ r1: Rec = { .id = 99, .tags = ["a", "b"], .active = false };
 js := Json::encode(r1);
 println(js);
 r2: Rec = { .id = 0 };
-Json::decode(js, r2);
+_ := Json::decode(js, r2) catch { println("FAIL decode"); exit(1); };
 Fmt::printf("%d:%d:%b
 ", r2.id, r2.tags.length(), r2.active);

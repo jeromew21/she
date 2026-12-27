@@ -67,7 +67,7 @@ Namespace for reflection-based CLI struct binding.
 Cli :: struct {}
 ```
 
-_Defined at [`std/cli.she:252`](https://github.com/jeromew21/she/blob/main/std/cli.she#L252)_
+_Defined at [`std/cli.she:251`](https://github.com/jeromew21/she/blob/main/std/cli.she#L251)_
 
 ## Functions
 
@@ -116,7 +116,7 @@ _Defined at [`std/cli.she:74`](https://github.com/jeromew21/she/blob/main/std/cl
 Parses a list of arguments (pass `Os::args()[1..]` to skip the executable name).
 
 ```she
-fn FlagSet::parse(fs: FlagSet, argv: [String]) Bool ! Error
+fn FlagSet::parse(fs: FlagSet, argv: [String]) ! Error
 ```
 
 _Defined at [`std/cli.she:94`](https://github.com/jeromew21/she/blob/main/std/cli.she#L94)_
@@ -129,7 +129,7 @@ Returns the parsed string value of flag `name`.
 fn FlagSet::get_str(fs: FlagSet, name: String) String
 ```
 
-_Defined at [`std/cli.she:183`](https://github.com/jeromew21/she/blob/main/std/cli.she#L183)_
+_Defined at [`std/cli.she:182`](https://github.com/jeromew21/she/blob/main/std/cli.she#L182)_
 
 ### `FlagSet::get_int`
 
@@ -139,7 +139,7 @@ Returns the parsed integer value of flag `name`.
 fn FlagSet::get_int(fs: FlagSet, name: String) Int
 ```
 
-_Defined at [`std/cli.she:188`](https://github.com/jeromew21/she/blob/main/std/cli.she#L188)_
+_Defined at [`std/cli.she:187`](https://github.com/jeromew21/she/blob/main/std/cli.she#L187)_
 
 ### `FlagSet::get_bool`
 
@@ -149,7 +149,7 @@ Returns the parsed boolean value of flag `name`.
 fn FlagSet::get_bool(fs: FlagSet, name: String) Bool
 ```
 
-_Defined at [`std/cli.she:193`](https://github.com/jeromew21/she/blob/main/std/cli.she#L193)_
+_Defined at [`std/cli.she:192`](https://github.com/jeromew21/she/blob/main/std/cli.she#L192)_
 
 ### `FlagSet::was_set`
 
@@ -159,7 +159,7 @@ Returns true if flag `name` was explicitly supplied on the command line.
 fn FlagSet::was_set(fs: FlagSet, name: String) Bool
 ```
 
-_Defined at [`std/cli.she:199`](https://github.com/jeromew21/she/blob/main/std/cli.she#L199)_
+_Defined at [`std/cli.she:198`](https://github.com/jeromew21/she/blob/main/std/cli.she#L198)_
 
 ### `FlagSet::args`
 
@@ -169,7 +169,7 @@ Returns all positional arguments collected during `parse`.
 fn FlagSet::args(fs: FlagSet) [String]
 ```
 
-_Defined at [`std/cli.she:204`](https://github.com/jeromew21/she/blob/main/std/cli.she#L204)_
+_Defined at [`std/cli.she:203`](https://github.com/jeromew21/she/blob/main/std/cli.she#L203)_
 
 ### `FlagSet::usage`
 
@@ -179,7 +179,7 @@ Generates a formatted `--help` usage string for the `FlagSet`.
 fn FlagSet::usage(fs: FlagSet) String
 ```
 
-_Defined at [`std/cli.she:209`](https://github.com/jeromew21/she/blob/main/std/cli.she#L209)_
+_Defined at [`std/cli.she:208`](https://github.com/jeromew21/she/blob/main/std/cli.she#L208)_
 
 ### `Cli::bind[T]`
 
@@ -190,7 +190,7 @@ Pass `argv` without the executable name (or slice `Os::args()[1..]`).
 fn Cli::bind[T](argv: [String], out: T) T ! Error
 ```
 
-_Defined at [`std/cli.she:256`](https://github.com/jeromew21/she/blob/main/std/cli.she#L256)_
+_Defined at [`std/cli.she:255`](https://github.com/jeromew21/she/blob/main/std/cli.she#L255)_
 
 ### `Cli::bind_args[T]`
 
@@ -200,7 +200,7 @@ Convenience wrapper for `Cli::bind(Os::args()[1..], out)`.
 fn Cli::bind_args[T](out: T) T ! Error
 ```
 
-_Defined at [`std/cli.she:390`](https://github.com/jeromew21/she/blob/main/std/cli.she#L390)_
+_Defined at [`std/cli.she:412`](https://github.com/jeromew21/she/blob/main/std/cli.she#L412)_
 
 ### `Cli::usage[T]`
 
@@ -210,4 +210,4 @@ Generates a `--help` usage string from a struct's `@[flag]`, `@[short]`, `@[arg]
 fn Cli::usage[T](prog_name: String, description: String) String
 ```
 
-_Defined at [`std/cli.she:399`](https://github.com/jeromew21/she/blob/main/std/cli.she#L399)_
+_Defined at [`std/cli.she:421`](https://github.com/jeromew21/she/blob/main/std/cli.she#L421)_

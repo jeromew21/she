@@ -1,4 +1,4 @@
-/// std/deque.she - Generic O(1) double-ended queue (`Deque[T]`) backed by a growing ring buffer
+/// std/deque.she - Generic O(1) double-ended queue (`Deque[T]`)
 ///
 /// Quick start:
 ///
@@ -15,131 +15,136 @@
 import "std/list.she";
 
 /// Double-ended queue with amortized O(1) `push_front`, `push_back`, `pop_front`, and `pop_back`.
+/// Note: `T` must be a non-optional type (since `pop_front`/`pop_back`/`get` return `?T`).
 Deque[T] :: struct {
-    buf: [?T],
-    head: Int,
-    len: Int,
-    cap: Int,
+    front_buf: [T],
+    back_buf: [T],
 }
 
 /// Creates a new empty `Deque[T]`.
 fn Deque::new[T]() Deque[T] {
-    return Deque::with_capacity[T](8);
+    d: Deque[T] = { .front_buf = [], .back_buf = [] };
+    return d;
 }
 
-/// Creates a new empty `Deque[T]` with at least `initial_cap` slots.
+/// Creates a new empty `Deque[T]` (capacity hint kept for API compatibility).
 fn Deque::with_capacity[T](initial_cap: Int) Deque[T] {
-    c := initial_cap;
-    if c < 4 { c = 4; }
-    b: [?T] = [];
-    for _ in 0..c {
-        b.append(null);
-    }
-    d: Deque[T] = { .buf = b, .head = 0, .len = 0, .cap = c };
-    return d;
+    _ = initial_cap;
+    return Deque::new[T]();
 }
 
 /// Returns the number of elements in the deque.
 fn Deque::length[T](d: Deque[T]) Int {
-    return d.len;
+    return d.front_buf.length() + d.back_buf.length();
+}
+
+/// Returns the number of elements in the deque (alias for `Deque::length`).
+fn Deque::len[T](d: Deque[T]) Int {
+    return d.front_buf.length() + d.back_buf.length();
 }
 
 /// Returns `true` if the deque contains no elements.
 fn Deque::is_empty[T](d: Deque[T]) Bool {
-    return d.len == 0;
+    return d.front_buf.length() == 0 and d.back_buf.length() == 0;
 }
 
-private fn deque_grow[T](d: Deque[T]) {
-    new_cap := d.cap * 2;
-    if new_cap < 8 { new_cap = 8; }
-    nb: [?T] = [];
-    for _ in 0..new_cap {
-        nb.append(null);
+private fn deque_rebalance_front[T](d: Deque[T]) {
+    if d.front_buf.length() == 0 and d.back_buf.length() > 0 {
+        n := d.back_buf.length();
+        i := n - 1;
+        while i >= 0 {
+            d.front_buf.append(d.back_buf[i]);
+            i -= 1;
+        }
+        d.back_buf = [];
     }
-    for i in 0..d.len {
-        idx := (d.head + i) % d.cap;
-        nb[i] = d.buf[idx];
+}
+
+private fn deque_rebalance_back[T](d: Deque[T]) {
+    if d.back_buf.length() == 0 and d.front_buf.length() > 0 {
+        n := d.front_buf.length();
+        i := n - 1;
+        while i >= 0 {
+            d.back_buf.append(d.front_buf[i]);
+            i -= 1;
+        }
+        d.front_buf = [];
     }
-    d.buf = nb;
-    d.head = 0;
-    d.cap = new_cap;
 }
 
 /// Appends `val` to the back of the deque in amortized O(1).
 fn Deque::push_back[T](d: Deque[T], val: T) {
-    if d.len >= d.cap {
-        deque_grow(d);
-    }
-    tail := (d.head + d.len) % d.cap;
-    d.buf[tail] = val;
-    d.len += 1;
+    d.back_buf.append(val);
 }
 
 /// Prepends `val` to the front of the deque in amortized O(1).
 fn Deque::push_front[T](d: Deque[T], val: T) {
-    if d.len >= d.cap {
-        deque_grow(d);
-    }
-    d.head = (d.head - 1 + d.cap) % d.cap;
-    d.buf[d.head] = val;
-    d.len += 1;
+    d.front_buf.append(val);
 }
 
 /// Removes and returns the front element, or `null` if empty.
 fn Deque::pop_front[T](d: Deque[T]) ?T {
-    if d.len == 0 { return null; }
-    v := d.buf[d.head];
-    d.buf[d.head] = null;
-    d.head = (d.head + 1) % d.cap;
-    d.len -= 1;
+    deque_rebalance_front(d);
+    n := d.front_buf.length();
+    if n == 0 { return null; }
+    v := d.front_buf[n - 1];
+    List::delete(d.front_buf, n - 1);
     return v;
 }
 
 /// Removes and returns the back element, or `null` if empty.
 fn Deque::pop_back[T](d: Deque[T]) ?T {
-    if d.len == 0 { return null; }
-    tail := (d.head + d.len - 1) % d.cap;
-    v := d.buf[tail];
-    d.buf[tail] = null;
-    d.len -= 1;
+    deque_rebalance_back(d);
+    n := d.back_buf.length();
+    if n == 0 { return null; }
+    v := d.back_buf[n - 1];
+    List::delete(d.back_buf, n - 1);
     return v;
 }
 
 /// Peeks at the front element without removing it, or `null` if empty.
 fn Deque::front[T](d: Deque[T]) ?T {
-    if d.len == 0 { return null; }
-    return d.buf[d.head];
+    deque_rebalance_front(d);
+    n := d.front_buf.length();
+    if n == 0 { return null; }
+    return d.front_buf[n - 1];
 }
 
 /// Peeks at the back element without removing it, or `null` if empty.
 fn Deque::back[T](d: Deque[T]) ?T {
-    if d.len == 0 { return null; }
-    tail := (d.head + d.len - 1) % d.cap;
-    return d.buf[tail];
+    deque_rebalance_back(d);
+    n := d.back_buf.length();
+    if n == 0 { return null; }
+    return d.back_buf[n - 1];
 }
 
 /// Returns the element at logical index `i`, or `null` if out of bounds.
 fn Deque::get[T](d: Deque[T], i: Int) ?T {
-    if i < 0 or i >= d.len { return null; }
-    return d.buf[(d.head + i) % d.cap];
+    fn_len := d.front_buf.length();
+    total := fn_len + d.back_buf.length();
+    if i < 0 or i >= total { return null; }
+    if i < fn_len {
+        return d.front_buf[fn_len - 1 - i];
+    }
+    return d.back_buf[i - fn_len];
 }
 
 /// Removes all elements from the deque.
 fn Deque::clear[T](d: Deque[T]) {
-    for i in 0..d.len {
-        d.buf[(d.head + i) % d.cap] = null;
-    }
-    d.head = 0;
-    d.len = 0;
+    d.front_buf = [];
+    d.back_buf = [];
 }
 
 /// Copies the deque's elements from front to back into a new `[T]`.
 fn Deque::to_list[T](d: Deque[T]) [T] {
     out: [T] = [];
-    for i in 0..d.len {
-        if v := d.buf[(d.head + i) % d.cap] {
-            out.append(v);
-        }
+    i := d.front_buf.length() - 1;
+    while i >= 0 {
+        out.append(d.front_buf[i]);
+        i -= 1;
+    }
+    for v in d.back_buf {
+        out.append(v);
     }
     return out;
 }

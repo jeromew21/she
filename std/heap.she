@@ -38,6 +38,11 @@ fn Heap::length[T: Ordered](h: Heap[T]) Int {
     return h.data.length();
 }
 
+/// Returns the number of elements in the heap (alias for `Heap::length`).
+fn Heap::len[T: Ordered](h: Heap[T]) Int {
+    return h.data.length();
+}
+
 /// Returns `true` if the heap is empty.
 fn Heap::is_empty[T: Ordered](h: Heap[T]) Bool {
     return h.data.length() == 0;

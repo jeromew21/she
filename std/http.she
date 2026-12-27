@@ -8,7 +8,7 @@
 /// import "std/fmt.she";
 ///
 /// fn main() {
-///     res := Http::get("https://example.com");
+///     res := try Http::get("https://example.com");
 ///     if res.error != "" {
 ///         Fmt::printf("Request failed: %s\n", res.error);
 ///         exit(1);
@@ -803,12 +803,29 @@ fn http_parse_response(raw: String) HttpResponse {
         body = raw.slice(hdr_end + 4, raw.length());
     }
     lines := hdr_text.split(crlf);
-    status := 200;
+    status := 0;
+    bad_status := true;
     if lines.length() > 0 {
-        parts := lines[0].trim().split(" ");
-        if parts.length() >= 2 {
-            status = Int::parse(parts[1]) catch 0;
+        sl := lines[0].trim();
+        if sl.starts_with("HTTP/1.") {
+            parts := sl.split(" ");
+            if parts.length() >= 2 {
+                sc := Int::parse(parts[1]) catch 0;
+                if sc >= 100 and sc <= 599 {
+                    status = sc;
+                    bad_status = false;
+                }
+            }
         }
+    }
+    if bad_status {
+        err_status: HttpResponse = {
+            .status = 0,
+            .headers = hdrs,
+            .body = "",
+            .error = "invalid HTTP status line",
+        };
+        return err_status;
     }
     is_chunked := false;
     has_te := false;
@@ -947,11 +964,10 @@ fn http_parse_url(url: String) HttpUrl {
     return ok;
 }
 
-fn Http::request(method: String, url: String, headers: Map[String, String], body: String) HttpResponse {
+fn Http::request(method: String, url: String, headers: Map[String, String], body: String) HttpResponse ! Error {
     parsed := http_parse_url(url);
     if parsed.error != "" {
-        err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = parsed.error };
-        return err;
+        return Error::new(parsed.error);
     }
     fd := -1;
     if parsed.is_tls {
@@ -960,8 +976,7 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
         fd = __builtin_net_connect(parsed.host, parsed.port);
     }
     if fd < 0 {
-        err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "connect failed" };
-        return err;
+        return Error::new("HTTP connect failed");
     }
 
     crlf := http_crlf();
@@ -995,64 +1010,58 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
     wrote := http_io_write(fd, parsed.is_tls, req_str);
     if wrote < 0 {
         http_io_close(fd, parsed.is_tls);
-        err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "write failed" };
-        return err;
+        return Error::new("HTTP write failed");
     }
 
     raw := http_read_message_io(fd, parsed.is_tls, true);
     http_io_close(fd, parsed.is_tls);
-    return http_parse_response(raw);
+    res := http_parse_response(raw);
+    if res.error != "" {
+        return Error::new(res.error);
+    }
+    return res;
 }
 
-/// Sends an HTTP GET request to `url` and returns the `HttpResponse`.
-///
-/// ```she
-/// res := Http::get("http://127.0.0.1:8080/health");
-/// if res.is_ok() { println(res.body); }
-/// ```
-/// Performs an HTTP/HTTPS `GET` request to `url` and returns an `HttpResponse`
-/// (`status`, `headers`, `body`, and `error`).
+/// Performs an HTTP/HTTPS `GET` request to `url` and returns `HttpResponse ! Error`.
 ///
 /// ```she
 /// import "std/http.she";
 ///
-/// res := Http::get("https://example.com");
-/// if res.error == "" {
-///     println(res.status, res.body);
-/// }
+/// res := try Http::get("https://example.com");
+/// println(res.status, res.body);
 /// ```
-fn Http::get(url: String) HttpResponse {
-    return Http::request("GET", url, Map[String, String]{}, "");
+fn Http::get(url: String) HttpResponse ! Error {
+    return try Http::request("GET", url, Map[String, String]{}, "");
 }
 
-fn Http::post(url: String, content_type: String, body: String) HttpResponse {
-    return Http::request("POST", url, Map{ "Content-Type": content_type }, body);
+fn Http::post(url: String, content_type: String, body: String) HttpResponse ! Error {
+    return try Http::request("POST", url, Map{ "Content-Type": content_type }, body);
 }
 
-fn HttpServer::listen_addr(host: String, port: Int) HttpServer {
+fn HttpServer::listen_addr(host: String, port: Int) HttpServer ! Error {
     fd := __builtin_net_listen(host, port);
-    actual_port := port;
-    if fd >= 0 {
-        actual_port = __builtin_net_listen_port(fd);
+    if fd < 0 {
+        return Error::new("HttpServer failed to listen on " + host + ":" + String::from_int(port));
     }
+    actual_port := __builtin_net_listen_port(fd);
     srv: HttpServer = {
         .fd = fd,
         .port_num = actual_port,
-        .closed = fd < 0,
+        .closed = false,
     };
     return srv;
 }
 
-/// Starts an HTTP server listening on `0.0.0.0:port`.
+/// Starts an HTTP server listening on `127.0.0.1:port`.
 ///
 /// ```she
-/// srv := HttpServer::listen(8080);
+/// srv := try HttpServer::listen(8080);
 /// srv.serve(fn(req: HttpRequest) HttpResponse {
 ///     return HttpResponse::ok("hello " + req.path);
 /// });
 /// ```
-fn HttpServer::listen(port: Int) HttpServer {
-    return HttpServer::listen_addr("127.0.0.1", port);
+fn HttpServer::listen(port: Int) HttpServer ! Error {
+    return try HttpServer::listen_addr("127.0.0.1", port);
 }
 
 fn HttpServer::port(srv: HttpServer) Int {
@@ -1165,14 +1174,14 @@ fn HttpClient::close(c: HttpClient) {
     }
 }
 
-fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map[String, String], body: String) HttpResponse {
+fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map[String, String], body: String) HttpResponse ! Error {
     if c.host == "" or c.port <= 0 {
-        err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "invalid client host" };
-        return err;
+        return Error::new("invalid client host");
     }
+    up_method := http_strip_crlf(method.to_upper());
     crlf := http_crlf();
     parts: [String] = [];
-    parts.append(http_strip_crlf(method.to_upper()) + " " + http_strip_crlf(path) + " HTTP/1.1" + crlf);
+    parts.append(up_method + " " + http_strip_crlf(path) + " HTTP/1.1" + crlf);
     has_host := false;
     has_len := false;
     for k in headers.keys() {
@@ -1194,7 +1203,11 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
     parts.append(body);
     req_str := String::join(parts, "");
 
-    for attempt in 0..2 {
+    max_attempts := 1;
+    if up_method == "GET" or up_method == "HEAD" {
+        max_attempts = 2;
+    }
+    for attempt in 0..max_attempts {
         if c.fd < 0 {
             if c.is_tls {
                 c.fd = tls_connect(c.host, c.port);
@@ -1202,8 +1215,7 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
                 c.fd = __builtin_net_connect(c.host, c.port);
             }
             if c.fd < 0 {
-                err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "connect failed" };
-                return err;
+                return Error::new("HTTP connect failed");
             }
         }
         wrote := http_io_write(c.fd, c.is_tls, req_str);
@@ -1214,19 +1226,21 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
                 if (res.headers.get("connection") ?? "").to_lower() == "close" {
                     c.close();
                 }
+                if res.error != "" {
+                    return Error::new(res.error);
+                }
                 return res;
             }
         }
         c.close();
     }
-    err: HttpResponse = { .status = 0, .headers = Map::new[String, String](), .body = "", .error = "request failed" };
-    return err;
+    return Error::new("HTTP request failed");
 }
 
-fn HttpClient::get(c: HttpClient, path: String) HttpResponse {
-    return c.request("GET", path, Map[String, String]{}, "");
+fn HttpClient::get(c: HttpClient, path: String) HttpResponse ! Error {
+    return try c.request("GET", path, Map[String, String]{}, "");
 }
 
-fn HttpClient::post(c: HttpClient, path: String, content_type: String, body: String) HttpResponse {
-    return c.request("POST", path, Map{ "Content-Type": content_type }, body);
+fn HttpClient::post(c: HttpClient, path: String, content_type: String, body: String) HttpResponse ! Error {
+    return try c.request("POST", path, Map{ "Content-Type": content_type }, body);
 }

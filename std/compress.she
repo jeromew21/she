@@ -359,8 +359,12 @@ fn Deflate::decompress_bytes(data: [Int]) [Int] ! Error {
             lo := try br_read_byte(br);
             hi := try br_read_byte(br);
             len := lo | (hi << 8);
-            _nlen1 := try br_read_byte(br);
-            _nlen2 := try br_read_byte(br);
+            nlen1 := try br_read_byte(br);
+            nlen2 := try br_read_byte(br);
+            nlen := nlen1 | (nlen2 << 8);
+            if ((len ^ nlen) & 65535) != 65535 {
+                return Error::new("invalid deflate stored block NLEN");
+            }
             if len > max_out - out.length() {
                 return Error::new("deflate output exceeds maximum decompressed size limit (64 MiB)");
             }
@@ -514,6 +518,10 @@ fn Gzip::decompress_bytes(data: [Int]) [Int] ! Error {
     actual_crc := Crc32::checksum_bytes(out);
     if actual_crc != expected_crc {
         return Error::new("GZIP CRC-32 mismatch");
+    }
+    expected_isize := (data[t + 4] & 255) | ((data[t + 5] & 255) << 8) | ((data[t + 6] & 255) << 16) | ((data[t + 7] & 255) << 24);
+    if (out.length() & 4294967295) != expected_isize {
+        return Error::new("GZIP ISIZE mismatch");
     }
     return out;
 }

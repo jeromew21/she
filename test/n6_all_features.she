@@ -129,14 +129,14 @@ fn run_pipeline(raw: String, log: [String]) Int ! Error {
 
     j_txt := Json::encode(merged);
     decoded_m: Metric = {};
-    decoded_m = Json::decode(j_txt, decoded_m);
+    decoded_m = try Json::decode(j_txt, decoded_m);
     if decoded_m != merged {
         return Error::new("json roundtrip mismatch");
     }
 
     bin := Serde::to_bytes(merged);
     from_bin: Metric = {};
-    Serde::from_bytes(bin, from_bin);
+    _ := try Serde::from_bytes(bin, from_bin);
     if from_bin != merged {
         return Error::new("serde roundtrip mismatch");
     }

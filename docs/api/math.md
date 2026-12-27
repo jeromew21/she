@@ -116,15 +116,25 @@ fn Math::sign(x: Int) Int
 
 _Defined at [`std/math.she:64`](https://github.com/jeromew21/she/blob/main/std/math.she#L64)_
 
+### `Math::sign_f`
+
+Returns `-1.0`, `0.0`, or `1.0` indicating the sign of `x`.
+
+```she
+fn Math::sign_f(x: Double) Double
+```
+
+_Defined at [`std/math.she:71`](https://github.com/jeromew21/she/blob/main/std/math.she#L71)_
+
 ### `Math::pow`
 
-Raises integer `base` to non-negative integer `exp`.
+Raises integer `base` to non-negative integer `exp` (returns `0` for `exp < 0`).
 
 ```she
 fn Math::pow(base: Int, exp: Int) Int
 ```
 
-_Defined at [`std/math.she:71`](https://github.com/jeromew21/she/blob/main/std/math.she#L71)_
+_Defined at [`std/math.she:78`](https://github.com/jeromew21/she/blob/main/std/math.she#L78)_
 
 ### `Math::gcd`
 
@@ -134,7 +144,7 @@ Returns the greatest common divisor of `a` and `b`.
 fn Math::gcd(a: Int, b: Int) Int
 ```
 
-_Defined at [`std/math.she:87`](https://github.com/jeromew21/she/blob/main/std/math.she#L87)_
+_Defined at [`std/math.she:95`](https://github.com/jeromew21/she/blob/main/std/math.she#L95)_
 
 ### `Math::lcm`
 
@@ -144,7 +154,7 @@ Returns the least common multiple of `a` and `b`.
 fn Math::lcm(a: Int, b: Int) Int
 ```
 
-_Defined at [`std/math.she:99`](https://github.com/jeromew21/she/blob/main/std/math.she#L99)_
+_Defined at [`std/math.she:107`](https://github.com/jeromew21/she/blob/main/std/math.she#L107)_
 
 ### `Math::is_even`
 
@@ -154,7 +164,7 @@ Returns `true` if `n` is even.
 fn Math::is_even(n: Int) Bool
 ```
 
-_Defined at [`std/math.she:105`](https://github.com/jeromew21/she/blob/main/std/math.she#L105)_
+_Defined at [`std/math.she:113`](https://github.com/jeromew21/she/blob/main/std/math.she#L113)_
 
 ### `Math::is_odd`
 
@@ -164,7 +174,7 @@ Returns `true` if `n` is odd.
 fn Math::is_odd(n: Int) Bool
 ```
 
-_Defined at [`std/math.she:110`](https://github.com/jeromew21/she/blob/main/std/math.she#L110)_
+_Defined at [`std/math.she:118`](https://github.com/jeromew21/she/blob/main/std/math.she#L118)_
 
 ### `Math::lerp`
 
@@ -174,7 +184,7 @@ Linearly interpolates between `a` and `b` by factor `t`.
 fn Math::lerp(a: Double, b: Double, t: Double) Double
 ```
 
-_Defined at [`std/math.she:115`](https://github.com/jeromew21/she/blob/main/std/math.she#L115)_
+_Defined at [`std/math.she:123`](https://github.com/jeromew21/she/blob/main/std/math.she#L123)_
 
 ### `Math::sin`
 
@@ -184,7 +194,7 @@ Returns the sine of `x` (radians).
 fn Math::sin(x: Double) Double
 ```
 
-_Defined at [`std/math.she:135`](https://github.com/jeromew21/she/blob/main/std/math.she#L135)_
+_Defined at [`std/math.she:143`](https://github.com/jeromew21/she/blob/main/std/math.she#L143)_
 
 ### `Math::cos`
 
@@ -194,7 +204,7 @@ Returns the cosine of `x` (radians).
 fn Math::cos(x: Double) Double
 ```
 
-_Defined at [`std/math.she:137`](https://github.com/jeromew21/she/blob/main/std/math.she#L137)_
+_Defined at [`std/math.she:145`](https://github.com/jeromew21/she/blob/main/std/math.she#L145)_
 
 ### `Math::tan`
 
@@ -204,7 +214,7 @@ Returns the tangent of `x` (radians).
 fn Math::tan(x: Double) Double
 ```
 
-_Defined at [`std/math.she:139`](https://github.com/jeromew21/she/blob/main/std/math.she#L139)_
+_Defined at [`std/math.she:147`](https://github.com/jeromew21/she/blob/main/std/math.she#L147)_
 
 ### `Math::asin`
 
@@ -214,7 +224,7 @@ Returns the arc sine of `x` in radians.
 fn Math::asin(x: Double) Double
 ```
 
-_Defined at [`std/math.she:141`](https://github.com/jeromew21/she/blob/main/std/math.she#L141)_
+_Defined at [`std/math.she:149`](https://github.com/jeromew21/she/blob/main/std/math.she#L149)_
 
 ### `Math::acos`
 
@@ -224,7 +234,7 @@ Returns the arc cosine of `x` in radians.
 fn Math::acos(x: Double) Double
 ```
 
-_Defined at [`std/math.she:143`](https://github.com/jeromew21/she/blob/main/std/math.she#L143)_
+_Defined at [`std/math.she:151`](https://github.com/jeromew21/she/blob/main/std/math.she#L151)_
 
 ### `Math::atan`
 
@@ -234,7 +244,7 @@ Returns the arc tangent of `x` in radians.
 fn Math::atan(x: Double) Double
 ```
 
-_Defined at [`std/math.she:145`](https://github.com/jeromew21/she/blob/main/std/math.she#L145)_
+_Defined at [`std/math.she:153`](https://github.com/jeromew21/she/blob/main/std/math.she#L153)_
 
 ### `Math::atan2`
 
@@ -244,7 +254,7 @@ Returns the arc tangent of `y / x` using signs to determine quadrant.
 fn Math::atan2(y: Double, x: Double) Double
 ```
 
-_Defined at [`std/math.she:147`](https://github.com/jeromew21/she/blob/main/std/math.she#L147)_
+_Defined at [`std/math.she:155`](https://github.com/jeromew21/she/blob/main/std/math.she#L155)_
 
 ### `Math::sqrt`
 
@@ -254,7 +264,7 @@ Returns the square root of `x`.
 fn Math::sqrt(x: Double) Double
 ```
 
-_Defined at [`std/math.she:149`](https://github.com/jeromew21/she/blob/main/std/math.she#L149)_
+_Defined at [`std/math.she:157`](https://github.com/jeromew21/she/blob/main/std/math.she#L157)_
 
 ### `Math::pow_f`
 
@@ -264,7 +274,7 @@ Raises `Double` `x` to the power `y`.
 fn Math::pow_f(x: Double, y: Double) Double
 ```
 
-_Defined at [`std/math.she:151`](https://github.com/jeromew21/she/blob/main/std/math.she#L151)_
+_Defined at [`std/math.she:159`](https://github.com/jeromew21/she/blob/main/std/math.she#L159)_
 
 ### `Math::floor`
 
@@ -274,7 +284,7 @@ Rounds `x` down to the nearest integer `Double`.
 fn Math::floor(x: Double) Double
 ```
 
-_Defined at [`std/math.she:153`](https://github.com/jeromew21/she/blob/main/std/math.she#L153)_
+_Defined at [`std/math.she:161`](https://github.com/jeromew21/she/blob/main/std/math.she#L161)_
 
 ### `Math::ceil`
 
@@ -284,7 +294,7 @@ Rounds `x` up to the nearest integer `Double`.
 fn Math::ceil(x: Double) Double
 ```
 
-_Defined at [`std/math.she:155`](https://github.com/jeromew21/she/blob/main/std/math.she#L155)_
+_Defined at [`std/math.she:163`](https://github.com/jeromew21/she/blob/main/std/math.she#L163)_
 
 ### `Math::round`
 
@@ -294,7 +304,7 @@ Rounds `x` to the nearest integer `Double`.
 fn Math::round(x: Double) Double
 ```
 
-_Defined at [`std/math.she:157`](https://github.com/jeromew21/she/blob/main/std/math.she#L157)_
+_Defined at [`std/math.she:165`](https://github.com/jeromew21/she/blob/main/std/math.she#L165)_
 
 ### `Math::lround`
 
@@ -304,7 +314,7 @@ Rounds `x` to the nearest `Int`.
 fn Math::lround(x: Double) Int
 ```
 
-_Defined at [`std/math.she:159`](https://github.com/jeromew21/she/blob/main/std/math.she#L159)_
+_Defined at [`std/math.she:167`](https://github.com/jeromew21/she/blob/main/std/math.she#L167)_
 
 ### `Math::fmod`
 
@@ -314,4 +324,4 @@ Returns the floating-point remainder of `x / y`.
 fn Math::fmod(x: Double, y: Double) Double
 ```
 
-_Defined at [`std/math.she:161`](https://github.com/jeromew21/she/blob/main/std/math.she#L161)_
+_Defined at [`std/math.she:169`](https://github.com/jeromew21/she/blob/main/std/math.she#L169)_

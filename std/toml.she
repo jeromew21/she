@@ -37,47 +37,65 @@ fn TomlValue::get(v: TomlValue, key: String) TomlValue {
     }
 }
 
-/// Extracts a `String` from `TomlValue::TStr` (or `""` otherwise).
-fn TomlValue::as_str(v: TomlValue) String {
+/// Returns `true` if `v` is `TomlValue::Null`.
+fn TomlValue::is_null(v: TomlValue) Bool {
     match v {
-        TStr(s) => return s,
-        _ => return "",
-    }
-}
-
-/// Extracts an `Int` from `TomlValue::TInt` (or `0` otherwise).
-fn TomlValue::as_int(v: TomlValue) Int {
-    match v {
-        TInt(n) => return n,
-        _ => return 0,
-    }
-}
-
-/// Extracts a `Double` from `TomlValue::TFloat` or `TomlValue::TInt` (or `0.0` otherwise).
-fn TomlValue::as_float(v: TomlValue) Double {
-    match v {
-        TFloat(f) => return f,
-        TInt(n) => return n as Double,
-        _ => return 0.0,
-    }
-}
-
-/// Extracts a `Bool` from `TomlValue::TBool` (or `false` otherwise).
-fn TomlValue::as_bool(v: TomlValue) Bool {
-    match v {
-        TBool(b) => return b,
+        Null => return true,
         _ => return false,
     }
 }
 
-/// Extracts a `[TomlValue]` from `TomlValue::TArr` (or `[]` otherwise).
-fn TomlValue::as_arr(v: TomlValue) [TomlValue] {
+/// Extracts a `String` from `TomlValue::TStr`, or `null` otherwise.
+fn TomlValue::as_str(v: TomlValue) ?String {
+    match v {
+        TStr(s) => return s,
+        _ => return null,
+    }
+}
+
+/// Extracts an `Int` from `TomlValue::TInt`, or `null` otherwise.
+fn TomlValue::as_int(v: TomlValue) ?Int {
+    match v {
+        TInt(n) => return n,
+        _ => return null,
+    }
+}
+
+/// Extracts a `Double` from `TomlValue::TFloat` or `TomlValue::TInt`, or `null` otherwise.
+fn TomlValue::as_double(v: TomlValue) ?Double {
+    match v {
+        TFloat(f) => return f,
+        TInt(n) => return n as Double,
+        _ => return null,
+    }
+}
+
+/// Extracts a `Double` from `TomlValue::TFloat` or `TomlValue::TInt`, or `null` otherwise (alias for `as_double`).
+fn TomlValue::as_float(v: TomlValue) ?Double {
+    return v.as_double();
+}
+
+/// Extracts a `Bool` from `TomlValue::TBool`, or `null` otherwise.
+fn TomlValue::as_bool(v: TomlValue) ?Bool {
+    match v {
+        TBool(b) => return b,
+        _ => return null,
+    }
+}
+
+/// Extracts a `[TomlValue]` from `TomlValue::TArr`, or `null` otherwise.
+fn TomlValue::as_arr(v: TomlValue) ?[TomlValue] {
     match v {
         TArr(xs) => return xs,
-        _ => {
-            empty: [TomlValue] = [];
-            return empty;
-        }
+        _ => return null,
+    }
+}
+
+/// Extracts a `Map[String, TomlValue]` from `TomlValue::TTable`, or `null` otherwise.
+fn TomlValue::as_table(v: TomlValue) ?Map[String, TomlValue] {
+    match v {
+        TTable(m) => return m,
+        _ => return null,
     }
 }
 
@@ -103,7 +121,7 @@ private fn toml_strip_comment(line: String) String {
     return line;
 }
 
-private fn toml_unescape_basic(s: String) String ! Error {
+private fn toml_unescape_basic(s: String) String {
     sb := StringBuilder::new();
     i := 0;
     n := s.length();
@@ -185,11 +203,21 @@ private fn toml_parse_value_d(raw: String, depth: Int) TomlValue ! Error {
     if s == "true" { return TomlValue::TBool(true); }
     if s == "false" { return TomlValue::TBool(false); }
 
+    // Multi-line strings """...""" and '''...'''
+    if s.starts_with("\"\"\"") and s.ends_with("\"\"\"") and s.length() >= 6 {
+        inner := s.slice(3, s.length() - 3);
+        if inner.starts_with("\n") { inner = inner.slice(1, inner.length()); }
+        return TomlValue::TStr(toml_unescape_basic(inner));
+    }
+    if s.starts_with("'''") and s.ends_with("'''") and s.length() >= 6 {
+        inner := s.slice(3, s.length() - 3);
+        if inner.starts_with("\n") { inner = inner.slice(1, inner.length()); }
+        return TomlValue::TStr(inner);
+    }
     // Basic string "..."
     if s.starts_with("\"") and s.ends_with("\"") and s.length() >= 2 {
         inner := s.slice(1, s.length() - 1);
-        u := try toml_unescape_basic(inner);
-        return TomlValue::TStr(u);
+        return TomlValue::TStr(toml_unescape_basic(inner));
     }
     // Literal string '...'
     if s.starts_with("'") and s.ends_with("'") and s.length() >= 2 {
@@ -279,15 +307,91 @@ private fn toml_ensure_table_path(root: Map[String, TomlValue], path: [String]) 
     return cur;
 }
 
+private fn toml_bracket_delta(s: String) Int {
+    d := 0;
+    in_dq := false;
+    in_sq := false;
+    i := 0;
+    n := s.length();
+    while i < n {
+        c := s.byte_at(i);
+        if in_dq {
+            if c == 92 and i + 1 < n { i += 2; continue; }
+            if c == 34 { in_dq = false; }
+        } else if in_sq {
+            if c == 39 { in_sq = false; }
+        } else {
+            if c == 34 { in_dq = true; }
+            else if c == 39 { in_sq = true; }
+            else if c == 91 { d += 1; }
+            else if c == 93 { d -= 1; }
+        }
+        i += 1;
+    }
+    return d;
+}
+
+private fn toml_split_statements(src: String) [String] {
+    out: [String] = [];
+    lines := src.split("\n");
+    acc := "";
+    depth := 0;
+    in_ml_dq := false;
+    in_ml_sq := false;
+    for raw_ln in lines {
+        ln := raw_ln;
+        if ln.ends_with("\r") { ln = ln.slice(0, ln.length() - 1); }
+        if in_ml_dq {
+            acc = acc + "\n" + ln;
+            if ln.contains("\"\"\"") { in_ml_dq = false; }
+            if !in_ml_dq and depth <= 0 {
+                out.append(acc);
+                acc = "";
+            }
+            continue;
+        }
+        if in_ml_sq {
+            acc = acc + "\n" + ln;
+            if ln.contains("'''") { in_ml_sq = false; }
+            if !in_ml_sq and depth <= 0 {
+                out.append(acc);
+                acc = "";
+            }
+            continue;
+        }
+        clean := toml_strip_comment(ln).trim();
+        if clean == "" and depth <= 0 { continue; }
+        if acc == "" {
+            acc = clean;
+        } else if clean != "" {
+            acc = acc + " " + clean;
+        }
+        if clean.contains("\"\"\"") {
+            first_q := clean.index_of("\"\"\"");
+            rest := clean.slice(first_q + 3, clean.length());
+            if !rest.contains("\"\"\"") { in_ml_dq = true; }
+        } else if clean.contains("'''") {
+            first_q := clean.index_of("'''");
+            rest := clean.slice(first_q + 3, clean.length());
+            if !rest.contains("'''") { in_ml_sq = true; }
+        }
+        depth += toml_bracket_delta(clean);
+        if depth <= 0 and !in_ml_dq and !in_ml_sq {
+            depth = 0;
+            if acc.trim() != "" { out.append(acc.trim()); }
+            acc = "";
+        }
+    }
+    if acc.trim() != "" { out.append(acc.trim()); }
+    return out;
+}
+
 /// Parses a TOML document string into a root `TomlValue::TTable`.
 fn Toml::parse(src: String) TomlValue ! Error {
     root := Map::new[String, TomlValue]();
     cur := root;
-    lines := src.split("\n");
-    for raw_ln in lines {
-        ln := raw_ln;
-        if ln.ends_with("\r") { ln = ln.slice(0, ln.length() - 1); }
-        clean := toml_strip_comment(ln).trim();
+    stmts := toml_split_statements(src);
+    for clean in stmts {
         if clean == "" { continue; }
 
         // [[array_of_tables]]

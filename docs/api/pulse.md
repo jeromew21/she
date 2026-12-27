@@ -437,4 +437,4 @@ Starts the HTTP server on `127.0.0.1:port`.
 fn PulseApp::listen(app: PulseApp, port: Int)
 ```
 
-_Defined at [`std/pulse.she:471`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L471)_
+_Defined at [`std/pulse.she:474`](https://github.com/jeromew21/she/blob/main/std/pulse.she#L474)_

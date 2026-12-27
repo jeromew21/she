@@ -2,13 +2,13 @@
 import "std/math.she";
 
 /// 2D vector with `x`, `y` components and arithmetic operator overloads.
-Vec2 :: struct {
+Vec2 :: cstruct {
     x: Double,
     y: Double,
 }
 
 /// 3D vector with `x`, `y`, `z` components and arithmetic operator overloads.
-Vec3 :: struct {
+Vec3 :: cstruct {
     x: Double,
     y: Double,
     z: Double,

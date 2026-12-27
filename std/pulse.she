@@ -149,12 +149,12 @@ fn RequestContext::bind_json[T](req_context: RequestContext, out: T) T ! Error {
     if req_context.body.trim() == "" {
         return PulseError::bad_request("empty JSON request body");
     }
-    parsed := Json::parse(req_context.body);
+    parsed := Json::parse(req_context.body) catch { return PulseError::bad_request("invalid JSON object body"); };
     match parsed {
         Obj(_) => {},
         _ => return PulseError::bad_request("invalid JSON object body"),
     }
-    Json::decode(req_context.body, out);
+    _ := try Json::decode(req_context.body, out);
 
     meta := Reflect::of[T]();
     for field_pos, field in meta.fields {
@@ -173,9 +173,9 @@ fn RequestContext::bind_json[T](req_context: RequestContext, out: T) T ! Error {
 /// Binds `@[path]`, `@[query]`, `@[header]`, and JSON body fields into `out`, validating `@[required]`.
 fn RequestContext::bind[T](req_context: RequestContext, out: T) T ! Error {
     if req_context.body.trim() != "" {
-        parsed := Json::parse(req_context.body);
+        parsed := Json::parse(req_context.body) catch { return PulseError::bad_request("invalid JSON body"); };
         match parsed {
-            Obj(_) => Json::decode(req_context.body, out),
+            Obj(_) => { _ := try Json::decode(req_context.body, out); },
             _ => return PulseError::bad_request("invalid JSON body"),
         }
     }
@@ -460,7 +460,10 @@ fn PulseApp::dispatch(app: PulseApp, req: HttpRequest) HttpResponse {
 
 /// Starts the HTTP server on `host:port` and serves requests using cooperative fibers.
 fn PulseApp::listen_addr(app: PulseApp, host: String, port: Int) {
-    srv := HttpServer::listen_addr(host, port);
+    srv := HttpServer::listen_addr(host, port) catch err {
+        println("pulse error:", err.message());
+        exit(1);
+    };
     Fmt::printf("pulse listening on http://%s:%d\n", host, srv.port());
     srv.serve(fn(req: HttpRequest) HttpResponse {
         return app.dispatch(req);

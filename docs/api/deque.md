@@ -1,6 +1,6 @@
 # `std/deque.she`
 
-std/deque.she - Generic O(1) double-ended queue (`Deque[T]`) backed by a growing ring buffer
+std/deque.she - Generic O(1) double-ended queue (`Deque[T]`)
 
 Quick start:
 
@@ -24,17 +24,16 @@ import "std/deque.she";
 ### `Deque[T]` (Struct)
 
 Double-ended queue with amortized O(1) `push_front`, `push_back`, `pop_front`, and `pop_back`.
+Note: `T` must be a non-optional type (since `pop_front`/`pop_back`/`get` return `?T`).
 
 ```she
 Deque[T] :: struct {
-    buf: [?T],
-    head: Int,
-    len: Int,
-    cap: Int,
+    front_buf: [T],
+    back_buf: [T],
 }
 ```
 
-_Defined at [`std/deque.she:18`](https://github.com/jeromew21/she/blob/main/std/deque.she#L18)_
+_Defined at [`std/deque.she:19`](https://github.com/jeromew21/she/blob/main/std/deque.she#L19)_
 
 ## Functions
 
@@ -46,11 +45,11 @@ Creates a new empty `Deque[T]`.
 fn Deque::new[T]() Deque[T]
 ```
 
-_Defined at [`std/deque.she:26`](https://github.com/jeromew21/she/blob/main/std/deque.she#L26)_
+_Defined at [`std/deque.she:25`](https://github.com/jeromew21/she/blob/main/std/deque.she#L25)_
 
 ### `Deque::with_capacity[T]`
 
-Creates a new empty `Deque[T]` with at least `initial_cap` slots.
+Creates a new empty `Deque[T]` (capacity hint kept for API compatibility).
 
 ```she
 fn Deque::with_capacity[T](initial_cap: Int) Deque[T]
@@ -66,7 +65,17 @@ Returns the number of elements in the deque.
 fn Deque::length[T](d: Deque[T]) Int
 ```
 
-_Defined at [`std/deque.she:43`](https://github.com/jeromew21/she/blob/main/std/deque.she#L43)_
+_Defined at [`std/deque.she:37`](https://github.com/jeromew21/she/blob/main/std/deque.she#L37)_
+
+### `Deque::len[T]`
+
+Returns the number of elements in the deque (alias for `Deque::length`).
+
+```she
+fn Deque::len[T](d: Deque[T]) Int
+```
+
+_Defined at [`std/deque.she:42`](https://github.com/jeromew21/she/blob/main/std/deque.she#L42)_
 
 ### `Deque::is_empty[T]`
 
@@ -76,7 +85,7 @@ Returns `true` if the deque contains no elements.
 fn Deque::is_empty[T](d: Deque[T]) Bool
 ```
 
-_Defined at [`std/deque.she:48`](https://github.com/jeromew21/she/blob/main/std/deque.she#L48)_
+_Defined at [`std/deque.she:47`](https://github.com/jeromew21/she/blob/main/std/deque.she#L47)_
 
 ### `Deque::push_back[T]`
 
@@ -86,7 +95,7 @@ Appends `val` to the back of the deque in amortized O(1).
 fn Deque::push_back[T](d: Deque[T], val: T)
 ```
 
-_Defined at [`std/deque.she:69`](https://github.com/jeromew21/she/blob/main/std/deque.she#L69)_
+_Defined at [`std/deque.she:76`](https://github.com/jeromew21/she/blob/main/std/deque.she#L76)_
 
 ### `Deque::push_front[T]`
 
@@ -96,7 +105,7 @@ Prepends `val` to the front of the deque in amortized O(1).
 fn Deque::push_front[T](d: Deque[T], val: T)
 ```
 
-_Defined at [`std/deque.she:79`](https://github.com/jeromew21/she/blob/main/std/deque.she#L79)_
+_Defined at [`std/deque.she:81`](https://github.com/jeromew21/she/blob/main/std/deque.she#L81)_
 
 ### `Deque::pop_front[T]`
 
@@ -106,7 +115,7 @@ Removes and returns the front element, or `null` if empty.
 fn Deque::pop_front[T](d: Deque[T]) ?T
 ```
 
-_Defined at [`std/deque.she:89`](https://github.com/jeromew21/she/blob/main/std/deque.she#L89)_
+_Defined at [`std/deque.she:86`](https://github.com/jeromew21/she/blob/main/std/deque.she#L86)_
 
 ### `Deque::pop_back[T]`
 
@@ -116,7 +125,7 @@ Removes and returns the back element, or `null` if empty.
 fn Deque::pop_back[T](d: Deque[T]) ?T
 ```
 
-_Defined at [`std/deque.she:99`](https://github.com/jeromew21/she/blob/main/std/deque.she#L99)_
+_Defined at [`std/deque.she:96`](https://github.com/jeromew21/she/blob/main/std/deque.she#L96)_
 
 ### `Deque::front[T]`
 
@@ -126,7 +135,7 @@ Peeks at the front element without removing it, or `null` if empty.
 fn Deque::front[T](d: Deque[T]) ?T
 ```
 
-_Defined at [`std/deque.she:109`](https://github.com/jeromew21/she/blob/main/std/deque.she#L109)_
+_Defined at [`std/deque.she:106`](https://github.com/jeromew21/she/blob/main/std/deque.she#L106)_
 
 ### `Deque::back[T]`
 
@@ -136,7 +145,7 @@ Peeks at the back element without removing it, or `null` if empty.
 fn Deque::back[T](d: Deque[T]) ?T
 ```
 
-_Defined at [`std/deque.she:115`](https://github.com/jeromew21/she/blob/main/std/deque.she#L115)_
+_Defined at [`std/deque.she:114`](https://github.com/jeromew21/she/blob/main/std/deque.she#L114)_
 
 ### `Deque::get[T]`
 
@@ -156,7 +165,7 @@ Removes all elements from the deque.
 fn Deque::clear[T](d: Deque[T])
 ```
 
-_Defined at [`std/deque.she:128`](https://github.com/jeromew21/she/blob/main/std/deque.she#L128)_
+_Defined at [`std/deque.she:133`](https://github.com/jeromew21/she/blob/main/std/deque.she#L133)_
 
 ### `Deque::to_list[T]`
 
@@ -166,4 +175,4 @@ Copies the deque's elements from front to back into a new `[T]`.
 fn Deque::to_list[T](d: Deque[T]) [T]
 ```
 
-_Defined at [`std/deque.she:137`](https://github.com/jeromew21/she/blob/main/std/deque.she#L137)_
+_Defined at [`std/deque.she:139`](https://github.com/jeromew21/she/blob/main/std/deque.she#L139)_

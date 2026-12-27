@@ -99,7 +99,7 @@ fn main() {
 
     // 4. Zero-boilerplate JSON deserialization into defaulted struct
     u2: User = { .id = 0, .name = "" };
-    Json::decode(js, u2);
+    _ := Json::decode(js, u2) catch { println("FAIL decode"); exit(1); };
     check_int(u2.id, 99, "rt id");
     check_str(u2.name, "Alice", "rt name");
     check_str(u2.role, "admin", "rt role");
@@ -114,7 +114,7 @@ fn main() {
     Codec::write_struct(bw, u);
     hex := bw.to_hex();
 
-    br := Codec::reader_hex(hex);
+    br := Codec::reader_hex(hex) catch { println("FAIL reader_hex"); exit(1); };
     u3: User = { .id = 0, .name = "" };
     Codec::read_struct(br, u3);
     check_int(u3.id, 99, "bin id");

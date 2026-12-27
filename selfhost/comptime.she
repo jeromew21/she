@@ -51,6 +51,7 @@ CtEnv :: struct {
 
 public ct_macro_fns := Map::new[String, Int]();
 public ct_cur_file := "";
+public ct_error_count := 0;
 public ct_cur_fn := "";
 public ct_is_debug := false;
 public ct_emit_macros := false;
@@ -88,11 +89,15 @@ fn ct_double_to_str(d: Double) String {
 
 fn ct_error(line: Int, msg: String) {
     ct_had_error = true;
+    ct_error_count = ct_error_count + 1;
+    if ct_error_count > 15 { return; }
     diag_emit("error", msg, ct_cur_file, line, 1, 1, "", "");
 }
 
 fn ct_error_node_help(nid: Int, msg: String, label: String, help: String) {
     ct_had_error = true;
+    ct_error_count = ct_error_count + 1;
+    if ct_error_count > 15 { return; }
     if nid >= 0 and nid < ast_nodes.length() {
         n := ast_nodes[nid];
         f := n.file;

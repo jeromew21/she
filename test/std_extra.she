@@ -9,11 +9,13 @@ println(Path::join("a/b", "c.she").replace("\\", "/"));
 
 q := String::from_char_code(34);
 raw := "{" + q + "name" + q + ":" + q + "she" + q + "," + q + "nums" + q + ":[1,2,3]," + q + "ok" + q + ":true}";
-parsed := Json::parse(raw);
+parsed := Json::parse(raw) catch Json::Null;
 println(parsed.stringify());
 println(parsed.get("name").as_str());
 println(parsed.get("nums").at(1).as_int());
 println(parsed.get("ok").as_bool());
 println(parsed.get("missing").is_null());
-println(Json::parse("{bad}").is_null() == false);
-println(Json::parse("@").is_null());
+bad_err := false;
+if _ := Json::parse("{bad}") { } else { bad_err = true; }
+println(bad_err);
+println((Json::parse("@") catch Json::Null).is_null());

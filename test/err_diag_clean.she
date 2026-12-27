@@ -1,0 +1,8 @@
+Box[T] :: struct { val: T }
+fn take_tup(x: (Box[String], Int)) {}
+fn take_fn(f: fn(Int) String) {}
+fn main() {
+    b := Box[Int]{ .val = 1 };
+    take_tup((b, 1));
+    take_fn(fn(x: String) String { return x; });
+}

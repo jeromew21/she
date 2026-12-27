@@ -1,6 +1,6 @@
 import "std/json.she";
 raw := """{"user":{"id":42,"roles":["admin","dev"]},"ok":true}""";
-j := Json::parse(raw);
+j := Json::parse(raw) catch Json::Null;
 match j {
     Obj(m) => {
         match m.get("user") ?? Json::Null {

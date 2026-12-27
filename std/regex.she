@@ -596,3 +596,8 @@ fn glob_match(pattern: String, text: String) Bool {
     }
     return pi == pn;
 }
+
+/// Matches `text` against glob `pattern` (`*`, `?`, `[abc]`, `[a-z]`, `[!a-z]`).
+fn Regex::glob_match(pattern: String, text: String) Bool {
+    return glob_match(pattern, text);
+}

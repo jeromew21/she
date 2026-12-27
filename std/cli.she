@@ -91,7 +91,7 @@ private fn fs_find_flag(fs: FlagSet, key: String, is_short: Bool) ?FlagDef {
 }
 
 /// Parses a list of arguments (pass `Os::args()[1..]` to skip the executable name).
-fn FlagSet::parse(fs: FlagSet, argv: [String]) Bool ! Error {
+fn FlagSet::parse(fs: FlagSet, argv: [String]) ! Error {
     fs.positionals = [];
     fs.seen = Map::new[String, Bool]();
     i := 0;
@@ -176,7 +176,6 @@ fn FlagSet::parse(fs: FlagSet, argv: [String]) Bool ! Error {
             i += 1;
         }
     }
-    return true;
 }
 
 /// Returns the parsed string value of flag `name`.
@@ -325,27 +324,46 @@ fn Cli::bind[T](argv: [String], out: T) T ! Error {
                 } else if field.type_name == "Double" {
                     dv := try Double::parse(val);
                     Reflect::set_double(out, fidx, dv);
+                } else {
+                    return Error::new("Cli::bind: unsupported field type `" + field.type_name + "` for field `" + field.name + "`");
                 }
                 seen.set(fidx, true);
                 i += 1;
             }
         } else if !end_flags and arg.starts_with("-") and arg.length() > 1 {
-            sname := arg.slice(1, arg.length());
+            sbody := arg.slice(1, arg.length());
+            seq := sbody.index_of("=");
+            sname := sbody;
+            shas_inline := false;
+            sinline_val := "";
+            if seq >= 0 {
+                sname = sbody.slice(0, seq);
+                sinline_val = sbody.slice(seq + 1, sbody.length());
+                shas_inline = true;
+            }
             if !short_map.has(sname) {
                 return Error::new("unknown flag: -" + sname);
             }
             fidx := short_map.get(sname) ?? 0;
             field := meta.fields[fidx];
             if field.type_name == "Bool" {
-                Reflect::set_bool(out, fidx, true);
+                bval := true;
+                if shas_inline {
+                    lv := sinline_val.to_lower();
+                    bval = lv == "true" or lv == "1" or lv == "yes";
+                }
+                Reflect::set_bool(out, fidx, bval);
                 seen.set(fidx, true);
                 i += 1;
             } else {
-                if i + 1 >= n {
-                    return Error::new("flag -" + sname + " requires a value");
+                val := sinline_val;
+                if !shas_inline {
+                    if i + 1 >= n {
+                        return Error::new("flag -" + sname + " requires a value");
+                    }
+                    i += 1;
+                    val = argv[i];
                 }
-                i += 1;
-                val := argv[i];
                 if field.type_name == "String" {
                     Reflect::set_str(out, fidx, val);
                 } else if field.type_name == "Int" {
@@ -354,6 +372,8 @@ fn Cli::bind[T](argv: [String], out: T) T ! Error {
                 } else if field.type_name == "Double" {
                     dv := try Double::parse(val);
                     Reflect::set_double(out, fidx, dv);
+                } else {
+                    return Error::new("Cli::bind: unsupported field type `" + field.type_name + "` for field `" + field.name + "`");
                 }
                 seen.set(fidx, true);
                 i += 1;
@@ -370,6 +390,8 @@ fn Cli::bind[T](argv: [String], out: T) T ! Error {
                 } else if field.type_name == "Double" {
                     dv := try Double::parse(arg);
                     Reflect::set_double(out, fidx, dv);
+                } else {
+                    return Error::new("Cli::bind: unsupported field type `" + field.type_name + "` for field `" + field.name + "`");
                 }
                 seen.set(fidx, true);
                 pos_i += 1;

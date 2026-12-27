@@ -412,7 +412,7 @@ fn ast_int_pat_str(pat: ASTNode) String {
     return String::from_int(pat.int_val);
 }
 
-fn diag_print_span(file: String, line: Int, col: Int, span_len: Int, label: String, gw: Int, is_note: Bool) Bool {
+fn diag_print_span(file: String, line: Int, col: Int, span_len: Int, label: String, gw: Int, is_note: Bool, caret_col: String) Bool {
     use_c := diag_use_color();
     c := col;
     if c < 1 { c = 1; }
@@ -462,8 +462,6 @@ fn diag_print_span(file: String, line: Int, col: Int, span_len: Int, label: Stri
         disp_end := diag_utf8_cols(src_line, (c - 1) + slen);
         disp_len := disp_end - disp_col;
         if disp_len < 1 { disp_len = 1; }
-        caret_col := "1;31";
-        if is_note { caret_col = "1;36"; }
         carets := diag_repeat(" ", disp_col) + diag_c(caret_col, diag_repeat("^", disp_len), use_c);
         if label != "" {
             println(pad_bar + bar + " " + carets + " " + diag_c(caret_col, label, use_c));
@@ -477,19 +475,21 @@ fn diag_print_span(file: String, line: Int, col: Int, span_len: Int, label: Stri
         }
         return true;
     }
-    if !is_note and line > 1 {
-        prev_raw := diag_get_line(file, line - 1);
-        if prev_raw != "" {
+    if !is_note and line > 0 {
+        prev_raw := "";
+        if line > 1 { prev_raw = diag_get_line(file, line - 1); }
+        if prev_raw != "" or (file != "" and Fs::exists(file)) {
             ln_str := String::from_int(line);
             pad_ln := diag_repeat(" ", gw - String::length(ln_str)) + ln_str;
             pad_bar := diag_repeat(" ", gw);
             bar := diag_c("1;34", " |", use_c);
-            pln := String::from_int(line - 1);
-            ppad := diag_repeat(" ", gw - String::length(pln)) + pln;
             println(pad_bar + bar);
-            println(diag_c("1;34", ppad + " | ", use_c) + diag_c("2", diag_sanitize_line(prev_raw), use_c));
+            if line > 1 and prev_raw != "" {
+                pln := String::from_int(line - 1);
+                ppad := diag_repeat(" ", gw - String::length(pln)) + pln;
+                println(diag_c("1;34", ppad + " | ", use_c) + diag_c("2", diag_sanitize_line(prev_raw), use_c));
+            }
             println(diag_c("1;34", pad_ln + " | ", use_c));
-            caret_col := "1;31";
             carets := diag_c(caret_col, "^", use_c);
             if label != "" {
                 println(pad_bar + bar + " " + carets + " " + diag_c(caret_col, label, use_c));
@@ -538,12 +538,12 @@ fn diag_render_entry(d: DiagEntry, idx: Int, total: Int) {
         w2 := String::length(String::from_int(d.note_line));
         if w2 > gw { gw = w2; }
     }
-    has_span := diag_print_span(d.file, d.line, d.col, d.span_len, d.label, gw, false);
+    has_span := diag_print_span(d.file, d.line, d.col, d.span_len, d.label, gw, false, kcol);
     pad_bar := diag_repeat(" ", gw);
     if d.note_msg != "" and (d.note_line > 0 or !d.note_msg.ends_with(":")) {
         if has_span { println(pad_bar + diag_c("1;34", " |", use_c)); }
         println(diag_c("1;36", "note: ", use_c) + d.note_msg);
-        if diag_print_span(d.note_file, d.note_line, d.note_col, d.note_len, "", gw, true) {
+        if diag_print_span(d.note_file, d.note_line, d.note_col, d.note_len, "", gw, true, "1;36") {
             has_span = true;
         }
     }
