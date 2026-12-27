@@ -6907,10 +6907,10 @@ fn emit_match_node(nid: Int, is_expr: Bool) String {
                     emit("  " + cm + " = icmp eq i64 " + subj + ", " + String::from_int(vval));
                 } else if pat.kind == NK_INT or pat.kind == NK_CHAR or pat.kind == NK_BYTE {
                     cm = next_tmp();
-                    emit("  " + cm + " = icmp eq " + ll_type(subj_ty) + " " + subj + ", " + String::from_int(pat.int_val));
+                    emit("  " + cm + " = icmp eq " + ll_type(subj_ty) + " " + subj + ", " + ast_int_pat_str(pat));
                 } else if pat.kind == NK_RANGE_PAT {
-                    lo_v := ast_nodes[pat.a].int_val;
-                    hi_v := ast_nodes[pat.b].int_val;
+                    lo_s := ast_int_pat_str(ast_nodes[pat.a]);
+                    hi_s := ast_int_pat_str(ast_nodes[pat.b]);
                     is_u := (subj_ty == TY_U8 or subj_ty == TY_U16 or subj_ty == TY_U32 or subj_ty == TY_U64);
                     ge_op := "sge";
                     hi_op := "sle";
@@ -6923,8 +6923,8 @@ fn emit_match_node(nid: Int, is_expr: Bool) String {
                     c_lo := next_tmp();
                     c_hi := next_tmp();
                     cm = next_tmp();
-                    emit("  " + c_lo + " = icmp " + ge_op + " " + ll_type(subj_ty) + " " + subj + ", " + String::from_int(lo_v));
-                    emit("  " + c_hi + " = icmp " + hi_op + " " + ll_type(subj_ty) + " " + subj + ", " + String::from_int(hi_v));
+                    emit("  " + c_lo + " = icmp " + ge_op + " " + ll_type(subj_ty) + " " + subj + ", " + lo_s);
+                    emit("  " + c_hi + " = icmp " + hi_op + " " + ll_type(subj_ty) + " " + subj + ", " + hi_s);
                     emit("  " + cm + " = and i1 " + c_lo + ", " + c_hi);
                 } else if pat.kind == NK_BOOL {
                     bstr := "false";

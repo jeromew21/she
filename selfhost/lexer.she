@@ -136,6 +136,18 @@ fn is_alpha_code(c: Int) Bool {
     return LEX_CHAR_CLASS[c] == (1 as u8);
 }
 
+fn lex_int_bits_str(val: Int) String {
+    if val >= 0 {
+        return String::from_int(val);
+    }
+    base := val & 9223372036854775807;
+    lo_part := (base % 10) + 8;
+    carry := lo_part / 10;
+    last_digit := lo_part % 10;
+    rest := (base / 10) + 922337203685477580 + carry;
+    return String::from_int(rest) + String::from_int(last_digit);
+}
+
 fn is_digit_code(c: Int) Bool {
     if c < 0 or c >= 256 { return false; }
     return LEX_CHAR_CLASS[c] == (2 as u8);
@@ -454,7 +466,7 @@ fn tokenize(src: String) [Tok] {
                         } else if digits == 0 {
                             tokens.append(make_tok(TK_ERROR, "Invalid hex literal: expected at least one hex digit after '0x'.", line));
                         } else {
-                            tokens.append(make_tok(TK_INT, String::from_int(val), line));
+                            tokens.append(make_tok(TK_INT, lex_int_bits_str(val), line));
                         }
                     } else if nc == 98 or nc == 66 {
                         // Binary literal: 0b...
@@ -483,7 +495,7 @@ fn tokenize(src: String) [Tok] {
                         } else if digits == 0 {
                             tokens.append(make_tok(TK_ERROR, "Invalid binary literal: expected at least one binary digit after '0b'.", line));
                         } else {
-                            tokens.append(make_tok(TK_INT, String::from_int(val), line));
+                            tokens.append(make_tok(TK_INT, lex_int_bits_str(val), line));
                         }
                     } else if nc == 111 or nc == 79 {
                         // Octal literal: 0o...
@@ -512,7 +524,7 @@ fn tokenize(src: String) [Tok] {
                         } else if digits == 0 {
                             tokens.append(make_tok(TK_ERROR, "Invalid octal literal: expected at least one octal digit after '0o'.", line));
                         } else {
-                            tokens.append(make_tok(TK_INT, String::from_int(val), line));
+                            tokens.append(make_tok(TK_INT, lex_int_bits_str(val), line));
                         }
                     }
                 }

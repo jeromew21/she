@@ -1,0 +1,1 @@
+error: `cstruct` field `s` cannot have GC-managed type `MyStr`

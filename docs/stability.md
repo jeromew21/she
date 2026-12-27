@@ -31,7 +31,7 @@ The following syntactic constructs are **stable** and will not break across `1.x
 
 - **Value vs. Reference Semantics**:
   - `struct`, `[T]`, `Map[K, V]`, `String`, `union`, and closures are garbage-collected reference/managed values.
-  - `cstruct`, `[T; N]`, tuples, `enum`, and scalar primitives (`Int`, `Double`, `Bool`, `f32`, `i8..u64`, `char`) have value semantics.
+  - `cstruct`, `[T; N]`, tuples, `enum`, and scalar primitives (`Int`, `Double`, `Bool`, `f32`, `i8..u64`, `Char`) have value semantics.
   - `Ref[T]` provides explicit heap indirection; `Slice[T]` provides zero-copy mutable views over `[T]` and `[T; N]`.
 - **Error Handling & Optionals**:
   - No hidden unwinding exceptions exist. Recoverable failures use `?T` and `T ! E` (`try`, `catch`, `??`, `?.`).
@@ -62,7 +62,7 @@ The following syntactic constructs are **stable** and will not break across `1.x
 | `Bool` | `bool` (`_Bool`) | 1 | 1 |
 | `f32` | `float` | 4 | 4 |
 | `Double` | `double` | 8 | 8 |
-| `char` | `uint32_t` / `int32_t` (UTF-32 codepoint) | 4 | 4 |
+| `Char` | `uint32_t` / `int32_t` (UTF-32 codepoint) | 4 | 4 |
 | `enum` | `int64_t` | 8 | 8 |
 | `Ptr[T]` | `T *` (`void *` for opaque) | 8 | 8 |
 
@@ -111,7 +111,7 @@ The following syntactic constructs are **stable** and will not break across `1.x
   - Data & Reflection: `std/json.she`, `std/serde.she`, `std/regex.she`, `std/reflect.she`.
   - Graphics & Math: `std/vec.she`, `std/mat.she`, `std/raylib.she`.
 - **Method & Collection Conventions**:
-  - `.length()`, `.is_empty()`, and `.clear()` are standardized across `[T]`, `Map[K, V]`, `String`, and `StringBuilder`.
+  - `.length()` and `.is_empty()` are standardized across `[T]`, `Map[K, V]`, `String`, and `StringBuilder`, and `.clear()` is standardized across mutable collections/builders (`[T]`, `Map[K, V]`, `Set[T]`, `StringBuilder`).
   - Existing public function signatures, struct field names, and error return shapes (`?T`, `T ! Error`) will not change incompatibly within `1.x`.
 
 ---

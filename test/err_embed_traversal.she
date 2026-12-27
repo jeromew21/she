@@ -1,0 +1,4 @@
+fn main() {
+    s := #embed("../CMakeLists.txt");
+    println(s);
+}

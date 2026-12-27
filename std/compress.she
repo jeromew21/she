@@ -339,9 +339,11 @@ fn Deflate::compress_bytes(data: [Int]) [Int] {
 }
 
 /// Decompresses an RFC 1951 raw DEFLATE byte list (supports stored, fixed Huffman, and dynamic Huffman blocks).
+/// Returns an error if the decompressed output exceeds 64 MiB.
 fn Deflate::decompress_bytes(data: [Int]) [Int] ! Error {
     br := br_new(data);
     out: [Int] = [];
+    max_out := 67108864;
     lbase := len_base_table();
     lextra := len_extra_table();
     dbase := dist_base_table();
@@ -359,6 +361,9 @@ fn Deflate::decompress_bytes(data: [Int]) [Int] ! Error {
             len := lo | (hi << 8);
             _nlen1 := try br_read_byte(br);
             _nlen2 := try br_read_byte(br);
+            if len > max_out - out.length() {
+                return Error::new("deflate output exceeds maximum decompressed size limit (64 MiB)");
+            }
             for _ in 0..len {
                 out.append(try br_read_byte(br));
             }
@@ -409,6 +414,9 @@ fn Deflate::decompress_bytes(data: [Int]) [Int] ! Error {
             while true {
                 sym := try huff_decode(br, lit_ht);
                 if sym < 256 {
+                    if out.length() >= max_out {
+                        return Error::new("deflate output exceeds maximum decompressed size limit (64 MiB)");
+                    }
                     out.append(sym);
                 } else if sym == 256 {
                     break;
@@ -431,6 +439,9 @@ fn Deflate::decompress_bytes(data: [Int]) [Int] ! Error {
                     }
                     if dist <= 0 or dist > out.length() {
                         return Error::new("invalid back-reference distance in deflate stream");
+                    }
+                    if length > max_out - out.length() {
+                        return Error::new("deflate output exceeds maximum decompressed size limit (64 MiB)");
                     }
                     for _ in 0..length {
                         out.append(out[out.length() - dist]);

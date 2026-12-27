@@ -1,0 +1,257 @@
+import "std/fs.she";
+import "std/os.she";
+import "std/net.she";
+import "std/http.she";
+import "std/compress.she";
+import "std/str.she";
+
+// 1. Valid exact interface return types
+Show :: interface {
+    fn show(self) String;
+}
+
+Item :: struct { name: String }
+fn Item::show(s: Item) String { return s.name; }
+
+Getter :: interface {
+    fn get_opt(self) ?Int;
+    fn get_dbl(self) Double;
+    fn get_show(self) Show;
+}
+
+GoodImpl :: struct { v: Int }
+fn GoodImpl::get_opt(g: GoodImpl) ?Int { return g.v; }
+fn GoodImpl::get_dbl(g: GoodImpl) Double { return 3.5; }
+fn GoodImpl::get_show(g: GoodImpl) Show { it: Item = { .name = "ok" }; return it; }
+
+// 2. Valid cstruct with non-GC distinct, tuple, array, optional, result, nested cstruct
+MyI32 :: distinct i32;
+ErrCode :: enum { Ok, Bad }
+InnerC :: cstruct { a: i32, b: f32 }
+GoodC :: cstruct {
+    d: MyI32,
+    t: (Int, f32),
+    arr: [u8; 4],
+    opt: ?Int,
+    res: Int ! ErrCode,
+    nested: InnerC,
+}
+
+// 3. u64 match >= 2^63 & boundary integer matches
+fn match_u64(x: u64) Int {
+    match x {
+        9223372036854775808 => return 1,
+        18446744073709551615 => return 2,
+        9223372036854775809..=18446744073709551614 => return 3,
+        0..9223372036854775808 => return 4,
+        _ => return 0,
+    }
+}
+
+fn match_u64_hex(x: u64) Int {
+    match x {
+        0x8000000000000000 => return 10,
+        0xFFFFFFFFFFFFFFFF => return 20,
+        _ => return 0,
+    }
+}
+
+fn match_i8_bounds(x: i8) Int {
+    match x {
+        -128 => return 1,
+        127 => return 2,
+        _ => return 0,
+    }
+}
+
+// 13. Comptime sandboxing: valid relative embed & disallowed paths return false in Comptime::file_exists
+macro fn ct_exists(p: String) Bool {
+    return Comptime::file_exists(p);
+}
+
+fn test_http_loopback() ! Error {
+    crlf := "\r\n";
+    srv := try TcpListener::bind("127.0.0.1", 0);
+    defer srv.close();
+    port := srv.port();
+
+    // Duplicate Content-Length rejected
+    c1 := try TcpStream::connect("127.0.0.1", port);
+    p1 := try srv.accept();
+    _ := try c1.write("POST / HTTP/1.1" + crlf + "Content-Length: 5" + crlf + "Content-Length: 0" + crlf + crlf + "hello");
+    c1.close();
+    m1 := http_read_message(p1.fd, false);
+    p1.close();
+    assert(m1 == "", "http_read_message rejects duplicate CL");
+
+    // TE + CL rejected
+    c2 := try TcpStream::connect("127.0.0.1", port);
+    p2 := try srv.accept();
+    _ := try c2.write("POST / HTTP/1.1" + crlf + "Transfer-Encoding: chunked" + crlf + "Content-Length: 5" + crlf + crlf + "0" + crlf + crlf);
+    c2.close();
+    m2 := http_read_message(p2.fd, false);
+    p2.close();
+    assert(m2 == "", "http_read_message rejects TE+CL");
+
+    // Split chunked body containing "\r\n0\r\n\r\n" read completely
+    c3 := try TcpStream::connect("127.0.0.1", port);
+    p3 := try srv.accept();
+    part1 := "POST / HTTP/1.1" + crlf + "Transfer-Encoding: chunked" + crlf + crlf + "11" + crlf + "hello" + crlf + "0" + crlf + crlf;
+    part2 := "world" + crlf + "0" + crlf + crlf;
+    _ := try c3.write(part1);
+    _ := try c3.write(part2);
+    c3.close();
+    m3 := http_read_message(p3.fd, false);
+    p3.close();
+    r3 := http_parse_request(m3);
+    assert(r3.body == "hello" + crlf + "0" + crlf + crlf + "world", "split chunked request intact");
+}
+
+fn check_read_file_err(p: String) Bool {
+    _ := Fs::read_file(p) catch { return true; };
+    return false;
+}
+
+fn check_read_bytes_err(p: String) Bool {
+    _ := Fs::read_bytes(p) catch { return true; };
+    return false;
+}
+
+fn check_deflate_bomb() Bool {
+    // Build a tiny fixed-Huffman DEFLATE bomb: 1 zero literal + 261000 copies of (len=258, dist=1) > 64 MiB
+    // Bit stream (LSB first):
+    //   bfinal=1 (1b), btype=1 (2b: 01) -> 3 bits: 011
+    //   lit 0 -> 8-bit fixed code 00110000 reversed = 00001100 (12)
+    //   sym 285 (len=258) -> 8-bit fixed code 11000101 reversed = 10100011 (163)
+    //   dist 0 (dist=1) -> 5-bit code 00000
+    buf: [Int] = [];
+    acc := 0;
+    nbits := 0;
+    // bfinal=1, btype=1 (0b011)
+    acc = acc | (3 << nbits);
+    nbits += 3;
+    // lit 0 reversed = 12 (8 bits)
+    acc = acc | (12 << nbits);
+    nbits += 8;
+    while nbits >= 8 {
+        buf.append(acc & 255);
+        acc = acc >> 8;
+        nbits -= 8;
+    }
+    // 261000 back-references of length 258 -> 67,338,000 bytes (> 67,108,864)
+    for _ in 0..261000 {
+        acc = acc | (163 << nbits);
+        nbits += 13; // 8 bits for sym 285 + 5 zero bits for dist 0
+        while nbits >= 8 {
+            buf.append(acc & 255);
+            acc = acc >> 8;
+            nbits -= 8;
+        }
+    }
+    // end-of-block sym 256 (7 zero bits) + flush
+    nbits += 7;
+    while nbits > 0 {
+        buf.append(acc & 255);
+        acc = acc >> 8;
+        nbits -= 8;
+    }
+    _ := Deflate::decompress_bytes(buf) catch { return true; };
+    return false;
+}
+
+fn make_ok_res() Int ! ErrCode { return 5; }
+
+fn main() {
+    // Item 1
+    g: Getter = GoodImpl{ .v = 42 };
+    assert((g.get_opt() ?? 0) == 42, "iface ?Int");
+    assert(g.get_dbl() == 3.5, "iface Double");
+    assert(g.get_show().show() == "ok", "iface Show");
+    println("iface_ok");
+
+    // Item 2
+    gc: GoodC = {
+        .d = (7 as i32) as MyI32,
+        .t = (10, 2.5 as f32),
+        .arr = [1 as u8, 2 as u8, 3 as u8, 4 as u8],
+        .opt = 99,
+        .res = make_ok_res(),
+        .nested = InnerC{ .a = 3 as i32, .b = 1.5 as f32 },
+    };
+    assert((gc.d as i32) == (7 as i32), "cstruct distinct");
+    assert(gc.nested.a == (3 as i32), "cstruct nested");
+    println("cstruct_ok");
+
+    // Item 3
+    u_2p63: u64 = 9223372036854775808;
+    u_max: u64 = 18446744073709551615;
+    u_mid: u64 = 10000000000000000000;
+    u_low: u64 = 123;
+    assert(match_u64(u_2p63) == 1, "u64 2^63");
+    assert(match_u64(u_max) == 2, "u64 max");
+    assert(match_u64(u_mid) == 3, "u64 high range");
+    assert(match_u64(u_low) == 4, "u64 low range");
+    assert(match_u64_hex(u_2p63) == 10, "u64 hex 2^63");
+    assert(match_u64_hex(u_max) == 20, "u64 hex max");
+    assert(match_i8_bounds(-128 as i8) == 1, "i8 min");
+    assert(match_i8_bounds(127 as i8) == 2, "i8 max");
+    println("u64_match_ok");
+
+    // Item 12: NUL-byte path validation
+    nul := String::from_char_code(0);
+    bad_p := "/etc/hosts" + nul + "/ignored";
+    assert(!Fs::exists(bad_p), "Fs::exists rejects NUL");
+    assert(!Os::is_file(bad_p), "Os::is_file rejects NUL");
+    assert(!Os::is_dir("/tmp" + nul + "/x"), "Os::is_dir rejects NUL");
+    assert(check_read_file_err(bad_p), "Fs::read_file rejects NUL");
+    wf_err := false;
+    Fs::write_file("/tmp/she_nul_test" + nul + "x", "a") catch { wf_err = true; };
+    assert(wf_err, "Fs::write_file rejects NUL");
+    assert(check_read_bytes_err(bad_p), "Fs::read_bytes rejects NUL");
+    wb_err := false;
+    Fs::write_bytes("/tmp/she_nul_test" + nul + "x", [65]) catch { wb_err = true; };
+    assert(wb_err, "Fs::write_bytes rejects NUL");
+    assert(Os::getenv("PATH" + nul + "X") == null, "Os::getenv rejects NUL");
+    assert(!Os::setenv("SHE_NUL_KEY" + nul, "1"), "Os::setenv rejects NUL key");
+    assert(!Os::setenv("SHE_NUL_KEY", "a" + nul + "b"), "Os::setenv rejects NUL val");
+    assert(Os::exec("echo hi" + nul + "x") == -1, "Os::exec rejects NUL");
+    assert(Os::exec_output("echo hi" + nul + "x").code == -1, "Os::exec_output rejects NUL");
+    rm_err := false;
+    Os::remove("/tmp/she_nonexistent" + nul + "x") catch { rm_err = true; };
+    assert(rm_err, "Os::remove rejects NUL");
+    println("nul_validation_ok");
+
+    // Item 11: HTTP smuggling & chunked framing
+    crlf := "\r\n";
+    raw_chunked_req := "POST /upload HTTP/1.1" + crlf
+        + "Host: localhost" + crlf
+        + "Transfer-Encoding: chunked" + crlf + crlf
+        + "11" + crlf
+        + "hello" + crlf + "0" + crlf + crlf + "world" + crlf
+        + "0" + crlf + crlf;
+    preq := http_parse_request(raw_chunked_req);
+    assert(preq.body == "hello" + crlf + "0" + crlf + crlf + "world", "chunked request decode");
+
+    dup_cl_res := http_parse_response("HTTP/1.1 200 OK" + crlf + "Content-Length: 5" + crlf + "Content-Length: 0" + crlf + crlf + "hello");
+    assert(dup_cl_res.status == 0 and dup_cl_res.error != "", "response rejects duplicate CL");
+    te_cl_res := http_parse_response("HTTP/1.1 200 OK" + crlf + "Transfer-Encoding: chunked" + crlf + "Content-Length: 5" + crlf + crlf + "0" + crlf + crlf);
+    assert(te_cl_res.status == 0 and te_cl_res.error != "", "response rejects TE+CL");
+
+    test_http_loopback() catch { assert(false, "http loopback failed"); };
+    println("http_framing_ok");
+
+    // Item 13: Comptime::file_exists blocks absolute and escaping traversal paths
+    assert(!#ct_exists("/etc/hosts"), "ct_exists blocks abs path");
+    assert(!#ct_exists("../CMakeLists.txt"), "ct_exists blocks traversal");
+    assert(#ct_exists("alg_01_dsu.she.correct"), "ct_exists allows relative path");
+    println("comptime_sandbox_ok");
+
+    // Item 14b: Deflate roundtrip & 64 MiB bomb cap
+    src_b := [65, 66, 67, 68, 65, 66, 67, 68];
+    comp := Deflate::compress_bytes(src_b);
+    empty_b: [Int] = [];
+    decomp := Deflate::decompress_bytes(comp) catch empty_b;
+    assert(decomp.length() == 8 and decomp[0] == 65 and decomp[7] == 68, "deflate roundtrip");
+    assert(check_deflate_bomb(), "deflate bomb rejected");
+    println("deflate_ok");
+}

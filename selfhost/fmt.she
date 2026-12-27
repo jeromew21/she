@@ -468,6 +468,9 @@ fn format_she_source(src: String, tab_size: Int) String {
     for _ in 0..tab_size {
         unit = unit + " ";
     }
+    unit_len := unit.length();
+    indent_buf := unit;
+    indent_buf_levels := 1;
 
     for raw in lines {
         // Strip trailing CR/spaces
@@ -513,11 +516,15 @@ fn format_she_source(src: String, tab_size: Int) String {
         tok_ml := [false];
         formatted_tr := fmt_format_line_horizontal(tr, tok_ml, cmt_depth);
 
-        pad := "";
-        for _ in 0..cur_indent {
-            pad = pad + unit;
+        if cur_indent > 0 and unit_len > 0 {
+            while indent_buf_levels < cur_indent {
+                indent_buf = indent_buf + indent_buf;
+                indent_buf_levels = indent_buf_levels * 2;
+            }
+            out_lines.append(indent_buf.slice(0, cur_indent * unit_len) + formatted_tr);
+        } else {
+            out_lines.append(formatted_tr);
         }
-        out_lines.append(pad + formatted_tr);
 
         indent += delta;
         if indent < 0 { indent = 0; }

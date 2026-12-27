@@ -1,0 +1,4 @@
+fn main() {
+    s := #embed("/etc/hosts");
+    println(s);
+}

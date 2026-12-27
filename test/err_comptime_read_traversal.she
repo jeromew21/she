@@ -1,0 +1,7 @@
+macro fn read_escape() String {
+    return Comptime::read_file("../CMakeLists.txt");
+}
+
+fn main() {
+    println(#read_escape());
+}

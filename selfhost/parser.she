@@ -11,6 +11,20 @@ p_err_count := 0;
 p_syncing := false;
 p_file := "";
 p_no_empty_struct_lit := false;
+p_depth := 0;
+P_MAX_DEPTH: const = 256;
+
+fn p_enter_depth() Bool {
+    if p_depth >= P_MAX_DEPTH {
+        p_error_help("maximum parser nesting depth (256) exceeded", "reduce expression, type, or block nesting depth");
+        while !p_check(TK_EOF) {
+            p_advance();
+        }
+        return false;
+    }
+    p_depth = p_depth + 1;
+    return true;
+}
 
 fn parse_header_expr() Int {
     prev := p_no_empty_struct_lit;
@@ -59,6 +73,12 @@ fn p_error_help(msg: String, help: String) {
     p_had_error = true;
     if !p_syncing and p_err_count < 15 {
         t := p_cur();
+        if t.kind == TK_ERROR {
+            diag_emit("error", t.lexeme, p_file, t.line, t.col, t.span_len, "invalid syntax", "");
+            p_err_count = p_err_count + 1;
+            p_syncing = true;
+            return;
+        }
         label := "";
         if t.kind == TK_EOF {
             label = "unexpected end of file";
@@ -138,6 +158,10 @@ fn p_expect(kind: Int, msg: String) Tok {
         return p_advance();
     }
     t := p_cur();
+    if t.kind == TK_ERROR {
+        p_error_lex(t);
+        return t;
+    }
     help := "";
     if kind == TK_SEMICOLON { help = "add `;` at the end of the statement"; }
     else if kind == TK_RBRACE { help = "check for an unclosed `{` block"; }
@@ -180,6 +204,15 @@ fn parse_type_params() [String] {
 }
 
 fn parse_type() Int {
+    if !p_enter_depth() {
+        return new_node(NK_TYPE, p_cur().line);
+    }
+    res := parse_type_inner();
+    p_depth = p_depth - 1;
+    return res;
+}
+
+fn parse_type_inner() Int {
     t := p_cur();
     if p_match(TK_BANG) {
         rn := p_node(NK_TYPE, t);
@@ -268,14 +301,21 @@ fn parse_type() Int {
 }
 
 fn parse_expr() Int {
-    return parse_assign();
+    if !p_enter_depth() {
+        return new_node(NK_NULL, p_cur().line);
+    }
+    res := parse_assign();
+    p_depth = p_depth - 1;
+    return res;
 }
 
 fn parse_assign() Int {
     lhs := parse_catch();
     if p_match(TK_EQUAL) {
         t := p_tokens[p_pos - 1];
+        if !p_enter_depth() { return lhs; }
         rhs := parse_assign();
+        p_depth = p_depth - 1;
         n := p_node(NK_ASSIGN, t);
         ast_nodes[n].a = lhs;
         ast_nodes[n].b = rhs;
@@ -296,7 +336,9 @@ fn parse_assign() Int {
     else if p_match(TK_SHR_EQUAL) { comp_op = OP_SHR; }
     if comp_op != 0 {
         t := p_tokens[p_pos - 1];
+        if !p_enter_depth() { return lhs; }
         rhs := parse_assign();
+        p_depth = p_depth - 1;
         n := p_node(NK_ASSIGN, t);
         ast_nodes[n].a = lhs;
         ast_nodes[n].b = rhs;
@@ -311,7 +353,9 @@ fn parse_coalesce() Int {
     expr := parse_or();
     if p_match(TK_QUESTION_QUESTION) {
         t := p_tokens[p_pos - 1];
+        if !p_enter_depth() { return expr; }
         rhs := parse_coalesce();
+        p_depth = p_depth - 1;
         n := p_node(NK_COALESCE, t);
         ast_nodes[n].a = expr;
         ast_nodes[n].b = rhs;
@@ -516,14 +560,18 @@ fn parse_factor() Int {
 fn parse_unary() Int {
     if p_match(TK_TRY) {
         t := p_tokens[p_pos - 1];
+        if !p_enter_depth() { return new_node(NK_NULL, t.line); }
         rhs := parse_unary();
+        p_depth = p_depth - 1;
         n := p_node(NK_TRY, t);
         ast_nodes[n].a = rhs;
         return n;
     }
     if p_check(TK_BANG) or p_check(TK_MINUS) or p_check(TK_TILDE) {
         t := p_advance();
+        if !p_enter_depth() { return new_node(NK_NULL, t.line); }
         rhs := parse_unary();
+        p_depth = p_depth - 1;
         n := p_node(NK_UNARY, t);
         if t.kind == TK_BANG {
             ast_nodes[n].op = OP_NOT;
@@ -967,12 +1015,16 @@ fn parse_primary() Int {
 }
 
 fn parse_block() Int {
+    if !p_enter_depth() {
+        return new_node(NK_BLOCK, p_cur().line);
+    }
     t := p_expect(TK_LBRACE, "Expected '{'.");
     n := p_node(NK_BLOCK, t);
     while !p_check(TK_RBRACE) and !p_check(TK_EOF) and !p_had_error {
         ast_nodes[n].children.append(parse_decl_or_stmt());
     }
     p_expect(TK_RBRACE, "Expected '}'.");
+    p_depth = p_depth - 1;
     return n;
 }
 
@@ -1560,6 +1612,15 @@ fn parse_if_pat_header(n: Int) {
 }
 
 fn parse_if_stmt() Int {
+    if !p_enter_depth() {
+        return new_node(NK_BLOCK, p_cur().line);
+    }
+    res := parse_if_stmt_inner();
+    p_depth = p_depth - 1;
+    return res;
+}
+
+fn parse_if_stmt_inner() Int {
     t := p_expect(TK_IF, "Expected 'if'.");
     n := p_node(NK_IF, t);
     if is_if_pat_start() {
@@ -1972,6 +2033,15 @@ fn parse_decl_or_stmt() Int {
 }
 
 fn parse_comptime_else() Int {
+    if !p_enter_depth() {
+        return new_node(NK_BLOCK, p_cur().line);
+    }
+    res := parse_comptime_else_inner();
+    p_depth = p_depth - 1;
+    return res;
+}
+
+fn parse_comptime_else_inner() Int {
     if p_check(TK_HASH) and p_peek(1).kind == TK_IF {
         return parse_comptime_if();
     }
@@ -2008,6 +2078,7 @@ fn parse_program(tokens: [Tok], file_label: String) Int {
     p_had_error = false;
     p_err_count = 0;
     p_syncing = false;
+    p_depth = 0;
     p_file = file_label;
     ast_cur_file = file_label;
     prog := new_node(NK_PROGRAM, 1);

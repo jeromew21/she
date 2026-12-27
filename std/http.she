@@ -493,6 +493,8 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
     body_start := hdr_end + 4;
     hdr_text := buf.slice(0, hdr_end);
     content_len := -1;
+    has_content_len := false;
+    has_te := false;
     is_chunked := false;
     lines := hdr_text.split(crlf);
     for i in 1..lines.length() {
@@ -502,6 +504,9 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
             k := line.slice(0, col).trim().to_lower();
             v := line.slice(col + 1, line.length()).trim();
             if k == "content-length" {
+                if has_content_len {
+                    return "";
+                }
                 is_digits := v.length() > 0;
                 for di in 0..v.length() {
                     db := v.byte_at(di);
@@ -514,15 +519,22 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
                 if cl < 0 or cl > 67108864 {
                     return "";
                 }
+                has_content_len = true;
                 content_len = cl;
             }
-            if k == "transfer-encoding" and v.to_lower().contains("chunked") {
-                is_chunked = true;
+            if k == "transfer-encoding" {
+                has_te = true;
+                if v.to_lower().contains("chunked") {
+                    is_chunked = true;
+                }
             }
         }
     }
 
-    if is_chunked and content_len >= 0 {
+    if has_te and has_content_len {
+        return "";
+    }
+    if has_te and !is_chunked {
         return "";
     }
 
@@ -541,16 +553,26 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
         return buf;
     }
 
-    if is_chunked or read_until_eof_if_no_len {
-        term := crlf + "0" + crlf + crlf;
-        empty_term := "0" + crlf + crlf;
+    if is_chunked {
         while buf.length() < 67108864 {
-            if is_chunked {
-                body_part := buf.slice(body_start, buf.length());
-                if body_part == empty_term or body_part.contains(term) {
-                    break;
-                }
+            end_idx := http_chunked_complete_end(buf, body_start);
+            if end_idx >= 0 {
+                return buf.slice(0, end_idx);
             }
+            if end_idx == -2 {
+                return "";
+            }
+            chunk := http_io_read(fd, is_tls, 4096);
+            if chunk == "" {
+                return "";
+            }
+            buf += chunk;
+        }
+        return "";
+    }
+
+    if read_until_eof_if_no_len {
+        while buf.length() < 67108864 {
             chunk := http_io_read(fd, is_tls, 4096);
             if chunk == "" {
                 break;
@@ -559,6 +581,44 @@ fn http_read_message_io(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool) S
         }
     }
     return buf;
+}
+
+private fn http_chunked_complete_end(buf: String, body_start: Int) Int {
+    crlf := http_crlf();
+    pos := body_start;
+    n := buf.length();
+    total_decoded := 0;
+    while true {
+        if pos >= n { return -1; }
+        line_end := buf.index_of_from(crlf, pos);
+        if line_end < 0 {
+            if n - pos > 1024 { return -2; }
+            return -1;
+        }
+        sz := http_hex_to_int(buf.slice(pos, line_end));
+        if sz < 0 { return -2; }
+        pos = line_end + 2;
+        if sz == 0 {
+            while true {
+                if pos + 2 > n { return -1; }
+                if buf.slice(pos, pos + 2) == crlf {
+                    return pos + 2;
+                }
+                tr_end := buf.index_of_from(crlf, pos);
+                if tr_end < 0 {
+                    if n - pos > 8192 { return -2; }
+                    return -1;
+                }
+                pos = tr_end + 2;
+            }
+        }
+        total_decoded += sz;
+        if total_decoded > 67108864 { return -2; }
+        if n - pos < sz + 2 { return -1; }
+        if buf.slice(pos + sz, pos + sz + 2) != crlf { return -2; }
+        pos = pos + sz + 2;
+    }
+    return -2;
 }
 
 fn http_read_message(fd: Int, read_until_eof_if_no_len: Bool) String {
@@ -598,18 +658,24 @@ private fn http_decode_chunked(raw: String) String {
     pos := 0;
     n := raw.length();
     crlf := http_crlf();
+    total := 0;
     while pos < n {
         crlf_idx := raw.index_of_from(crlf, pos);
         if crlf_idx < 0 { break; }
         sz := http_hex_to_int(raw.slice(pos, crlf_idx));
         pos = crlf_idx + 2;
         if sz <= 0 or sz > 67108864 { break; }
+        total += sz;
+        if total > 67108864 { break; }
         if sz > n - pos {
             parts.append(raw.slice(pos, n));
             break;
         }
         end := pos + sz;
         parts.append(raw.slice(pos, end));
+        if end + 2 > n or raw.slice(end, end + 2) != crlf {
+            break;
+        }
         pos = end + 2;
     }
     return String::join(parts, "");
@@ -644,6 +710,7 @@ fn http_parse_request(raw: String) HttpRequest {
         q = http_parse_query(raw_path.slice(qidx + 1, raw_path.length()));
     }
 
+    is_chunked := false;
     for i in 1..lines.length() {
         line := lines[i];
         col := line.index_of(":");
@@ -651,7 +718,14 @@ fn http_parse_request(raw: String) HttpRequest {
             k := line.slice(0, col).trim().to_lower();
             v := line.slice(col + 1, line.length()).trim();
             hdrs.set(k, v);
+            if k == "transfer-encoding" and v.to_lower().contains("chunked") {
+                is_chunked = true;
+            }
         }
+    }
+
+    if is_chunked {
+        body = http_decode_chunked(body);
     }
 
     req: HttpRequest = {
@@ -723,17 +797,36 @@ fn http_parse_response(raw: String) HttpResponse {
         }
     }
     is_chunked := false;
+    has_te := false;
+    has_cl := false;
+    bad_framing := false;
     for i in 1..lines.length() {
         line := lines[i];
         col := line.index_of(":");
         if col > 0 {
             k := line.slice(0, col).trim().to_lower();
             v := line.slice(col + 1, line.length()).trim();
-            hdrs.set(k, v);
-            if k == "transfer-encoding" and v.to_lower().contains("chunked") {
-                is_chunked = true;
+            if k == "content-length" {
+                if has_cl { bad_framing = true; }
+                has_cl = true;
             }
+            if k == "transfer-encoding" {
+                has_te = true;
+                if v.to_lower().contains("chunked") {
+                    is_chunked = true;
+                }
+            }
+            hdrs.set(k, v);
         }
+    }
+    if bad_framing or (has_te and has_cl) {
+        err_res2: HttpResponse = {
+            .status = 0,
+            .headers = hdrs,
+            .body = "",
+            .error = "invalid framing headers",
+        };
+        return err_res2;
     }
     if is_chunked {
         body = http_decode_chunked(body);

@@ -73,16 +73,25 @@ extern fn she_os_remove(path: Ptr[u8]) i32;
 @[link_name = "rename"]
 extern fn os_c_rename(old_p: Ptr[u8], new_p: Ptr[u8]) i32;
 
+private fn os_has_nul(s: String) Bool {
+    n := s.length();
+    for i in 0..n {
+        if s.byte_at(i) == 0 { return true; }
+    }
+    return false;
+}
+
 /// Returns the value of environment variable `name`, or `null` if unset.
 @[unsafe]
 fn Os::getenv(name: String) ?String {
-    if name == "" { return null; }
+    if name == "" or os_has_nul(name) { return null; }
     p := os_c_getenv(Ptr::from_cstr(name));
     if p.is_null() { return null; }
     return String::from_cstr(p);
 }
 
 fn Os::setenv(name: String, val: String) Bool {
+    if name == "" or os_has_nul(name) or os_has_nul(val) { return false; }
     return __builtin_os_setenv(name, val);
 }
 
@@ -103,8 +112,8 @@ fn Os::mkdir(path: String) ! Error {
 }
 
 fn Os::mkdir_all(path: String) ! Error {
-    if path == "" {
-        return Error::new("mkdir_all: empty path");
+    if path == "" or os_has_nul(path) {
+        return Error::new("mkdir_all: invalid path");
     }
     if __builtin_os_is_dir(path) { return; }
     norm := path.replace("\\", "/");
@@ -133,16 +142,15 @@ fn Os::mkdir_all(path: String) ! Error {
 }
 
 @[unsafe]
-@[unsafe]
 fn Os::remove(path: String) ! Error {
-    if path == "" or she_os_remove(Ptr::from_cstr(path)) == (0 as i32) {
+    if path == "" or os_has_nul(path) or she_os_remove(Ptr::from_cstr(path)) == (0 as i32) {
         return Error::new("failed to remove " + path);
     }
 }
 
 @[unsafe]
 fn Os::rename(old_path: String, new_path: String) ! Error {
-    if old_path == "" or new_path == "" or os_c_rename(Ptr::from_cstr(old_path), Ptr::from_cstr(new_path)) != 0 as i32 {
+    if old_path == "" or new_path == "" or os_has_nul(old_path) or os_has_nul(new_path) or os_c_rename(Ptr::from_cstr(old_path), Ptr::from_cstr(new_path)) != 0 as i32 {
         return Error::new("failed to rename " + old_path + " to " + new_path);
     }
 }

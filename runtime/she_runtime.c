@@ -3113,7 +3113,7 @@ static void fmt_buf_append(FmtBuf *b, const char *s, size_t n) {
 static int64_t g_os_last_code = 0;
 
 int8_t she_os_setenv(const SheString *name, const SheString *val) {
-    if (!name || !name->data || !val || !val->data) {
+    if (!she_path_is_valid(name) || name->length == 0 || !she_path_is_valid(val)) {
         return 0;
     }
 #ifdef _WIN32
@@ -3221,7 +3221,7 @@ SheList *she_os_listdir(const SheString *path) {
 }
 
 int8_t she_os_is_dir(const SheString *path) {
-    if (!path || !path->data) {
+    if (!she_path_is_valid(path)) {
         return 0;
     }
     she_stat_t st;
@@ -3236,7 +3236,7 @@ int8_t she_os_is_dir(const SheString *path) {
 }
 
 int8_t she_os_is_file(const SheString *path) {
-    if (!path || !path->data) {
+    if (!she_path_is_valid(path)) {
         return 0;
     }
     she_stat_t st;
@@ -3281,7 +3281,7 @@ SheString *she_os_arch(void) {
 }
 
 int64_t she_os_exec(const SheString *cmd) {
-    if (!cmd || !cmd->data) {
+    if (!she_path_is_valid(cmd)) {
         return -1;
     }
 #ifdef _WIN32
@@ -3329,7 +3329,7 @@ int64_t she_os_exec(const SheString *cmd) {
 }
 
 SheString *she_os_exec_capture(const SheString *cmd) {
-    if (!cmd || !cmd->data) {
+    if (!she_path_is_valid(cmd)) {
         g_os_last_code = -1;
         return she_str_from_cstr("", 0);
     }

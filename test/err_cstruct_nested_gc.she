@@ -1,0 +1,9 @@
+MyStr :: distinct String;
+
+Bad1 :: cstruct { s: MyStr }
+Bad2 :: cstruct { t: (Int, String) }
+Bad3 :: cstruct { a: [String; 2] }
+Bad4 :: cstruct { o: ?String }
+Bad5 :: cstruct { r: Int ! String }
+
+fn main() {}

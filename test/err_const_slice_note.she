@@ -1,0 +1,5 @@
+fn f(s: Slice[Int const]) {
+    s[0] = 2;
+}
+
+fn main() {}

@@ -15,8 +15,8 @@ Built-in directives begin with `#` and are evaluated during semantic analysis:
 | `#is_debug` | `Bool` | `true` when compiled with `-g` or `-O0`, `false` in release builds. |
 | `#env("VAR")` | `String` | Reads a build-time environment variable (compile error if unset). |
 | `#env_or("VAR", "def")` | `String` | Reads a build-time environment variable, falling back to `"def"`. |
-| `#embed("path")` | `String` | Embeds a file's UTF-8 text contents as a string constant (passing a directory path is a compile-time error). |
-| `#embed_bytes("path")` | `[u8]` / `[u8; N]` | Embeds a file's raw bytes as a byte array literal (passing a directory path is a compile-time error). |
+| `#embed("path")` | `String` | Embeds a file's UTF-8 text contents as a string constant. Paths are sandboxed to relative paths within the source/project directory (absolute paths, `..` traversal escaping the directory, and directories are compile-time errors). |
+| `#embed_bytes("path")` | `[u8]` / `[u8; N]` | Embeds a file's raw bytes as a byte array literal. Same path sandboxing rules as `#embed`. |
 | `#size_of(T)` | `Int` | Compile-time byte size of type `T` (matching C/LLVM ABI layout). |
 | `#align_of(T)` | `Int` | Compile-time byte alignment of type `T`. |
 | `#offset_of(T, field)` | `Int` | Compile-time byte offset of `field` inside `struct` or `cstruct` `T`. |
@@ -105,8 +105,8 @@ fn main() {
 
 Inside `macro fn` bodies, the evaluator also provides:
 
-- `Comptime::read_file(path: String) String` — Reads a file relative to the current source file at compile time.
-- `Comptime::file_exists(path: String) Bool` — Tests whether a file exists at compile time.
+- `Comptime::read_file(path: String) String` — Reads a file at compile time using a relative path within the source/project directory (absolute paths and `..` traversal escaping the directory are rejected).
+- `Comptime::file_exists(path: String) Bool` — Tests whether a file exists at compile time (returns `false` for disallowed absolute or escaping `..` paths).
 - `Comptime::error(msg: String)` — Emits a compile-time error at the macro invocation site.
 - `Reflect::*` — Compile-time type reflection inside `macro fn`s (`Reflect::of[T]()`, `Reflect::field_count[T]()`, `Reflect::field_names[T]()`, `Reflect::field_name[T](i)`, `Reflect::field_type[T](i)`, `Reflect::field_tag[T](i)`, `Reflect::type_kind[T]()`, `Reflect::type_attrs[T]()`, `Reflect::enum_variants[T]()`, `Reflect::union_variants[T]()`). Target types can be passed via `[T]`, an `Expr` identifier, or a `String`.
 
@@ -147,7 +147,7 @@ fn main() {
 3. **No type inference on arbitrary value `Expr` arguments**: Macros expand before their argument expressions are typechecked, so a `macro fn` cannot query the inferred type of an arbitrary value expression `Expr`. To inspect struct fields, attributes, or enum/union variants at compile time, pass the type explicitly via `Reflect::*` (e.g. `Reflect::of[Row]()` or `Reflect::field_names[ty]()`).
 4. **Not hygienic**: Declarations emitted via `Ast::decl` are not automatically renamed; wrap generated temporaries inside `Ast::block(...)` or use a unique prefix to avoid colliding with caller variables.
 5. **Single-node expansion**: A `macro fn` returns one `Expr` node (which can be an `Ast::block` of statements inside a function), and cannot splice multiple top-level `fn` or `struct` declarations directly.
-6. **Lazy checking, iteration cap, & recursion cap**: `macro fn` bodies are not typechecked until invoked, `while` and `for` range/collection loops abort with a compile-time error if they exceed `100,000` iterations, and recursive `macro fn` calls abort at a depth of `128`.
+6. **Lazy checking, iteration cap, recursion cap, & allocation cap**: `macro fn` bodies are not typechecked until invoked, `while` and `for` range/collection loops abort with a compile-time error if they exceed `100,000` iterations, recursive `macro fn` calls abort at a depth of `128`, and `String::repeat` / `.repeat()` is capped at `16 MiB` of output.
 7. **Limited declaration AST builders**: `Ast::*` covers expressions and control-flow statements, not top-level `fn`, `struct`, `enum`, `union`, or `match` node construction.
 
 ## 11.3 Attributes (`@[...]`)

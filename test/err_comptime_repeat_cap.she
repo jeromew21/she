@@ -1,0 +1,9 @@
+import "std/str.she";
+
+macro fn big_str() String {
+    return String::repeat("A", 100000000);
+}
+
+fn main() {
+    println(#big_str().length());
+}

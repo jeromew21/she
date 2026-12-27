@@ -1,0 +1,11 @@
+Metric :: interface {
+    fn value(self) Double;
+}
+
+BadMetric :: struct {}
+fn BadMetric::value(m: BadMetric) f32 { return 3.5 as f32; }
+
+fn main() {
+    m: Metric = BadMetric{};
+    println(m.value());
+}

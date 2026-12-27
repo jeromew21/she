@@ -1,0 +1,13 @@
+Getter :: interface {
+    fn get_opt(self) ?Int;
+    fn get_dbl(self) Double;
+}
+
+BadOpt :: struct { v: Int }
+fn BadOpt::get_opt(b: BadOpt) Int { return b.v; }
+fn BadOpt::get_dbl(b: BadOpt) f32 { return 3.5 as f32; }
+
+fn main() {
+    g: Getter = BadOpt{ .v = 42 };
+    println(g.get_opt());
+}

@@ -1041,6 +1041,16 @@ fn resolve_gen_iface_method(concrete_ty: Int, target_name: String) Int {
     return instantiate_generic_fn(gfn_nid, inferred, -1);
 }
 
+fn iface_types_match(expected: Int, actual: Int) Bool {
+    if expected == actual { return true; }
+    if expected < 0 or actual < 0 { return false; }
+    if expected == TY_ERROR or actual == TY_ERROR { return true; }
+    if (expected == TY_F32 and actual == TY_DOUBLE) or (expected == TY_DOUBLE and actual == TY_F32) {
+        return false;
+    }
+    return types_compatible(expected, actual) and types_compatible(actual, expected);
+}
+
 fn explain_interface_mismatch(concrete_ty: Int, iid: Int) {
     g_iface_fail_label = "does not satisfy interface `" + interfaces[iid].name + "`";
     g_iface_fail_note_nid = -1;
@@ -1082,18 +1092,16 @@ fn explain_interface_mismatch(concrete_ty: Int, iid: Int) {
             g_iface_fail_note_nid = mnid;
             return;
         }
-        exp_ret := iface.method_ret_types[mi];
-        if exp_ret == TY_SELF { exp_ret = concrete_ty; }
-        if !types_compatible(exp_ret, types[mfty].elem_ty) {
+        exp_ret := subst_self_type(iface.method_ret_types[mi], concrete_ty);
+        if !iface_types_match(exp_ret, types[mfty].elem_ty) {
             g_iface_fail_label = "method `" + mname + "` returns `" + types[types[mfty].elem_ty].name + "`, expected `" + types[exp_ret].name + "`";
             g_iface_fail_note_nid = mnid;
             return;
         }
         for pi, ep_raw in exp_params {
-            ep := ep_raw;
-            if ep == TY_SELF { ep = concrete_ty; }
+            ep := subst_self_type(ep_raw, concrete_ty);
             ap := types[mfty].parts[pi + 1];
-            if ((ep == TY_F32 and ap == TY_DOUBLE) or (ep == TY_DOUBLE and ap == TY_F32)) or (ep != TY_ANY and !(types_compatible(ep, ap) and types_compatible(ap, ep))) {
+            if ep != TY_ANY and !iface_types_match(ep, ap) {
                 g_iface_fail_label = "method `" + mname + "` parameter type mismatch";
                 g_iface_fail_note_nid = mnid;
                 return;
@@ -1490,12 +1498,11 @@ fn satisfies_interface(concrete_ty: Int, iid: Int) Bool {
         if types[mfty].parts.length() != exp_params.length() + 1 { return false; }
         if !via_using and !types_compatible(types[mfty].parts[0], concrete_ty) { return false; }
         exp_ret := subst_self_type(iface.method_ret_types[mi], concrete_ty);
-        if !types_compatible(exp_ret, types[mfty].elem_ty) { return false; }
+        if !iface_types_match(exp_ret, types[mfty].elem_ty) { return false; }
         for pi, ep_raw in exp_params {
             ep := subst_self_type(ep_raw, concrete_ty);
             ap := types[mfty].parts[pi + 1];
-            if (ep == TY_F32 and ap == TY_DOUBLE) or (ep == TY_DOUBLE and ap == TY_F32) { return false; }
-            if ep != TY_ANY and !(types_compatible(ep, ap) and types_compatible(ap, ep)) { return false; }
+            if ep != TY_ANY and !iface_types_match(ep, ap) { return false; }
         }
     }
     return true;
@@ -1731,15 +1738,48 @@ fn const_lvalue_decl_node(nid: Int) Int {
     n := ast_nodes[nid];
     if n.kind == NK_IDENT {
         if is_ident_variant(nid) { return -1; }
-        if n.sym_id >= 0 and n.sym_id < syms.length() and syms[n.sym_id].is_const {
-            return syms[n.sym_id].fn_node;
+        if n.sym_id >= 0 and n.sym_id < syms.length() {
+            if syms[n.sym_id].is_const {
+                return syms[n.sym_id].fn_node;
+            }
+            sty := syms[n.sym_id].type_id;
+            if sty >= 0 and sty < types.length() {
+                if types[sty].elem_const {
+                    return syms[n.sym_id].fn_node;
+                }
+                if types[sty].kind == TKIND_REF {
+                    inner := types[sty].elem_ty;
+                    if inner >= 0 and inner < types.length() and types[inner].elem_const {
+                        return syms[n.sym_id].fn_node;
+                    }
+                }
+            }
         }
         return -1;
     }
-    if n.kind == NK_MEMBER or n.kind == NK_SUBSCRIPT {
+    if n.kind == NK_MEMBER {
+        d := const_lvalue_decl_node(n.a);
+        if d >= 0 { return d; }
+        oty := ast_nodes[n.a].type_id;
+        if oty >= 0 and oty < types.length() and types[oty].kind == TKIND_STRUCT {
+            st := structs[types[oty].ref_id];
+            for i, fnm in st.field_names {
+                if fnm == n.text_val and st.field_consts[i] {
+                    return st.def_node;
+                }
+            }
+        }
+        return -1;
+    }
+    if n.kind == NK_SUBSCRIPT {
         return const_lvalue_decl_node(n.a);
     }
     return -1;
+}
+
+fn const_note_msg(decl_nid: Int) String {
+    if decl_nid >= 0 { return "declared `const` here:"; }
+    return "";
 }
 
 fn is_assignable_lvalue(nid: Int) Bool {
@@ -2006,6 +2046,40 @@ fn is_c_abi_safe_type(tid: Int) Bool {
             }
         }
         return true;
+    }
+    return false;
+}
+
+fn type_contains_gc_managed(tid: Int, depth: Int) Bool {
+    if tid < 0 or tid >= types.length() or tid == TY_ERROR { return false; }
+    if depth > 64 { return false; }
+    t := types[tid];
+    k := t.kind;
+    if k == TKIND_STRING or k == TKIND_LIST or k == TKIND_REF or k == TKIND_SLICE or k == TKIND_INTERFACE or k == TKIND_UNION or k == TKIND_FN or k == TKIND_ANY {
+        return true;
+    }
+    if k == TKIND_STRUCT {
+        st := structs[t.ref_id];
+        if !st.is_cstruct { return true; }
+        for ft in st.field_types {
+            if type_contains_gc_managed(ft, depth + 1) { return true; }
+        }
+        return false;
+    }
+    if k == TKIND_DISTINCT {
+        return type_contains_gc_managed(distincts[t.ref_id].base_ty, depth + 1);
+    }
+    if k == TKIND_ARRAY or k == TKIND_OPT {
+        return type_contains_gc_managed(t.elem_ty, depth + 1);
+    }
+    if k == TKIND_RESULT {
+        return type_contains_gc_managed(t.elem_ty, depth + 1) or type_contains_gc_managed(t.ref_id, depth + 1);
+    }
+    if k == TKIND_TUPLE {
+        for pt in t.parts {
+            if type_contains_gc_managed(pt, depth + 1) { return true; }
+        }
+        return false;
     }
     return false;
 }
@@ -2429,6 +2503,9 @@ fn resolve_type_node(nid: Int) Int {
                                 if ft < 0 { ft = TY_ANY; }
                                 if ft == TY_VOID {
                                     an_error_node(gdef.children[i], "struct field `" + fnm + "` cannot have type `Void`", "invalid field type", "");
+                                }
+                                if structs[sid].is_cstruct and ft >= 0 and ft != TY_ERROR and type_contains_gc_managed(ft, 0) {
+                                    an_error_node(gdef.children[i], "`cstruct` field `" + fnm + "` cannot have GC-managed type `" + types[ft].name + "`", "unsupported `cstruct` field type", "use a `struct` instead of `cstruct`, or use C-ABI types (`Ptr[T]`, primitives, `[T; N]`, `cstruct`)");
                                 }
                                 structs[sid].field_types.append(ft);
                                 structs[sid].field_consts.append(gdef.field_consts[i]);
@@ -4459,7 +4536,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                             ast_nodes[callee_id].type_id = syms[gsid].type_id;
                             fty := syms[gsid].type_id;
                             if (mname == "append" or mname == "delete") and is_const_lvalue(cnode.a) {
-                                an_error_2(cnode.a, "cannot mutate `const` list", "cannot mutate", "declared `const` here:", const_lvalue_decl_node(cnode.a), "declare without `: const` (e.g. `xs := [...]`) to allow mutation");
+                                cdecl := const_lvalue_decl_node(cnode.a);
+                                an_error_2(cnode.a, "cannot mutate `const` list", "cannot mutate", const_note_msg(cdecl), cdecl, "declare without `: const` (e.g. `xs := [...]`) to allow mutation");
                             }
                             if node.children.length() + 1 != types[fty].parts.length() {
                                 an_error_2(nid, "wrong number of arguments in call to `" + mname + "`", "expected " + String::from_int(types[fty].parts.length() - 1) + " argument(s), found " + String::from_int(node.children.length()), "defined here:", syms[gsid].fn_node, "");
@@ -4504,7 +4582,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 ast_nodes[callee_id].type_id = syms[sid].type_id;
                 fty := syms[sid].type_id;
                 if (mname == "append" or mname == "delete") and is_const_lvalue(cnode.a) {
-                    an_error_2(cnode.a, "cannot mutate `const` list", "cannot mutate", "declared `const` here:", const_lvalue_decl_node(cnode.a), "declare without `: const` (e.g. `xs := [...]`) to allow mutation");
+                    cdecl := const_lvalue_decl_node(cnode.a);
+                    an_error_2(cnode.a, "cannot mutate `const` list", "cannot mutate", const_note_msg(cdecl), cdecl, "declare without `: const` (e.g. `xs := [...]`) to allow mutation");
                 }
                 if node.children.length() + 1 != types[fty].parts.length() {
                     an_error_2(nid, "wrong number of arguments in call to `" + mname + "`", "expected " + String::from_int(types[fty].parts.length() - 1) + " argument(s), found " + String::from_int(node.children.length()), "defined here:", syms[sid].fn_node, "");
@@ -5135,7 +5214,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                             if !is_assignable_lvalue(elem_nid) {
                                 an_error_node(elem_nid, "invalid assignment target", "cannot assign to this expression", "");
                             } else if is_const_lvalue(elem_nid) {
-                                an_error_2(elem_nid, "cannot assign to `const`", "cannot mutate", "declared `const` here:", const_lvalue_decl_node(elem_nid), "declare without `: const` (e.g. `:=`) if it needs to be mutated");
+                                cdecl := const_lvalue_decl_node(elem_nid);
+                                an_error_2(elem_nid, "cannot assign to `const`", "cannot mutate", const_note_msg(cdecl), cdecl, "declare without `: const` (e.g. `:=`) if it needs to be mutated");
                             }
                             if ast_nodes[elem_nid].kind == NK_SUBSCRIPT {
                                 sub_base := ast_nodes[elem_nid].a;
@@ -5158,7 +5238,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 if !is_assignable_lvalue(node.a) {
                     an_error_node(node.a, "invalid assignment target", "cannot assign to this expression", "");
                 } else if is_const_lvalue(node.a) {
-                    an_error_2(node.a, "cannot assign to `const`", "cannot mutate", "declared `const` here:", const_lvalue_decl_node(node.a), "declare without `: const` (e.g. `:=`) if it needs to be mutated");
+                    cdecl := const_lvalue_decl_node(node.a);
+                    an_error_2(node.a, "cannot assign to `const`", "cannot mutate", const_note_msg(cdecl), cdecl, "declare without `: const` (e.g. `:=`) if it needs to be mutated");
                 }
                 if ast_nodes[node.a].kind == NK_SUBSCRIPT {
                     sub_base := ast_nodes[node.a].a;
@@ -5393,6 +5474,23 @@ fn analyze_match_arm_body(body_id: Int, is_expr: Bool, expected_ty: Int, has_res
     }
 }
 
+fn check_int_pat_bounds(pat_id: Int, pat_s: String, subj_ty: Int) Bool {
+    lo := "-9223372036854775808";
+    hi := "9223372036854775807";
+    if subj_ty == TY_I8 { lo = "-128"; hi = "127"; }
+    else if subj_ty == TY_I16 { lo = "-32768"; hi = "32767"; }
+    else if subj_ty == TY_I32 { lo = "-2147483648"; hi = "2147483647"; }
+    else if subj_ty == TY_U8 { lo = "0"; hi = "255"; }
+    else if subj_ty == TY_U16 { lo = "0"; hi = "65535"; }
+    else if subj_ty == TY_U32 { lo = "0"; hi = "4294967295"; }
+    else if subj_ty == TY_U64 { lo = "0"; hi = "18446744073709551615"; }
+    if ast_dec_cmp(pat_s, lo) < 0 or ast_dec_cmp(pat_s, hi) > 0 {
+        an_error_node(pat_id, "integer pattern `" + pat_s + "` is out of range for `" + types[subj_ty].name + "`", "valid range is " + lo + "..=" + hi, "use a value within " + lo + "..=" + hi + " for `" + types[subj_ty].name + "`");
+        return false;
+    }
+    return true;
+}
+
 fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
     node := ast_nodes[nid];
     subj_ty := analyze_expr(node.a, -1);
@@ -5591,12 +5689,15 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                 } else if pat.kind == NK_INT {
                     if !is_int_like_ty(subj_ty) {
                         an_error_node(pat_id, "integer pattern in `match` on `" + types[subj_ty].name + "`", "type mismatch", "");
-                    } else if !has_guard {
-                        lk := "I:" + String::from_int(pat.int_val);
-                        if seen_lits.has(lk) {
-                            an_error_node(pat_id, "duplicate match arm `" + String::from_int(pat.int_val) + "`", "duplicate arm", "");
+                    } else {
+                        ps := ast_int_pat_str(pat);
+                        if check_int_pat_bounds(pat_id, ps, subj_ty) and !has_guard {
+                            lk := "I:" + ps;
+                            if seen_lits.has(lk) {
+                                an_error_node(pat_id, "duplicate match arm `" + ps + "`", "duplicate arm", "");
+                            }
+                            seen_lits.set(lk, true);
                         }
-                        seen_lits.set(lk, true);
                     }
                 } else if pat.kind == NK_CHAR {
                     if subj_ty != TY_CHAR {
@@ -5611,12 +5712,15 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                 } else if pat.kind == NK_BYTE {
                     if !is_int_like_ty(subj_ty) {
                         an_error_node(pat_id, "byte pattern in `match` on `" + types[subj_ty].name + "`", "type mismatch", "");
-                    } else if !has_guard {
-                        lk := "I:" + String::from_int(pat.int_val);
-                        if seen_lits.has(lk) {
-                            an_error_node(pat_id, "duplicate byte arm in `match`", "duplicate arm", "");
+                    } else {
+                        ps := String::from_int(pat.int_val);
+                        if check_int_pat_bounds(pat_id, ps, subj_ty) and !has_guard {
+                            lk := "I:" + ps;
+                            if seen_lits.has(lk) {
+                                an_error_node(pat_id, "duplicate byte arm in `match`", "duplicate arm", "");
+                            }
+                            seen_lits.set(lk, true);
                         }
-                        seen_lits.set(lk, true);
                     }
                 } else if pat.kind == NK_STRING {
                     if subj_ty != TY_STRING {
@@ -5642,8 +5746,17 @@ fn analyze_match_node(nid: Int, is_expr: Bool, expected_ty: Int) Int {
                         hi_ok := hi_n.kind == NK_INT or hi_n.kind == NK_BYTE;
                         if !lo_ok or !hi_ok {
                             an_error_node(pat_id, "range pattern on `" + types[subj_ty].name + "` requires integer bounds", "expected integer literals", "");
-                        } else if (pat.flag and lo_n.int_val > hi_n.int_val) or (!pat.flag and lo_n.int_val >= hi_n.int_val) {
-                            an_error_node(pat_id, "empty integer range pattern", "lower bound exceeds upper bound", "swap the bounds so the start is less than or equal to the end");
+                        } else {
+                            lo_s := ast_int_pat_str(lo_n);
+                            hi_s := ast_int_pat_str(hi_n);
+                            b_lo := check_int_pat_bounds(pat.a, lo_s, subj_ty);
+                            b_hi := check_int_pat_bounds(pat.b, hi_s, subj_ty);
+                            if b_lo and b_hi {
+                                cmp_lh := ast_dec_cmp(lo_s, hi_s);
+                                if (pat.flag and cmp_lh > 0) or (!pat.flag and cmp_lh >= 0) {
+                                    an_error_node(pat_id, "empty integer range pattern", "lower bound exceeds upper bound", "swap the bounds so the start is less than or equal to the end");
+                                }
+                            }
                         }
                     } else {
                         an_error_node(pat_id, "range pattern is only supported on integer types and `Char`", "found `" + types[subj_ty].name + "`", "");
@@ -6934,8 +7047,7 @@ fn analyze_modules(progs: [Int]) {
                             an_error_node(n.children[i], "struct field `" + fnm + "` cannot have type `Void`", "invalid field type", "");
                         }
                         if structs[sid].is_cstruct and ft >= 0 and ft != TY_ERROR {
-                            fk := types[ft].kind;
-                            if fk == TKIND_STRING or fk == TKIND_LIST or fk == TKIND_REF or fk == TKIND_SLICE or fk == TKIND_INTERFACE or fk == TKIND_UNION or fk == TKIND_FN or (fk == TKIND_STRUCT and !structs[types[ft].ref_id].is_cstruct) {
+                            if type_contains_gc_managed(ft, 0) {
                                 an_error_node(n.children[i], "`cstruct` field `" + fnm + "` cannot have GC-managed type `" + types[ft].name + "`", "unsupported `cstruct` field type", "use a `struct` instead of `cstruct`, or use C-ABI types (`Ptr[T]`, primitives, `[T; N]`, `cstruct`)");
                             }
                         }

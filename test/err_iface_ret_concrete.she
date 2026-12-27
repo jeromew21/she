@@ -1,0 +1,20 @@
+Show :: interface {
+    fn show(self) String;
+}
+
+Item :: struct { name: String }
+fn Item::show(s: Item) String { return s.name; }
+
+Maker :: interface {
+    fn make(self) Show;
+}
+
+BadMaker :: struct {}
+fn BadMaker::make(m: BadMaker) Item {
+    return Item{ .name = "x" };
+}
+
+fn main() {
+    m: Maker = BadMaker{};
+    println(m.make().show());
+}

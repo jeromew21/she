@@ -1,0 +1,18 @@
+fn main() {
+    a: u8 = 255 as u8;
+    match a {
+        -1 => println("neg"),
+        0..=256 => println("oob"),
+        _ => println("ok"),
+    }
+    b: i8 = 10 as i8;
+    match b {
+        200 => println("oob"),
+        _ => println("ok"),
+    }
+    c: Int = 0;
+    match c {
+        9223372036854775808 => println("oob"),
+        _ => println("ok"),
+    }
+}
