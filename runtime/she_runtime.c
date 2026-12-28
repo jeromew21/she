@@ -29,6 +29,14 @@
 #ifndef _DEFAULT_SOURCE
 #define _DEFAULT_SOURCE
 #endif
+#if defined(__wasi__)
+#include <dirent.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+#define getpid() (1)
+extern char **environ;
+#else
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <dlfcn.h>
@@ -48,12 +56,22 @@
 #include <unistd.h>
 extern char **environ;
 #endif
+#endif
 
 #include "she_runtime.h"
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/stack.h>
+#include <emscripten.h>
+#endif
 
 #include <errno.h>
 #include <limits.h>
+#if defined(__wasi__)
+typedef int jmp_buf[1];
+#define setjmp(x) (0)
+#else
 #include <setjmp.h>
+#endif
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -256,6 +274,29 @@ static inline void she_gc_sync_ensure(void) {
 #define she_cond_signal(c) WakeConditionVariable(c)
 #define she_cond_broadcast(c) WakeAllConditionVariable(c)
 #define she_cond_wait(c, m) SleepConditionVariableCS((c), (m), INFINITE)
+#elif defined(__wasi__)
+typedef int pthread_t;
+typedef int pthread_mutex_t;
+typedef int she_mutex_t;
+typedef int she_cond_t;
+#define she_mutex_init(m) ((void)(m))
+#define she_mutex_destroy(m) ((void)(m))
+#define pthread_mutex_init(m, a) ((void)(m), (void)(a), 0)
+#define pthread_mutex_destroy(m) ((void)(m), 0)
+#define pthread_mutex_lock(m) ((void)(m), 0)
+#define pthread_mutex_unlock(m) ((void)(m), 0)
+#define she_cond_init(c) ((void)(c))
+#define she_cond_destroy(c) ((void)(c))
+static she_mutex_t g_gc_lock = 0;
+static she_mutex_t g_env_lock = 0;
+static she_cond_t g_gc_req_cv = 0;
+static she_cond_t g_gc_done_cv = 0;
+static inline void she_gc_sync_ensure(void) {}
+#define she_mutex_lock(m) ((void)(m))
+#define she_mutex_unlock(m) ((void)(m))
+#define she_cond_signal(c) ((void)(c))
+#define she_cond_broadcast(c) ((void)(c))
+#define she_cond_wait(c, m) ((void)(c), (void)(m))
 #else
 typedef pthread_mutex_t she_mutex_t;
 typedef pthread_cond_t she_cond_t;
@@ -336,8 +377,13 @@ typedef struct SheFiberCtx {
     uint64_t sp;
     uint64_t rip;
 } SheFiberCtx;
+#elif defined(__wasm__) || defined(__EMSCRIPTEN__) || defined(__wasi__)
+typedef struct SheFiberCtx {
+    uintptr_t sp;
+    uint64_t rip;
+} SheFiberCtx;
 #else
-#error "she fiber scheduler currently supports arm64 and x86_64"
+#error "she fiber scheduler currently supports arm64, x86_64, and wasm32"
 #endif
 
 typedef enum SheFiberState {
@@ -408,7 +454,12 @@ static _Thread_local SheSchedState g_sched = {0};
 
 void she_ctx_switch(SheFiberCtx *from, SheFiberCtx *to);
 
-#if defined(__aarch64__) || defined(_M_ARM64)
+#if defined(__wasm__) || defined(__EMSCRIPTEN__) || defined(__wasi__)
+void she_ctx_switch(SheFiberCtx *from, SheFiberCtx *to) {
+    (void)from;
+    (void)to;
+}
+#elif defined(__aarch64__) || defined(_M_ARM64)
 __asm__(
     ".text\n"
     ".align 2\n"
@@ -704,6 +755,7 @@ static void sched_wake_io(int timeout_ms) {
         while (cur != NULL) {
             SheFiber *next = cur->next_sched;
             bool closed = false;
+#if !defined(__wasi__)
             if (pfds[idx].revents == 0 && rc == 0 && has_other_threads) {
                 int stype = 0;
                 socklen_t slen = sizeof(stype);
@@ -711,6 +763,7 @@ static void sched_wake_io(int timeout_ms) {
                     closed = true;
                 }
             }
+#endif
             if (pfds[idx].revents != 0 || closed) {
                 *prev = next;
                 cur->next_sched = NULL;
@@ -852,6 +905,13 @@ static void *she_fiber_alloc_stack(void) {
     DWORD old_prot = 0;
     VirtualProtect(mem, guard, PAGE_NOACCESS, &old_prot);
     return mem + guard;
+#elif defined(__wasi__)
+    char *mem = (char *)malloc(total);
+    if (!mem) {
+        fprintf(stderr, "she runtime: out of memory allocating fiber stack\n");
+        abort();
+    }
+    return mem + guard;
 #else
     char *mem = (char *)mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (mem == MAP_FAILED) {
@@ -869,6 +929,8 @@ static void she_fiber_free_stack(void *stack_base) {
     char *mem = (char *)stack_base - guard;
 #ifdef _WIN32
     VirtualFree(mem, 0, MEM_RELEASE);
+#elif defined(__wasi__)
+    free(mem);
 #else
     munmap(mem, guard + SHE_FIBER_STACK_SIZE);
 #endif
@@ -1041,7 +1103,7 @@ void she_waitq_wake_all(int64_t wq_handle) {
 }
 
 static size_t gc_hash_ptr(void *p) {
-    uintptr_t x = (uintptr_t)p;
+    uint64_t x = (uint64_t)(uintptr_t)p;
     x ^= x >> 33;
     x *= 0xff51afd7ed558ccdULL;
     x ^= x >> 33;
@@ -1718,6 +1780,11 @@ void she_gc_safepoint(void) {
 #if defined(__clang__) || defined(__GNUC__)
 __attribute__((noinline))
 #endif
+#if defined(__EMSCRIPTEN__)
+static void gc_emscripten_scan_cb(void *begin, void *end) {
+    gc_scan_stack_range((uintptr_t)begin, (uintptr_t)end);
+}
+#endif
 static void she_gc_collect_locked(void) {
     if (g_gc.collecting) {
         return;
@@ -1725,10 +1792,15 @@ static void she_gc_collect_locked(void) {
     g_gc.collecting = true;
     g_gc.marked_count = 0;
 
+#if defined(__EMSCRIPTEN__)
+    emscripten_scan_registers(gc_emscripten_scan_cb);
+    emscripten_scan_stack(gc_emscripten_scan_cb);
+#elif !defined(__wasm__) && !defined(__wasi__)
     jmp_buf regs;
     setjmp(regs);
     gc_scan_stack_range((uintptr_t)(const void *)&regs,
                         (uintptr_t)(const void *)&regs + sizeof(regs));
+#endif
 
     volatile uintptr_t stack_top_marker = 0;
     uintptr_t self_sp = (uintptr_t)(const void *)&stack_top_marker;
@@ -1956,6 +2028,16 @@ static void she_init_static_strings(void) {
         __atomic_store_n(&g_ascii_inited, 1, __ATOMIC_RELEASE);
     }
     gc_unlock();
+}
+
+void *she_raw_malloc(int64_t size) {
+    if (size <= 0) return malloc(1);
+    return malloc((size_t)size);
+}
+
+int64_t she_raw_strlen(const char *s) {
+    if (!s) return 0;
+    return (int64_t)strlen(s);
 }
 
 void she_gc_init(void *stack_bottom) {
@@ -3048,6 +3130,19 @@ int64_t she_hash_str(const SheString *s) {
     return (int64_t)(h & 0x7FFFFFFFFFFFFFFFULL);
 }
 
+#if defined(__wasi__)
+int64_t she_net_listen(const SheString *host, int64_t port) { (void)host; (void)port; return -1; }
+int64_t she_net_local_port(int64_t fd) { (void)fd; return -1; }
+int64_t she_net_accept(int64_t listen_fd) { (void)listen_fd; return -1; }
+int64_t she_net_connect(const SheString *host, int64_t port) { (void)host; (void)port; return -1; }
+SheString *she_net_read(int64_t fd, int64_t max_bytes) { (void)fd; (void)max_bytes; return she_str_from_cstr("", 0); }
+int64_t she_net_write(int64_t fd, const SheString *data) { (void)fd; (void)data; return -1; }
+void she_net_close(int64_t fd) { (void)fd; }
+int64_t she_udp_bind(const SheString *host, int64_t port) { (void)host; (void)port; return -1; }
+int64_t she_udp_socket(void) { return -1; }
+int64_t she_udp_send(int64_t fd, const SheString *host, int64_t port, const SheString *data) { (void)fd; (void)host; (void)port; (void)data; return -1; }
+SheList *she_udp_recv(int64_t fd, int64_t max_bytes) { (void)fd; (void)max_bytes; return she_list_new(sizeof(SheString *), 0); }
+#else
 #ifdef _WIN32
 static INIT_ONCE g_wsa_once = INIT_ONCE_STATIC_INIT;
 static BOOL CALLBACK she_wsa_init_cb(PINIT_ONCE once, PVOID param, PVOID *ctx) {
@@ -3489,6 +3584,7 @@ SheList *she_udp_recv(int64_t fd, int64_t max_bytes) {
         return list;
     }
 }
+#endif
 
 /* ---- OS helpers ---- */
 
@@ -3710,6 +3806,8 @@ const char *she_os_mkdtemp(const char *tmpl) {
         }
     }
     return "";
+#elif defined(__wasi__)
+    return "";
 #else
 #if defined(__APPLE__)
     extern char *mkdtemp(char *);
@@ -3737,6 +3835,10 @@ SheString *she_os_platform(void) {
     return she_str_from_cstr("linux", 5);
 #elif defined(_WIN32)
     return she_str_from_cstr("windows", 7);
+#elif defined(__EMSCRIPTEN__)
+    return she_str_from_cstr("emscripten", 10);
+#elif defined(__wasi__)
+    return she_str_from_cstr("wasi", 4);
 #else
     return she_str_from_cstr("unknown", 7);
 #endif
@@ -3747,6 +3849,8 @@ SheString *she_os_arch(void) {
     return she_str_from_cstr("arm64", 5);
 #elif defined(__x86_64__) || defined(_M_X64)
     return she_str_from_cstr("x86_64", 6);
+#elif defined(__wasm32__) || defined(__wasm__)
+    return she_str_from_cstr("wasm32", 6);
 #else
     return she_str_from_cstr("unknown", 7);
 #endif
@@ -3756,7 +3860,9 @@ int64_t she_os_exec(const SheString *cmd) {
     if (!she_path_is_valid(cmd)) {
         return -1;
     }
-#ifdef _WIN32
+#if defined(__wasi__)
+    return -1;
+#elif defined(_WIN32)
     she_gc_enter_blocking();
     int st;
     if (cmd->data[0] == '"') {
@@ -3809,6 +3915,10 @@ SheString *she_os_exec_capture(const SheString *cmd) {
         g_os_last_code = -1;
         return she_str_from_cstr("", 0);
     }
+#if defined(__wasi__)
+    g_os_last_code = -1;
+    return she_str_from_cstr("", 0);
+#else
     she_gc_sync_ensure();
     she_mutex_lock(&g_env_lock);
 #ifdef _WIN32
@@ -3846,6 +3956,7 @@ SheString *she_os_exec_capture(const SheString *cmd) {
     SheString *res = she_str_from_cstr(b.data ? b.data : "", (int64_t)b.len);
     free(b.data);
     return res;
+#endif
 }
 
 int64_t she_os_last_exit_code(void) {
@@ -3976,6 +4087,8 @@ int64_t she_thread_spawn(void *closure_ptr) {
 #ifdef _WIN32
     ta->tid = CreateThread(NULL, 4 * 1024 * 1024, she_thread_entry, ta, 0, NULL);
     bool failed = (ta->tid == NULL);
+#elif defined(__wasi__)
+    bool failed = true;
 #else
     pthread_attr_t attr;
     pthread_attr_init(&attr);
@@ -4028,6 +4141,8 @@ void she_thread_join(int64_t handle) {
 #ifdef _WIN32
     WaitForSingleObject(ta->tid, INFINITE);
     CloseHandle(ta->tid);
+#elif defined(__wasi__)
+    (void)ta;
 #else
     pthread_join(ta->tid, NULL);
 #endif
@@ -4046,6 +4161,8 @@ int64_t she_sync_mutex_new(void) {
     SheSyncMutexNode *node = (SheSyncMutexNode *)she_xmalloc(sizeof(SheSyncMutexNode));
 #ifdef _WIN32
     InitializeCriticalSection(&node->mutex);
+#elif defined(__wasi__)
+    node->mutex = 0;
 #else
     pthread_mutexattr_t attr;
     pthread_mutexattr_init(&attr);
@@ -4118,6 +4235,8 @@ int64_t she_dl_open(const char *path) {
 #ifdef _WIN32
     HMODULE h = LoadLibraryA(path);
     return (int64_t)(uintptr_t)h;
+#elif defined(__wasi__)
+    return 0;
 #else
     void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     return (int64_t)(uintptr_t)h;
@@ -4129,6 +4248,8 @@ int64_t she_dl_sym(int64_t handle, const char *name) {
 #ifdef _WIN32
     FARPROC p = GetProcAddress((HMODULE)(uintptr_t)handle, name);
     return (int64_t)(uintptr_t)p;
+#elif defined(__wasi__)
+    return 0;
 #else
     void *p = dlsym((void *)(uintptr_t)handle, name);
     return (int64_t)(uintptr_t)p;
@@ -4139,13 +4260,15 @@ void she_dl_close(int64_t handle) {
     if (handle == 0) return;
 #ifdef _WIN32
     FreeLibrary((HMODULE)(uintptr_t)handle);
+#elif defined(__wasi__)
+    (void)handle;
 #else
     dlclose((void *)(uintptr_t)handle);
 #endif
 }
 
 const char *she_dl_error(void) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__wasi__)
     return "";
 #else
     const char *e = dlerror();

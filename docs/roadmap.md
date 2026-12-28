@@ -26,9 +26,10 @@ This roadmap tracks what is already built and the remaining milestones on the pa
 - **Interactive Docs & Language Guide**: Complete Language Book (`docs/book/`), searchable API Reference (`docs/api/index.html` via `cmake --build build --target docs`), versioned snapshots (`0.1.0` / `0.2.0` / `0.3.0`), and GitHub Pages hosting (`docs/index.html`).
 - **Language & Stdlib Stability Guarantees**: Documented stability guarantees for syntax, semantics, C FFI ABI (`@[export_c]`, `Dl::call_c*`, `cstruct`, `extern fn`), and `std/*` APIs in [`docs/stability.md`](stability.md) (building on the `0.1` freeze).
 - **Package Management**: Lightweight dependency resolution (`b.pkg(name).path(...)`, `b.pkg(name).git(...).tag(...)` / `.branch(...)` / `.rev(...)` / `.subdir(...)`) integrated into `std/build.she`, pinning commits in `she.lock` and auto-resolved from `.she-deps/` by `shec` and `she-lsp`.
+- **WebAssembly & Emscripten Target (`--target=emscripten` / `--target=wasi`)**: Shared `wasm32` LLVM IR lowering (`target triple`, `#os == "emscripten"` / `"wasi"`, `#arch == "wasm32"`), Wasm-safe GC root scanning (`emscripten_scan_stack` / `emscripten_scan_registers` and WASI conservative stack scan), dual linker drivers (`emcc` and `wasi-sdk`), and Emscripten WebGL support in `std/she_raylib.c` (`examples/wasm_raylib/`).
 
 ---
 
-## Planned for 1.0
+## Ready for 1.0
 
-- [ ] **WebAssembly & Emscripten Target (`--target=emscripten` / WASI)**: 32-bit/64-bit Wasm LLVM codegen, Wasm-safe GC root scanning, and browser builds (including Raylib/WebGL demos and an in-browser playground).
+All planned 1.0 milestones are complete! Remaining release chores: advance `bootstrap/shec.ll`, run release benchmarks, and tag `1.0.0`.

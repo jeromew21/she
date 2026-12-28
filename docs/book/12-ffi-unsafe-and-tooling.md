@@ -139,6 +139,47 @@ When a `she` executable starts, the runtime initializes the garbage collector an
 - **Exit codes**: Normal completion exits with status `0`. Call the built-in `exit(code)` to terminate with a non-zero status.
 - **Shared libraries (`--shared`)**: Libraries compiled with `--shared` omit the C `main` entry point and expose `@[export]` / `@[export_c]` symbols for dynamic loading via `std/dl.she` or foreign C callers.
 
+## 12.8 WebAssembly (`--target=emscripten` and `--target=wasi`)
+
+`shec` supports cross-compiling to 32-bit WebAssembly (`wasm32`) with two targets:
+
+### Emscripten (Browser / WebGL / Node.js)
+
+Requires Emscripten (`emcc` on `PATH`, or set `SHE_EMCC`):
+
+```sh
+shec build examples/wasm_emscripten/main.she --target=emscripten -o index.html
+shec build examples/wasm_wasi/main.she --target=emscripten -o app.js
+node app.js
+```
+
+### WASI (Standalone `.wasm` CLI / Sandboxed Runtimes)
+
+Requires `wasi-sdk` (auto-detected at `/opt/wasi-sdk/bin/clang`, or set `SHE_WASI_CC`) and a WASI runtime such as `wasmtime`:
+
+```sh
+shec build examples/wasm_wasi/main.she --target=wasi -o hello.wasm
+wasmtime hello.wasm
+```
+
+### Compile-Time & Runtime Target Detection
+
+Inside `#if` directives, `#os` evaluates to `"emscripten"` or `"wasi"` and `#arch` evaluates to `"wasm32"` (matching `Os::platform()` and `Os::arch()` at runtime):
+
+```she
+#if #os == "emscripten" {
+    extern fn emscripten_run_script(script: String);
+}
+```
+
+### Current WebAssembly Limitations
+
+- **Single-threaded only**: OS threads (`std/task.she` `Thread::spawn` / `Thread::parallel_for`) and preemptive/cooperative assembly fiber switching (`she_ctx_switch`) are disabled on `wasm32` (`Thread::spawn` returns an invalid handle).
+- **No raw sockets, TLS, subprocesses, or `dlopen` on WASI**: `std/net.she`, `std/http.she`, `std/ws.she`, `std/pulse.she`, `Os::exec`, `Os::exec_output`, and `std/dl.she` return error / empty stubs on `--target=wasi`.
+- **GC root scanning**: Emscripten uses `emscripten_scan_registers` and `emscripten_scan_stack`; WASI scans the linear-memory C shadow stack (which works for stack-allocated locals, though values held solely in Wasm VM registers across a GC allocation are not visible to conservative stack scanning).
+- **32-bit pointers (`wasm32`)**: `Ptr[T]` is 4 bytes on `wasm32` (while `Int` remains 64-bit `i64`); C FFI structs passing raw pointers to JS/Wasm must account for 32-bit pointer width.
+- **No `shec run --target=...` auto-execution**: `shec build --target=emscripten|wasi` produces `.html`/`.js`/`.wasm` artifacts that you run with a browser, `node`, or `wasmtime`.
+
 ---
 
 Previous: [Chapter 11 — Metaprogramming, Attributes, and Reflection](11-metaprogramming-and-reflection.md) | Back to [Table of Contents](README.md)

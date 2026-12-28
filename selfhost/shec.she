@@ -486,6 +486,7 @@ fn print_shec_help() {
     println("  --emit-macros            Print macro expansions during compilation");
     println("  --static                 Link statically (uses musl-gcc on Linux)");
     println("  --shared                 Build a shared library (.dylib/.so/.dll)");
+    println("  --target=<t>             Cross-compile target: native, emscripten, wasi");
     println("  -g                       Include DWARF debug info");
     println("  -O0, -O1, -O2, -O3       Set optimization level (default: -O2, -O0 for run)");
     println("  --error-format=json      Emit diagnostics as single-line JSON objects");
@@ -559,6 +560,7 @@ fn main_driver() Int {
     extra_args := "";
     run_args := "";
     run_dir := "";
+    target_mode := "native";
     defer {
         if run_dir != "" {
             shec_rm_rf(run_dir);
@@ -609,6 +611,24 @@ fn main_driver() Int {
         } else if a == "--static" {
             static_mode = true;
             i = i + 1;
+        } else if a.starts_with("--target=") {
+            target_mode = a.slice(9, a.length());
+            if target_mode != "native" and target_mode != "emscripten" and target_mode != "wasi" {
+                println("[Error] Unknown `--target` value: " + target_mode + " (expected `native`, `emscripten`, or `wasi`)");
+                return 1;
+            }
+            i = i + 1;
+        } else if a == "--target" {
+            if i + 1 >= args.length() {
+                println("[Error] Missing value after `--target` (expected `native`, `emscripten`, or `wasi`)");
+                return 1;
+            }
+            target_mode = args[i + 1];
+            if target_mode != "native" and target_mode != "emscripten" and target_mode != "wasi" {
+                println("[Error] Unknown `--target` value: " + target_mode + " (expected `native`, `emscripten`, or `wasi`)");
+                return 1;
+            }
+            i = i + 2;
         } else if a == "--error-format=json" {
             diag_json_mode = true;
             i = i + 1;
@@ -701,6 +721,15 @@ fn main_driver() Int {
     }
     ct_is_debug = debug_mode or opt_flag == "-O0" or (run_mode and !has_opt);
     ct_emit_macros = emit_macros;
+    if target_mode == "emscripten" {
+        ct_target_os = "emscripten";
+        ct_target_arch = "wasm32";
+        cg_target_triple = "wasm32-unknown-emscripten";
+    } else if target_mode == "wasi" {
+        ct_target_os = "wasi";
+        ct_target_arch = "wasm32";
+        cg_target_triple = "wasm32-unknown-wasi";
+    }
     analyze_modules(ordered_progs);
     if an_had_error {
         if show_progress { progress_stop(); }
@@ -783,7 +812,62 @@ fn main_driver() Int {
     lto_flag := "";
     link_mode_flags := "";
     link_rt := " " + shec_sh_quote_(rt_lib);
-    if shared_mode {
+    if target_mode == "emscripten" or target_mode == "wasi" {
+        is_em := target_mode == "emscripten";
+        wasm_cc := "";
+        if is_em {
+            wasm_cc = Os::getenv("SHE_EMCC") ?? "emcc";
+        } else {
+            env_w := Os::getenv("SHE_WASI_CC") ?? "";
+            if env_w != "" {
+                wasm_cc = env_w;
+            } else if Fs::exists("/opt/wasi-sdk/bin/clang") {
+                wasm_cc = "/opt/wasi-sdk/bin/clang";
+            } else {
+                wasm_cc = "clang --target=wasm32-wasi";
+            }
+        }
+        cc_q = wasm_cc;
+        ll_cc_q = wasm_cc;
+        sys_libs = "";
+        pic_flag = "";
+        lto_flag = "";
+        link_mode_flags = "";
+        link_rt = "";
+
+        rt_c := "";
+        if Fs::exists("runtime/she_runtime.c") {
+            rt_c = "runtime/she_runtime.c";
+        } else {
+            exe_dir := shec_dir_(args[0]);
+            cand_c := shec_join_(shec_dir_(exe_dir), "runtime/she_runtime.c");
+            if Fs::exists(cand_c) { rt_c = cand_c; }
+        }
+        if rt_c != "" {
+            rt_src := Fs::read_file(rt_c) catch "";
+            if rt_src != "" {
+                rt_h_path := shec_join_(shec_dir_(rt_c), "she_runtime.h");
+                rt_hdr := Fs::read_file(rt_h_path) catch "";
+                rt_hash := shec_fnv1a_hex_(rt_src + "|" + rt_hdr + "|" + opt_flag + "|" + target_mode + "|" + wasm_cc);
+                rt_wasm_o := obj_cache_dir + "/rt_" + target_mode + "_" + rt_hash + ".o";
+                if !Fs::exists(rt_wasm_o) {
+                    Os::mkdir_all(obj_cache_dir) catch {};
+                    rt_tmp_o := obj_cache_dir + "/rt_" + target_mode + "_" + rt_hash + "." + String::from_int(__builtin_time_now_ms()) + ".tmp.o";
+                    rt_cmd := wasm_cc + " " + opt_flag + " -c " + shec_sh_quote_(rt_c) + " -o " + shec_sh_quote_(rt_tmp_o);
+                    if Os::exec(rt_cmd) == 0 {
+                        Os::rename(rt_tmp_o, rt_wasm_o) catch {};
+                    } else {
+                        Os::remove(rt_tmp_o) catch {};
+                    }
+                }
+                if Fs::exists(rt_wasm_o) {
+                    link_rt = " " + shec_sh_quote_(rt_wasm_o);
+                } else {
+                    link_rt = " " + shec_sh_quote_(rt_c);
+                }
+            }
+        }
+    } else if shared_mode {
         link_rt = "";
         if plat == "macos" {
             pic_flag = " -fPIC";

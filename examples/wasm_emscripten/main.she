@@ -1,0 +1,32 @@
+// Emscripten Browser WebAssembly example
+//
+// Build for the browser (requires Emscripten `emcc` on PATH or SHE_EMCC):
+//   shec build examples/wasm_emscripten/main.she --target=emscripten -o examples/wasm_emscripten/index.html
+//   python3 -m http.server -d examples/wasm_emscripten 8080
+//
+// Or run natively:
+//   shec run examples/wasm_emscripten/main.she
+
+import "std/fmt.she";
+
+#if #os == "emscripten" {
+    extern fn emscripten_run_script(script: String);
+}
+
+fn render_banner(msg: String) {
+    #if #os == "emscripten" {
+        js := "document.body.innerHTML = '<pre style=\"background:#0f172a;color:#38bdf8;padding:24px;font:18px monospace\">" + msg + "</pre>';";
+        emscripten_run_script(js);
+    } else {
+        println(msg);
+    }
+}
+
+fn main() {
+    sum := 0;
+    for i in 1..=100 {
+        sum += i;
+    }
+    msg := Fmt::sprintf("she on %s (%s): sum(1..=100) = %d", #os, #arch, sum);
+    render_banner(msg);
+}

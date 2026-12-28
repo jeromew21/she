@@ -1,0 +1,72 @@
+import "std/build.she";
+import "std/os.she";
+import "std/fs.she";
+import "std/str.she";
+
+b := Build::init();
+
+if (Os::getenv("SHE_BUILD_SHEC") ?? "") == "" {
+    if Fs::exists("../../build/shec") {
+        b.shec = "../../build/shec";
+    } else if Fs::exists("./build/shec") {
+        b.shec = "./build/shec";
+    } else {
+        b.shec = "shec";
+    }
+}
+
+root := ".";
+out_dir := "examples/wasm_raylib";
+if Fs::exists("shell.html") and Fs::exists("../../std/she_raylib.c") {
+    root = "../..";
+    out_dir = ".";
+}
+
+game := b.option("game", root + "/examples/pong.she");
+raylib_c := root + "/std/she_raylib.c";
+shell_html := out_dir + "/shell.html";
+out_html := out_dir + "/index.html";
+cache_dir := root + "/.she-cache/raylib_web";
+raylib_a := cache_dir + "/libraylib.a";
+raylib_inc := cache_dir + "/include";
+
+// Auto-build Raylib for PLATFORM_WEB once into .she-cache/raylib_web/
+if !Fs::exists(raylib_a) and b.step_name != "clean" and !b.show_help {
+    println("[wasm_raylib] Building Raylib for Emscripten (one-time cache)...");
+    cmd := "if [ ! -d /tmp/raylib-web ]; then git clone --depth 1 https://github.com/raysan5/raylib.git /tmp/raylib-web; fi"
+        + " && mkdir -p " + raylib_inc + " " + cache_dir + "/obj"
+        + " && cp /tmp/raylib-web/src/raylib.h /tmp/raylib-web/src/raymath.h /tmp/raylib-web/src/rlgl.h " + raylib_inc + "/"
+        + " && for f in rcore rshapes rtextures rtext rmodels raudio; do"
+        + " emcc -c /tmp/raylib-web/src/${f}.c -o " + cache_dir + "/obj/${f}.o -Os -DPLATFORM_WEB -DGRAPHICS_API_OPENGL_ES2 -I/tmp/raylib-web/src -I/tmp/raylib-web/src/external/glfw/include & done; wait"
+        + " && emar rcs " + raylib_a + " " + cache_dir + "/obj/*.o";
+    rc := Os::exec(cmd);
+    if rc != 0 {
+        println("[wasm_raylib] Error: failed to build libraylib.a for Emscripten (is emcc installed?)");
+        exit(1);
+    }
+}
+
+em_flags := "--target=emscripten"
+    + " -I" + raylib_inc
+    + " " + raylib_a
+    + " -s USE_GLFW=3 -s ASYNCIFY -s ALLOW_MEMORY_GROWTH=1 -s FULL_ES2=1"
+    + " --shell-file " + shell_html;
+
+b.exe("wasm_raylib", game)
+    .out(out_html)
+    .c_src(raylib_c)
+    .flags(em_flags);
+
+b.step("serve", "Serve examples/wasm_raylib on http://localhost:8080", fn() {
+    println("Serving " + out_dir + " at http://localhost:8080 (Ctrl+C to stop)");
+    _ := Os::exec("python3 -m http.server 8080 -d " + out_dir);
+});
+
+b.step("clean", "Remove generated HTML/JS/WASM artifacts", fn() {
+    Os::remove(out_dir + "/index.html") catch {};
+    Os::remove(out_dir + "/index.js") catch {};
+    Os::remove(out_dir + "/index.wasm") catch {};
+    println("Cleaned wasm_raylib artifacts");
+});
+
+b.finish();

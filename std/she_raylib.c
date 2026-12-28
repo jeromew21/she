@@ -10,6 +10,9 @@
 #include <objc/message.h>
 #include <objc/runtime.h>
 #endif
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
 
 typedef struct {
     int raster_size;
@@ -378,6 +381,9 @@ void she_rl_end_drawing(void) {
         g_virt_active = false;
     }
     EndDrawing();
+#ifdef __EMSCRIPTEN__
+    emscripten_sleep(0);
+#endif
 }
 void she_rl_clear_background(int64_t rgba) {
     if (g_virt_active) {

@@ -22,7 +22,7 @@ macro fn ct_mul2(x: Int) Int {
     return x * 2;
 }
 
-extern fn abs(x: Int) Int;
+extern fn llabs(x: Int) Int;
 
 Describable :: interface {
     fn describe(self: Self) String;
@@ -81,7 +81,7 @@ private fn eval_event(ev: Event, kind: Kind) Int {
         Safe => 1,
     };
     return match ev {
-        Event::Tick(n) if n > 0 => abs(n) * k_mul,
+        Event::Tick(n) if n > 0 => llabs(n) * k_mul,
         Tick(_) => 0,
         Note(s) => s.length(),
         Event::Stop => -1,

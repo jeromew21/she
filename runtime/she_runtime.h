@@ -37,6 +37,8 @@ void she_gc_shutdown(void);
 
 /* Memory allocation (GC-managed) */
 void *she_alloc(int64_t size);
+void *she_raw_malloc(int64_t size);
+int64_t she_raw_strlen(const char *s);
 
 /* Strings (GC-managed) */
 SheString *she_str_from_cstr(const char *s, int64_t len);

@@ -1,0 +1,46 @@
+// Standalone WebAssembly (WASI) example
+//
+// Build for WASI:
+//   shec build examples/wasm_wasi/main.she --target=wasi -o hello.wasm
+//   wasmtime hello.wasm
+//
+// Or run natively:
+//   shec run examples/wasm_wasi/main.she
+
+fn fib(n: Int) Int {
+    if n <= 1 { return n; }
+    a := 0;
+    b := 1;
+    for _ in 2..=n {
+        t := a + b;
+        a = b;
+        b = t;
+    }
+    return b;
+}
+
+fn is_prime(n: Int) Bool {
+    if n < 2 { return false; }
+    d := 2;
+    while d * d <= n {
+        if n % d == 0 { return false; }
+        d += 1;
+    }
+    return true;
+}
+
+fn main() {
+    #if #os == "wasi" {
+        println("Running on WebAssembly (WASI /", #arch, ")");
+    } else {
+        println("Running natively on", #os, "/", #arch);
+    }
+
+    println("fib(20) =", fib(20));
+
+    primes := 0;
+    for i in 2..1000 {
+        if is_prime(i) { primes += 1; }
+    }
+    println("primes < 1000:", primes);
+}

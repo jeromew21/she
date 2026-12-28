@@ -32,6 +32,8 @@ cg_dbg_str_seen := Map::new[Int, String]();
 cg_json_write_seen := Map::new[String, String]();
 public cg_debug_info := false;
 public cg_shared_mode := false;
+public cg_target_triple := "";
+public cg_target_datalayout := "";
 cg_dbg_next := 5;
 cg_dbg_defs: [String] = [];
 cg_dbg_type_cache: [String] = [];
@@ -2680,7 +2682,7 @@ fn ensure_extern_wrapper(sym: SymInfo) String {
     } else {
         fn_txt = fn_txt + "  %r = call " + ll_type(ret_ty) + " @" + sym.ir_name + "(" + call_args + ")" + nl;
         if ret_ty == TY_STRING {
-            fn_txt = fn_txt + "  %ln = call i64 @strlen(ptr %r)" + nl;
+            fn_txt = fn_txt + "  %ln = call i64 @she_raw_strlen(ptr %r)" + nl;
             fn_txt = fn_txt + "  %w = call ptr @she_str_from_cstr(ptr %r, i64 %ln)" + nl;
             fn_txt = fn_txt + "  ret ptr %w" + nl + "}" + nl;
         } else {
@@ -5783,7 +5785,7 @@ fn emit_call(nid: Int) String {
             emit("  unreachable");
             emit_label(ok_l);
             p := next_tmp();
-            emit("  " + p + " = call ptr @malloc(i64 " + bytes_v + ")");
+            emit("  " + p + " = call ptr @she_raw_malloc(i64 " + bytes_v + ")");
             return p;
         }
         if ptr_mem == "free" {
@@ -5837,7 +5839,7 @@ fn emit_call(nid: Int) String {
         emit("  br i1 " + is_n + ", label %" + n_l + ", label %" + ok_l);
         emit_label(ok_l);
         slen := next_tmp();
-        emit("  " + slen + " = call i64 @strlen(ptr " + pv + ")");
+        emit("  " + slen + " = call i64 @she_raw_strlen(ptr " + pv + ")");
         s1 := next_tmp();
         emit("  " + s1 + " = call ptr @she_str_from_cstr(ptr " + pv + ", i64 " + slen + ")");
         emit("  br label %" + d_l);
@@ -6922,7 +6924,7 @@ fn emit_sym_call(sym: SymInfo, args_vals: [String], args_tys: [Int], ret_ty: Int
     if sym.is_extern and ret_ty == TY_STRING {
         ln := next_tmp();
         wrapped := next_tmp();
-        emit("  " + ln + " = call i64 @strlen(ptr " + r + ")");
+        emit("  " + ln + " = call i64 @she_raw_strlen(ptr " + r + ")");
         emit("  " + wrapped + " = call ptr @she_str_from_cstr(ptr " + r + ", i64 " + ln + ")");
         return wrapped;
     }
@@ -8175,7 +8177,7 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare void @she_gc_shutdown()",
         "declare void @she_set_args(i32, ptr)",
         "declare ptr @she_alloc(i64)",
-        "declare ptr @malloc(i64)",
+        "declare ptr @she_raw_malloc(i64)",
         "declare void @free(ptr)",
         "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
         "declare ptr @she_str_from_cstr(ptr, i64)",
@@ -8264,7 +8266,7 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         "declare i64 @she_dl_call1(i64, ptr)",
         "declare ptr @she_sys_args()",
         "declare i64 @she_hash_str(ptr)",
-        "declare i64 @strlen(ptr)",
+        "declare i64 @she_raw_strlen(ptr)",
         "declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)",
         ""
     ];
@@ -8282,7 +8284,14 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
         line = line + " }";
         hdrs.append(line);
     }
-    out := String::join(hdrs, nl) + nl + nl;
+    t_hdr := "";
+    if cg_target_datalayout != "" {
+        t_hdr = t_hdr + "target datalayout = \"" + cg_target_datalayout + "\"" + nl;
+    }
+    if cg_target_triple != "" {
+        t_hdr = t_hdr + "target triple = \"" + cg_target_triple + "\"" + nl;
+    }
+    out := t_hdr + String::join(hdrs, nl) + nl + nl;
 
     // Extern fn declarations
     seen_ext := Map::new[String, Bool]();
@@ -8447,7 +8456,8 @@ fn generate_llvm_ir_chunks(progs: [Int], num_chunks: Int) [String] {
     }
     main_fn_str := "";
     if !cg_shared_mode {
-        main_fn_str = String::join(["define i32 @main(i32 %argc, ptr %argv)" + main_dbg_attr + " {", "entry:", main_alloc_str + main_body_str + "}"], nl);
+        main_sym_name := if cg_target_triple == "wasm32-unknown-wasi" { "@__main_argc_argv" } else { "@main" };
+        main_fn_str = String::join(["define i32 " + main_sym_name + "(i32 %argc, ptr %argv)" + main_dbg_attr + " {", "entry:", main_alloc_str + main_body_str + "}"], nl);
     }
     if num_chunks <= 1 or cg_debug_info or cg_fn_defs.length() < 24 {
         return [String::join([out + g_int + nl, str_decls_str, vt_decls_str, fn_defs_str, main_fn_str, dbg_sec], nl) + nl];

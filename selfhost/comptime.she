@@ -8,6 +8,9 @@ import "std/map.she";
 
 extern fn she_os_realpath(path: String) String;
 
+public ct_target_os := "";
+public ct_target_arch := "";
+
 CtVal :: union {
     Int: Int,
     Double: Double,
@@ -1837,12 +1840,12 @@ fn ct_expand_directive(nid: Int) Int {
     }
     if dname == "os" {
         nd := new_node(NK_STRING, line);
-        ast_nodes[nd].text_val = Os::platform();
+        ast_nodes[nd].text_val = if ct_target_os != "" { ct_target_os } else { Os::platform() };
         return nd;
     }
     if dname == "arch" {
         nd := new_node(NK_STRING, line);
-        ast_nodes[nd].text_val = Os::arch();
+        ast_nodes[nd].text_val = if ct_target_arch != "" { ct_target_arch } else { Os::arch() };
         return nd;
     }
     if dname == "is_debug" {
