@@ -134,7 +134,10 @@
         <h1 onclick="goHome()">she docs</h1>
         <select id="verSel" class="ver-select" aria-label="Documentation version" onchange="switchVersion(this.value)"></select>
       </div>
-      <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">Light</button>
+      <div style="display:flex;gap:6px;align-items:center">
+        <a class="theme-btn" href="https://github.com/jeromew21/she" target="_blank" rel="noopener" style="text-decoration:none">GitHub</a>
+        <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">Light</button>
+      </div>
     </div>
     <div class="search-wrap">
       <input id="q" placeholder="Fuzzy search symbols..." autocomplete="off">
