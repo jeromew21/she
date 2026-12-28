@@ -2078,6 +2078,29 @@ fn parse_decl_or_stmt() Int {
         p_expect(TK_SEMICOLON, "Expected ';' after continue.");
         return cn;
     }
+    if p_check(TK_USING) {
+        t := p_cur();
+        p_advance();
+        ns_tok := p_expect(TK_IDENT, "Expected namespace name after `using`.");
+        ns := ns_tok.lexeme;
+        n := p_node(NK_USING, t);
+        while p_match(TK_DOUBLE_COLON) {
+            if p_match(TK_LBRACE) {
+                while !p_check(TK_RBRACE) and !p_check(TK_EOF) {
+                    it := p_expect(TK_IDENT, "Expected identifier in `using` import list.");
+                    ast_nodes[n].field_names.append(it.lexeme);
+                    if !p_match(TK_COMMA) { break; }
+                }
+                p_expect(TK_RBRACE, "Expected '}' after `using` import list.");
+                break;
+            }
+            seg := p_expect(TK_IDENT, "Expected identifier or '{' after '::' in `using`.");
+            ns = ns + "::" + seg.lexeme;
+        }
+        ast_nodes[n].text_val = ns;
+        p_expect(TK_SEMICOLON, "Expected ';' after `using` declaration.");
+        return n;
+    }
     if p_check(TK_LBRACE) {
         return parse_block();
     }

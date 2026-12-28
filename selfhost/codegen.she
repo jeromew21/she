@@ -7495,6 +7495,9 @@ fn emit_stmt(nid: Int) {
         List::delete(cg_defer_scopes, cg_defer_scopes.length() - 1);
         return;
     }
+    if k == NK_USING {
+        return;
+    }
     if k == NK_DEFER {
         if cg_defer_scopes.length() > 0 {
             cg_defer_scopes[cg_defer_scopes.length() - 1].append(node.a);

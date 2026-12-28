@@ -51,6 +51,7 @@ public NK_DISTINCT_DEF: const = 44;
 public NK_TYPE_ALIAS: const = 45;
 public NK_MAP_LIT: const = 46;
 public NK_RANGE_PAT: const = 47;
+public NK_USING: const = 48;
 
 // Binary & Unary ops
 public OP_ADD: const = 1;

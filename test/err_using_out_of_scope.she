@@ -1,0 +1,10 @@
+MyNs :: struct { dummy: Int; }
+fn MyNs::helper() Int { return 1; }
+
+fn main() {
+    {
+        using MyNs;
+        _ := helper();
+    }
+    println(helper());
+}

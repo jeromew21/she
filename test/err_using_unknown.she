@@ -1,0 +1,5 @@
+import "std/fmt.she";
+
+using Fmt::{ nonexistent_fn };
+
+fn main() {}

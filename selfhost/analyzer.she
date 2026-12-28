@@ -1799,6 +1799,19 @@ fn types_compatible(expected: Int, actual: Int) Bool {
     return false;
 }
 
+UsingEntry :: struct {
+    scope_depth: Int,
+    mod_idx: Int,
+    ns: String,
+    items: [String],
+    nid: Int,
+}
+
+using_entries: [UsingEntry] = [];
+last_lookup_ambig := false;
+last_lookup_ambig_a := "";
+last_lookup_ambig_b := "";
+
 fn push_scope() {
     empty: [Int] = [];
     scopes.append(empty);
@@ -1807,6 +1820,9 @@ fn push_scope() {
 fn pop_scope() {
     if scopes.length() > 0 {
         top := scopes.length() - 1;
+        while using_entries.length() > 0 and using_entries[using_entries.length() - 1].scope_depth >= top {
+            using_entries.pop();
+        }
         if top > 0 {
             sc := scopes[top];
             for sid in sc {
@@ -2375,7 +2391,24 @@ fn is_const_lvalue(nid: Int) Bool {
     return false;
 }
 
+fn lookup_sym_direct_(name: String) Int {
+    if cur_mod_idx >= 0 and cur_mod_idx < mod_priv_maps.length() {
+        if psid := mod_priv_maps[cur_mod_idx].get(name) {
+            if psid >= 0 { syms[psid].is_used = true; }
+            return psid;
+        }
+    }
+    if gsid := global_sym_map.get(name) {
+        if gsid >= 0 { syms[gsid].is_used = true; }
+        return gsid;
+    }
+    return -1;
+}
+
 fn lookup_sym(name: String) Int {
+    last_lookup_ambig = false;
+    last_lookup_ambig_a = "";
+    last_lookup_ambig_b = "";
     s_idx := scopes.length() - 1;
     while s_idx >= 1 {
         sc := scopes[s_idx];
@@ -2390,15 +2423,51 @@ fn lookup_sym(name: String) Int {
         }
         s_idx = s_idx - 1;
     }
-    if cur_mod_idx >= 0 and cur_mod_idx < mod_priv_maps.length() {
-        if psid := mod_priv_maps[cur_mod_idx].get(name) {
-            if psid >= 0 { syms[psid].is_used = true; }
-            return psid;
+    direct := lookup_sym_direct_(name);
+    if direct >= 0 { return direct; }
+    if !name.contains("::") and using_entries.length() > 0 {
+        best_depth := -1;
+        best_sid := -1;
+        best_ns := "";
+        ui := using_entries.length() - 1;
+        while ui >= 0 {
+            ue := using_entries[ui];
+            if ue.scope_depth == 0 and ue.mod_idx != cur_mod_idx {
+                ui = ui - 1;
+                continue;
+            }
+            if best_depth >= 0 and ue.scope_depth < best_depth {
+                break;
+            }
+            allowed := ue.items.length() == 0;
+            if !allowed {
+                for it in ue.items {
+                    if it == name {
+                        allowed = true;
+                        break;
+                    }
+                }
+            }
+            if allowed {
+                cand := lookup_sym_direct_(ue.ns + "::" + name);
+                if cand >= 0 {
+                    if best_sid < 0 {
+                        best_depth = ue.scope_depth;
+                        best_sid = cand;
+                        best_ns = ue.ns;
+                    } else if cand != best_sid {
+                        last_lookup_ambig = true;
+                        last_lookup_ambig_a = best_ns + "::" + name;
+                        last_lookup_ambig_b = ue.ns + "::" + name;
+                        return -1;
+                    }
+                }
+            }
+            ui = ui - 1;
         }
-    }
-    if gsid := global_sym_map.get(name) {
-        if gsid >= 0 { syms[gsid].is_used = true; }
-        return gsid;
+        if best_sid >= 0 {
+            return best_sid;
+        }
     }
     return -1;
 }
@@ -4016,6 +4085,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         ty = TY_ERROR;
                     }
                 }
+            } else if last_lookup_ambig {
+                an_error_node(nid, "ambiguous identifier `" + full + "`", "matches multiple `using` namespaces", "qualify as `" + last_lookup_ambig_a + "` or `" + last_lookup_ambig_b + "`");
+                ty = TY_ERROR;
             } else {
                 an_error_node(nid, "undefined identifier `" + full + "`", "not found in scope", suggest_ident(full));
                 ty = TY_ERROR;
@@ -5685,8 +5757,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     if types[fty].kind == TKIND_FN {
                         is_variadic_print := cnode.kind == NK_IDENT and cnode.parts.length() == 1 and (cnode.parts[0] == "print" or cnode.parts[0] == "println");
                         is_assert_call := cnode.kind == NK_IDENT and cnode.parts.length() == 1 and cnode.parts[0] == "assert";
-                        is_variadic_fmt := cnode.kind == NK_IDENT and ((cnode.parts.length() == 1 and (cnode.parts[0] == "__builtin_printf" or cnode.parts[0] == "__builtin_sprintf")) or (cnode.parts.length() == 2 and cnode.parts[0] == "Fmt" and (cnode.parts[1] == "printf" or cnode.parts[1] == "sprintf")));
                         csid_err := ast_nodes[callee_id].sym_id;
+                        is_variadic_fmt := cnode.kind == NK_IDENT and ((cnode.parts.length() == 1 and (cnode.parts[0] == "__builtin_printf" or cnode.parts[0] == "__builtin_sprintf")) or (cnode.parts.length() == 2 and cnode.parts[0] == "Fmt" and (cnode.parts[1] == "printf" or cnode.parts[1] == "sprintf")) or (csid_err >= 0 and (syms[csid_err].name == "Fmt::printf" or syms[csid_err].name == "Fmt::sprintf")));
                         if is_variadic_fmt {
                             if node.children.length() < 1 {
                                 an_error_node(nid, "expected format string argument", "missing format string", "");
@@ -7178,6 +7250,32 @@ fn analyze_stmt(nid: Int) {
         pop_scope();
         return;
     }
+    if k == NK_USING {
+        ns := node.text_val;
+        if node.field_names.length() > 0 {
+            for it in node.field_names {
+                qname := ns + "::" + it;
+                if lookup_sym_direct_(qname) < 0 and !gen_fn_map.has(qname) {
+                    an_error_node(nid, "symbol `" + qname + "` not found", "unknown symbol in `using`", "check the spelling or import the module defining `" + ns + "`");
+                }
+            }
+        } else {
+            pref := ns + "::";
+            found_any := false;
+            for sym in syms {
+                if sym.name.starts_with(pref) {
+                    found_any = true;
+                    break;
+                }
+            }
+            if !found_any {
+                an_error_node(nid, "namespace `" + ns + "` has no symbols in scope", "unknown namespace", "make sure you imported the module defining `" + ns + "`");
+            }
+        }
+        ue: UsingEntry = { .scope_depth = scopes.length() - 1, .mod_idx = cur_mod_idx, .ns = ns, .items = node.field_names, .nid = nid };
+        using_entries.append(ue);
+        return;
+    }
     if k == NK_DEFER {
         an_defer_depth = an_defer_depth + 1;
         analyze_stmt(node.a);
@@ -7489,6 +7587,10 @@ fn analyze_modules(progs: [Int]) {
     interfaces = [];
     syms = [];
     scopes = [];
+    using_entries = [];
+    last_lookup_ambig = false;
+    last_lookup_ambig_a = "";
+    last_lookup_ambig_b = "";
     struct_map = Map::new[String, Int]();
     union_map = Map::new[String, Int]();
     enum_map = Map::new[String, Int]();

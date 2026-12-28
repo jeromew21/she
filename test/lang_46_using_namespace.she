@@ -1,0 +1,36 @@
+import "std/fmt.she";
+import "std/math.she";
+
+using Fmt;
+using Math::{ clamp };
+
+MyNs :: struct {
+    dummy: Int;
+}
+
+fn MyNs::double_it(x: Int) Int {
+    return x * 2;
+}
+
+fn test_block_using() Int {
+    {
+        using MyNs;
+        v := double_it(21);
+        if v == 42 {
+            return v;
+        }
+    }
+    return 0;
+}
+
+fn test_shadowing() Int {
+    clamp := 99;
+    return clamp;
+}
+
+fn main() {
+    s := sprintf("val=%d", clamp(150, 0, 100));
+    println(s);
+    println(test_block_using());
+    println(test_shadowing());
+}

@@ -99,6 +99,28 @@ fn compute(x: Int) Int {
 }
 ```
 
+### Opening Namespaces with `using`
+
+`import` loads a module while keeping its symbols under their namespace prefix (e.g. `Fmt::printf`, `Math::clamp`). To bring symbols from a namespace into unqualified scope, use `using` at file scope or inside any block:
+
+```she
+import "std/fmt.she";
+import "std/math.she";
+
+using Fmt;                      // file-wide: brings Fmt::* into scope
+using Math::{ clamp, abs };     // selective: brings only clamp and abs into scope
+
+fn normalize(x: Int) Int {
+    using Math;                 // block-scoped: only active inside normalize
+    return clamp(abs(x), 0, 100);
+}
+```
+
+- File-level `using` applies only to the file where it appears and does not leak to importers.
+- Block-level `using` is lexically scoped and ends at the closing `}`.
+- Local variables and explicit declarations shadow `using`-imported names.
+- If two active `using` declarations in the same scope provide the same unqualified name, the compiler reports an ambiguity error and asks you to qualify it (e.g. `A::foo` vs `B::foo`).
+
 ---
 
 Previous: [Chapter 3 — Control Flow and Scope](03-control-flow.md) | Next: [Chapter 5 — Strings and Collections](05-collections-and-strings.md)

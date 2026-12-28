@@ -1,7 +1,12 @@
-A :: struct { x: Int }
-B :: struct { x: Int }
-C :: struct { using a: A, using b: B }
+A :: struct { x: Int; }
+B :: struct { x: Int; }
+
+fn A::foo() Int { return 1; }
+fn B::foo() Int { return 2; }
+
+using A;
+using B;
+
 fn main() {
-    c := C { .a = A { .x = 1 }, .b = B { .x = 2 } };
-    println(c.x);
+    println(foo());
 }
