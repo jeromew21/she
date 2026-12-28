@@ -130,11 +130,19 @@ fn uri_to_path(uri: String) String {
         i := 0;
         n := rest.length();
         while i < n {
-            if rest.byte_at(i) == 37 and i + 2 < n {
+            b := rest.byte_at(i);
+            if b == 0 {
+                return "";
+            }
+            if b == 37 and i + 2 < n {
                 h1 := hex_val_byte(rest.byte_at(i + 1));
                 h2 := hex_val_byte(rest.byte_at(i + 2));
                 if h1 >= 0 and h2 >= 0 {
-                    sb.push(String::from_char_code(h1 * 16 + h2));
+                    dec := h1 * 16 + h2;
+                    if dec == 0 {
+                        return "";
+                    }
+                    sb.push(String::from_char_code(dec));
                     i += 3;
                     continue;
                 }
@@ -725,8 +733,35 @@ fn ensure_stdlib_indexed() {
     she_lsp_log("Indexed stdlib symbols: " + String::from_int(std_syms.length()));
 }
 
-fn scan_ws_dir_(dir: String, files_seen: [Int]) {
-    if files_seen[0] >= 250 { return; }
+fn lsp_is_under_dir_(canon: String, dir: String) Bool {
+    if canon == "" or dir == "" { return false; }
+    cdir := she_os_realpath(dir);
+    if cdir == "" { cdir = normalize_path(dir); }
+    if cdir == "" { return false; }
+    if cdir.ends_with("/") {
+        return canon.starts_with(cdir);
+    }
+    return canon == cdir or canon.starts_with(cdir + "/");
+}
+
+fn lsp_path_allowed_(path: String, doc_dir: String, root: String) Bool {
+    if path == "" or !path.ends_with(".she") { return false; }
+    norm := normalize_path(path);
+    canon := she_os_realpath(norm);
+    if canon == "" { canon = norm; }
+    if root != "" and lsp_is_under_dir_(canon, root) { return true; }
+    if doc_dir != "" and lsp_is_under_dir_(canon, doc_dir) { return true; }
+    std_dir := find_std_dir();
+    if std_dir != "" and lsp_is_under_dir_(canon, std_dir) { return true; }
+    return false;
+}
+
+fn scan_ws_dir_(dir: String, files_seen: [Int], depth: Int, visited: Map[String, Bool]) {
+    if files_seen[0] >= 250 or depth > 32 { return; }
+    cdir := she_os_realpath(dir);
+    if cdir == "" { cdir = normalize_path(dir); }
+    if visited.has(cdir) { return; }
+    visited.set(cdir, true);
     entries := Os::listdir(dir);
     for name in entries {
         if files_seen[0] >= 250 { return; }
@@ -745,7 +780,7 @@ fn scan_ws_dir_(dir: String, files_seen: [Int]) {
                 }
             }
         } else if !name.contains(".") and Os::is_dir(full) {
-            scan_ws_dir_(full, files_seen);
+            scan_ws_dir_(full, files_seen, depth + 1, visited);
         }
     }
 }
@@ -755,21 +790,22 @@ fn ensure_workspace_indexed() {
     g_ws_indexed = true;
     if g_root_path == "" or !Fs::exists(g_root_path) { return; }
     files_seen := [0];
-    scan_ws_dir_(g_root_path, files_seen);
+    visited := Map::new[String, Bool]();
+    scan_ws_dir_(g_root_path, files_seen, 0, visited);
     she_lsp_log("Indexed workspace files: " + String::from_int(files_seen[0]));
 }
 
 fn resolve_doc_import(doc_dir: String, imp: String) String {
     c1 := normalize_path(doc_dir + "/" + imp);
-    if Fs::exists(c1) or lsp_lookup_doc_text(c1) != null { return c1; }
+    if (Fs::exists(c1) or lsp_lookup_doc_text(c1) != null) and lsp_path_allowed_(c1, doc_dir, g_root_path) { return c1; }
     if g_root_path != "" {
         c2 := normalize_path(g_root_path + "/" + imp);
-        if Fs::exists(c2) or lsp_lookup_doc_text(c2) != null { return c2; }
+        if (Fs::exists(c2) or lsp_lookup_doc_text(c2) != null) and lsp_path_allowed_(c2, doc_dir, g_root_path) { return c2; }
     }
     std_dir := find_std_dir();
     if std_dir != "" and imp.starts_with("std/") {
         c3 := normalize_path(Path::dir(std_dir) + "/" + imp);
-        if Fs::exists(c3) { return c3; }
+        if Fs::exists(c3) and lsp_path_allowed_(c3, doc_dir, g_root_path) { return c3; }
     }
     return "";
 }
@@ -867,27 +903,27 @@ fn lsp_resolve_import_(cur_file: String, imp: String, root: String) String {
     } else {
         cand = normalize_path(imp);
     }
-    if Fs::exists(cand) or lsp_lookup_doc_text(cand) != null {
+    if (Fs::exists(cand) or lsp_lookup_doc_text(cand) != null) and lsp_path_allowed_(cand, dir, root) {
         return cand;
     }
     if root != "" {
         rc := normalize_path(Path::join(root, imp));
-        if Fs::exists(rc) or lsp_lookup_doc_text(rc) != null {
+        if (Fs::exists(rc) or lsp_lookup_doc_text(rc) != null) and lsp_path_allowed_(rc, dir, root) {
             return rc;
         }
     }
-    if Fs::exists(imp) or lsp_lookup_doc_text(imp) != null {
+    if (Fs::exists(imp) or lsp_lookup_doc_text(imp) != null) and lsp_path_allowed_(imp, dir, root) {
         return normalize_path(imp);
     }
     std_dir := find_std_dir();
     if std_dir != "" {
         base_dir := Path::dir(std_dir);
         sc := normalize_path(Path::join(base_dir, imp));
-        if Fs::exists(sc) {
+        if Fs::exists(sc) and lsp_path_allowed_(sc, dir, root) {
             return sc;
         }
     }
-    return cand;
+    return "";
 }
 
 fn lsp_load_module_dfs_at_(path: String, import_nid: Int, root: String, entry_path: String, entry_text: String, loaded: Map[String, Int], ordered: [Int]) Bool {
@@ -3084,6 +3120,21 @@ fn handle_prepare_rename(id: Json, params: Json) {
     send_response(id, Json::Obj(rm));
 }
 
+fn is_valid_ident_name_(s: String) Bool {
+    if s.length() == 0 { return false; }
+    b0 := s.byte_at(0);
+    if !((b0 >= 65 and b0 <= 90) or (b0 >= 97 and b0 <= 122) or b0 == 95) {
+        return false;
+    }
+    for i in 1..s.length() {
+        b := s.byte_at(i);
+        if !((b >= 65 and b <= 90) or (b >= 97 and b <= 122) or (b >= 48 and b <= 57) or b == 95) {
+            return false;
+        }
+    }
+    return true;
+}
+
 fn handle_rename(id: Json, params: Json) {
     uri := j_str(params.get("textDocument").get("uri"), "");
     line := j_int(params.get("position").get("line"), 0);
@@ -3092,7 +3143,7 @@ fn handle_rename(id: Json, params: Json) {
     text := unwrap_str(doc_texts.get(uri), "");
     ch := lsp_pos_to_byte_col(text, line, u16_ch);
     w, _, _ := bare_word_at(text, line, ch);
-    if new_name == "" or is_keyword_word(new_name) or is_non_renameable_word(w) {
+    if !is_valid_ident_name_(new_name) or is_keyword_word(new_name) or is_non_renameable_word(w) {
         send_response(id, Json::Null);
         return;
     }
@@ -3440,7 +3491,7 @@ fn main() {
         }
         if raw == "__LSP_FRAME_ERR__" {
             send_error(Json::Null, -32700, "Invalid LSP frame or Content-Length");
-            continue;
+            break;
         }
         msg := Json::parse(raw) catch {
             send_error(Json::Null, -32700, "Parse error");
@@ -3493,7 +3544,7 @@ fn main() {
             td := params.get("textDocument");
             uri := j_str(td.get("uri"), "");
             text := j_str(td.get("text"), "");
-            if uri != "" {
+            if uri != "" and text.length() <= 16777216 {
                 doc_texts.set(uri, text);
                 index_document(uri, text);
                 publish_diagnostics(uri, text);
@@ -3511,8 +3562,16 @@ fn main() {
                     rng := c_item.get("range");
                     ntext := j_str(c_item.get("text"), "");
                     if !rng.is_null() {
+                        if cur_text.length() + ntext.length() > 16777216 {
+                            she_lsp_log("Document size limit exceeded in didChange");
+                            break;
+                        }
                         cur_text = apply_lsp_incremental_edit(cur_text, rng, ntext);
                     } else {
+                        if ntext.length() > 16777216 {
+                            she_lsp_log("Document size limit exceeded in didChange");
+                            break;
+                        }
                         cur_text = ntext;
                     }
                     changed = true;
@@ -3538,7 +3597,7 @@ fn main() {
                 doc_syms.delete(uri);
                 doc_import_syms.delete(uri);
                 disk_p := uri_to_path(uri);
-                if Fs::exists(disk_p) {
+                if disk_p != "" and Fs::exists(disk_p) and lsp_path_allowed_(disk_p, "", g_root_path) {
                     disk_src := Fs::read_file(disk_p) catch "";
                     if disk_src != "" {
                         g_ws_texts.set(uri, disk_src);

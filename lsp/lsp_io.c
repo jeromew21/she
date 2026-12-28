@@ -117,8 +117,10 @@ void she_lsp_write_msg(const char *json) {
     she_lsp_ensure_binary_stdio();
     if (!json) json = "{}";
     size_t len = strlen(json);
-    fprintf(stdout, "Content-Length: %zu\r\n\r\n%s", len, json);
-    fflush(stdout);
+    if (fprintf(stdout, "Content-Length: %zu\r\n\r\n%s", len, json) < 0 ||
+        fflush(stdout) != 0 || ferror(stdout)) {
+        exit(0);
+    }
 }
 
 void she_lsp_log(const char *msg) {
