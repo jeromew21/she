@@ -266,6 +266,10 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
         masked := (b1 & 128) != 0;
         plen := b1 & 127;
 
+        if (b0 & 112) != 0 {
+            ws.close();
+            return Error::new("non-zero WebSocket RSV bits");
+        }
         if (opcode >= 3 and opcode <= 7) or opcode >= 11 {
             ws.close();
             return Error::new("reserved WebSocket opcode");
@@ -273,6 +277,10 @@ fn WsConn::recv(ws: WsConn) ?String ! Error {
         if !ws.is_client and !masked {
             ws.close();
             return Error::new("WebSocket client frame must be masked");
+        }
+        if ws.is_client and masked {
+            ws.close();
+            return Error::new("WebSocket server frame must not be masked");
         }
         if opcode >= 8 and (!fin or plen > 125) {
             ws.close();

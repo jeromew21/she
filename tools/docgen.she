@@ -297,12 +297,14 @@ fn parse_module(rel_path: String, src: String) DocModule {
             if nm != "" {
                 sig := work;
                 if sig.ends_with("{") { sig = sig.slice(0, sig.length() - 1).trim(); }
-                it: DocItem = { .name = nm, .kind = k, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
-                items.append(it);
+                if !is_priv {
+                    it: DocItem = { .name = nm, .kind = k, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
+                    items.append(it);
+                }
                 d := count_brace_delta(raw);
                 if d > 0 {
                     depth = d;
-                    collecting_body = true;
+                    collecting_body = !is_priv;
                     body_lines = [];
                 }
             }
@@ -311,12 +313,14 @@ fn parse_module(rel_path: String, src: String) DocModule {
             if nm != "" {
                 sig := work;
                 if sig.ends_with("{") { sig = sig.slice(0, sig.length() - 1).trim(); }
-                it: DocItem = { .name = nm, .kind = DocKind::Interface, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
-                items.append(it);
+                if !is_priv {
+                    it: DocItem = { .name = nm, .kind = DocKind::Interface, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
+                    items.append(it);
+                }
                 d := count_brace_delta(raw);
                 if d > 0 {
                     depth = d;
-                    collecting_body = true;
+                    collecting_body = !is_priv;
                     body_lines = [];
                 }
             }
@@ -325,12 +329,14 @@ fn parse_module(rel_path: String, src: String) DocModule {
             if nm != "" {
                 sig := work;
                 if sig.ends_with("{") { sig = sig.slice(0, sig.length() - 1).trim(); }
-                it: DocItem = { .name = nm, .kind = DocKind::Enum, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
-                items.append(it);
+                if !is_priv {
+                    it: DocItem = { .name = nm, .kind = DocKind::Enum, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
+                    items.append(it);
+                }
                 d := count_brace_delta(raw);
                 if d > 0 {
                     depth = d;
-                    collecting_body = true;
+                    collecting_body = !is_priv;
                     body_lines = [];
                 }
             }
@@ -339,12 +345,14 @@ fn parse_module(rel_path: String, src: String) DocModule {
             if nm != "" {
                 sig := work;
                 if sig.ends_with("{") { sig = sig.slice(0, sig.length() - 1).trim(); }
-                it: DocItem = { .name = nm, .kind = DocKind::Union, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
-                items.append(it);
+                if !is_priv {
+                    it: DocItem = { .name = nm, .kind = DocKind::Union, .sig = sig, .doc = doc_str, .body = [], .line = idx + 1 };
+                    items.append(it);
+                }
                 d := count_brace_delta(raw);
                 if d > 0 {
                     depth = d;
-                    collecting_body = true;
+                    collecting_body = !is_priv;
                     body_lines = [];
                 }
             }
@@ -759,7 +767,7 @@ let selectedIdx = -1;
 let currentResults = [];
 
 function esc(s) {
-  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 }
 
 function toggleTheme() {
@@ -867,7 +875,8 @@ function renderInlineMd(text) {
   s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
     let target = href;
-    if (href === "README.md") target = "#book";
+    if (/^\s*(javascript|data|vbscript):/i.test(href)) target = "#";
+    else if (href === "README.md") target = "#book";
     else if (href === "../api/README.md") target = "#";
     else if (/^\.\.\/api\/([a-z0-9_-]+)\.md$/i.test(href)) target = "#" + href.replace(/^\.\.\/api\/|\.md$/gi, "");
     else if (href === "stability.md" || href === "../stability.md") target = "#stability";

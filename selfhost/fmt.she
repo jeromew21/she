@@ -231,7 +231,7 @@ private fn fmt_is_fn_sig_line(toks: [FmtTok]) Bool {
     if toks.length() == 0 { return false; }
     s0 := toks[0].text;
     if s0 == "fn" or s0 == "macro" or s0 == "extern" { return true; }
-    if s0 == "private" and toks.length() > 1 and toks[1].text == "fn" { return true; }
+    if (s0 == "private" or s0 == "public") and toks.length() > 1 and toks[1].text == "fn" { return true; }
     return false;
 }
 
@@ -261,7 +261,7 @@ private fn fmt_needs_space(toks: [FmtTok], idx: Int, in_block_hdr: Bool) Bool {
     }
     if prev.text == "." { return false; }
     if cur.text == "?" {
-        if idx + 1 < toks.length() and toks[idx + 1].text == "(" { return false; }
+        if idx + 1 < toks.length() and (toks[idx + 1].text == "(" or toks[idx + 1].text == ":") { return false; }
         return true;
     }
     if prev.text == "?" { return false; }
@@ -274,6 +274,9 @@ private fn fmt_needs_space(toks: [FmtTok], idx: Int, in_block_hdr: Bool) Bool {
     }
     if cur.text == "(" {
         if prev.text == ")" and fmt_is_fn_sig_line(toks) {
+            return true;
+        }
+        if prev.text == "rev" and idx >= 2 and toks[idx - 2].text == "for" {
             return true;
         }
         if (prev.kind == FT_IDENT and (!fmt_is_keyword(prev.text) or prev.text == "fn")) or prev.text == ")" or prev.text == "]" {

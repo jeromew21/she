@@ -314,7 +314,6 @@ fn tls_write(handle: Int, data: String) Int {
     });
     if ok == 0 { return -1; }
     total := 0;
-    base := Ptr::from_cstr(data);
     while total < dlen {
         is_closing := g_tls_mu.with(fn(_v: Int) Int {
             if g_tls_slots[slot_idx].closing or g_tls_slots[slot_idx].gen != h_gen { return 1; }
@@ -327,6 +326,7 @@ fn tls_write(handle: Int, data: String) Int {
         rem := dlen - total;
         chunk := rem;
         if chunk > 1073741824 { chunk = 1073741824; }
+        base := Ptr::from_cstr(data);
         n := (she_dl_call_c3(g_ssl_write, ssl, base.offset(total).to_int(), chunk) as i32) as Int;
         if n > 0 {
             total += n;

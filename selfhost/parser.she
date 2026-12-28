@@ -1086,7 +1086,7 @@ fn parse_primary() Int {
     } else if t.kind == TK_RBRACE or t.kind == TK_RPAREN or t.kind == TK_RBRACKET or t.kind == TK_SEMICOLON or t.kind == TK_ELSE or t.kind == TK_CATCH or t.kind == TK_FAT_ARROW or t.kind == TK_COMMA {
         p_error("unexpected token `" + t.lexeme + "`");
     } else if t.kind == TK_CONST {
-        p_error_help("unexpected `const` keyword", "use `NAME :: value;` for compile-time constants or `name: const = value;` for read-only variables");
+        p_error_help("unexpected `const` keyword", "use `name: const = value;` or `name: const Type = value;` for read-only variables");
     } else {
         p_error("unexpected token `" + t.lexeme + "` (expected expression)");
     }
@@ -2108,7 +2108,7 @@ fn parse_decl_or_stmt() Int {
     }
     if p_check(TK_CONST) {
         t := p_cur();
-        p_error_help("unexpected `const` keyword at start of declaration", "use `NAME :: value;` for compile-time constants or `name: const = value;` for read-only variables");
+        p_error_help("unexpected `const` keyword at start of declaration", "use `name: const = value;` or `name: const Type = value;` for read-only variables");
         p_advance();
         return new_node(NK_BLOCK, t.line);
     }

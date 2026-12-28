@@ -37,6 +37,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <spawn.h>
 #include <sys/mman.h>
 #ifndef MAP_ANONYMOUS
@@ -951,6 +952,7 @@ void she_fiber_join(int64_t handle) {
 
 void she_fiber_yield(void) {
     sched_init_if_needed();
+    sched_drain_remote();
     if (g_sched.ready_head == NULL && g_sched.sleep_head == NULL && g_sched.io_head == NULL) {
         return;
     }
@@ -1589,6 +1591,7 @@ typedef struct SheThreadRecord {
     volatile uintptr_t stack_top;
     jmp_buf regs;
     bool in_blocking;
+    int blocking_depth;
     SheSchedState *sched;
     struct SheThreadRecord *next;
 } SheThreadRecord;
@@ -1663,12 +1666,15 @@ static void she_gc_enter_blocking(void) {
     while (g_gc_requested) {
         gc_safepoint_locked();
     }
-    volatile uintptr_t sp_marker = 0;
-    setjmp(t_thread_rec->regs);
-    t_thread_rec->stack_top = (uintptr_t)(const void *)&sp_marker;
-    t_thread_rec->in_blocking = true;
-    g_blocking_threads++;
-    she_cond_signal(&g_gc_req_cv);
+    if (t_thread_rec->blocking_depth == 0) {
+        volatile uintptr_t sp_marker = 0;
+        setjmp(t_thread_rec->regs);
+        t_thread_rec->stack_top = (uintptr_t)(const void *)&sp_marker;
+        t_thread_rec->in_blocking = true;
+        g_blocking_threads++;
+        she_cond_signal(&g_gc_req_cv);
+    }
+    t_thread_rec->blocking_depth++;
     she_mutex_unlock(&g_gc_lock);
 }
 
@@ -1681,8 +1687,13 @@ static void she_gc_leave_blocking(void) {
     while (g_gc_requested) {
         she_cond_wait(&g_gc_done_cv, &g_gc_lock);
     }
-    t_thread_rec->in_blocking = false;
-    g_blocking_threads--;
+    if (t_thread_rec->blocking_depth > 0) {
+        t_thread_rec->blocking_depth--;
+        if (t_thread_rec->blocking_depth == 0) {
+            t_thread_rec->in_blocking = false;
+            g_blocking_threads--;
+        }
+    }
     she_mutex_unlock(&g_gc_lock);
 }
 
@@ -3060,7 +3071,13 @@ static inline bool net_is_eintr(void) {
     return WSAGetLastError() == WSAEINTR;
 }
 #else
-static inline void net_init_once(void) {}
+static inline void net_init_once(void) {
+    static bool sigpipe_ignored = false;
+    if (!__atomic_load_n(&sigpipe_ignored, __ATOMIC_ACQUIRE)) {
+        signal(SIGPIPE, SIG_IGN);
+        __atomic_store_n(&sigpipe_ignored, true, __ATOMIC_RELEASE);
+    }
+}
 static void net_set_nonblock(she_sock_t fd) {
     int flags = fcntl(fd, F_GETFL, 0);
     if (flags >= 0) {

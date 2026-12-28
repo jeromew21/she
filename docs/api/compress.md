@@ -246,4 +246,4 @@ Decompresses an RFC 1950 ZLIB byte string into a `String`.
 fn Zlib::decompress(z: String) String ! Error
 ```
 
-_Defined at [`std/compress.she:587`](https://github.com/jeromew21/she/blob/main/std/compress.she#L587)_
+_Defined at [`std/compress.she:590`](https://github.com/jeromew21/she/blob/main/std/compress.she#L590)_

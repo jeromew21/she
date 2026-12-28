@@ -1,0 +1,29 @@
+import "std/path.she";
+import "std/compress.she";
+import "std/toml.she";
+
+fn test_fdict_rejected() Bool {
+    _ := Zlib::decompress_bytes([0x78, 0xBB, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01]) catch {
+        return true;
+    };
+    return false;
+}
+
+fn test_toml_unterm_rejected() Bool {
+    _ := Toml::parse("a = \"hello\\\"") catch {
+        return true;
+    };
+    return false;
+}
+
+fn main() {
+    println("ext_dotdot=" + Path::ext(".."));
+    println("fdict=" + String::from_bool(test_fdict_rejected()));
+    println("toml_unterm=" + String::from_bool(test_toml_unterm_rejected()));
+    doc := Toml::parse("t = { \"a=b\" = 42 }") catch {
+        println("toml_inline_err");
+        return;
+    };
+    println("toml_inline_ok");
+    _ := doc;
+}

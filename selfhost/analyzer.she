@@ -2806,6 +2806,10 @@ fn resolve_array_len(len_nid: Int) Int {
         an_error_node(len_nid, "fixed-size array length must be positive", "found length `" + String::from_int(nlen) + "`", "use a length >= 1");
         return -1;
     }
+    if nlen > 1048576 {
+        an_error_node(len_nid, "fixed-size array length `" + String::from_int(nlen) + "` exceeds maximum (1048576)", "array too large", "use a dynamic list `[T]` for large collections");
+        return -1;
+    }
     return nlen;
 }
 
@@ -7721,6 +7725,7 @@ fn analyze_modules(progs: [Int]) {
                                 rec_help = "use `Ptr[" + n.text_val + "]` or a heap `struct`";
                             }
                             an_error_node(n.children[i], "recursive struct `" + n.text_val + "` cannot contain itself by value", "recursive value field", rec_help);
+                            ft = TY_ERROR;
                         }
                         if ft == TY_VOID {
                             an_error_node(n.children[i], "struct field `" + fnm + "` cannot have type `Void`", "invalid field type", "");

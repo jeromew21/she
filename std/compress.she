@@ -569,6 +569,9 @@ fn Zlib::decompress_bytes(data: [Int]) [Int] ! Error {
     if (cmf & 15) != 8 or (((cmf << 8) | flg) % 31) != 0 {
         return Error::new("invalid ZLIB header");
     }
+    if (flg & 32) != 0 {
+        return Error::new("ZLIB preset dictionary (FDICT) not supported");
+    }
     payload: [Int] = [];
     for i in 2..(data.length() - 4) {
         payload.append(data[i]);

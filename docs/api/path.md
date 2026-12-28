@@ -88,7 +88,7 @@ print(Path::ext(p));                // ".she"
 fn Path::join(a: String, b: String) String
 ```
 
-_Defined at [`std/path.she:94`](https://github.com/jeromew21/she/blob/main/std/path.she#L94)_
+_Defined at [`std/path.she:95`](https://github.com/jeromew21/she/blob/main/std/path.she#L95)_
 
 ### `Path::join_all`
 
@@ -104,7 +104,7 @@ p := Path::join_all(["src", "app", "main.she"]);
 fn Path::join_all(parts: [String]) String
 ```
 
-_Defined at [`std/path.she:112`](https://github.com/jeromew21/she/blob/main/std/path.she#L112)_
+_Defined at [`std/path.she:113`](https://github.com/jeromew21/she/blob/main/std/path.she#L113)_
 
 ### `Path::normalize`
 
@@ -121,4 +121,4 @@ clean := Path::normalize("src//app/../lib/./util.she"); // "src/lib/util.she"
 fn Path::normalize(p: String) String
 ```
 
-_Defined at [`std/path.she:134`](https://github.com/jeromew21/she/blob/main/std/path.she#L134)_
+_Defined at [`std/path.she:135`](https://github.com/jeromew21/she/blob/main/std/path.she#L135)_

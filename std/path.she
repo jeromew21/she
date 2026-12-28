@@ -70,6 +70,7 @@ fn Path::base(p: String) String {
 /// Returns the file extension (including leading `.`) or `""`.
 fn Path::ext(p: String) String {
     base := Path::base(p);
+    if base == "." or base == ".." { return ""; }
     last := -1;
     for i in 0..String::length(base) {
         if base[i] == "." {

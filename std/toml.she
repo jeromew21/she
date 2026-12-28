@@ -224,8 +224,25 @@ private fn toml_parse_value_d(raw: String, depth: Int) TomlValue ! Error {
         return TomlValue::TStr(inner);
     }
     // Basic string "..."
-    if s.starts_with("\"") and s.ends_with("\"") and s.length() >= 2 {
-        inner := s.slice(1, s.length() - 1);
+    if s.starts_with("\"") {
+        end_q := -1;
+        si := 1;
+        while si < s.length() {
+            cb := s.byte_at(si);
+            if cb == 92 {
+                si += 2;
+                continue;
+            }
+            if cb == 34 {
+                end_q = si;
+                break;
+            }
+            si += 1;
+        }
+        if end_q != s.length() - 1 {
+            return Error::new("unterminated or invalid basic TOML string");
+        }
+        inner := s.slice(1, end_q);
         return TomlValue::TStr(toml_unescape_basic(inner));
     }
     // Literal string '...'
@@ -254,7 +271,29 @@ private fn toml_parse_value_d(raw: String, depth: Int) TomlValue ! Error {
             for entry in toml_split_top_level(inner, 44) {
                 t := entry.trim();
                 if t == "" { continue; }
-                eq := t.index_of("=");
+                eq := -1;
+                in_q := false;
+                qch := 0;
+                qi := 0;
+                while qi < t.length() {
+                    cb := t.byte_at(qi);
+                    if in_q {
+                        if qch == 34 and cb == 92 and qi + 1 < t.length() {
+                            qi += 2;
+                            continue;
+                        }
+                        if cb == qch { in_q = false; }
+                    } else {
+                        if cb == 34 or cb == 39 {
+                            in_q = true;
+                            qch = cb;
+                        } else if cb == 61 {
+                            eq = qi;
+                            break;
+                        }
+                    }
+                    qi += 1;
+                }
                 if eq < 0 {
                     return Error::new("expected '=' in inline TOML table: " + t);
                 }
