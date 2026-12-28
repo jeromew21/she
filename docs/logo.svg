@@ -5,7 +5,7 @@
       <stop offset="55%" stop-color="#1e1b4b"/>
       <stop offset="100%" stop-color="#090d16"/>
     </linearGradient>
-    <linearGradient id="sheGrad" x1="10%" y1="5%" x2="95%" y2="95%">
+    <linearGradient id="sheGrad" gradientUnits="userSpaceOnUse" x1="16" y1="16" x2="112" y2="112">
       <stop offset="0%" stop-color="#22d3ee"/>
       <stop offset="48%" stop-color="#818cf8"/>
       <stop offset="100%" stop-color="#f472b6"/>
