@@ -84,7 +84,8 @@ fn test_stdlib_fixes() {
     assert(doc.get("a").as_str() == "has \"\"\" inside");
     assert(doc.get("b").as_str() == String::from_char_code(8) + String::from_char_code(12));
 
-    assert(Path::normalize("//server/share/a/../b") == "//server/share/b");
+    sep := Path::sep();
+    assert(Path::normalize("//server/share/a/../b") == "//server" + sep + "share" + sep + "b");
 }
 
 fn main() {
