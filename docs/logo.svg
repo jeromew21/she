@@ -15,7 +15,7 @@
       <stop offset="50%" stop-color="#a855f7" stop-opacity="0.5"/>
       <stop offset="100%" stop-color="#f472b6" stop-opacity="0.75"/>
     </linearGradient>
-    <filter id="glow" x="-18%" y="-18%" width="136%" height="136%">
+    <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
       <feGaussianBlur stdDeviation="2.6" result="blur"/>
       <feMerge>
         <feMergeNode in="blur"/>
