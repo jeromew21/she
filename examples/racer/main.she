@@ -1,0 +1,758 @@
+// NEON GRID RACER — 3D Tron-Style Circuit Racing Game in she (Raylib 3D)
+// Controls: W/S or Up/Down = Throttle/Brake, A/D or Left/Right = Steer, Space/Shift = Boost, R = Restart
+// Build:
+//   ./build/shec build examples/racer/main.she -o /tmp/neon_racer std/she_raylib.c \
+//     -I/opt/homebrew/opt/raylib/include /opt/homebrew/opt/raylib/lib/libraylib.a \
+//     -framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore
+// Run:
+//   /tmp/neon_racer
+
+import "std/raylib.she";
+import "std/list.she";
+import "std/math.she";
+import "std/vec.she";
+import "std/rand.she";
+import "std/fmt.she";
+
+using Math;
+using Fmt;
+
+// Direct C-ABI value structs matching Raylib
+RlColor :: cstruct {
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+}
+
+RlVec2 :: cstruct {
+    x: f32,
+    y: f32,
+}
+
+RlVec3 :: cstruct {
+    x: f32,
+    y: f32,
+    z: f32,
+}
+
+RlCamera3D :: cstruct {
+    position: RlVec3,
+    target: RlVec3,
+    up: RlVec3,
+    fovy: f32,
+    projection: i32,
+}
+
+extern fn ClearBackground(color: RlColor);
+extern fn BeginMode3D(camera: RlCamera3D);
+extern fn EndMode3D();
+extern fn DrawLine3D(startPos: RlVec3, endPos: RlVec3, color: RlColor);
+extern fn DrawPlane(centerPos: RlVec3, size: RlVec2, color: RlColor);
+extern fn DrawGrid(slices: i32, spacing: f32);
+extern fn DrawCube(position: RlVec3, width: f32, height: f32, length: f32, color: RlColor);
+extern fn DrawCubeWires(position: RlVec3, width: f32, height: f32, length: f32, color: RlColor);
+extern fn DrawSphere(centerPos: RlVec3, radius: f32, color: RlColor);
+extern fn DrawCylinder(position: RlVec3, radiusTop: f32, radiusBottom: f32, height: f32, slices: i32, color: RlColor);
+extern fn DrawCylinderWires(position: RlVec3, radiusTop: f32, radiusBottom: f32, height: f32, slices: i32, color: RlColor);
+
+W: const = 1280;
+H: const = 720;
+TRACK_SEGS: const = 120;
+TRACK_HALF_W: const = 9.5;
+TOTAL_LAPS: const = 3;
+TRAIL_LEN: const = 26;
+PI_VAL: const = 3.141592653589793;
+
+Key :: enum {
+    Space = 32,
+    A = 65,
+    D = 68,
+    R = 82,
+    S = 83,
+    W = 87,
+    Right = 262,
+    Left = 263,
+    Down = 264,
+    Up = 265,
+    LShift = 340,
+}
+
+fn rgba(r: Int, g: Int, b: Int, a: Int) Int {
+    return r + g * 256 + b * 65536 + a * 16777216;
+}
+
+fn c_rgba(r: Int, g: Int, b: Int, a: Int) RlColor {
+    c: RlColor = { .r = r as u8, .g = g as u8, .b = b as u8, .a = a as u8 };
+    return c;
+}
+
+fn v3f(x: Double, y: Double, z: Double) RlVec3 {
+    v: RlVec3 = { .x = x, .y = y, .z = z };
+    return v;
+}
+
+fn v2f(x: Double, y: Double) RlVec2 {
+    v: RlVec2 = { .x = x, .y = y };
+    return v;
+}
+
+// Tron Neon Palette
+C_SKY: const         = c_rgba(6, 9, 18, 255);
+C_FLOOR: const       = c_rgba(12, 16, 28, 255);
+C_ROAD: const        = c_rgba(18, 24, 42, 255);
+C_CYAN: const        = c_rgba(0, 230, 255, 255);
+C_CYAN_DIM: const    = c_rgba(0, 110, 150, 255);
+C_MAGENTA: const     = c_rgba(255, 45, 175, 255);
+C_ORANGE: const      = c_rgba(255, 145, 30, 255);
+C_LIME: const        = c_rgba(70, 245, 130, 255);
+C_YELLOW: const      = c_rgba(255, 235, 90, 255);
+C_WHITE: const       = c_rgba(240, 248, 255, 255);
+C_TOWER: const       = c_rgba(14, 20, 38, 255);
+C_TOWER_WIRE: const  = c_rgba(35, 75, 135, 255);
+
+COL_HUD_BG: const     = rgba(8, 12, 24, 215);
+COL_HUD_BORDER: const = rgba(0, 220, 255, 160);
+COL_CYAN: const       = rgba(0, 230, 255, 255);
+COL_MAGENTA: const    = rgba(255, 45, 175, 255);
+COL_ORANGE: const     = rgba(255, 145, 30, 255);
+COL_LIME: const       = rgba(70, 245, 130, 255);
+COL_YELLOW: const     = rgba(255, 235, 90, 255);
+COL_WHITE: const      = rgba(240, 248, 255, 255);
+COL_DIM: const        = rgba(130, 155, 190, 255);
+
+TrackPt :: struct {
+    x: Double,
+    z: Double,
+    tx: Double, // unit tangent X
+    tz: Double, // unit tangent Z
+    nx: Double, // unit right normal X
+    nz: Double, // unit right normal Z
+    has_boost: Bool,
+}
+
+Tower :: struct {
+    x: Double,
+    z: Double,
+    w: Double,
+    h: Double,
+    d: Double,
+    accent: RlColor,
+}
+
+Spark :: struct {
+    x: Double,
+    y: Double,
+    z: Double,
+    vx: Double,
+    vy: Double,
+    vz: Double,
+    life: Double,
+    col: RlColor,
+}
+
+Racer :: struct {
+    name: String,
+    is_player: Bool,
+    x: Double,
+    z: Double,
+    yaw: Double,
+    speed: Double,
+    steer_vis: Double,
+    boost: Double,
+    boosting: Bool,
+    seg: Int,
+    lap: Int,
+    finished: Bool,
+    finish_time: Double,
+    ai_lane: Double,
+    ai_target_speed: Double,
+    col: RlColor,
+    hud_col: Int,
+    trail_x: [Double],
+    trail_z: [Double],
+}
+
+fn wrap_seg(i: Int) Int {
+    r := i % TRACK_SEGS;
+    if r < 0 { r += TRACK_SEGS; }
+    return r;
+}
+
+fn f_abs(x: Double) Double { return if x < 0.0 { -x } else { x }; }
+fn f_min(a: Double, b: Double) Double { return if a < b { a } else { b }; }
+fn f_clamp(x: Double, lo: Double, hi: Double) Double {
+    if x < lo { return lo; }
+    if x > hi { return hi; }
+    return x;
+}
+
+fn wrap_angle(a: Double) Double {
+    res := a;
+    while res > PI_VAL { res -= 2.0 * PI_VAL; }
+    while res < -PI_VAL { res += 2.0 * PI_VAL; }
+    return res;
+}
+
+fn build_track() [TrackPt] {
+    raw_x: [Double] = [];
+    raw_z: [Double] = [];
+    for i in 0..TRACK_SEGS {
+        t := (i as Double) / (TRACK_SEGS as Double) * 2.0 * PI_VAL;
+        // Smooth Tron circuit with sweeping corners and a chicane
+        x := 115.0 * Math::cos(t) + 26.0 * Math::cos(2.0 * t) + 12.0 * Math::sin(3.0 * t);
+        z := 82.0 * Math::sin(t) + 22.0 * Math::sin(2.0 * t) - 10.0 * Math::cos(3.0 * t);
+        raw_x.append(x);
+        raw_z.append(z);
+    }
+
+    pts: [TrackPt] = [];
+    for i in 0..TRACK_SEGS {
+        p_prev := wrap_seg(i - 1);
+        p_next := wrap_seg(i + 1);
+        dx := raw_x[p_next] - raw_x[p_prev];
+        dz := raw_z[p_next] - raw_z[p_prev];
+        ln := Math::sqrt(dx * dx + dz * dz);
+        if ln < 0.0001 { ln = 1.0; }
+        tx := dx / ln;
+        tz := dz / ln;
+        nx := -tz;
+        nz := tx;
+        boost_pad := (i == 18 or i == 48 or i == 78 or i == 102);
+        pt: TrackPt = {
+            .x = raw_x[i],
+            .z = raw_z[i],
+            .tx = tx,
+            .tz = tz,
+            .nx = nx,
+            .nz = nz,
+            .has_boost = boost_pad,
+        };
+        pts.append(pt);
+    }
+    return pts;
+}
+
+fn build_towers(track: [TrackPt]) [Tower] {
+    towers: [Tower] = [];
+    accents := [C_CYAN, C_MAGENTA, C_ORANGE, C_LIME];
+    for i in 0..48 {
+        ang := (i as Double) / 48.0 * 2.0 * PI_VAL;
+        rad := 175.0 + ((i * 37) % 65) as Double;
+        tx := rad * Math::cos(ang);
+        tz := rad * Math::sin(ang) * 0.85;
+        // Ensure tower is well clear of track
+        too_close := false;
+        for pt in track {
+            dx := tx - pt.x;
+            dz := tz - pt.z;
+            if dx * dx + dz * dz < 625.0 {
+                too_close = true;
+                break;
+            }
+        }
+        if too_close { continue; }
+        tw: Tower = {
+            .x = tx,
+            .z = tz,
+            .w = 8.0 + ((i * 13) % 12) as Double,
+            .h = 26.0 + ((i * 29) % 75) as Double,
+            .d = 8.0 + ((i * 19) % 12) as Double,
+            .accent = accents[i % 4],
+        };
+        towers.append(tw);
+    }
+    return towers;
+}
+
+fn make_racer(name: String, is_player: Bool, track: [TrackPt], start_seg: Int, lane: Double, ai_spd: Double, col: RlColor, hud_col: Int) Racer {
+    pt := track[wrap_seg(start_seg)];
+    sx := pt.x + pt.nx * lane;
+    sz := pt.z + pt.nz * lane;
+    yaw := Math::atan2(pt.tx, pt.tz);
+    txs: [Double] = [];
+    tzs: [Double] = [];
+    for _ in 0..TRAIL_LEN {
+        txs.append(sx);
+        tzs.append(sz);
+    }
+    r: Racer = {
+        .name = name,
+        .is_player = is_player,
+        .x = sx,
+        .z = sz,
+        .yaw = yaw,
+        .speed = 0.0,
+        .steer_vis = 0.0,
+        .boost = 100.0,
+        .boosting = false,
+        .seg = wrap_seg(start_seg),
+        .lap = 1,
+        .finished = false,
+        .finish_time = 0.0,
+        .ai_lane = lane,
+        .ai_target_speed = ai_spd,
+        .col = col,
+        .hud_col = hud_col,
+        .trail_x = txs,
+        .trail_z = tzs,
+    };
+    return r;
+}
+
+fn find_nearest_seg(track: [TrackPt], hint: Int, x: Double, z: Double) Int {
+    best := hint;
+    best_d2 := 1000000000.0;
+    for off in -8..9 {
+        idx := wrap_seg(hint + off);
+        dx := x - track[idx].x;
+        dz := z - track[idx].z;
+        d2 := dx * dx + dz * dz;
+        if d2 < best_d2 {
+            best_d2 = d2;
+            best = idx;
+        }
+    }
+    return best;
+}
+
+fn spawn_sparks(sparks: [Spark], x: Double, z: Double, col: RlColor, count: Int) {
+    for _ in 0..count {
+        if sparks.length() > 160 { break; }
+        sp: Spark = {
+            .x = x,
+            .y = 0.6,
+            .z = z,
+            .vx = (Rand::float() - 0.5) * 18.0,
+            .vy = 3.0 + Rand::float() * 8.0,
+            .vz = (Rand::float() - 0.5) * 18.0,
+            .life = 0.25 + Rand::float() * 0.35,
+            .col = col,
+        };
+        sparks.append(sp);
+    }
+}
+
+fn racer_progress(r: Racer) Double {
+    return (r.lap as Double) * (TRACK_SEGS as Double) + (r.seg as Double);
+}
+
+fn compute_player_place(racers: [Racer]) Int {
+    p_prog := racer_progress(racers[0]);
+    place := 1;
+    for i in 1..racers.length() {
+        if racer_progress(racers[i]) > p_prog {
+            place += 1;
+        }
+    }
+    return place;
+}
+
+fn draw_racer_3d(r: Racer) {
+    // Draw glowing Tron light trail
+    for i in 1..TRAIL_LEN {
+        x0 := r.trail_x[i - 1];
+        z0 := r.trail_z[i - 1];
+        x1 := r.trail_x[i];
+        z1 := r.trail_z[i];
+        dx := x1 - x0;
+        dz := z1 - z0;
+        if dx * dx + dz * dz > 400.0 { continue; }
+        DrawLine3D(v3f(x0, 0.35, z0), v3f(x1, 0.35, z1), r.col);
+        DrawLine3D(v3f(x0, 0.78, z0), v3f(x1, 0.78, z1), r.col);
+    }
+
+    // Light-cycle body: sleek chassis + front/rear neon wheels + canopy
+    fx := Math::sin(r.yaw);
+    fz := Math::cos(r.yaw);
+    rx := fz;
+    rz := -fx;
+
+    body_col := c_rgba(20, 26, 44, 255);
+    DrawCube(v3f(r.x, 0.62, r.z), 1.35, 0.55, 1.35, body_col);
+    DrawCubeWires(v3f(r.x, 0.62, r.z), 1.38, 0.58, 1.38, r.col);
+
+    // Nose & tail extensions aligned with heading
+    nx := r.x + fx * 1.15;
+    nz := r.z + fz * 1.15;
+    tx := r.x - fx * 1.15;
+    tz := r.z - fz * 1.15;
+    DrawSphere(v3f(nx, 0.48, nz), 0.46, r.col);
+    DrawSphere(v3f(tx, 0.52, tz), 0.52, r.col);
+
+    // Canopy glow
+    DrawCube(v3f(r.x + fx * 0.15, 1.02, r.z + fz * 0.15), 0.75, 0.32, 0.75, r.col);
+
+    // Side wing accent rails
+    DrawLine3D(v3f(nx + rx * 0.55, 0.55, nz + rz * 0.55), v3f(tx + rx * 0.65, 0.65, tz + rz * 0.65), C_WHITE);
+    DrawLine3D(v3f(nx - rx * 0.55, 0.55, nz - rz * 0.55), v3f(tx - rx * 0.65, 0.65, tz - rz * 0.65), C_WHITE);
+}
+
+fn draw_track_3d(track: [TrackPt], towers: [Tower]) {
+    // Ground plane + Tron grid
+    DrawPlane(v3f(0.0, -0.05, 0.0), v2f(650.0, 650.0), C_FLOOR);
+    DrawGrid(90, 8.0);
+
+    // Track rails, lane dashes, and boost pads
+    for i in 0..TRACK_SEGS {
+        a := track[i];
+        b := track[wrap_seg(i + 1)];
+
+        alx := a.x - a.nx * TRACK_HALF_W;
+        alz := a.z - a.nz * TRACK_HALF_W;
+        arx := a.x + a.nx * TRACK_HALF_W;
+        arz := a.z + a.nz * TRACK_HALF_W;
+
+        blx := b.x - b.nx * TRACK_HALF_W;
+        blz := b.z - b.nz * TRACK_HALF_W;
+        brx := b.x + b.nx * TRACK_HALF_W;
+        brz := b.z + b.nz * TRACK_HALF_W;
+
+        // Dual-height neon guard rails
+        DrawLine3D(v3f(alx, 0.15, alz), v3f(blx, 0.15, blz), C_CYAN);
+        DrawLine3D(v3f(alx, 1.15, alz), v3f(blx, 1.15, blz), C_CYAN);
+        DrawLine3D(v3f(arx, 0.15, arz), v3f(brx, 0.15, brz), C_MAGENTA);
+        DrawLine3D(v3f(arx, 1.15, arz), v3f(brx, 1.15, brz), C_MAGENTA);
+
+        // Vertical rail posts every 3 segments
+        if i % 3 == 0 {
+            DrawLine3D(v3f(alx, 0.0, alz), v3f(alx, 1.35, alz), C_CYAN);
+            DrawLine3D(v3f(arx, 0.0, arz), v3f(arx, 1.35, arz), C_MAGENTA);
+        }
+
+        // Dashed center line
+        if i % 2 == 0 {
+            DrawLine3D(v3f(a.x, 0.06, a.z), v3f(b.x, 0.06, b.z), C_CYAN_DIM);
+        }
+
+        // Cross-grid ribs every 4 segments for strong speed sense
+        if i % 4 == 0 {
+            DrawLine3D(v3f(alx, 0.04, alz), v3f(arx, 0.04, arz), C_TOWER_WIRE);
+        }
+
+        // Glowing Boost Pads
+        if a.has_boost {
+            DrawCube(v3f(a.x, 0.06, a.z), 4.2, 0.08, 4.2, C_YELLOW);
+            DrawCubeWires(v3f(a.x, 0.10, a.z), 4.4, 0.12, 4.4, C_WHITE);
+        }
+    }
+
+    // Start / Finish Neon Gantry Arch at segment 0
+    s0 := track[0];
+    slx := s0.x - s0.nx * (TRACK_HALF_W + 0.8);
+    slz := s0.z - s0.nz * (TRACK_HALF_W + 0.8);
+    srx := s0.x + s0.nx * (TRACK_HALF_W + 0.8);
+    srz := s0.z + s0.nz * (TRACK_HALF_W + 0.8);
+    DrawCube(v3f(slx, 4.5, slz), 1.2, 9.0, 1.2, C_TOWER);
+    DrawCubeWires(v3f(slx, 4.5, slz), 1.25, 9.05, 1.25, C_CYAN);
+    DrawCube(v3f(srx, 4.5, srz), 1.2, 9.0, 1.2, C_TOWER);
+    DrawCubeWires(v3f(srx, 4.5, srz), 1.25, 9.05, 1.25, C_MAGENTA);
+    DrawLine3D(v3f(slx, 8.8, slz), v3f(srx, 8.8, srz), C_WHITE);
+    DrawLine3D(v3f(slx, 8.2, slz), v3f(srx, 8.2, srz), C_CYAN);
+    DrawLine3D(v3f(slx, 0.08, slz), v3f(srx, 0.08, srz), C_WHITE);
+
+    // Distant Tron Skyline Towers
+    for tw in towers {
+        DrawCube(v3f(tw.x, tw.h * 0.5, tw.z), tw.w, tw.h, tw.d, C_TOWER);
+        DrawCubeWires(v3f(tw.x, tw.h * 0.5, tw.z), tw.w + 0.1, tw.h + 0.1, tw.d + 0.1, tw.accent);
+    }
+}
+
+fn draw_minimap(track: [TrackPt], racers: [Racer]) {
+    mx := W - 185;
+    my := 20;
+    mw := 165;
+    mh := 135;
+    she_rl_draw_rectangle(mx, my, mw, mh, COL_HUD_BG);
+    she_rl_draw_rectangle_lines(mx, my, mw, mh, COL_HUD_BORDER);
+
+    cx := (mx + mw / 2) as Double;
+    cy := (my + mh / 2) as Double;
+    scale := 0.46;
+
+    for i in 0..TRACK_SEGS {
+        a := track[i];
+        b := track[wrap_seg(i + 1)];
+        ax := (cx + a.x * scale) as Int;
+        ay := (cy + a.z * scale) as Int;
+        bx := (cx + b.x * scale) as Int;
+        by := (cy + b.z * scale) as Int;
+        she_rl_draw_line(ax, ay, bx, by, COL_DIM);
+    }
+
+    for rev i in 0..racers.length() {
+        r := racers[i];
+        rx := (cx + r.x * scale) as Int;
+        ry := (cy + r.z * scale) as Int;
+        rad := if r.is_player { 4.5 } else { 3.0 };
+        she_rl_draw_circle(rx, ry, rad, r.hud_col);
+    }
+}
+
+fn format_time(sec: Double) String {
+    total_cs := (sec * 100.0) as Int;
+    if total_cs < 0 { total_cs = 0; }
+    mins := total_cs / 6000;
+    rem := total_cs % 6000;
+    secs := rem / 100;
+    cs := rem % 100;
+    return sprintf("%02d:%02d.%02d", mins, secs, cs);
+}
+
+fn main() {
+    she_rl_init_window(W, H, "NEON GRID RACER — she + Raylib 3D");
+    she_rl_set_target_fps(60);
+
+    track := build_track();
+    towers := build_towers(track);
+
+    racers: [Racer] = [
+        make_racer("YOU", true, track, 118, -2.6, 0.0, C_CYAN, COL_CYAN),
+        make_racer("VECTOR", false, track, 118, 2.6, 56.0, C_ORANGE, COL_ORANGE),
+        make_racer("PULSE", false, track, 116, -2.6, 52.5, C_MAGENTA, COL_MAGENTA),
+        make_racer("GRID-X", false, track, 116, 2.6, 49.5, C_LIME, COL_LIME),
+    ];
+    sparks: [Spark] = [];
+
+    countdown := 3.2;
+    race_time := 0.0;
+    cam_x := racers[0].x - Math::sin(racers[0].yaw) * 10.0;
+    cam_y := 4.5;
+    cam_z := racers[0].z - Math::cos(racers[0].yaw) * 10.0;
+    cam_fov := 66.0;
+
+    while !she_rl_window_should_close() {
+        dt := she_rl_get_frame_time();
+        if dt > 0.05 { dt = 0.05; }
+        if dt <= 0.0 { dt = 0.016; }
+
+        // Restart race on R
+        if she_rl_is_key_pressed(Key::R as Int) {
+            racers = [
+                make_racer("YOU", true, track, 118, -2.6, 0.0, C_CYAN, COL_CYAN),
+                make_racer("VECTOR", false, track, 118, 2.6, 56.0, C_ORANGE, COL_ORANGE),
+                make_racer("PULSE", false, track, 116, -2.6, 52.5, C_MAGENTA, COL_MAGENTA),
+                make_racer("GRID-X", false, track, 116, 2.6, 49.5, C_LIME, COL_LIME),
+            ];
+            sparks = [];
+            countdown = 3.2;
+            race_time = 0.0;
+        }
+
+        race_live := countdown <= 0.0;
+        if countdown > 0.0 {
+            countdown -= dt;
+        } else if !racers[0].finished {
+            race_time += dt;
+        }
+
+        // Update all racers
+        for ri in 0..racers.length() {
+            r := racers[ri];
+            if race_live {
+                if r.is_player and !r.finished {
+                    accel := 0.0;
+                    if she_rl_is_key_down(Key::W as Int) or she_rl_is_key_down(Key::Up as Int) {
+                        accel += 36.0;
+                    }
+                    if she_rl_is_key_down(Key::S as Int) or she_rl_is_key_down(Key::Down as Int) {
+                        accel -= 46.0;
+                    }
+
+                    want_boost := she_rl_is_key_down(Key::Space as Int) or she_rl_is_key_down(Key::LShift as Int);
+                    if want_boost and r.boost > 2.0 and r.speed > 5.0 {
+                        r.boosting = true;
+                        r.boost -= 36.0 * dt;
+                        if r.boost < 0.0 { r.boost = 0.0; }
+                        accel += 44.0;
+                    } else {
+                        r.boosting = false;
+                        r.boost += 6.0 * dt;
+                        if r.boost > 100.0 { r.boost = 100.0; }
+                    }
+
+                    max_spd := if r.boosting { 84.0 } else { 62.0 };
+                    r.speed += accel * dt;
+                    // Natural drag
+                    r.speed *= (1.0 - 0.55 * dt);
+                    if r.speed > max_spd { r.speed = max_spd; }
+                    if r.speed < -14.0 { r.speed = -14.0; }
+
+                    steer := 0.0;
+                    if she_rl_is_key_down(Key::A as Int) or she_rl_is_key_down(Key::Left as Int) {
+                        steer += 1.0;
+                    }
+                    if she_rl_is_key_down(Key::D as Int) or she_rl_is_key_down(Key::Right as Int) {
+                        steer -= 1.0;
+                    }
+                    turn_rate := 2.35 * (0.35 + 0.65 * f_min(f_abs(r.speed) / 35.0, 1.0));
+                    if r.speed < -0.5 { steer = -steer; }
+                    r.yaw = wrap_angle(r.yaw + steer * turn_rate * dt);
+                    r.steer_vis = steer;
+                } else {
+                    // AI steering toward lookahead point along track
+                    look := track[wrap_seg(r.seg + 4)];
+                    tx := look.x + look.nx * r.ai_lane;
+                    tz := look.z + look.nz * r.ai_lane;
+                    desired_yaw := Math::atan2(tx - r.x, tz - r.z);
+                    diff := wrap_angle(desired_yaw - r.yaw);
+                    r.yaw = wrap_angle(r.yaw + f_clamp(diff, -3.2 * dt, 3.2 * dt));
+
+                    target_spd := r.ai_target_speed;
+                    if r.finished { target_spd = 26.0; }
+                    if r.speed < target_spd {
+                        r.speed += 28.0 * dt;
+                    } else {
+                        r.speed -= 18.0 * dt;
+                    }
+                }
+
+                // Integrate position
+                r.x += Math::sin(r.yaw) * r.speed * dt;
+                r.z += Math::cos(r.yaw) * r.speed * dt;
+
+                // Track segment tracking & lap detection
+                old_seg := r.seg;
+                new_seg := find_nearest_seg(track, old_seg, r.x, r.z);
+                if old_seg > TRACK_SEGS - 15 and new_seg < 15 {
+                    r.lap += 1;
+                    if r.lap > TOTAL_LAPS and !r.finished {
+                        r.finished = true;
+                        r.finish_time = race_time;
+                    }
+                }
+                r.seg = new_seg;
+
+                // Track barrier collision (soft neon bounce)
+                pt := track[r.seg];
+                lat := (r.x - pt.x) * pt.nx + (r.z - pt.z) * pt.nz;
+                limit := TRACK_HALF_W - 1.1;
+                if lat > limit {
+                    r.x -= pt.nx * (lat - limit);
+                    r.z -= pt.nz * (lat - limit);
+                    r.speed *= 0.86;
+                    spawn_sparks(sparks, r.x, r.z, C_MAGENTA, 4);
+                } else if lat < -limit {
+                    r.x -= pt.nx * (lat + limit);
+                    r.z -= pt.nz * (lat + limit);
+                    r.speed *= 0.86;
+                    spawn_sparks(sparks, r.x, r.z, C_CYAN, 4);
+                }
+
+                // Boost pad pickup
+                if pt.has_boost and f_abs(lat) < 3.2 {
+                    r.boost = f_min(100.0, r.boost + 45.0 * dt);
+                    if r.speed < 78.0 { r.speed += 40.0 * dt; }
+                }
+
+                // Shift light trail
+                for rev ti in 1..TRAIL_LEN {
+                    r.trail_x[ti] = r.trail_x[ti - 1];
+                    r.trail_z[ti] = r.trail_z[ti - 1];
+                }
+                r.trail_x[0] = r.x;
+                r.trail_z[0] = r.z;
+            }
+            racers[ri] = r;
+        }
+
+        // Update sparks
+        alive_sparks: [Spark] = [];
+        for sp in sparks {
+            sp.x += sp.vx * dt;
+            sp.y += sp.vy * dt;
+            sp.z += sp.vz * dt;
+            sp.vy -= 22.0 * dt;
+            if sp.y < 0.05 { sp.y = 0.05; sp.vy = -sp.vy * 0.4; }
+            sp.life -= dt;
+            if sp.life > 0.0 {
+                alive_sparks.append(sp);
+            }
+        }
+        sparks = alive_sparks;
+
+        // Smooth chase camera behind player
+        p := racers[0];
+        fx := Math::sin(p.yaw);
+        fz := Math::cos(p.yaw);
+        dist := if p.boosting { 11.2 } else { 9.5 };
+        want_cx := p.x - fx * dist;
+        want_cy := 4.1;
+        want_cz := p.z - fz * dist;
+        lerp_t := f_min(1.0, 9.0 * dt);
+        cam_x += (want_cx - cam_x) * lerp_t;
+        cam_y += (want_cy - cam_y) * lerp_t;
+        cam_z += (want_cz - cam_z) * lerp_t;
+        want_fov := if p.boosting { 78.0 } else { 66.0 };
+        cam_fov += (want_fov - cam_fov) * f_min(1.0, 7.0 * dt);
+
+        cam: RlCamera3D = {
+            .position = v3f(cam_x, cam_y, cam_z),
+            .target = v3f(p.x + fx * 10.0, 1.2, p.z + fz * 10.0),
+            .up = v3f(0.0, 1.0, 0.0),
+            .fovy = cam_fov,
+            .projection = 0 as i32,
+        };
+
+        // Render
+        she_rl_begin_drawing();
+        ClearBackground(C_SKY);
+
+        BeginMode3D(cam);
+        draw_track_3d(track, towers);
+        for r in racers {
+            draw_racer_3d(r);
+        }
+        for sp in sparks {
+            DrawCube(v3f(sp.x, sp.y, sp.z), 0.18, 0.18, 0.18, sp.col);
+        }
+        EndMode3D();
+
+        // Top-left HUD: Position, Lap, Time
+        she_rl_draw_rectangle(20, 20, 250, 112, COL_HUD_BG);
+        she_rl_draw_rectangle_lines(20, 20, 250, 112, COL_HUD_BORDER);
+        place := compute_player_place(racers);
+        suffix := if place == 1 { "ST" } else if place == 2 { "ND" } else if place == 3 { "RD" } else { "TH" };
+        disp_lap := if p.lap > TOTAL_LAPS { TOTAL_LAPS } else { p.lap };
+        she_rl_draw_text(sprintf("POS  %d%s / %d", place, suffix, racers.length()), 36, 32, 24, COL_CYAN);
+        she_rl_draw_text(sprintf("LAP  %d / %d", disp_lap, TOTAL_LAPS), 36, 64, 22, COL_WHITE);
+        she_rl_draw_text("TIME " + format_time(race_time), 36, 94, 20, COL_YELLOW);
+
+        // Bottom-left HUD: Speedometer & Boost Gauge
+        she_rl_draw_rectangle(20, H - 115, 290, 95, COL_HUD_BG);
+        she_rl_draw_rectangle_lines(20, H - 115, 290, 95, COL_HUD_BORDER);
+        kmh := (f_abs(p.speed) * 4.2) as Int;
+        spd_col := if p.boosting { COL_YELLOW } else { COL_CYAN };
+        she_rl_draw_text(sprintf("%3d KM/H", kmh), 36, H - 102, 32, spd_col);
+        she_rl_draw_text("BOOST", 36, H - 56, 16, COL_DIM);
+        bar_w := ((p.boost / 100.0) * 185.0) as Int;
+        she_rl_draw_rectangle(105, H - 56, 185, 16, rgba(25, 35, 58, 255));
+        she_rl_draw_rectangle(105, H - 56, bar_w, 16, if p.boosting { COL_YELLOW } else { COL_MAGENTA });
+
+        // Minimap
+        draw_minimap(track, racers);
+
+        // Controls hint
+        she_rl_draw_text("WASD/Arrows: Drive   SPACE/SHIFT: Boost   R: Restart", W / 2 - 235, H - 30, 16, COL_DIM);
+
+        // Countdown banner
+        if countdown > 0.0 {
+            c_txt := if countdown > 2.2 { "3" } else if countdown > 1.2 { "2" } else if countdown > 0.2 { "1" } else { "GO!" };
+            c_col := if countdown > 0.2 { COL_YELLOW } else { COL_LIME };
+            she_rl_draw_text(c_txt, W / 2 - 24, H / 2 - 60, 72, c_col);
+        }
+
+        // Finish overlay
+        if p.finished {
+            she_rl_draw_rectangle(W / 2 - 210, H / 2 - 90, 420, 175, COL_HUD_BG);
+            she_rl_draw_rectangle_lines(W / 2 - 210, H / 2 - 90, 420, 175, COL_CYAN);
+            she_rl_draw_text("RACE COMPLETE", W / 2 - 145, H / 2 - 70, 34, COL_LIME);
+            she_rl_draw_text(sprintf("FINISH: %d%s   TIME: %s", place, suffix, format_time(p.finish_time)), W / 2 - 160, H / 2 - 18, 22, COL_WHITE);
+            she_rl_draw_text("Press R to race again", W / 2 - 115, H / 2 + 34, 20, COL_CYAN);
+        }
+
+        she_rl_end_drawing();
+    }
+
+    she_rl_close_window();
+}

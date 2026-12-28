@@ -105,11 +105,39 @@ b.finish();
 
 Command-line overrides include `-Dforce` (ignore mtime cache), `-Dopt=-O0` (override optimization level), and `-- <args...>` to forward runtime arguments to `b.run_target(...)`.
 
+### Package Dependencies (`b.pkg`)
+
+Declare local path or Git dependencies directly in `build.she` using `b.pkg(name)`:
+
+```she
+b.pkg("mathx").path("../mathx");
+b.pkg("http_utils").git("https://github.com/user/http_utils.git").tag("v1.2.0");
+b.pkg("utils").git("https://github.com/user/utils.git").branch("main").subdir("she");
+```
+
+- Dependencies are resolved into `.she-deps/<name>` automatically before `build` and `test` (or explicitly via `shec deps` / `shec deps-update`).
+- Git dependencies pin their resolved commit hash in `she.lock` for reproducible builds.
+- Both `shec` and `she-lsp` automatically search `.she-deps/`, so packages are imported directly as `import "mathx/calc.she";`.
+
 ## 12.6 Language Server (`she-lsp`) and Debugging
 
 - **LSP**: `lsp/she_lsp.she` + `lsp/lsp_io.c` implement a self-hosted Language Server Protocol server providing in-process diagnostics on unsaved buffers, completion (`.`, `::`, `#`), signature help, hover documentation, go-to-definition, find references, workspace rename, document/workspace symbols, folding ranges, canonical formatting, and auto-import code actions.
 - **Debugging**: Passing `-g` to `shec build` emits DWARF debug metadata compatible with `lldb` and `gdb`.
 - **API Documentation**: Running `cmake --build build --target docs` extracts `///` doc comments from `std/` into `docs/api/index.html` and `docs/api/README.md`.
+
+## 12.7 Program Entry Point (`main`) and Initialization Order
+
+When a `she` executable starts, the runtime initializes the garbage collector and executes code in a deterministic order:
+
+1. **Imported modules (DFS order)**: Top-level statements and global initializers in each imported module run once, in depth-first import order, before any module that depends on them.
+2. **Entry file top-level statements**: Top-level statements in the root `.she` file run next. Single-file scripts can omit `fn main()` entirely and run directly at top level.
+3. **`fn main()` (if defined)**: If the entry file defines `fn main()`, it is invoked after all top-level initialization completes.
+
+### Arguments, Exit Codes, and Shared Libraries
+
+- **Command-line arguments**: `fn main()` takes no parameters; read CLI arguments with `Os::args()` (from `std/os.she`), where `args[0]` is the executable path.
+- **Exit codes**: Normal completion exits with status `0`. Call the built-in `exit(code)` to terminate with a non-zero status.
+- **Shared libraries (`--shared`)**: Libraries compiled with `--shared` omit the C `main` entry point and expose `@[export]` / `@[export_c]` symbols for dynamic loading via `std/dl.she` or foreign C callers.
 
 ---
 

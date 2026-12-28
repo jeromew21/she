@@ -146,7 +146,7 @@ See the [Language Book](docs/book/README.md), generated API docs in [`docs/api/i
 | `std/testing.she` | Unit testing (`Test::new`, `TestSuite`, `TestContext::eq`/`ne`/`approx`/`is_true`/`is_false`) and micro-benchmarking (`Bench::run`) |
 | `std/raylib.she` | Raylib graphics/audio/input bindings (`Rl::*`, `RL_*`, paired with `std/she_raylib.c`) |
 | `std/tween.she` | `Tween` & `Ease` easing functions |
-| `std/build.she` | `Build`, `BuildTarget`, incremental rebuilds and parallel test runner |
+| `std/build.she` | `Build`, `BuildTarget`, `BuildPkg` (`b.pkg` / `she.lock`), incremental rebuilds and parallel test runner |
 
 ---
 

@@ -1087,6 +1087,8 @@ fn parse_primary() Int {
         p_error("unexpected token `" + t.lexeme + "`");
     } else if t.kind == TK_CONST {
         p_error_help("unexpected `const` keyword", "use `name: const = value;` or `name: const Type = value;` for read-only variables");
+    } else if t.kind == TK_STRUCT or t.kind == TK_ENUM or t.kind == TK_UNION or t.kind == TK_INTERFACE {
+        p_error_help("unexpected `" + t.lexeme + "` keyword (expected expression)", "declare types with `Name :: " + t.lexeme + " { ... }`");
     } else {
         p_error("unexpected token `" + t.lexeme + "` (expected expression)");
     }

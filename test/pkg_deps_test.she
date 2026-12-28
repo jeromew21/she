@@ -1,0 +1,52 @@
+import "std/build.she";
+import "std/fs.she";
+import "std/os.she";
+import "std/path.she";
+import "std/str.she";
+
+fn main() {
+    // Exercise Build::pkg() with both .path() and .git().tag() in an isolated temp workspace
+    tmp := "/tmp/she_pkg_deps_test";
+    _ := Os::exec("rm -rf " + tmp);
+    Os::mkdir_all(tmp + "/local_mathx") catch {};
+    Os::mkdir_all(tmp + "/git_src") catch {};
+    Os::mkdir_all(tmp + "/app") catch {};
+
+    // 1. Local path package
+    Fs::write_file(tmp + "/local_mathx/calc.she", "Calc :: struct {}\nfn Calc::triple(x: Int) Int { return x * 3; }\n") catch {};
+
+    // 2. Local git repo with tag v1.0.0
+    Fs::write_file(tmp + "/git_src/greet.she", "Greet :: struct {}\nfn Greet::hi() String { return \"hello-pkg\"; }\n") catch {};
+    rc_git := Os::exec("cd " + tmp + "/git_src && git init -q && git config user.email t@t.com && git config user.name t && git add . && git commit -q -m init && git tag v1.0.0");
+    assert(rc_git == 0);
+
+    // 3. App using both packages via `.she-deps/`
+    app_src := "import \"mathx/calc.she\";\nimport \"greet/greet.she\";\nfn main() {\n    assert(Calc::triple(7) == 21);\n    assert(Greet::hi() == \"hello-pkg\");\n    println(\"PKG_DEPS_OK\");\n}\n";
+    Fs::write_file(tmp + "/app/main.she", app_src) catch {};
+
+    // 4. Sync dependencies via Build::pkg()
+    b := Build::init();
+    b.deps_dir = tmp + "/app/.she-deps";
+    b.lock_file = tmp + "/app/she.lock";
+    b.pkg("mathx").path(tmp + "/local_mathx");
+    b.pkg("greet").git(tmp + "/git_src").tag("v1.0.0");
+    assert(b.sync_deps(false));
+
+    // Verify lockfile was written with pinned commit hash
+    assert(Fs::exists(tmp + "/app/she.lock"));
+    lock_txt := Fs::read_file(tmp + "/app/she.lock") catch "";
+    assert(lock_txt.contains("greet = "));
+
+    // 5. Build and run app using shec (auto-resolving .she-deps/)
+    cwd_res := Os::exec_output("pwd");
+    repo := cwd_res.output.trim();
+    shec := repo + "/build/shec";
+    rc_b := Os::exec("cd " + tmp + "/app && " + shec + " build main.she -o app_bin -O0");
+    assert(rc_b == 0);
+    run_res := Os::exec_output(tmp + "/app/app_bin");
+    assert(run_res.code == 0);
+    assert(run_res.output.trim() == "PKG_DEPS_OK");
+
+    _ := Os::exec("rm -rf " + tmp);
+    println("pkg_deps_test: PASS");
+}

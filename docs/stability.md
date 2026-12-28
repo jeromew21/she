@@ -19,7 +19,7 @@ This document defines the stability contract for the **`she`** programming langu
 
 The following syntactic constructs are **stable** and will not break across `1.x`:
 
-- **Declarations**: `fn`, `private fn`, `extern fn`, `macro fn`, `struct`, `cstruct`, `union`, `enum`, `distinct`, `interface`, `type` aliases, `const` bindings, `:=` / `:` variable declarations, and `import "..."`.
+- **Declarations**: `fn`, `private fn`, `extern fn`, `macro fn`, `struct`, `cstruct`, `union`, `enum`, `distinct`, `interface`, `type` aliases, `const` bindings, `:=` / `:` variable declarations, `import "..."`, and `using Namespace;` / `using Namespace::{ ... };`.
 - **Control Flow**: `if` / `else`, `if x := expr`, `while`, `while x := expr`, `for` (`in` ranges `a..b` / `a..=b`, collections, indexed `for i, v in xs`), `match` (literals, ranges, `union` destructuring, `struct`/`cstruct` patterns, guards `if`), labeled `break` / `continue`, `defer`, `return`, `try`, `catch`, `??`, `?.`.
 - **Expressions & Types**: Fixed arrays `[T; N]`, dynamic lists `[T]`, `Map[K, V]`, `Ref[T]`, `Slice[T]`, `Ptr[T]`, tuples `(A, B)`, closures `fn(...) R { ... }`, `?T`, `T ! E`, postfix `const` qualifiers, and `as` casts.
 - **Compile-Time & Attributes**: `#if`, `#assert`, `#size_of`, `#align_of`, `#offset_of`, `#type_name`, `#os`, `#arch`, `#is_debug`, `#env`, `#env_or`, `#embed`, `#embed_bytes`, `#file`, `#line`, `#col`, `#func`, `#error`, `#warning`, and `@[...]` declaration attributes.

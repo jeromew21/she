@@ -101,17 +101,20 @@ fn compute(x: Int) Int {
 
 ### Opening Namespaces with `using`
 
-`import` loads a module while keeping its symbols under their namespace prefix (e.g. `Fmt::printf`, `Math::clamp`). To bring symbols from a namespace into unqualified scope, use `using` at file scope or inside any block:
+`import` loads a module while keeping its symbols under their namespace prefix (e.g. `Fmt::printf`, `Math::clamp`). To bring symbols from a namespace into unqualified scope, use `using` at file scope or inside any block. There are two forms:
+
+- **Wildcard (`using Namespace;`)**: brings **all** public symbols from `Namespace` into unqualified scope (equivalent to importing `Namespace::*`).
+- **Selective (`using Namespace::{ a, b };`)**: brings only the listed symbols into unqualified scope.
 
 ```she
 import "std/fmt.she";
 import "std/math.she";
 
-using Fmt;                      // file-wide: brings Fmt::* into scope
+using Fmt;                      // wildcard (file-wide): brings all Fmt::* symbols into scope
 using Math::{ clamp, abs };     // selective: brings only clamp and abs into scope
 
 fn normalize(x: Int) Int {
-    using Math;                 // block-scoped: only active inside normalize
+    using Math;                 // wildcard (block-scoped): only active inside normalize
     return clamp(abs(x), 0, 100);
 }
 ```

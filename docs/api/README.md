@@ -19,7 +19,7 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 
 | Module | Symbols | Description |
 | --- | ---: | --- |
-| [`std/build.she`](build.md) | 19 | std/build.she - Pure-she Zig-style build system |
+| [`std/build.she`](build.md) | 28 | std/build.she - Pure-she Zig-style build system |
 | [`std/cli.she`](cli.md) | 17 | std/cli.she - Command-line flag, subcommand, and `@[flag]` / `@[arg]` reflection-based argument parser |
 | [`std/compress.she`](compress.md) | 22 | std/compress.she - Pure-she RFC 1951 DEFLATE, RFC 1952 GZIP, RFC 1950 ZLIB, CRC-32, and Adler-32 |
 | [`std/crypto.she`](crypto.md) | 11 | std/crypto.she - Cryptographic hashing (SHA-256, SHA-512, HMAC-SHA256), OS CSPRNG, UUID v4, and constant-time compare |

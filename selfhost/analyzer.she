@@ -3198,7 +3198,13 @@ fn resolve_type_node(nid: Int) Int {
                             if find_struct(nm) >= 0 or find_union(nm) >= 0 or find_enum(nm) >= 0 or find_distinct(nm) >= 0 or find_interface(nm) >= 0 {
                                 an_error_node(nid, "type `" + nm + "` is not generic", "unexpected type arguments", "remove `[...]`");
                             } else {
-                                an_error_node(nid, "unknown generic type `" + nm + "`", "type not found", suggest_type_name(nm));
+                                g_help := suggest_type_name(nm);
+                                if nm == "Map" {
+                                    g_help = "add `import \"std/map.she\";` at the top of the file";
+                                } else if nm == "Set" {
+                                    g_help = "add `import \"std/set.she\";` at the top of the file";
+                                }
+                                an_error_node(nid, "unknown generic type `" + nm + "`", "type not found", g_help);
                             }
                             return TY_ERROR;
                         }
@@ -4089,7 +4095,11 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                 an_error_node(nid, "ambiguous identifier `" + full + "`", "matches multiple `using` namespaces", "qualify as `" + last_lookup_ambig_a + "` or `" + last_lookup_ambig_b + "`");
                 ty = TY_ERROR;
             } else {
-                an_error_node(nid, "undefined identifier `" + full + "`", "not found in scope", suggest_ident(full));
+                id_help := suggest_ident(full);
+                if full == "none" or full == "None" or full == "nil" {
+                    id_help = "use `null` for empty optional values in she";
+                }
+                an_error_node(nid, "undefined identifier `" + full + "`", "not found in scope", id_help);
                 ty = TY_ERROR;
             }
         } else {

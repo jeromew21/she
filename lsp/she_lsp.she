@@ -911,6 +911,10 @@ fn lsp_resolve_import_(cur_file: String, imp: String, root: String) String {
         if (Fs::exists(rc) or lsp_lookup_doc_text(rc) != null) and lsp_path_allowed_(rc, dir, root) {
             return rc;
         }
+        dep_rc := normalize_path(Path::join(Path::join(root, ".she-deps"), imp));
+        if (Fs::exists(dep_rc) or lsp_lookup_doc_text(dep_rc) != null) and lsp_path_allowed_(dep_rc, dir, root) {
+            return dep_rc;
+        }
     }
     if (Fs::exists(imp) or lsp_lookup_doc_text(imp) != null) and lsp_path_allowed_(imp, dir, root) {
         return normalize_path(imp);

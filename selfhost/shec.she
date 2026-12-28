@@ -107,6 +107,16 @@ fn resolve_import_path(cur_file: String, imp: String) String {
     if Fs::exists(imp) {
         return imp;
     }
+    dep_c := ".she-deps/" + imp;
+    if Fs::exists(dep_c) {
+        return dep_c;
+    }
+    if dir != "." {
+        dir_dep := dir + "/.she-deps/" + imp;
+        if Fs::exists(dir_dep) {
+            return dir_dep;
+        }
+    }
     exe_dir := path_dir(g_exe_path);
     if exe_dir != "." {
         c1 := exe_dir + "/" + imp;
@@ -236,6 +246,12 @@ fn shec_resolve_import_(cur_file: String, imp: String) String {
     }
     if Fs::exists(cand) { return cand; }
     if Fs::exists(imp) { return imp; }
+    dep_c := shec_join_(".she-deps", imp);
+    if Fs::exists(dep_c) { return dep_c; }
+    if dir != "." and dir != "" {
+        dir_dep := shec_join_(dir, ".she-deps/" + imp);
+        if Fs::exists(dir_dep) { return dir_dep; }
+    }
     exe_dir := shec_dir_(g_exe_path);
     if exe_dir != "." and exe_dir != "" {
         c1 := shec_join_(exe_dir, imp);
