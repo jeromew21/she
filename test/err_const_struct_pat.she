@@ -1,8 +1,8 @@
-struct Sub {
+Sub :: struct {
     x: Int;
 }
 
-struct Outer {
+Outer :: struct {
     sub: Sub;
 }
 

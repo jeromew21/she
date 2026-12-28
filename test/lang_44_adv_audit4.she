@@ -6,16 +6,23 @@ fn test_nested_defer() {
     println("body");
 }
 
+fn check_bad_json(s: String) Bool {
+    _ := Json::parse(s) catch {
+        return true;
+    };
+    return false;
+}
+
 fn main() {
     // 1. Nested defer defer
     test_nested_defer();
 
     // 2. JSON unescaped control char after escape
     bad_json := "\"a\\nb" + String::from_char_code(13) + "c\"";
-    res := Json::parse(bad_json);
-    match res {
-        Ok(_) => println("unexpected_ok"),
-        Err(_) => println("json_ctrl_rejected"),
+    if check_bad_json(bad_json) {
+        println("json_ctrl_rejected");
+    } else {
+        println("unexpected_ok");
     }
 
     // 3. Deep template nesting bounded without stack overflow
@@ -28,6 +35,6 @@ fn main() {
         i += 1;
     }
     ctx := TemplateContext::new().set("a", "1");
-    _ = Template::render(open_t + "ok" + close_t, ctx);
+    _ := Template::render(open_t + "ok" + close_t, ctx);
     println("tmpl_bounded");
 }

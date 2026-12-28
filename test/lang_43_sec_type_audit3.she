@@ -1,22 +1,22 @@
 import "std/regex.she";
 
-interface Greeter {
-    fn greet(self) String;
+Greeter :: interface {
+    fn greet(self: Self) String;
 }
 
-struct Person {
+Person :: struct {
     name: String;
 }
 
-fn (p: Person) greet() String {
-    return "hi " + p.name;
+fn Person::greet(self: Person) String {
+    return "hi " + self.name;
 }
 
 g_greeter: ?Greeter = null;
 
 U8D :: distinct u8;
 
-struct Boxed {
+Boxed :: struct {
     x: Int;
 }
 
@@ -25,7 +25,7 @@ fn read_box[T](b: T const) Int {
 }
 
 fn fail_res() Int ! String {
-    return !("boom");
+    return "boom";
 }
 
 fn test_diverge_catch() Int {
@@ -38,7 +38,7 @@ fn main() {
     g_greeter = Person { .name = "world" };
     i := 0;
     while i < 2000 {
-        _ = "alloc_" + i;
+        _ := "alloc_" + String::from_int(i);
         i += 1;
     }
     __builtin_gc_collect();

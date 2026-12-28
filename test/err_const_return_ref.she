@@ -5,5 +5,5 @@ fn leak_ref(r: Ref[Int] const) Ref[Int] {
 fn main() {
     r: const = Ref::new(1);
     m := leak_ref(r);
-    m.* = 2;
+    m.val = 2;
 }
