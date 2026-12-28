@@ -16,14 +16,22 @@ if [ "${1:-}" = "--worker" ]; then
             out_txt="/tmp/she_test_${stem}_$$.out"
             blog="/tmp/she_test_build_${stem}_$$.log"
             if "$SHEC" build "$src" -o "$out" -O0 > "$blog" 2>&1; then
-                "$out" | tr -d '\r' > "$out_txt"
-                if cmp -s "$out_txt" "$file" || [ "$(cat "$out_txt")" = "$(tr -d '\r' < "$file")" ]; then
-                    echo "P" > "$RES_DIR/pos_${stem}.res"
-                    printf "."
+                if "$out" > "${out_txt}.raw" 2>&1; then
+                    tr -d '\r' < "${out_txt}.raw" > "$out_txt"
+                    if cmp -s "$out_txt" "$file" || [ "$(cat "$out_txt")" = "$(tr -d '\r' < "$file")" ]; then
+                        echo "P" > "$RES_DIR/pos_${stem}.res"
+                        printf "."
+                    else
+                        {
+                            printf "\nFAIL (output mismatch): %s\n" "$name"
+                            diff -u "$file" "$out_txt" || true
+                        } > "$RES_DIR/pos_${stem}.err"
+                        echo "F" > "$RES_DIR/pos_${stem}.res"
+                    fi
                 else
                     {
-                        printf "\nFAIL (output mismatch): %s\n" "$name"
-                        diff -u "$file" "$out_txt" || true
+                        printf "\nFAIL (runtime error): %s\n" "$name"
+                        cat "${out_txt}.raw"
                     } > "$RES_DIR/pos_${stem}.err"
                     echo "F" > "$RES_DIR/pos_${stem}.res"
                 fi
@@ -34,7 +42,7 @@ if [ "${1:-}" = "--worker" ]; then
                 } > "$RES_DIR/pos_${stem}.err"
                 echo "F" > "$RES_DIR/pos_${stem}.res"
             fi
-            rm -f "$out" "$out_txt" "$blog"
+            rm -f "$out" "$out_txt" "${out_txt}.raw" "$blog"
         else
             src="${file%.error}"
             name="$(basename "$src")"
