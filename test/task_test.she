@@ -35,15 +35,15 @@ fn main() {
     });
     println(ran[0]);
 
-    // 3. Concurrent sleep_ms runs in parallel
+    // 3. Concurrent sleep_ms runs in parallel (3 x 60ms = 180ms if sequential)
     t0 := Time::now_ms();
     Scope::run(fn(s: Scope) {
-        s.spawn(fn() { Task::sleep_ms(30); });
-        s.spawn(fn() { Task::sleep_ms(30); });
-        s.spawn(fn() { Task::sleep_ms(30); });
+        s.spawn(fn() { Task::sleep_ms(60); });
+        s.spawn(fn() { Task::sleep_ms(60); });
+        s.spawn(fn() { Task::sleep_ms(60); });
     });
     elapsed := Time::now_ms() - t0;
-    println(elapsed < 85);
+    println(elapsed < 160);
 
     // 4. Unbuffered Channel[Int] producer/consumer + close
     ch := Channel::new[Int]();
