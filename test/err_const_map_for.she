@@ -1,0 +1,10 @@
+struct S {
+    x: Int;
+}
+
+fn main() {
+    m: const = Map[String, S]{ "a": S { .x = 1 } };
+    for k, v in m {
+        v.x = 99;
+    }
+}

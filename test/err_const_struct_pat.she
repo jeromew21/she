@@ -1,0 +1,14 @@
+struct Sub {
+    x: Int;
+}
+
+struct Outer {
+    sub: Sub;
+}
+
+fn main() {
+    o: const = Outer { .sub = Sub { .x = 1 } };
+    if { .sub = m } := o {
+        m.x = 99;
+    }
+}

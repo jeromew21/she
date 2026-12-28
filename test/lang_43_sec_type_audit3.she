@@ -1,0 +1,64 @@
+import "std/regex.she";
+
+interface Greeter {
+    fn greet(self) String;
+}
+
+struct Person {
+    name: String;
+}
+
+fn (p: Person) greet() String {
+    return "hi " + p.name;
+}
+
+g_greeter: ?Greeter = null;
+
+U8D :: distinct u8;
+
+struct Boxed {
+    x: Int;
+}
+
+fn read_box[T](b: T const) Int {
+    return 1;
+}
+
+fn fail_res() Int ! String {
+    return !("boom");
+}
+
+fn test_diverge_catch() Int {
+    x := fail_res() catch if true { return 42; } else { return 43; };
+    return x;
+}
+
+fn main() {
+    // 1. Global ?Interface GC root registration
+    g_greeter = Person { .name = "world" };
+    i := 0;
+    while i < 2000 {
+        _ = "alloc_" + i;
+        i += 1;
+    }
+    __builtin_gc_collect();
+    if g := g_greeter {
+        println(g.greet());
+    }
+
+    // 2. distinct u8 cast to Int
+    a := (5 as u8) as U8D;
+    v := a as Int;
+    println(v);
+
+    // 3. Diverging non-block catch fallback
+    println(test_diverge_catch());
+
+    // 4. Passing const struct to generic fn
+    b: const = Boxed { .x = 7 };
+    println(read_box(b));
+
+    // 5. Zero-width regex quantifier bound
+    r := Regex::compile("(a*){1000000}") catch { println("compile_err"); return; };
+    println(r.is_match(""));
+}

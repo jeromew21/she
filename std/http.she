@@ -651,6 +651,7 @@ fn http_read_message_buf(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool, 
             decoded_sb.push(chunk_buf.slice(cpos, line_end + 2));
             cpos = line_end + 2;
             if sz == 0 {
+                trailer_bytes := 0;
                 while true {
                     while chunk_buf.length() - cpos < 2 {
                         nchunk := http_io_read(fd, is_tls, 4096);
@@ -675,6 +676,8 @@ fn http_read_message_buf(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool, 
                         cpos = 0;
                         tr_end = chunk_buf.index_of_from(crlf, cpos);
                     }
+                    trailer_bytes += (tr_end - cpos) + 2;
+                    if trailer_bytes > 65536 { return ""; }
                     decoded_sb.push(chunk_buf.slice(cpos, tr_end + 2));
                     cpos = tr_end + 2;
                 }
@@ -907,6 +910,7 @@ private fn http_format_response(res: HttpResponse) String {
     parts.append("HTTP/1.1 " + String::from_int(res.status) + " " + http_status_text(res.status) + crlf);
     has_len := false;
     has_conn := false;
+    has_te := false;
     for k in res.headers.keys() {
         if !http_valid_header_name(k) { continue; }
         sk := k;
@@ -914,9 +918,10 @@ private fn http_format_response(res: HttpResponse) String {
         lk := sk.to_lower();
         if lk == "content-length" { has_len = true; }
         if lk == "connection" { has_conn = true; }
+        if lk == "transfer-encoding" { has_te = true; }
         parts.append(sk + ": " + sv + crlf);
     }
-    if !has_len {
+    if !has_len and !has_te {
         parts.append("content-length: " + String::from_int(res.body.length()) + crlf);
     }
     if !has_conn {
@@ -1135,6 +1140,7 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
     has_host := false;
     has_conn := false;
     has_len := false;
+    has_te := false;
     for k in headers.keys() {
         if !http_valid_header_name(k) {
             http_io_close(fd, parsed.is_tls);
@@ -1146,7 +1152,12 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
         if lk == "host" { has_host = true; }
         if lk == "connection" { has_conn = true; }
         if lk == "content-length" { has_len = true; }
+        if lk == "transfer-encoding" { has_te = true; }
         parts.append(sk + ": " + sv + crlf);
+    }
+    if has_len and has_te {
+        http_io_close(fd, parsed.is_tls);
+        return Error::new("conflicting Content-Length and Transfer-Encoding headers");
     }
     if !has_host {
         parts.append("Host: " + parsed.host + ":" + String::from_int(parsed.port) + crlf);
@@ -1154,7 +1165,7 @@ fn Http::request(method: String, url: String, headers: Map[String, String], body
     if !has_conn {
         parts.append("Connection: close" + crlf);
     }
-    if !has_len and (body.length() > 0 or up_method == "POST" or up_method == "PUT" or up_method == "PATCH") {
+    if !has_len and !has_te and (body.length() > 0 or up_method == "POST" or up_method == "PUT" or up_method == "PATCH") {
         parts.append("Content-Length: " + String::from_int(body.length()) + crlf);
     }
     parts.append(crlf);
@@ -1350,6 +1361,7 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
     parts.append(up_method + " " + clean_path + " HTTP/1.1" + crlf);
     has_host := false;
     has_len := false;
+    has_te := false;
     for k in headers.keys() {
         if !http_valid_header_name(k) {
             return Error::new("invalid HTTP header name");
@@ -1359,13 +1371,17 @@ fn HttpClient::request(c: HttpClient, method: String, path: String, headers: Map
         lk := sk.to_lower();
         if lk == "host" { has_host = true; }
         if lk == "content-length" { has_len = true; }
+        if lk == "transfer-encoding" { has_te = true; }
         parts.append(sk + ": " + sv + crlf);
+    }
+    if has_len and has_te {
+        return Error::new("conflicting Content-Length and Transfer-Encoding headers");
     }
     if !has_host {
         parts.append("Host: " + c.host + ":" + String::from_int(c.port) + crlf);
     }
     parts.append("Connection: keep-alive" + crlf);
-    if !has_len and (body.length() > 0 or up_method == "POST" or up_method == "PUT" or up_method == "PATCH") {
+    if !has_len and !has_te and (body.length() > 0 or up_method == "POST" or up_method == "PUT" or up_method == "PATCH") {
         parts.append("Content-Length: " + String::from_int(body.length()) + crlf);
     }
     parts.append(crlf);

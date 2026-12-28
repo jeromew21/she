@@ -1331,7 +1331,7 @@ static void *gc_small_alloc_slow(int cls, bool scan) {
                 blk->scan_bits[w] &= ~bit;
             }
             blk->live_count++;
-            g_gc.count++;
+            __atomic_fetch_add(&g_gc.count, 1, __ATOMIC_RELAXED);
             void *ptr = blk->data + (size_t)idx * blk->slot_size;
             if (scan) {
                 memset(ptr, 0, blk->slot_size);
@@ -1356,7 +1356,7 @@ static void *gc_small_alloc_slow(int cls, bool scan) {
                         }
                         blk->free_word = (uint16_t)w;
                         blk->live_count++;
-                        g_gc.count++;
+                        __atomic_fetch_add(&g_gc.count, 1, __ATOMIC_RELAXED);
                         void *ptr = blk->data + idx * blk->slot_size;
                         if (scan) {
                             memset(ptr, 0, blk->slot_size);
@@ -1386,7 +1386,7 @@ static inline void *gc_small_alloc(size_t size, bool scan) {
                 blk->scan_bits[w] &= ~bit;
             }
             blk->live_count++;
-            g_gc.count++;
+            __atomic_fetch_add(&g_gc.count, 1, __ATOMIC_RELAXED);
             void *ptr = blk->data + (size_t)idx * blk->slot_size;
             if (scan) {
                 memset(ptr, 0, blk->slot_size);
@@ -1510,7 +1510,7 @@ static void *gc_register(void *ptr, size_t size, GCObjectKind kind) {
     if (up < g_gc.min_ptr) g_gc.min_ptr = up;
     if (up > g_gc.max_ptr) g_gc.max_ptr = up;
     gc_table_insert(ptr, node);
-    g_gc.count++;
+    __atomic_fetch_add(&g_gc.count, 1, __ATOMIC_RELAXED);
     gc_unlock();
     return ptr;
 }
@@ -1797,9 +1797,9 @@ static void she_gc_collect_locked(void) {
         bcur = bnext;
     }
 
-    g_gc.count = total_live;
-    size_t next_thresh = g_gc.count * 2 + g_gc.count / 2;
-    g_gc.next_gc = next_thresh > GC_MIN_THRESHOLD ? next_thresh : GC_MIN_THRESHOLD;
+    __atomic_store_n(&g_gc.count, total_live, __ATOMIC_RELAXED);
+    size_t next_thresh = total_live * 2 + total_live / 2;
+    __atomic_store_n(&g_gc.next_gc, next_thresh > GC_MIN_THRESHOLD ? next_thresh : GC_MIN_THRESHOLD, __ATOMIC_RELAXED);
     g_gc.collecting = false;
 }
 
@@ -2716,6 +2716,9 @@ SheSlice *she_slice_from_buf(void *owner, int64_t total_len, int64_t elem_size, 
 SheSlice *she_slice_sub(const SheSlice *src, int64_t start, int64_t end) {
     int64_t total = src ? src->len : 0;
     int64_t lo = start < 0 ? 0 : start;
+    if (lo > total) {
+        lo = total;
+    }
     int64_t hi = end > total ? total : end;
     if (lo > hi) {
         hi = lo;
@@ -3090,7 +3093,7 @@ int64_t she_net_accept(int64_t listen_fd) {
 }
 
 int64_t she_net_connect(const SheString *host, int64_t port) {
-    if (!host || !host->data || host->length <= 0 || she_str_has_nul(host)) {
+    if (!host || !host->data || host->length <= 0 || she_str_has_nul(host) || port < 0 || port > 65535) {
         return -1;
     }
     net_init_once();
@@ -3284,7 +3287,7 @@ int64_t she_udp_open(void) {
 }
 
 int64_t she_udp_send(int64_t fd, const SheString *host, int64_t port, const SheString *data) {
-    if (fd < 0 || !host || !host->data || she_str_has_nul(host) || !data || !data->data || data->length < 0) {
+    if (fd < 0 || !host || !host->data || she_str_has_nul(host) || port < 0 || port > 65535 || !data || !data->data || data->length < 0) {
         return -1;
     }
     struct addrinfo hints;
@@ -3573,10 +3576,24 @@ const char *she_os_mkdtemp(const char *tmpl) {
     char *buf = (char *)she_alloc_atomic((int64_t)(len + 1));
     memcpy(buf, tmpl, len + 1);
 #ifdef _WIN32
-    if (_mktemp_s(buf, len + 1) != 0 || _mkdir(buf) != 0) {
+    static const char k_alnum[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+    if (len < 6 || memcmp(buf + len - 6, "XXXXXX", 6) != 0) {
         return "";
     }
-    return buf;
+    for (int attempt = 0; attempt < 64; attempt++) {
+        for (int i = 0; i < 6; i++) {
+            unsigned int r = 0;
+            rand_s(&r);
+            buf[len - 6 + i] = k_alnum[r % (sizeof(k_alnum) - 1)];
+        }
+        if (_mkdir(buf) == 0) {
+            return buf;
+        }
+        if (errno != EEXIST) {
+            return "";
+        }
+    }
+    return "";
 #else
 #if defined(__APPLE__)
     extern char *mkdtemp(char *);

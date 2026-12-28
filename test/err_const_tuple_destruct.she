@@ -1,0 +1,9 @@
+struct S {
+    x: Int;
+}
+
+fn main() {
+    t: const = (S { .x = 1 }, 2);
+    a, _ := t;
+    a.x = 99;
+}

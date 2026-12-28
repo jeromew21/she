@@ -430,7 +430,8 @@ fn type_needs_gc(tid: Int) Bool {
     t := types[tid];
     if t.kind == TKIND_DISTINCT { return type_needs_gc(distincts[t.ref_id].base_ty); }
     if t.kind == TKIND_STRUCT { return !structs[t.ref_id].is_cstruct; }
-    if t.kind == TKIND_STRING or t.kind == TKIND_LIST or t.kind == TKIND_UNION or t.kind == TKIND_FN or t.kind == TKIND_REF or t.kind == TKIND_SLICE { return true; }
+    if t.kind == TKIND_STRING or t.kind == TKIND_LIST or t.kind == TKIND_UNION or t.kind == TKIND_FN or t.kind == TKIND_INTERFACE or t.kind == TKIND_REF or t.kind == TKIND_SLICE { return true; }
+    if t.kind == TKIND_RESULT { return type_needs_gc(t.elem_ty) or type_needs_gc(t.ref_id); }
     if t.kind == TKIND_ARRAY { return type_needs_gc(t.elem_ty); }
     if t.kind == TKIND_OPT { return type_needs_gc(t.elem_ty); }
     if t.kind == TKIND_TUPLE {
@@ -740,8 +741,10 @@ fn coerce_val(val: String, val_ty: Int, target_ty: Int) String {
     if types[target_ty].kind == TKIND_INTERFACE {
         return emit_iface_box(val, val_ty, target_ty);
     }
-    vk := types[val_ty].kind;
-    tk := types[target_ty].kind;
+    u_val_ty := cg_unwrap_distinct(val_ty);
+    u_target_ty := cg_unwrap_distinct(target_ty);
+    vk := types[u_val_ty].kind;
+    tk := types[u_target_ty].kind;
     if vk == TKIND_DOUBLE and tk == TKIND_F32 {
         r := next_tmp();
         emit("  " + r + " = fptrunc double " + val + " to float");
@@ -758,12 +761,12 @@ fn coerce_val(val: String, val_ty: Int, target_ty: Int) String {
             w := next_tmp();
             op := "zext";
             if vk == TKIND_I8 or vk == TKIND_I16 or vk == TKIND_I32 { op = "sext"; }
-            emit("  " + w + " = " + op + " " + ll_type(val_ty) + " " + cur + " to i64");
+            emit("  " + w + " = " + op + " " + ll_type(u_val_ty) + " " + cur + " to i64");
             cur = w;
         }
         if tk != TKIND_INT and tk != TKIND_U64 {
             n := next_tmp();
-            emit("  " + n + " = trunc i64 " + cur + " to " + ll_type(target_ty));
+            emit("  " + n + " = trunc i64 " + cur + " to " + ll_type(u_target_ty));
             return n;
         }
         return cur;
@@ -849,7 +852,8 @@ fn wrap_opt_if_needed(val: String, val_ty: Int, target_ty: Int) String {
     return t2;
 }
 
-fn emit_to_str(val: String, tid: Int) String {
+fn emit_to_str(val: String, raw_tid: Int) String {
+    tid := cg_unwrap_distinct(raw_tid);
     if tid == TY_STRING { return val; }
     if tid == TY_INT {
         r := next_tmp();
@@ -1769,7 +1773,7 @@ fn emit_lvalue(nid: Int) String {
         return emit_sym_addr(syms[node.sym_id]);
     }
     if node.kind == NK_MEMBER {
-        obj_ty := ast_nodes[node.a].type_id;
+        obj_ty := cg_unwrap_distinct(ast_nodes[node.a].type_id);
         if types[obj_ty].kind == TKIND_STRUCT {
             st := structs[types[obj_ty].ref_id];
             obj_ptr := "";
@@ -2762,8 +2766,10 @@ fn emit_expr(nid: Int) String {
     if k == NK_CAST {
         v := emit_expr(node.a);
         src_ty := ast_nodes[node.a].type_id;
+        src_ty = cg_unwrap_distinct(src_ty);
+        dst_ty := cg_unwrap_distinct(ty);
         src_ll := ll_type(src_ty);
-        dst_ll := ll_type(ty);
+        dst_ll := ll_type(dst_ty);
         if src_ll == dst_ll {
             return v;
         }
@@ -2774,10 +2780,10 @@ fn emit_expr(nid: Int) String {
             emit("  " + t + " = " + op + " " + src_ll + " " + v + " to " + dst_ll);
             return t;
         }
-        if (src_ll == "double" or src_ll == "float") and is_int_like_ty(ty) {
+        if (src_ll == "double" or src_ll == "float") and is_int_like_ty(dst_ty) {
             t := next_tmp();
             op := "fptosi";
-            if ty == TY_U8 or ty == TY_U16 or ty == TY_U32 or ty == TY_U64 { op = "fptoui"; }
+            if dst_ty == TY_U8 or dst_ty == TY_U16 or dst_ty == TY_U32 or dst_ty == TY_U64 { op = "fptoui"; }
             emit("  " + t + " = " + op + " " + src_ll + " " + v + " to " + dst_ll);
             return t;
         }
@@ -2791,19 +2797,19 @@ fn emit_expr(nid: Int) String {
             emit("  " + t + " = fpext float " + v + " to double");
             return t;
         }
-        if src_ty == TY_CHAR and is_int_like_ty(ty) {
+        if src_ty == TY_CHAR and is_int_like_ty(dst_ty) {
             t := next_tmp();
-            if ty == TY_INT or ty == TY_U64 {
+            if dst_ty == TY_INT or dst_ty == TY_U64 {
                 emit("  " + t + " = zext i32 " + v + " to i64");
                 return t;
             }
-            if ty == TY_U8 or ty == TY_U16 or ty == TY_I8 or ty == TY_I16 {
+            if dst_ty == TY_U8 or dst_ty == TY_U16 or dst_ty == TY_I8 or dst_ty == TY_I16 {
                 emit("  " + t + " = trunc i32 " + v + " to " + dst_ll);
                 return t;
             }
             return v;
         }
-        if is_int_like_ty(src_ty) and ty == TY_CHAR {
+        if is_int_like_ty(src_ty) and dst_ty == TY_CHAR {
             t := next_tmp();
             if src_ty == TY_INT or src_ty == TY_U64 {
                 emit("  " + t + " = trunc i64 " + v + " to i32");
@@ -2819,12 +2825,12 @@ fn emit_expr(nid: Int) String {
             }
             return v;
         }
-        if is_int_like_ty(src_ty) and is_int_like_ty(ty) {
+        if is_int_like_ty(src_ty) and is_int_like_ty(dst_ty) {
             t := next_tmp();
             sw := 64;
             if src_ty == TY_U8 or src_ty == TY_I8 { sw = 8; } else if src_ty == TY_U16 or src_ty == TY_I16 { sw = 16; } else if src_ty == TY_U32 or src_ty == TY_I32 { sw = 32; }
             dw := 64;
-            if ty == TY_U8 or ty == TY_I8 { dw = 8; } else if ty == TY_U16 or ty == TY_I16 { dw = 16; } else if ty == TY_U32 or ty == TY_I32 { dw = 32; }
+            if dst_ty == TY_U8 or dst_ty == TY_I8 { dw = 8; } else if dst_ty == TY_U16 or dst_ty == TY_I16 { dw = 16; } else if dst_ty == TY_U32 or dst_ty == TY_I32 { dw = 32; }
             if dw < sw {
                 emit("  " + t + " = trunc " + src_ll + " " + v + " to " + dst_ll);
             } else if dw == sw {
@@ -3697,11 +3703,13 @@ fn emit_expr(nid: Int) String {
             }
         } else {
             fv := emit_expr(node.b);
-            fv2 := wrap_opt_if_needed(fv, ast_nodes[node.b].type_id, ok_ty);
-            if ok_ty != TY_VOID {
-                emit("  store " + ll_type(ok_ty) + " " + fv2 + ", ptr " + res_slot);
+            if !cg_terminated {
+                fv2 := wrap_opt_if_needed(fv, ast_nodes[node.b].type_id, ok_ty);
+                if ok_ty != TY_VOID {
+                    emit("  store " + ll_type(ok_ty) + " " + fv2 + ", ptr " + res_slot);
+                }
+                emit("  br label %" + end_lbl);
             }
-            if !cg_terminated { emit("  br label %" + end_lbl); }
         }
         emit_label(end_lbl);
         if ok_ty == TY_VOID { return "0"; }
@@ -3711,11 +3719,11 @@ fn emit_expr(nid: Int) String {
     }
     if k == NK_MEMBER {
         ov := emit_expr(node.a);
-        oty := ast_nodes[node.a].type_id;
+        oty := cg_unwrap_distinct(ast_nodes[node.a].type_id);
         if node.flag and types[oty].kind == TKIND_OPT {
             has_val := "";
             unwrapped := "";
-            elem_ty := types[oty].elem_ty;
+            elem_ty := cg_unwrap_distinct(types[oty].elem_ty);
             if is_ptr_opt(oty) {
                 has_val = next_tmp();
                 emit("  " + has_val + " = icmp ne ptr " + ov + ", null");
@@ -8064,20 +8072,20 @@ fn emit_register_global_roots(ptr_expr: String, tid: Int) {
         return;
     }
     if k == TKIND_INTERFACE {
-        fp := next_tmp();
-        emit("  " + fp + " = getelementptr inbounds " + ll_type(tid) + ", ptr " + ptr_expr + ", i32 0, i32 0");
-        emit("  call void @she_gc_register_global(ptr " + fp + ")");
+        emit("  call void @she_gc_register_global(ptr " + ptr_expr + ")");
         return;
     }
     if k == TKIND_RESULT {
-        if type_needs_gc(t.elem_ty) {
+        if t.elem_ty != TY_VOID and type_needs_gc(t.elem_ty) {
             fp1 := next_tmp();
             emit("  " + fp1 + " = getelementptr inbounds " + ll_type(tid) + ", ptr " + ptr_expr + ", i32 0, i32 1");
             emit_register_global_roots(fp1, t.elem_ty);
         }
         if type_needs_gc(t.ref_id) {
+            err_idx := "2";
+            if t.elem_ty == TY_VOID { err_idx = "1"; }
             fp2 := next_tmp();
-            emit("  " + fp2 + " = getelementptr inbounds " + ll_type(tid) + ", ptr " + ptr_expr + ", i32 0, i32 2");
+            emit("  " + fp2 + " = getelementptr inbounds " + ll_type(tid) + ", ptr " + ptr_expr + ", i32 0, i32 " + err_idx);
             emit_register_global_roots(fp2, t.ref_id);
         }
         return;

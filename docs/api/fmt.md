@@ -25,7 +25,7 @@ import "std/fmt.she";
 fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String
 ```
 
-_Defined at [`std/fmt.she:126`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L126)_
+_Defined at [`std/fmt.she:135`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L135)_
 
 ### `Fmt::printf_impl`
 
@@ -33,7 +33,7 @@ _Defined at [`std/fmt.she:126`](https://github.com/jeromew21/she/blob/main/std/f
 fn Fmt::printf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8])
 ```
 
-_Defined at [`std/fmt.she:440`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L440)_
+_Defined at [`std/fmt.she:450`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L450)_
 
 ### `Fmt::printf`
 
@@ -54,7 +54,7 @@ Fmt::printf("%-10s %05d %8.2f\n", "total", 42, 3.14159);
 fn Fmt::printf(fmt: String)
 ```
 
-_Defined at [`std/fmt.she:459`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L459)_
+_Defined at [`std/fmt.she:469`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L469)_
 
 ### `Fmt::sprintf`
 
@@ -75,7 +75,7 @@ msg := Fmt::sprintf("%-8s = %6.2f", "pi", 3.14159);
 fn Fmt::sprintf(fmt: String) String
 ```
 
-_Defined at [`std/fmt.she:475`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L475)_
+_Defined at [`std/fmt.she:485`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L485)_
 
 ### `Fmt::debug[T]`
 
@@ -85,7 +85,7 @@ Formats any value `val` into its compact `she` debug representation (e.g. `Point
 fn Fmt::debug[T](val: T) String
 ```
 
-_Defined at [`std/fmt.she:480`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L480)_
+_Defined at [`std/fmt.she:490`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L490)_
 
 ### `Fmt::pretty[T]`
 
@@ -95,4 +95,4 @@ Formats any value `val` into an indented multi-line `she` debug representation.
 fn Fmt::pretty[T](val: T) String
 ```
 
-_Defined at [`std/fmt.she:485`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L485)_
+_Defined at [`std/fmt.she:495`](https://github.com/jeromew21/she/blob/main/std/fmt.she#L495)_

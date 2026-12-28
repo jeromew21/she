@@ -1,0 +1,9 @@
+fn leak_ref(r: Ref[Int] const) Ref[Int] {
+    return r;
+}
+
+fn main() {
+    r: const = Ref::new(1);
+    m := leak_ref(r);
+    m.* = 2;
+}

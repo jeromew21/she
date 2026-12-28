@@ -39,6 +39,14 @@ private fn fmt_int_str(v: Int) String {
 }
 
 @[unsafe]
+private fn fmt_oom_check(p: Ptr[u8]) {
+    if p.is_null() {
+        __builtin_eprint("Runtime error: out of memory in Fmt::sprintf\n");
+        exit(1);
+    }
+}
+
+@[unsafe]
 private fn fmt_buf_ensure(buf: Ptr[u8], cap: Ptr[Int], need: Int) Ptr[u8] {
     cur_cap := cap.read();
     if need <= cur_cap { return buf; }
@@ -46,6 +54,7 @@ private fn fmt_buf_ensure(buf: Ptr[u8], cap: Ptr[Int], need: Int) Ptr[u8] {
     if new_cap <= 0 { new_cap = 256; }
     while need > new_cap { new_cap *= 2; }
     nb := Ptr::alloc[u8](new_cap);
+    fmt_oom_check(nb);
     if !buf.is_null() {
         nb.copy_from(buf, cur_cap);
         Ptr::free(buf);
@@ -128,6 +137,7 @@ fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String {
     if n <= 0 { return ""; }
     f := Ptr::from_cstr(fmt);
     buf := Ptr::alloc[u8](256);
+    fmt_oom_check(buf);
     len_slot := Ptr::alloc[Int](1);
     cap_slot := Ptr::alloc[Int](1);
     len_slot.write(0);
@@ -364,23 +374,18 @@ fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String {
                     else if conv == 111 { prefix = "0"; }
                 }
             }
+            zpad_cnt := 0;
             if has_prec {
                 if prec == 0 and ai == 0 {
                     digits = "";
                 } else {
                     dlen_p := __builtin_str_length(digits);
                     if prec > dlen_p {
-                        zpad := "";
-                        zp := 0;
-                        while zp < prec - dlen_p {
-                            zpad = zpad + "0";
-                            zp += 1;
-                        }
-                        digits = zpad + digits;
+                        zpad_cnt = prec - dlen_p;
                     }
                 }
             }
-            total_len := __builtin_str_length(prefix) + __builtin_str_length(digits);
+            total_len := __builtin_str_length(prefix) + zpad_cnt + __builtin_str_length(digits);
             pad := width - total_len;
             if pad > 0 and !left_align and !zero_pad {
                 p := 0;
@@ -391,6 +396,8 @@ fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String {
                 p := 0;
                 while p < pad { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 48 as u8); p += 1; }
             }
+            zp := 0;
+            while zp < zpad_cnt { buf = fmt_buf_append_byte(buf, len_slot, cap_slot, 48 as u8); zp += 1; }
             buf = fmt_buf_append_str(buf, len_slot, cap_slot, digits);
             if pad > 0 and left_align {
                 p := 0;
@@ -404,15 +411,18 @@ fn Fmt::sprintf_impl(fmt: String, argc: Int, raw_argv: Ptr[u8]) String {
             ad := Ptr::cast[Double](ap.offset(16)).read();
             spec_len := i - spec_start;
             cfmt := Ptr::alloc[u8](spec_len + 1);
+            fmt_oom_check(cfmt);
             cfmt.copy_from(f.offset(spec_start), spec_len);
             cfmt.offset(spec_len).write(0 as u8);
             tmp := Ptr::alloc[u8](128);
+            fmt_oom_check(tmp);
             wrote := she_fmt_double(tmp, 128, cfmt, ad);
             if wrote > 0 {
                 if wrote < 128 {
                     buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, tmp, wrote);
                 } else {
                     dyn := Ptr::alloc[u8](wrote + 1);
+                    fmt_oom_check(dyn);
                     she_fmt_double(dyn, wrote + 1, cfmt, ad);
                     buf = fmt_buf_append_ptr(buf, len_slot, cap_slot, dyn, wrote);
                     Ptr::free(dyn);

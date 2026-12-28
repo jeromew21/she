@@ -1,0 +1,16 @@
+struct S {
+    x: Int;
+}
+
+fn mut_s(s: S) {
+    s.x = 99;
+}
+
+fn wrapper(s: S, cb: fn(S)) {
+    cb(s);
+}
+
+fn main() {
+    s: const = S { .x = 1 };
+    wrapper(s, mut_s);
+}
