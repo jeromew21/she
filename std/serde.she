@@ -164,11 +164,11 @@ private fn codec_read_str_raw(c: Codec) String {
     if n > rem {
         n = rem;
     }
-    out := "";
+    parts: [String] = [];
     for _ in 0..n {
-        out += String::from_char_code(codec_read_u8(c));
+        parts.append(String::from_char_code(codec_read_u8(c)));
     }
-    return out;
+    return String::join(parts, "");
 }
 
 // --- Symmetric Binary Primitives ---
@@ -256,14 +256,15 @@ fn Codec::to_bytes(c: Codec) [Int] {
 }
 
 fn Codec::to_hex(c: Codec) String {
-    out := "";
+    parts: [String] = [];
     for b in c.bytes {
         ub := b & 255;
         hi := ub / 16;
         lo := ub - hi * 16;
-        out += codec_hex_digit(hi) + codec_hex_digit(lo);
+        parts.append(codec_hex_digit(hi));
+        parts.append(codec_hex_digit(lo));
     }
-    return out;
+    return String::join(parts, "");
 }
 
 // --- Recursive Reflection-Based Automatic Binary Struct Serialization ---

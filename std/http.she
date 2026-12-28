@@ -530,13 +530,10 @@ fn http_read_message_buf(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool, 
     sep := crlf + crlf;
     buf := "";
     hdr_end := -1;
+    total_len := 0;
+    tail := "";
     while true {
-        buf = sb.to_string();
-        hdr_end = buf.index_of(sep);
-        if hdr_end >= 0 {
-            break;
-        }
-        if buf.length() > 65536 {
+        if total_len > 65536 {
             return "";
         }
         chunk := http_io_read(fd, is_tls, 4096);
@@ -544,6 +541,20 @@ fn http_read_message_buf(fd: Int, is_tls: Bool, read_until_eof_if_no_len: Bool, 
             return "";
         }
         sb.push(chunk);
+        probe := tail + chunk;
+        rel := probe.index_of(sep);
+        if rel >= 0 {
+            hdr_end = total_len - tail.length() + rel;
+            buf = sb.to_string();
+            break;
+        }
+        total_len += chunk.length();
+        plen := probe.length();
+        if plen > 3 {
+            tail = probe.slice(plen - 3, plen);
+        } else {
+            tail = probe;
+        }
     }
 
     body_start := hdr_end + 4;

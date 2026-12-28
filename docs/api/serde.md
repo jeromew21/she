@@ -175,7 +175,7 @@ _Defined at [`std/serde.she:258`](https://github.com/jeromew21/she/blob/main/std
 fn Codec::write_struct[T](c: Codec, obj: T)
 ```
 
-_Defined at [`std/serde.she:273`](https://github.com/jeromew21/she/blob/main/std/serde.she#L273)_
+_Defined at [`std/serde.she:274`](https://github.com/jeromew21/she/blob/main/std/serde.she#L274)_
 
 ### `Codec::read_struct[T]`
 
@@ -183,7 +183,7 @@ _Defined at [`std/serde.she:273`](https://github.com/jeromew21/she/blob/main/std
 fn Codec::read_struct[T](c: Codec, obj: T) T
 ```
 
-_Defined at [`std/serde.she:277`](https://github.com/jeromew21/she/blob/main/std/serde.she#L277)_
+_Defined at [`std/serde.she:278`](https://github.com/jeromew21/she/blob/main/std/serde.she#L278)_
 
 ### `Serde::to_bytes[T]`
 
@@ -199,7 +199,7 @@ restored := Serde::from_bytes(bytes, empty_player) catch empty_player;
 fn Serde::to_bytes[T](obj: T) [Int]
 ```
 
-_Defined at [`std/serde.she:291`](https://github.com/jeromew21/she/blob/main/std/serde.she#L291)_
+_Defined at [`std/serde.she:292`](https://github.com/jeromew21/she/blob/main/std/serde.she#L292)_
 
 ### `Serde::from_bytes[T]`
 
@@ -209,7 +209,7 @@ Deserializes `bytes` into `obj` using opt-in reflection (`T ! Error`).
 fn Serde::from_bytes[T](bytes: [Int], obj: T) T ! Error
 ```
 
-_Defined at [`std/serde.she:298`](https://github.com/jeromew21/she/blob/main/std/serde.she#L298)_
+_Defined at [`std/serde.she:299`](https://github.com/jeromew21/she/blob/main/std/serde.she#L299)_
 
 ### `Serde::to_hex[T]`
 
@@ -217,7 +217,7 @@ _Defined at [`std/serde.she:298`](https://github.com/jeromew21/she/blob/main/std
 fn Serde::to_hex[T](obj: T) String
 ```
 
-_Defined at [`std/serde.she:307`](https://github.com/jeromew21/she/blob/main/std/serde.she#L307)_
+_Defined at [`std/serde.she:308`](https://github.com/jeromew21/she/blob/main/std/serde.she#L308)_
 
 ### `Serde::from_hex[T]`
 
@@ -225,7 +225,7 @@ _Defined at [`std/serde.she:307`](https://github.com/jeromew21/she/blob/main/std
 fn Serde::from_hex[T](hex: String, obj: T) T ! Error
 ```
 
-_Defined at [`std/serde.she:313`](https://github.com/jeromew21/she/blob/main/std/serde.she#L313)_
+_Defined at [`std/serde.she:314`](https://github.com/jeromew21/she/blob/main/std/serde.she#L314)_
 
 ### `Serde::to_file[T]`
 
@@ -235,7 +235,7 @@ Serializes `obj` as binary and writes it to `path`, returning an `Error` on fail
 fn Serde::to_file[T](path: String, obj: T) ! Error
 ```
 
-_Defined at [`std/serde.she:322`](https://github.com/jeromew21/she/blob/main/std/serde.she#L322)_
+_Defined at [`std/serde.she:323`](https://github.com/jeromew21/she/blob/main/std/serde.she#L323)_
 
 ### `Serde::from_file[T]`
 
@@ -245,4 +245,4 @@ Reads binary bytes from `path` and deserializes them into `obj`, returning an `E
 fn Serde::from_file[T](path: String, obj: T) T ! Error
 ```
 
-_Defined at [`std/serde.she:328`](https://github.com/jeromew21/she/blob/main/std/serde.she#L328)_
+_Defined at [`std/serde.she:329`](https://github.com/jeromew21/she/blob/main/std/serde.she#L329)_

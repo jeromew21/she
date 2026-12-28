@@ -1,0 +1,14 @@
+Box :: struct {
+    xs: [Int];
+}
+
+fn Box::op_add(self: Box, rhs: Box) Box {
+    self.xs[0] = 99;
+    return self;
+}
+
+fn main() {
+    a: const = Box { .xs = [1, 2] };
+    b: const = Box { .xs = [3, 4] };
+    _ = a + b;
+}

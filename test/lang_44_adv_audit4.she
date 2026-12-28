@@ -1,0 +1,33 @@
+import "std/json.she";
+import "std/template.she";
+
+fn test_nested_defer() {
+    defer defer println("inner");
+    println("body");
+}
+
+fn main() {
+    // 1. Nested defer defer
+    test_nested_defer();
+
+    // 2. JSON unescaped control char after escape
+    bad_json := "\"a\\nb" + String::from_char_code(13) + "c\"";
+    res := Json::parse(bad_json);
+    match res {
+        Ok(_) => println("unexpected_ok"),
+        Err(_) => println("json_ctrl_rejected"),
+    }
+
+    // 3. Deep template nesting bounded without stack overflow
+    open_t := "";
+    close_t := "";
+    i := 0;
+    while i < 200 {
+        open_t = open_t + "{{#if a}}";
+        close_t = close_t + "{{/if}}";
+        i += 1;
+    }
+    ctx := TemplateContext::new().set("a", "1");
+    _ = Template::render(open_t + "ok" + close_t, ctx);
+    println("tmpl_bounded");
+}

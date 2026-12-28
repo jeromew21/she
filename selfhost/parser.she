@@ -887,6 +887,34 @@ fn parse_primary() Int {
     }
     if p_match(TK_INT) {
         n := p_node(NK_INT, t);
+        lex := t.lexeme;
+        if lex.length() > 0 and lex.byte_at(0) != 45 {
+            nz := 0;
+            while nz < lex.length() - 1 and lex.byte_at(nz) == 48 {
+                nz = nz + 1;
+            }
+            trimmed := lex.slice(nz, lex.length());
+            dec_ov := trimmed.length() > 20;
+            if trimmed.length() == 20 {
+                lim := "18446744073709551615";
+                ci := 0;
+                while ci < 20 {
+                    cb := trimmed.byte_at(ci);
+                    lb := lim.byte_at(ci);
+                    if cb > lb {
+                        dec_ov = true;
+                        break;
+                    }
+                    if cb < lb {
+                        break;
+                    }
+                    ci = ci + 1;
+                }
+            }
+            if dec_ov {
+                p_error("Integer literal '" + lex + "' overflows 64-bit integer.");
+            }
+        }
         ast_nodes[n].int_val = __builtin_parse_int(t.lexeme);
         ast_nodes[n].text_val = t.lexeme;
         return n;

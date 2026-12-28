@@ -443,6 +443,7 @@ fn tokenize(src: String) [Tok] {
                         val := 0;
                         digits := 0;
                         bad_digit := false;
+                        overflow := false;
                         while i < n {
                             ch := char_code_at(src, i);
                             if ch == 95 {
@@ -450,6 +451,9 @@ fn tokenize(src: String) [Tok] {
                             } else {
                                 hv := hex_val_code(ch);
                                 if hv >= 0 {
+                                    if val < 0 or val > 1152921504606846975 {
+                                        overflow = true;
+                                    }
                                     val = (val << 4) | hv;
                                     digits = digits + 1;
                                     i = i + 1;
@@ -465,6 +469,8 @@ fn tokenize(src: String) [Tok] {
                             tokens.append(make_tok(TK_ERROR, "Invalid digit in hex literal (valid digits: 0-9, a-f, A-F).", line));
                         } else if digits == 0 {
                             tokens.append(make_tok(TK_ERROR, "Invalid hex literal: expected at least one hex digit after '0x'.", line));
+                        } else if overflow {
+                            tokens.append(make_tok(TK_ERROR, "Hex integer literal overflows 64-bit integer.", line));
                         } else {
                             tokens.append(make_tok(TK_INT, lex_int_bits_str(val), line));
                         }
@@ -475,11 +481,15 @@ fn tokenize(src: String) [Tok] {
                         val := 0;
                         digits := 0;
                         bad_digit := false;
+                        overflow := false;
                         while i < n {
                             ch := char_code_at(src, i);
                             if ch == 95 {
                                 i = i + 1;
                             } else if ch == 48 or ch == 49 {
+                                if val < 0 {
+                                    overflow = true;
+                                }
                                 val = (val << 1) | (ch - 48);
                                 digits = digits + 1;
                                 i = i + 1;
@@ -494,6 +504,8 @@ fn tokenize(src: String) [Tok] {
                             tokens.append(make_tok(TK_ERROR, "Invalid digit in binary literal (valid digits: 0-1).", line));
                         } else if digits == 0 {
                             tokens.append(make_tok(TK_ERROR, "Invalid binary literal: expected at least one binary digit after '0b'.", line));
+                        } else if overflow {
+                            tokens.append(make_tok(TK_ERROR, "Binary integer literal overflows 64-bit integer.", line));
                         } else {
                             tokens.append(make_tok(TK_INT, lex_int_bits_str(val), line));
                         }
@@ -504,11 +516,15 @@ fn tokenize(src: String) [Tok] {
                         val := 0;
                         digits := 0;
                         bad_digit := false;
+                        overflow := false;
                         while i < n {
                             ch := char_code_at(src, i);
                             if ch == 95 {
                                 i = i + 1;
                             } else if ch >= 48 and ch <= 55 {
+                                if val < 0 or val > 2305843009213693951 {
+                                    overflow = true;
+                                }
                                 val = (val << 3) | (ch - 48);
                                 digits = digits + 1;
                                 i = i + 1;
@@ -523,6 +539,8 @@ fn tokenize(src: String) [Tok] {
                             tokens.append(make_tok(TK_ERROR, "Invalid digit in octal literal (valid digits: 0-7).", line));
                         } else if digits == 0 {
                             tokens.append(make_tok(TK_ERROR, "Invalid octal literal: expected at least one octal digit after '0o'.", line));
+                        } else if overflow {
+                            tokens.append(make_tok(TK_ERROR, "Octal integer literal overflows 64-bit integer.", line));
                         } else {
                             tokens.append(make_tok(TK_INT, lex_int_bits_str(val), line));
                         }

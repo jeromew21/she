@@ -207,7 +207,8 @@ private fn tmpl_json_truthy(v: Json) Bool {
     }
 }
 
-private fn tmpl_render_json_scopes(src: String, scopes: [Json]) String {
+private fn tmpl_render_json_scopes(src: String, scopes: [Json], depth: Int) String {
+    if depth > 128 { return ""; }
     out: [String] = [];
     pos := 0;
     n := src.length();
@@ -258,10 +259,10 @@ private fn tmpl_render_json_scopes(src: String, scopes: [Json]) String {
                 } else {
                     branch = src.slice(after_tag, end_if);
                 }
-                out.append(tmpl_render_json_scopes(branch, scopes));
+                out.append(tmpl_render_json_scopes(branch, scopes, depth + 1));
             } else if else_pos >= 0 {
                 branch := src.slice(else_pos + 8, end_if);
-                out.append(tmpl_render_json_scopes(branch, scopes));
+                out.append(tmpl_render_json_scopes(branch, scopes, depth + 1));
             }
             pos = end_if + 7;
             continue;
@@ -280,7 +281,7 @@ private fn tmpl_render_json_scopes(src: String, scopes: [Json]) String {
                 Arr(items) => {
                     for item in items {
                         scopes.append(item);
-                        out.append(tmpl_render_json_scopes(body, scopes));
+                        out.append(tmpl_render_json_scopes(body, scopes, depth + 1));
                         scopes.pop();
                     }
                 },
@@ -301,7 +302,7 @@ private fn tmpl_render_json_scopes(src: String, scopes: [Json]) String {
 /// conditionals (`{{#if flag}}`), and loops over scalar or object arrays (`{{#each items}}`).
 fn Template::render_json(src: String, data: Json) String {
     scopes := [data];
-    return tmpl_render_json_scopes(src, scopes);
+    return tmpl_render_json_scopes(src, scopes, 0);
 }
 
 /// Renders an HTML/text template with a `TemplateContext`.

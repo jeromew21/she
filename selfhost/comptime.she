@@ -1119,10 +1119,20 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
             return CtVal::Bool(!ct_as_bool(rv));
         }
         if node.op == OP_NEG {
+            rk := ct_val_kind_name(rv);
+            if !ct_had_error and rk != "Int" and rk != "Double" {
+                ct_error_node(nid, "unary `-` requires numeric operand in compile-time expression, got `" + rk + "`");
+                return CtVal::Int(0);
+            }
             if ct_is_double(rv) { return CtVal::Double(0.0 - ct_as_double(rv)); }
             return CtVal::Int(0 - ct_as_int(rv));
         }
         if node.op == OP_BIT_NOT {
+            rk := ct_val_kind_name(rv);
+            if !ct_had_error and rk != "Int" {
+                ct_error_node(nid, "bitwise `~` requires `Int` in compile-time expression, got `" + rk + "`");
+                return CtVal::Int(0);
+            }
             return CtVal::Int(~ct_as_int(rv));
         }
         return rv;
@@ -1163,24 +1173,48 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
             match lv { Str(_) => { is_s = true; }, _ => {}, }
             match rv { Str(_) => { is_s = true; }, _ => {}, }
             if is_s { return CtVal::Str(ct_str_concat_checked(ct_as_str(lv), ct_as_str(rv), nid)); }
+            lk := ct_val_kind_name(lv);
+            rk := ct_val_kind_name(rv);
+            if !ct_had_error and ((lk != "Int" and lk != "Double") or (rk != "Int" and rk != "Double")) {
+                ct_error_node(nid, "operator `+` requires numeric or `String` operands in compile-time expression, got `" + lk + "` and `" + rk + "`");
+                return CtVal::Int(0);
+            }
             if ct_is_double(lv) or ct_is_double(rv) {
                 return CtVal::Double(ct_as_double(lv) + ct_as_double(rv));
             }
             return CtVal::Int(ct_as_int(lv) + ct_as_int(rv));
         }
         if node.op == OP_SUB {
+            lk := ct_val_kind_name(lv);
+            rk := ct_val_kind_name(rv);
+            if !ct_had_error and ((lk != "Int" and lk != "Double") or (rk != "Int" and rk != "Double")) {
+                ct_error_node(nid, "operator `-` requires numeric operands in compile-time expression, got `" + lk + "` and `" + rk + "`");
+                return CtVal::Int(0);
+            }
             if ct_is_double(lv) or ct_is_double(rv) {
                 return CtVal::Double(ct_as_double(lv) - ct_as_double(rv));
             }
             return CtVal::Int(ct_as_int(lv) - ct_as_int(rv));
         }
         if node.op == OP_MUL {
+            lk := ct_val_kind_name(lv);
+            rk := ct_val_kind_name(rv);
+            if !ct_had_error and ((lk != "Int" and lk != "Double") or (rk != "Int" and rk != "Double")) {
+                ct_error_node(nid, "operator `*` requires numeric operands in compile-time expression, got `" + lk + "` and `" + rk + "`");
+                return CtVal::Int(0);
+            }
             if ct_is_double(lv) or ct_is_double(rv) {
                 return CtVal::Double(ct_as_double(lv) * ct_as_double(rv));
             }
             return CtVal::Int(ct_as_int(lv) * ct_as_int(rv));
         }
         if node.op == OP_DIV {
+            lk := ct_val_kind_name(lv);
+            rk := ct_val_kind_name(rv);
+            if !ct_had_error and ((lk != "Int" and lk != "Double") or (rk != "Int" and rk != "Double")) {
+                ct_error_node(nid, "operator `/` requires numeric operands in compile-time expression, got `" + lk + "` and `" + rk + "`");
+                return CtVal::Int(0);
+            }
             if ct_is_double(lv) or ct_is_double(rv) {
                 rd := ct_as_double(rv);
                 if rd == 0.0 {
@@ -1202,6 +1236,12 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
             return CtVal::Int(l / r);
         }
         if node.op == OP_MOD {
+            lk := ct_val_kind_name(lv);
+            rk := ct_val_kind_name(rv);
+            if !ct_had_error and (lk != "Int" or rk != "Int") {
+                ct_error_node(nid, "operator `%` requires `Int` operands in compile-time expression, got `" + lk + "` and `" + rk + "`");
+                return CtVal::Int(0);
+            }
             l := ct_as_int(lv);
             r := ct_as_int(rv);
             if r == 0 {
@@ -1213,6 +1253,14 @@ fn ct_eval_expr(nid: Int, env: CtEnv) CtVal {
                 return CtVal::Int(0);
             }
             return CtVal::Int(l % r);
+        }
+        if node.op == OP_BIT_AND or node.op == OP_BIT_OR or node.op == OP_BIT_XOR or node.op == OP_SHL or node.op == OP_SHR {
+            lk := ct_val_kind_name(lv);
+            rk := ct_val_kind_name(rv);
+            if !ct_had_error and (lk != "Int" or rk != "Int") {
+                ct_error_node(nid, "bitwise operator requires `Int` operands in compile-time expression, got `" + lk + "` and `" + rk + "`");
+                return CtVal::Int(0);
+            }
         }
         if node.op == OP_BIT_AND { return CtVal::Int(ct_as_int(lv) & ct_as_int(rv)); }
         if node.op == OP_BIT_OR { return CtVal::Int(ct_as_int(lv) | ct_as_int(rv)); }

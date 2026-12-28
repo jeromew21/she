@@ -44,6 +44,9 @@ const char *she_lsp_read_msg(void) {
     while (fgets(line, sizeof(line), stdin) != NULL) {
         size_t len = strlen(line);
         int had_nl = (len > 0 && line[len - 1] == '\n');
+        if (!had_nl && len < sizeof(line) - 1) {
+            bad_len = 1;
+        }
         if (!had_nl) {
             int ch;
             while ((ch = fgetc(stdin)) != EOF && ch != '\n') {}
@@ -59,6 +62,10 @@ const char *she_lsp_read_msg(void) {
         }
         saw_header = 1;
         if (she_lsp_strncasecmp(line, "Content-Length:", 15) == 0) {
+            if (content_len >= 0) {
+                bad_len = 1;
+                continue;
+            }
             const char *p = line + 15;
             while (*p == ' ' || *p == '\t') p++;
             if (*p == '\0') {

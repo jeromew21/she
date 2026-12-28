@@ -6936,7 +6936,14 @@ fn emit_defers_down_to(target_depth: Int) {
         di := frame.length() - 1;
         while di >= 0 {
             if !cg_terminated {
+                sub_depth := cg_defer_scopes.length();
+                empty_sub: [Int] = [];
+                cg_defer_scopes.append(empty_sub);
                 emit_stmt(frame[di]);
+                if cg_defer_scopes[sub_depth].length() > 0 {
+                    emit_defers_down_to(sub_depth);
+                }
+                cg_defer_scopes.pop();
             }
             di = di - 1;
         }

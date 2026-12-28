@@ -167,6 +167,10 @@ private fn jp_parse_str(p: JsonParser) String {
             while p.pos < p.len {
                 sb := p.src.byte_at(p.pos);
                 if sb == 34 or sb == 92 { break; }
+                if sb >= 0 and sb < 32 {
+                    jp_set_err(p, "unescaped control character in string");
+                    return String::join(parts, "");
+                }
                 p.pos += 1;
             }
             parts.append(p.src.slice(seg_start, p.pos));

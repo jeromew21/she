@@ -4384,6 +4384,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
         } else if node.op == OP_NEG and rt >= 0 and (types[rt].kind == TKIND_STRUCT or types[rt].kind == TKIND_DISTINCT) {
             op_sym := resolve_struct_op_sym(rt, "op_neg", -1, nid);
             if op_sym >= 0 and syms[op_sym].is_fn and types[syms[op_sym].type_id].parts.length() == 1 and types_compatible(types[syms[op_sym].type_id].parts[0], rt) {
+                check_const_struct_call_arg(node.a, syms[op_sym].fn_node, 0);
                 ast_nodes[nid].sym_id = op_sym;
                 ty = types[syms[op_sym].type_id].elem_ty;
             } else if types[rt].kind == TKIND_DISTINCT and distincts[types[rt].ref_id].allow_arith and (is_int_like_ty(distinct_root_ty(rt)) or is_float_like_ty(distinct_root_ty(rt))) {
@@ -4422,6 +4423,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     } else if mname == "op_cmp" {
                         if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) {
                             if types[fty].elem_ty == TY_INT {
+                                check_const_struct_call_arg(node.a, syms[op_sym].fn_node, 0);
+                                check_const_struct_call_arg(node.b, syms[op_sym].fn_node, 1);
                                 ast_nodes[nid].sym_id = op_sym;
                                 ty = TY_BOOL;
                                 handled_op = true;
@@ -4434,6 +4437,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     } else if mname == "op_eq" or mname == "op_neq" {
                         if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) {
                             if types[fty].elem_ty == TY_BOOL {
+                                check_const_struct_call_arg(node.a, syms[op_sym].fn_node, 0);
+                                check_const_struct_call_arg(node.b, syms[op_sym].fn_node, 1);
                                 ast_nodes[nid].sym_id = op_sym;
                                 ty = TY_BOOL;
                                 handled_op = true;
@@ -4444,6 +4449,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                             }
                         }
                     } else if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[1], rt) {
+                        check_const_struct_call_arg(node.a, syms[op_sym].fn_node, 0);
+                        check_const_struct_call_arg(node.b, syms[op_sym].fn_node, 1);
                         ast_nodes[nid].sym_id = op_sym;
                         ty = types[fty].elem_ty;
                         handled_op = true;
@@ -4792,6 +4799,9 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                     for arg in node.children { analyze_expr(arg, -1); }
                     ty = TY_ERROR;
                 } else {
+                    if iface.name != "Error" and (is_const_lvalue(cnode.a) or is_const_ref_struct(cnode.a)) {
+                        an_error_node(cnode.a, "cannot call interface method `" + iface.name + "::" + mname + "` on `const` value", "interface methods may mutate the underlying receiver", "");
+                    }
                     ast_nodes[callee_id].int_val = slot_idx;
                     exp_ps := iface.method_param_types[slot_idx];
                     if node.children.length() != exp_ps.length() {
@@ -4806,6 +4816,8 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         aty := analyze_expr(arg, exp_a);
                         if exp_a >= 0 and !types_compatible(exp_a, aty) {
                             an_type_mismatch_err_2(arg, "argument " + String::from_int(i + 1) + " type mismatch in call to `" + mname + "`", exp_a, aty, "interface method declared here:", iface.method_nodes[slot_idx], "");
+                        } else if aty >= 0 and type_contains_mut_ref(aty, 0) and (is_const_lvalue(arg) or is_const_ref_struct(arg)) {
+                            an_error_node(arg, "cannot pass `const` value to interface method `" + iface.name + "::" + mname + "`", "interface methods may mutate reference-containing arguments", "");
                         }
                     }
                     ret_inner := iface.method_ret_types[slot_idx];
@@ -5860,6 +5872,7 @@ fn analyze_expr(nid: Int, expected_ty: Int) Int {
                         if op_sym >= 0 and syms[op_sym].is_fn {
                             fty := syms[op_sym].type_id;
                             if types[fty].parts.length() == 2 and types_compatible(types[fty].parts[0], lt) and types_compatible(types[fty].parts[1], rt) and types_compatible(lt, types[fty].elem_ty) {
+                                check_const_struct_call_arg(node.b, syms[op_sym].fn_node, 1);
                                 ast_nodes[nid].sym_id = op_sym;
                                 ok_comp = true;
                             }

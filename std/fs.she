@@ -83,7 +83,11 @@ private fn fs_read_file_raw(path: String) ?String {
     if f.is_null() { return null; }
     if fs_fseek(f, 0, 2 as i32) == 0 as i32 {
         sz := fs_ftell(f);
-        if sz > 0 and sz < 1073741824 {
+        if sz >= 1073741824 {
+            fs_fclose(f);
+            return null;
+        }
+        if sz > 0 {
             fs_fseek(f, 0, 0 as i32);
             buf := Ptr::alloc[u8](sz + 1);
             if buf.is_null() {
@@ -96,6 +100,7 @@ private fn fs_read_file_raw(path: String) ?String {
             Ptr::free(buf);
             return res;
         }
+        fs_fseek(f, 0, 0 as i32);
     }
     len_ptr := Ptr::alloc[Int](1);
     if len_ptr.is_null() {
@@ -136,7 +141,11 @@ private fn fs_read_bytes_raw(path: String) ?[Int] {
     got := 0;
     if fs_fseek(f, 0, 2 as i32) == 0 as i32 {
         sz := fs_ftell(f);
-        if sz > 0 and sz < 1073741824 {
+        if sz >= 1073741824 {
+            fs_fclose(f);
+            return null;
+        }
+        if sz > 0 {
             fs_fseek(f, 0, 0 as i32);
             buf = Ptr::alloc[u8](sz + 1);
             if buf.is_null() {
@@ -144,6 +153,8 @@ private fn fs_read_bytes_raw(path: String) ?[Int] {
                 return null;
             }
             got = fs_fread(buf, 1, sz, f);
+        } else {
+            fs_fseek(f, 0, 0 as i32);
         }
     }
     if buf.is_null() {

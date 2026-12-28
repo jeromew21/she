@@ -15,6 +15,11 @@
 #include <io.h>
 #include <process.h>
 #else
+#ifdef __APPLE__
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE
+#endif
+#endif
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -33,6 +38,10 @@
 #include <poll.h>
 #include <pthread.h>
 #include <spawn.h>
+#include <sys/mman.h>
+#ifndef MAP_ANONYMOUS
+#define MAP_ANONYMOUS MAP_ANON
+#endif
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -535,6 +544,8 @@ static void sched_init_if_needed(void) {
     g_sched.live_count = 1;
 }
 
+static void she_fiber_free_stack(void *stack_base);
+
 static void sched_reclaim_done_stacks(void) {
     SheFiber **prev = &g_sched.done_head;
     SheFiber *f = g_sched.done_head;
@@ -547,7 +558,7 @@ static void sched_reclaim_done_stacks(void) {
                 if (g_sched.free_stack_count < SHE_FREE_STACK_POOL_MAX) {
                     g_sched.free_stacks[g_sched.free_stack_count++] = f->stack_base;
                 } else {
-                    free(f->stack_base);
+                    she_fiber_free_stack(f->stack_base);
                 }
                 f->stack_base = NULL;
                 f->stack_top = NULL;
@@ -817,6 +828,51 @@ static void she_fiber_trampoline(void) {
     she_fiber_finish_current();
 }
 
+static size_t she_fiber_guard_size(void) {
+#ifdef _WIN32
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    return (size_t)si.dwPageSize;
+#else
+    long ps = sysconf(_SC_PAGESIZE);
+    return ps > 0 ? (size_t)ps : 4096;
+#endif
+}
+
+static void *she_fiber_alloc_stack(void) {
+    size_t guard = she_fiber_guard_size();
+    size_t total = guard + SHE_FIBER_STACK_SIZE;
+#ifdef _WIN32
+    char *mem = (char *)VirtualAlloc(NULL, total, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (!mem) {
+        fprintf(stderr, "she runtime: out of memory allocating fiber stack\n");
+        abort();
+    }
+    DWORD old_prot = 0;
+    VirtualProtect(mem, guard, PAGE_NOACCESS, &old_prot);
+    return mem + guard;
+#else
+    char *mem = (char *)mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mem == MAP_FAILED) {
+        fprintf(stderr, "she runtime: out of memory allocating fiber stack\n");
+        abort();
+    }
+    mprotect(mem, guard, PROT_NONE);
+    return mem + guard;
+#endif
+}
+
+static void she_fiber_free_stack(void *stack_base) {
+    if (!stack_base) return;
+    size_t guard = she_fiber_guard_size();
+    char *mem = (char *)stack_base - guard;
+#ifdef _WIN32
+    VirtualFree(mem, 0, MEM_RELEASE);
+#else
+    munmap(mem, guard + SHE_FIBER_STACK_SIZE);
+#endif
+}
+
 int64_t she_fiber_spawn(void *closure_ptr) {
     sched_init_if_needed();
     sched_reclaim_done_stacks();
@@ -839,7 +895,7 @@ int64_t she_fiber_spawn(void *closure_ptr) {
     if (g_sched.free_stack_count > 0) {
         stack_base = g_sched.free_stacks[--g_sched.free_stack_count];
     } else {
-        stack_base = she_xmalloc(SHE_FIBER_STACK_SIZE);
+        stack_base = she_fiber_alloc_stack();
     }
     uintptr_t sp_top = ((uintptr_t)stack_base + SHE_FIBER_STACK_SIZE) & ~(uintptr_t)15;
 
@@ -2023,17 +2079,39 @@ void she_gc_shutdown(void) {
     g_gc.next_gc = GC_MIN_THRESHOLD;
 
     if (g_sched.initialized) {
+        she_mutex_lock(&g_gc_lock);
+        for (SheWaitQ *wq = g_waitqs; wq != NULL; wq = wq->next) {
+            she_mutex_lock(&wq->mu);
+            SheFiber **prev = &wq->head;
+            SheFiber *cur = wq->head;
+            SheFiber *last_kept = NULL;
+            while (cur != NULL) {
+                SheFiber *nxt = cur->next_sched;
+                if (cur->owner_sched == &g_sched) {
+                    *prev = nxt;
+                    cur->next_sched = NULL;
+                } else {
+                    last_kept = cur;
+                    prev = &cur->next_sched;
+                }
+                cur = nxt;
+            }
+            wq->tail = last_kept;
+            she_mutex_unlock(&wq->mu);
+        }
+        she_mutex_unlock(&g_gc_lock);
+
         SheFiber *f = g_sched.all_head;
         while (f != NULL) {
             SheFiber *nxt = f->next_all;
             if (f != &g_sched.main_fiber) {
-                free(f->stack_base);
+                she_fiber_free_stack(f->stack_base);
                 free(f);
             }
             f = nxt;
         }
         for (int i = 0; i < g_sched.free_stack_count; i++) {
-            free(g_sched.free_stacks[i]);
+            she_fiber_free_stack(g_sched.free_stacks[i]);
         }
         free(g_sched.by_id);
         memset(&g_sched, 0, sizeof(g_sched));
@@ -2470,10 +2548,20 @@ static int she_is_valid_double_fmt(const char *fmt) {
     if (!fmt || fmt[0] != '%') return 0;
     const char *p = fmt + 1;
     while (*p == '-' || *p == '+' || *p == ' ' || *p == '#' || *p == '0') p++;
-    while (*p >= '0' && *p <= '9') p++;
+    int width = 0;
+    while (*p >= '0' && *p <= '9') {
+        width = width * 10 + (*p - '0');
+        if (width > 1024) return 0;
+        p++;
+    }
     if (*p == '.') {
         p++;
-        while (*p >= '0' && *p <= '9') p++;
+        int prec = 0;
+        while (*p >= '0' && *p <= '9') {
+            prec = prec * 10 + (*p - '0');
+            if (prec > 1024) return 0;
+            p++;
+        }
     }
     switch (*p) {
         case 'f': case 'F': case 'e': case 'E':
@@ -3138,8 +3226,16 @@ int64_t she_net_connect(const SheString *host, int64_t port) {
     return (int64_t)fd;
 }
 
+static inline bool she_valid_fd(int64_t fd) {
+#ifdef _WIN32
+    return fd >= 0;
+#else
+    return fd >= 0 && fd <= (int64_t)INT_MAX;
+#endif
+}
+
 SheString *she_net_read(int64_t fd, int64_t max_bytes) {
-    if (max_bytes <= 0) {
+    if (!she_valid_fd(fd) || max_bytes <= 0) {
         return she_str_from_cstr("", 0);
     }
     if (max_bytes > 67108864) {
@@ -3177,6 +3273,9 @@ SheString *she_net_read(int64_t fd, int64_t max_bytes) {
 }
 
 int64_t she_net_write(int64_t fd, const SheString *data) {
+    if (!she_valid_fd(fd)) {
+        return -1;
+    }
     if (!data || !data->data || data->length <= 0) {
         return 0;
     }
@@ -3211,7 +3310,7 @@ int64_t she_net_write(int64_t fd, const SheString *data) {
 }
 
 void she_net_close(int64_t fd) {
-    if (fd >= 0) {
+    if (she_valid_fd(fd)) {
 #ifdef _WIN32
         shutdown((she_sock_t)fd, SD_BOTH);
 #else
@@ -3239,7 +3338,7 @@ void she_net_close(int64_t fd) {
 }
 
 void she_net_wait_fd(int64_t fd, int64_t want_write) {
-    if (fd < 0) return;
+    if (!she_valid_fd(fd)) return;
     net_wait_fd((she_sock_t)fd, want_write ? POLLOUT : POLLIN);
 }
 
@@ -3287,7 +3386,7 @@ int64_t she_udp_open(void) {
 }
 
 int64_t she_udp_send(int64_t fd, const SheString *host, int64_t port, const SheString *data) {
-    if (fd < 0 || !host || !host->data || she_str_has_nul(host) || port < 0 || port > 65535 || !data || !data->data || data->length < 0) {
+    if (!she_valid_fd(fd) || !host || !host->data || she_str_has_nul(host) || port < 0 || port > 65535 || !data || !data->data || data->length < 0) {
         return -1;
     }
     struct addrinfo hints;
@@ -3327,7 +3426,7 @@ int64_t she_udp_send(int64_t fd, const SheString *host, int64_t port, const SheS
 
 SheList *she_udp_recv(int64_t fd, int64_t max_bytes) {
     SheList *list = she_list_new((int64_t)sizeof(SheString *), 0);
-    if (fd < 0 || max_bytes <= 0) {
+    if (!she_valid_fd(fd) || max_bytes <= 0) {
         return list;
     }
     if (max_bytes > 67108864) {
@@ -3761,17 +3860,39 @@ static void she_thread_run_common(void *arg) {
     ta->closure = NULL;
 
     if (g_sched.initialized) {
+        she_mutex_lock(&g_gc_lock);
+        for (SheWaitQ *wq = g_waitqs; wq != NULL; wq = wq->next) {
+            she_mutex_lock(&wq->mu);
+            SheFiber **prev = &wq->head;
+            SheFiber *cur = wq->head;
+            SheFiber *last_kept = NULL;
+            while (cur != NULL) {
+                SheFiber *nxt = cur->next_sched;
+                if (cur->owner_sched == &g_sched) {
+                    *prev = nxt;
+                    cur->next_sched = NULL;
+                } else {
+                    last_kept = cur;
+                    prev = &cur->next_sched;
+                }
+                cur = nxt;
+            }
+            wq->tail = last_kept;
+            she_mutex_unlock(&wq->mu);
+        }
+        she_mutex_unlock(&g_gc_lock);
+
         SheFiber *f = g_sched.all_head;
         while (f != NULL) {
             SheFiber *nxt = f->next_all;
             if (f != &g_sched.main_fiber) {
-                free(f->stack_base);
+                she_fiber_free_stack(f->stack_base);
                 free(f);
             }
             f = nxt;
         }
         for (int i = 0; i < g_sched.free_stack_count; i++) {
-            free(g_sched.free_stacks[i]);
+            she_fiber_free_stack(g_sched.free_stacks[i]);
         }
         free(g_sched.by_id);
         memset(&g_sched, 0, sizeof(g_sched));
