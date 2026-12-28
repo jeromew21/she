@@ -136,7 +136,7 @@ extern fn pow(x: Double, y: Double) Double;
 extern fn floor(x: Double) Double;
 extern fn ceil(x: Double) Double;
 extern fn round(x: Double) Double;
-extern fn lround(x: Double) Int;
+extern fn llround(x: Double) Int;
 extern fn fmod(x: Double, y: Double) Double;
 
 /// Returns the sine of `x` (radians).
@@ -164,6 +164,6 @@ fn Math::ceil(x: Double) Double { return ceil(x); }
 /// Rounds `x` to the nearest integer `Double`.
 fn Math::round(x: Double) Double { return round(x); }
 /// Rounds `x` to the nearest `Int`.
-fn Math::lround(x: Double) Int { return lround(x); }
+fn Math::lround(x: Double) Int { return llround(x); }
 /// Returns the floating-point remainder of `x / y`.
 fn Math::fmod(x: Double, y: Double) Double { return fmod(x, y); }
