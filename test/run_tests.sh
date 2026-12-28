@@ -80,6 +80,7 @@ JOBS="${SHE_TEST_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || e
 RES_DIR="$(mktemp -d /tmp/she_test_res.XXXXXX)"
 trap 'rm -rf "$RES_DIR"' EXIT
 
+XARGS_RC=0
 {
     for correct in test/*.she.correct; do
         printf 'pos:%s\n' "$correct"
@@ -87,7 +88,7 @@ trap 'rm -rf "$RES_DIR"' EXIT
     for errf in test/*.she.error; do
         printf 'neg:%s\n' "$errf"
     done
-} | xargs -n 8 -P "$JOBS" bash "$0" --worker "$SHEC" "$RES_DIR"
+} | xargs -n 8 -P "$JOBS" bash "$0" --worker "$SHEC" "$RES_DIR" || XARGS_RC=$?
 
 for ef in "$RES_DIR"/*.err; do
     [ -e "$ef" ] && cat "$ef"
@@ -97,6 +98,6 @@ PASS=$( (grep -l "^P$" "$RES_DIR"/*.res 2>/dev/null || true) | wc -l | tr -d ' '
 FAIL=$( (grep -l "^F$" "$RES_DIR"/*.res 2>/dev/null || true) | wc -l | tr -d ' ')
 
 printf "\nPassed: %d, Failed: %d\n" "$PASS" "$FAIL"
-if [ "$FAIL" -ne 0 ]; then
+if [ "$FAIL" -ne 0 ] || [ "$XARGS_RC" -ne 0 ]; then
     exit 1
 fi
