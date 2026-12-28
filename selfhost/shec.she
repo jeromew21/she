@@ -471,29 +471,83 @@ fn run_fmt_command(args: [String]) Int {
 SHEC_VERSION: const = "0.3.0";
 
 fn print_shec_help() {
-    println("shec " + SHEC_VERSION);
-    println("Usage: shec [build|run|test|fmt] <input.she> [options]");
+    println("shec " + SHEC_VERSION + " — the she programming language compiler");
+    println("");
+    println("Usage:");
+    println("  shec <command> [options] [args]");
     println("");
     println("Commands:");
-    println("  build <input.she>        Compile to a native binary (default)");
-    println("  run <input.she> [args]   Compile and run immediately");
+    println("  build <file.she>         Compile to a native (or Wasm) binary [default]");
+    println("  run <file.she> [args]    Compile and run immediately");
+    println("  check <file.she>         Parse and type-check without codegen or linking");
+    println("  init [dir]               Scaffold a new project (main.she, build.she, .gitignore)");
     println("  test                     Run test/run_tests.sh (or build.she test)");
     println("  fmt [options] <paths>    Format .she source files");
     println("");
     println("Options:");
-    println("  -o <output>              Write output binary (or <output>.ll with --emit-ll)");
-    println("  --emit-ll                Emit LLVM IR without linking");
-    println("  --emit-macros            Print macro expansions during compilation");
+    println("  -o <output>              Output path (or <output>.ll with --emit-ll)");
+    println("  -O0, -O1, -O2, -O3       Optimization level (default: -O2, -O0 for run)");
+    println("  -g                       Include DWARF debug info");
+    println("  --target=<t>             Target: native, emscripten, wasi");
     println("  --static                 Link statically (uses musl-gcc on Linux)");
     println("  --shared                 Build a shared library (.dylib/.so/.dll)");
-    println("  --target=<t>             Cross-compile target: native, emscripten, wasi");
-    println("  -g                       Include DWARF debug info");
-    println("  -O0, -O1, -O2, -O3       Set optimization level (default: -O2, -O0 for run)");
+    println("  --emit-ll                Emit LLVM IR without linking");
+    println("  --emit-macros            Print macro expansions during compilation");
     println("  --error-format=json      Emit diagnostics as single-line JSON objects");
     println("  --color=auto|always|never  Control ANSI color output (respects NO_COLOR)");
     println("  -q, --quiet              Suppress build progress output");
     println("  -V, --version            Print compiler version");
     println("  -h, --help               Show this help message");
+    println("");
+    println("Examples:");
+    println("  shec init my_app");
+    println("  shec run main.she");
+    println("  shec check main.she");
+    println("  shec build main.she -O3 -o my_app");
+    println("  shec build main.she --target=wasi -o app.wasm");
+}
+
+fn run_init_command(args: [String]) Int {
+    dir := ".";
+    if args.length() >= 3 and !args[2].starts_with("-") {
+        dir = args[2];
+    }
+    if dir != "." {
+        Os::mkdir_all(dir) catch {
+            println("[Error] Could not create directory: " + dir);
+            return 1;
+        };
+    }
+    main_p := dir + "/main.she";
+    build_p := dir + "/build.she";
+    ignore_p := dir + "/.gitignore";
+
+    if !Fs::exists(main_p) {
+        Fs::write_file(main_p, "fn main() {\n    println(\"Hello from she!\");\n}\n") catch {
+            println("[Error] Could not write " + main_p);
+            return 1;
+        };
+        println("  created " + main_p);
+    } else {
+        println("  skipped " + main_p + " (already exists)");
+    }
+
+    if !Fs::exists(build_p) {
+        Fs::write_file(build_p, "import \"std/build.she\";\n\nb := Build::init();\nb.exe(\"app\", \"main.she\").out(\"app\");\nb.finish();\n") catch {
+            println("[Error] Could not write " + build_p);
+            return 1;
+        };
+        println("  created " + build_p);
+    } else {
+        println("  skipped " + build_p + " (already exists)");
+    }
+
+    if !Fs::exists(ignore_p) {
+        Fs::write_file(ignore_p, ".she-cache/\n.she-deps/\napp\n*.ll\n") catch {};
+        println("  created " + ignore_p);
+    }
+    println("Initialized she project in " + dir);
+    return 0;
 }
 
 fn main_driver() Int {
@@ -505,8 +559,17 @@ fn main_driver() Int {
         return 0;
     }
 
+    if args.length() >= 2 and (args[1] == "--help" or args[1] == "-h") {
+        print_shec_help();
+        return 0;
+    }
+
     if args.length() >= 2 and args[1] == "fmt" {
         return run_fmt_command(args);
+    }
+
+    if args.length() >= 2 and args[1] == "init" {
+        return run_init_command(args);
     }
 
     if Fs::exists("build.she") {
@@ -521,7 +584,7 @@ fn main_driver() Int {
                 if args.length() < 3 or !args[2].ends_with(".she") {
                     use_proj = true;
                 }
-            } else if a1 != "run" and !a1.ends_with(".she") {
+            } else if a1 != "run" and a1 != "check" and a1 != "init" and !a1.ends_with(".she") {
                 use_proj = true;
             }
         }
@@ -553,6 +616,7 @@ fn main_driver() Int {
     shared_mode := false;
     static_mode := false;
     run_mode := false;
+    check_mode := false;
     debug_mode := false;
     quiet_mode := false;
     opt_flag := "-O2";
@@ -569,6 +633,9 @@ fn main_driver() Int {
 
     i := 1;
     if i < args.length() and args[i] == "build" {
+        i = 2;
+    } else if i < args.length() and args[i] == "check" {
+        check_mode = true;
         i = 2;
     } else if i < args.length() and args[i] == "run" {
         run_mode = true;
@@ -741,6 +808,10 @@ fn main_driver() Int {
         diag_flush();
     }
     t_after_check := __builtin_time_now_ms();
+    if check_mode {
+        if show_progress { progress_stop(); }
+        return 0;
+    }
 
     if show_progress {
         progress_update("[3/4] Generating LLVM IR...");

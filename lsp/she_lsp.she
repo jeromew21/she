@@ -3397,6 +3397,29 @@ fn handle_code_action(id: Json, params: Json) {
                 out.append(Json::Obj(act));
             }
         }
+        if msg.contains("Expected ';'") {
+            rng := d.get("range");
+            if !rng.is_null() {
+                start_pos := rng.get("start");
+                if !start_pos.is_null() {
+                    ins_rng := Map::new[String, Json]();
+                    ins_rng.set("start", start_pos);
+                    ins_rng.set("end", start_pos);
+                    em := Map::new[String, Json]();
+                    em.set("range", Json::Obj(ins_rng));
+                    em.set("newText", Json::Str(";"));
+                    changes := Map::new[String, Json]();
+                    changes.set(uri, Json::Arr([Json::Obj(em)]));
+                    edit := Map::new[String, Json]();
+                    edit.set("changes", Json::Obj(changes));
+                    act := Map::new[String, Json]();
+                    act.set("title", Json::Str("Insert missing `;`"));
+                    act.set("kind", Json::Str("quickfix"));
+                    act.set("edit", Json::Obj(edit));
+                    out.append(Json::Obj(act));
+                }
+            }
+        }
         if msg.contains("requires `std/map`") {
             add_import_action(uri, text, "std/map.she", ins_line, seen_mods, out);
         }
