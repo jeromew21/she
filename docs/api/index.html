@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="../logo.svg">
 <title>she v0.3.0 — Documentation &amp; Language Book</title>
 <style>
   :root[data-theme="dark"] {
@@ -131,7 +132,8 @@
   <aside class="left">
     <div class="brand">
       <div class="brand-left">
-        <h1 onclick="goHome()" style="white-space:nowrap">she docs</h1>
+        <img src="../logo.svg" alt="she logo" width="24" height="24" style="border-radius:6px;cursor:pointer;flex-shrink:0" onclick="goHome()">
+        <h1 onclick="goHome()" style="white-space:nowrap;font-size:16px">she docs</h1>
         <select id="verSel" class="ver-select" aria-label="Documentation version" onchange="switchVersion(this.value)"></select>
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">

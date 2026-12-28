@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="she programming language logo (蛇)">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <linearGradient id="sheGrad" x1="10%" y1="5%" x2="95%" y2="95%">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="48%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.75"/>
+      <stop offset="50%" stop-color="#a855f7" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#f472b6" stop-opacity="0.75"/>
+    </linearGradient>
+    <filter id="glow" x="-18%" y="-18%" width="136%" height="136%">
+      <feGaussianBlur stdDeviation="2.6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Rounded badge -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)" stroke="url(#ringGrad)" stroke-width="2.5"/>
+
+  <!-- 蛇 (shé) — vibrant geometric-calligraphic vector -->
+  <g fill="none" stroke="url(#sheGrad)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+    <!-- Left radical: 虫 -->
+    <rect x="24" y="40" width="32" height="36" rx="4"/>
+    <path d="M 40 20 L 40 94"/>
+    <path d="M 20 101 Q 39 96 58 88"/>
+    <path d="M 53 81 Q 59 92 63 105"/>
+
+    <!-- Right component: 它 -->
+    <path d="M 85 19 L 91 31"/>
+    <path d="M 70 50 L 70 35 L 108 35 L 108 50"/>
+    <path d="M 105 58 Q 92 68 78 74"/>
+    <path d="M 78 48 L 78 90 Q 78 103 93 103 L 100 103 Q 111 103 112 85"/>
+  </g>
+</svg>

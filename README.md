@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.svg" alt="she programming language logo (蛇)" width="96" height="96">
+</p>
+
 # `she`
 
 [![CI](https://github.com/jeromew21/she/actions/workflows/ci.yml/badge.svg)](https://github.com/jeromew21/she/actions/workflows/ci.yml)
