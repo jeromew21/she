@@ -1,0 +1,8 @@
+1. defer LIFO: PASS
+2. loop defer (continue/break/return): PASS
+3. nested loops + defer: PASS
+4. try propagation + defer: PASS
+5. catch (continue/break/return) + defer: PASS
+6. while + match + catch + defer: PASS
+7. all-paths-return: PASS
+ALL CONTROL-FLOW PATH FUZZ TESTS PASSED

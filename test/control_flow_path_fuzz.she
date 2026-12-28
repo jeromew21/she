@@ -1,0 +1,239 @@
+// Combinatorial fuzz test for control-flow path detection:
+// break, continue, defer, return, try, catch, nested loops, and match.
+import "std/list.she";
+import "std/str.she";
+
+Err :: enum {
+    Fail,
+    Skip,
+    Stop,
+}
+
+fn may_fail(v: Int) Int ! Err {
+    if v < 0 { return Err::Fail; }
+    if v == 0 { return Err::Skip; }
+    if v == 99 { return Err::Stop; }
+    return v * 10;
+}
+
+// 1. Basic LIFO defer order on normal return and early return
+fn test_defer_lifo(early: Bool, log: [String]) Int {
+    defer { log.append("fn_1"); }
+    defer { log.append("fn_2"); }
+    if early {
+        defer { log.append("if_1"); }
+        defer { log.append("if_2"); }
+        return 1;
+    }
+    defer { log.append("fn_3"); }
+    return 2;
+}
+
+// 2. Defer inside loop with normal iteration, continue, break, and return
+fn test_loop_defer(mode: Int, log: [String]) Int {
+    defer { log.append("outer"); }
+    sum := 0;
+    for i in 0..5 {
+        defer { log.append("iter_" + String::from_int(i)); }
+        if mode == 1 and i == 2 {
+            defer { log.append("cont_branch"); }
+            continue;
+        }
+        if mode == 2 and i == 2 {
+            defer { log.append("brk_branch"); }
+            break;
+        }
+        if mode == 3 and i == 2 {
+            defer { log.append("ret_branch"); }
+            return sum + 100;
+        }
+        sum += i;
+    }
+    log.append("after_loop");
+    return sum;
+}
+
+// 3. Nested loops: inner break/continue must not break/continue outer loop
+//    and must only run inner defers.
+fn test_nested_loops(log: [String]) Int {
+    defer { log.append("outer_fn"); }
+    total := 0;
+    for i in 0..3 {
+        defer { log.append("o" + String::from_int(i)); }
+        for j in 0..4 {
+            defer { log.append("i" + String::from_int(i) + "_" + String::from_int(j)); }
+            if j == 1 { continue; }
+            if j == 3 { break; }
+            total += i * 10 + j;
+        }
+    }
+    return total;
+}
+
+// 4. try propagation + defer (inner + outer)
+fn test_try_defer(x: Int, log: [String]) Int ! Err {
+    defer { log.append("try_outer"); }
+    for i in 0..3 {
+        defer { log.append("try_iter_" + String::from_int(i)); }
+        if i == 1 {
+            v := try may_fail(x);
+            log.append("got_" + String::from_int(v));
+        }
+    }
+    return 42;
+}
+
+// 5. catch {} with break, continue, return, and fallback value inside a loop
+fn test_catch_in_loop(xs: [Int], log: [String]) Int {
+    defer { log.append("catch_fn"); }
+    sum := 0;
+    for i in 0..xs.length() {
+        defer { log.append("c_iter_" + String::from_int(i)); }
+        v := may_fail(xs[i]) catch err {
+            defer { log.append("in_catch_" + String::from_int(i)); }
+            match err {
+                Err::Skip => { continue; },
+                Err::Stop => { break; },
+                Err::Fail => { return -sum - 1; },
+            }
+        };
+        sum += v;
+    }
+    log.append("catch_done");
+    return sum;
+}
+
+// 6. Nested catch + match inside while loop
+fn test_while_match_catch(log: [String]) Int {
+    defer { log.append("w_fn"); }
+    i := 0;
+    acc := 0;
+    while i < 6 {
+        i += 1;
+        defer { log.append("w_" + String::from_int(i)); }
+        match i {
+            2 => { continue; },
+            5 => { break; },
+            _ => {
+                val := may_fail(i - 3) catch {
+                    acc += 1;
+                    continue;
+                };
+                acc += val;
+            },
+        }
+    }
+    return acc;
+}
+
+// 7. All-paths-return detection with match + if/else + catch
+fn all_paths_return(x: Int) Int {
+    if x < 0 {
+        return -1;
+    } else {
+        match x {
+            0 => { return 0; },
+            1..5 => {
+                v := may_fail(x) catch { return 999; };
+                return v;
+            },
+            _ => { return x + 1; },
+        }
+    }
+}
+
+fn join_log(log: [String]) String {
+    s := "";
+    for i in 0..log.length() {
+        if i > 0 { s = s + ","; }
+        s = s + log[i];
+    }
+    return s;
+}
+
+fn main() {
+    // Test 1: LIFO defer
+    l1: [String] = [];
+    r1 := test_defer_lifo(true, l1);
+    assert(r1 == 1);
+    assert(join_log(l1) == "if_2,if_1,fn_2,fn_1");
+
+    l1b: [String] = [];
+    r1b := test_defer_lifo(false, l1b);
+    assert(r1b == 2);
+    assert(join_log(l1b) == "fn_3,fn_2,fn_1");
+    println("1. defer LIFO: PASS");
+
+    // Test 2a: loop continue + defer
+    l2a: [String] = [];
+    r2a := test_loop_defer(1, l2a);
+    assert(r2a == 0 + 1 + 3 + 4);
+    assert(join_log(l2a) == "iter_0,iter_1,cont_branch,iter_2,iter_3,iter_4,after_loop,outer");
+
+    // Test 2b: loop break + defer
+    l2b: [String] = [];
+    r2b := test_loop_defer(2, l2b);
+    assert(r2b == 0 + 1);
+    assert(join_log(l2b) == "iter_0,iter_1,brk_branch,iter_2,after_loop,outer");
+
+    // Test 2c: loop return + defer
+    l2c: [String] = [];
+    r2c := test_loop_defer(3, l2c);
+    assert(r2c == 101);
+    assert(join_log(l2c) == "iter_0,iter_1,ret_branch,iter_2,outer");
+    println("2. loop defer (continue/break/return): PASS");
+
+    // Test 3: nested loops + defer
+    l3: [String] = [];
+    r3 := test_nested_loops(l3);
+    // For i in 0..3, j in {0, 2}: (0+2) + (10+12) + (20+22) = 2 + 22 + 42 = 66
+    assert(r3 == 66);
+    assert(join_log(l3) == "i0_0,i0_1,i0_2,i0_3,o0,i1_0,i1_1,i1_2,i1_3,o1,i2_0,i2_1,i2_2,i2_3,o2,outer_fn");
+    println("3. nested loops + defer: PASS");
+
+    // Test 4: try propagation + defer
+    l4a: [String] = [];
+    r4a := test_try_defer(-5, l4a) catch -1;
+    assert(r4a == -1);
+    assert(join_log(l4a) == "try_iter_0,try_iter_1,try_outer");
+
+    l4b: [String] = [];
+    r4b := test_try_defer(3, l4b) catch -1;
+    assert(r4b == 42);
+    assert(join_log(l4b) == "try_iter_0,got_30,try_iter_1,try_iter_2,try_outer");
+    println("4. try propagation + defer: PASS");
+
+    // Test 5a: catch continue + break
+    l5a: [String] = [];
+    r5a := test_catch_in_loop([2, 0, 3, 99, 4], l5a);
+    assert(r5a == 20 + 30);
+    assert(join_log(l5a) == "c_iter_0,in_catch_1,c_iter_1,c_iter_2,in_catch_3,c_iter_3,catch_done,catch_fn");
+
+    // Test 5b: catch return
+    l5b: [String] = [];
+    r5b := test_catch_in_loop([2, -1, 3], l5b);
+    assert(r5b == -21);
+    assert(join_log(l5b) == "c_iter_0,in_catch_1,c_iter_1,catch_fn");
+    println("5. catch (continue/break/return) + defer: PASS");
+
+    // Test 6: while + match + catch + continue/break + defer
+    l6: [String] = [];
+    r6 := test_while_match_catch(l6);
+    // i=1: may_fail(-2) -> catch (+1, continue)
+    // i=2: match 2 -> continue
+    // i=3: may_fail(0) -> catch (+1, continue)
+    // i=4: may_fail(1) -> 10
+    // i=5: match 5 -> break
+    assert(r6 == 12);
+    assert(join_log(l6) == "w_1,w_2,w_3,w_4,w_5,w_fn");
+    println("6. while + match + catch + defer: PASS");
+
+    // Test 7: all-paths-return
+    assert(all_paths_return(-3) == -1);
+    assert(all_paths_return(0) == 0);
+    assert(all_paths_return(2) == 20);
+    assert(all_paths_return(10) == 11);
+    println("7. all-paths-return: PASS");
+
+    println("ALL CONTROL-FLOW PATH FUZZ TESTS PASSED");
+}

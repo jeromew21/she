@@ -1786,6 +1786,14 @@ static void gc_emscripten_scan_cb(void *begin, void *end) {
 }
 #endif
 static void she_gc_collect_locked(void) {
+#if defined(__wasi__)
+    /* WASI has no register/local-stack spill API (unlike Emscripten's
+     * emscripten_scan_registers), so conservative stack scanning cannot
+     * observe live pointers held in Wasm VM locals. Skip sweeping to avoid
+     * freeing live objects. */
+    g_gc.next_gc = g_gc.count * 2 + 65536;
+    return;
+#endif
     if (g_gc.collecting) {
         return;
     }

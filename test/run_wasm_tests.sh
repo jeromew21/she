@@ -27,6 +27,8 @@ WASI_TESTS=(
     test/struct_attr_default.she
     test/generics_slice_opt_fuzz.she
     test/n7_core_features_fuzz.she
+    test/control_flow_path_fuzz.she
+    test/unit_std_core.she
 )
 
 passed=0

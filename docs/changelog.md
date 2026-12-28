@@ -4,6 +4,33 @@ User-facing changes, breaking updates, new features, and tooling improvements ac
 
 ---
 
+## v0.3.0
+
+### WebAssembly & Browser Support
+- **Dual WebAssembly Targets (`--target=emscripten` and `--target=wasi`)**:
+  - Shared `wasm32` LLVM IR lowering with `#os == "emscripten"` / `"wasi"` and `#arch == "wasm32"`.
+  - Auto-discovers `emcc` (Emscripten) and `wasi-sdk` (`$WASI_SDK_PATH`, `/opt/wasi-sdk`, or `PATH`).
+  - Wasm-safe GC root scanning (`emscripten_scan_stack` / `emscripten_scan_registers` on Emscripten, conservative stack scan on WASI) and WASI/Wasm runtime guards in `runtime/she_runtime.c`.
+  - Added `she_raw_malloc` / `she_raw_strlen` shims to satisfy `wasm-ld`'s strict 32-bit vs 64-bit signature checks.
+- **Raylib WebGL in the Browser**:
+  - Added `#ifdef __EMSCRIPTEN__` `emscripten_sleep(0)` frame yielding in `std/she_raylib.c` so existing `std/raylib.she` games compile to WebGL (`-s ASYNCIFY`) with zero changes to their main loop.
+  - Added `examples/wasm_wasi/main.she`, `examples/wasm_emscripten/main.she`, and `examples/wasm_raylib/` (with `build.she` and dark-mode `shell.html`).
+- **WebAssembly CI**:
+  - Added `test/run_wasm_tests.sh` (21 WASI/`wasmtime` + 2 Emscripten tests) and a `WebAssembly (WASI + Emscripten)` job in `.github/workflows/ci.yml`.
+
+### Package Management & Tooling
+- **Pure-`she` Package Management (`std/build.she`)**:
+  - Added `b.pkg(name)` with `.path(...)` and `.git(...).tag(...)` / `.branch(...)` / `.rev(...)` / `.subdir(...)`, pinning resolved commits in `she.lock` and auto-resolving `.she-deps/` in both `shec` and `she-lsp`.
+- **Examples & Branding**:
+  - Added `examples/racer/` (3D Tron-style Raylib racing game + `build.she`).
+  - Added vectorized `蛇` SVG logo (`docs/logo.svg`) to `README.md` and the documentation site, plus GitHub icon and sidebar theme toggle.
+
+### Fixes & Hardening
+- **Windows x64 ABI**: Fixed `Math::lround` in `std/math.she` to use C99 `llround()` (64-bit) instead of `lround()` (32-bit `long` on Windows LLP64), and made `test/pkg_deps_test.she` and `test/lang_42_audit2_fixes.she` cross-platform.
+- **Test Runner & Fuzzing**: Fixed `test/run_tests.sh` to always print runtime failure logs, and added `test/control_flow_path_fuzz.she` covering `break`/`continue`/`defer`/`try`/`catch`/`match` path detection.
+
+---
+
 ## v0.2.0
 
 ### Breaking Changes from 0.1
