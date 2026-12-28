@@ -5,48 +5,56 @@ import "std/path.she";
 import "std/str.she";
 
 fn main() {
-    // Exercise Build::pkg() with both .path() and .git().tag() in an isolated temp workspace
-    tmp := "/tmp/she_pkg_deps_test";
-    _ := Os::exec("rm -rf " + tmp);
-    Os::mkdir_all(tmp + "/local_mathx") catch {};
-    Os::mkdir_all(tmp + "/git_src") catch {};
-    Os::mkdir_all(tmp + "/app") catch {};
+    b := Build::init();
+    plat := Os::platform();
+    tmp := if plat == "windows" { ".she-cache\\pkg_deps_test" } else { "/tmp/she_pkg_deps_test" };
+    b.remove_dir(tmp);
+    Os::mkdir_all(Path::join(tmp, "local_mathx")) catch {};
+    Os::mkdir_all(Path::join(tmp, "git_src")) catch {};
+    Os::mkdir_all(Path::join(tmp, "app")) catch {};
 
     // 1. Local path package
-    Fs::write_file(tmp + "/local_mathx/calc.she", "Calc :: struct {}\nfn Calc::triple(x: Int) Int { return x * 3; }\n") catch {};
+    Fs::write_file(Path::join(Path::join(tmp, "local_mathx"), "calc.she"), "Calc :: struct {}\nfn Calc::triple(x: Int) Int { return x * 3; }\n") catch {};
 
-    // 2. Local git repo with tag v1.0.0
-    Fs::write_file(tmp + "/git_src/greet.she", "Greet :: struct {}\nfn Greet::hi() String { return \"hello-pkg\"; }\n") catch {};
-    rc_git := Os::exec("cd " + tmp + "/git_src && git init -q && git config user.email t@t.com && git config user.name t && git add . && git commit -q -m init && git tag v1.0.0");
-    assert(rc_git == 0);
+    // 2. Local git repo with tag v1.0.0 (using git -C so it works on Windows cmd.exe and POSIX)
+    git_dir := Path::join(tmp, "git_src");
+    Fs::write_file(Path::join(git_dir, "greet.she"), "Greet :: struct {}\nfn Greet::hi() String { return \"hello-pkg\"; }\n") catch {};
+    assert(Os::exec("git -C " + git_dir + " init -q") == 0);
+    assert(Os::exec("git -C " + git_dir + " config user.email t@t.com") == 0);
+    assert(Os::exec("git -C " + git_dir + " config user.name t") == 0);
+    assert(Os::exec("git -C " + git_dir + " add .") == 0);
+    assert(Os::exec("git -C " + git_dir + " commit -q -m init") == 0);
+    assert(Os::exec("git -C " + git_dir + " tag v1.0.0") == 0);
 
     // 3. App using both packages via `.she-deps/`
+    app_dir := Path::join(tmp, "app");
     app_src := "import \"mathx/calc.she\";\nimport \"greet/greet.she\";\nfn main() {\n    assert(Calc::triple(7) == 21);\n    assert(Greet::hi() == \"hello-pkg\");\n    println(\"PKG_DEPS_OK\");\n}\n";
-    Fs::write_file(tmp + "/app/main.she", app_src) catch {};
+    Fs::write_file(Path::join(app_dir, "main.she"), app_src) catch {};
 
     // 4. Sync dependencies via Build::pkg()
-    b := Build::init();
-    b.deps_dir = tmp + "/app/.she-deps";
-    b.lock_file = tmp + "/app/she.lock";
-    b.pkg("mathx").path(tmp + "/local_mathx");
-    b.pkg("greet").git(tmp + "/git_src").tag("v1.0.0");
+    b.deps_dir = Path::join(app_dir, ".she-deps");
+    b.lock_file = Path::join(app_dir, "she.lock");
+    b.pkg("mathx").path(Path::join(tmp, "local_mathx"));
+    b.pkg("greet").git(git_dir).tag("v1.0.0");
     assert(b.sync_deps(false));
 
     // Verify lockfile was written with pinned commit hash
-    assert(Fs::exists(tmp + "/app/she.lock"));
-    lock_txt := Fs::read_file(tmp + "/app/she.lock") catch "";
+    assert(Fs::exists(b.lock_file));
+    lock_txt := Fs::read_file(b.lock_file) catch "";
     assert(lock_txt.contains("greet = "));
 
-    // 5. Build and run app using shec (auto-resolving .she-deps/)
-    cwd_res := Os::exec_output("pwd");
-    repo := cwd_res.output.trim();
-    shec := repo + "/build/shec";
-    rc_b := Os::exec("cd " + tmp + "/app && " + shec + " build main.she -o app_bin -O0");
-    assert(rc_b == 0);
-    run_res := Os::exec_output(tmp + "/app/app_bin");
-    assert(run_res.code == 0);
-    assert(run_res.output.trim() == "PKG_DEPS_OK");
+    // 5. Build and run app using shec (auto-resolving .she-deps/) on POSIX
+    if plat != "windows" {
+        cwd_res := Os::exec_output("pwd");
+        repo := cwd_res.output.trim();
+        shec := repo + "/build/shec";
+        rc_b := Os::exec("cd " + app_dir + " && " + shec + " build main.she -o app_bin -O0");
+        assert(rc_b == 0);
+        run_res := Os::exec_output(Path::join(app_dir, "app_bin"));
+        assert(run_res.code == 0);
+        assert(run_res.output.trim() == "PKG_DEPS_OK");
+    }
 
-    _ := Os::exec("rm -rf " + tmp);
+    b.remove_dir(tmp);
     println("pkg_deps_test: PASS");
 }
