@@ -27,6 +27,10 @@ fn main() {
         .root = base + "/main.she",
         .out_path = base + "/out_bin",
         .opt_flag = "-O2",
+        .target_name = "",
+        .shell_file = "",
+        .use_raylib_flag = false,
+        .use_imgui_flag = false,
         .c_files = [],
         .extra_flags = [],
     };
