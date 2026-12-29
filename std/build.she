@@ -195,8 +195,22 @@ fn BuildTarget::target(t: BuildTarget, name: String) BuildTarget {
 }
 
 /// Sets the Emscripten HTML shell template (`--shell-file`).
+/// If omitted on `"emscripten"` targets, `std/shell.html` is used automatically.
 fn BuildTarget::shell(t: BuildTarget, path: String) BuildTarget {
     t.shell_file = path;
+    return t;
+}
+
+/// Disables Emscripten Asyncify instrumentation (`-s ASYNCIFY`) for web targets
+/// that drive their frame loop via `Rl::run_loop(...)`.
+fn BuildTarget::no_asyncify(t: BuildTarget) BuildTarget {
+    t.extra_flags.append("-DSHE_RL_NO_ASYNCIFY");
+    return t;
+}
+
+/// Embeds a local file into the Emscripten virtual filesystem (`--embed-file src@vfs_path`).
+fn BuildTarget::embed_file(t: BuildTarget, src: String, vfs_path: String) BuildTarget {
+    t.extra_flags.append("--embed-file " + build_sh_quote(src + "@" + vfs_path));
     return t;
 }
 
@@ -478,9 +492,23 @@ fn Build::build_target(b: Build, t: BuildTarget) Bool {
         parts.append("-I" + build_sh_quote(rl_src));
         parts.append(build_sh_quote(rl_lib));
         if is_web {
-            parts.append("-s USE_GLFW=3 -s ASYNCIFY -s ALLOW_MEMORY_GROWTH=1 -s FULL_ES2=1");
+            has_no_asyncify := false;
+            fi := 0;
+            while fi < t.extra_flags.length() {
+                if t.extra_flags[fi] == "-DSHE_RL_NO_ASYNCIFY" {
+                    has_no_asyncify = true;
+                }
+                fi += 1;
+            }
+            if has_no_asyncify {
+                parts.append("-s USE_GLFW=3 -s ALLOW_MEMORY_GROWTH=1 -s FULL_ES2=1");
+            } else {
+                parts.append("-s USE_GLFW=3 -s ASYNCIFY -s ALLOW_MEMORY_GROWTH=1 -s FULL_ES2=1");
+            }
             if t.shell_file != "" {
                 parts.append("--shell-file " + build_sh_quote(t.shell_file));
+            } else if Fs::exists(std_dir + "/shell.html") {
+                parts.append("--shell-file " + build_sh_quote(std_dir + "/shell.html"));
             }
         } else {
             plat := Os::platform();

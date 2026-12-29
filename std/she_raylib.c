@@ -37,6 +37,10 @@ static Model g_models[SHE_RL_MAX_HANDLES];
 static bool g_model_used[SHE_RL_MAX_HANDLES];
 
 static float get_dpi_scale_x(void) {
+#ifdef __EMSCRIPTEN__
+    double dpr = EM_ASM_DOUBLE({ return window.devicePixelRatio || 1.0; });
+    return dpr >= 1.0 ? (float)dpr : 1.0f;
+#else
     int sw = GetScreenWidth();
     int rw = GetRenderWidth();
     if (sw > 0 && rw > sw) {
@@ -44,9 +48,14 @@ static float get_dpi_scale_x(void) {
     }
     Vector2 dpi = GetWindowScaleDPI();
     return dpi.x >= 1.0f ? dpi.x : 1.0f;
+#endif
 }
 
 static float get_dpi_scale_y(void) {
+#ifdef __EMSCRIPTEN__
+    double dpr = EM_ASM_DOUBLE({ return window.devicePixelRatio || 1.0; });
+    return dpr >= 1.0 ? (float)dpr : 1.0f;
+#else
     int sh = GetScreenHeight();
     int rh = GetRenderHeight();
     if (sh > 0 && rh > sh) {
@@ -54,6 +63,7 @@ static float get_dpi_scale_y(void) {
     }
     Vector2 dpi = GetWindowScaleDPI();
     return dpi.y >= 1.0f ? dpi.y : 1.0f;
+#endif
 }
 
 static float get_dpi_scale(void) {
@@ -105,8 +115,12 @@ static Font get_font_for_logical_size(int64_t handle, int64_t logical_size) {
     if (f.texture.id == 0) {
         return GetFontDefault();
     }
+#ifdef __EMSCRIPTEN__
+    SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
+#else
     GenTextureMipmaps(&f.texture);
     SetTextureFilter(f.texture, TEXTURE_FILTER_TRILINEAR);
+#endif
     if (g_font_count >= g_font_cap) {
         int new_cap = g_font_cap == 0 ? 16 : g_font_cap * 2;
         CachedFont *grown = (CachedFont *)realloc(g_fonts, (size_t)new_cap * sizeof(CachedFont));
@@ -149,8 +163,12 @@ int64_t she_load_font(const char *path, int64_t size) {
         if (f.texture.id == 0) {
             return 0;
         }
+#ifdef __EMSCRIPTEN__
+        SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
+#else
         GenTextureMipmaps(&f.texture);
         SetTextureFilter(f.texture, TEXTURE_FILTER_TRILINEAR);
+#endif
         if (g_font_count >= g_font_cap) {
             int new_cap = g_font_cap == 0 ? 16 : g_font_cap * 2;
             CachedFont *grown = (CachedFont *)realloc(g_fonts, (size_t)new_cap * sizeof(CachedFont));
@@ -293,6 +311,14 @@ static void she_macos_install_pinch_monitor(void) {
 
 void she_rl_set_config_flags(int64_t flags) { SetConfigFlags((unsigned int)flags); }
 void she_rl_init_window(int64_t w, int64_t h, const char *title) {
+#ifdef __EMSCRIPTEN__
+    int bw = EM_ASM_INT({ return Math.floor(window.innerWidth * (window.devicePixelRatio || 1)); });
+    int bh = EM_ASM_INT({ return Math.floor(window.innerHeight * (window.devicePixelRatio || 1)); });
+    if (bw > 0 && bh > 0) {
+        w = (int64_t)bw;
+        h = (int64_t)bh;
+    }
+#endif
     InitWindow((int)w, (int)h, title ? title : "");
 #ifdef __APPLE__
     she_macos_install_pinch_monitor();
@@ -355,6 +381,13 @@ void she_rl_set_window_min_size(int64_t w, int64_t h) {
 // --- Drawing, Scissors & Camera2D ---
 
 void she_rl_begin_drawing(void) {
+#ifdef __EMSCRIPTEN__
+    int bw = EM_ASM_INT({ return Math.floor(window.innerWidth * (window.devicePixelRatio || 1)); });
+    int bh = EM_ASM_INT({ return Math.floor(window.innerHeight * (window.devicePixelRatio || 1)); });
+    if (bw > 0 && bh > 0 && (bw != GetScreenWidth() || bh != GetScreenHeight())) {
+        SetWindowSize(bw, bh);
+    }
+#endif
     BeginDrawing();
     if (g_virt_w > 0 && g_virt_h > 0) {
         she_rl_update_virtual_metrics();
@@ -381,7 +414,7 @@ void she_rl_end_drawing(void) {
         g_virt_active = false;
     }
     EndDrawing();
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) && !defined(SHE_RL_NO_ASYNCIFY)
     emscripten_sleep(0);
 #endif
 }
@@ -981,4 +1014,422 @@ void she_rl_unload_model(int64_t model_h) {
         UnloadModel(g_models[model_h]);
         g_model_used[model_h] = false;
     }
+}
+
+// ============================================================================
+// Extended Raylib 6.2 API — Full Coverage
+// ============================================================================
+
+static RenderTexture2D g_render_textures[SHE_RL_MAX_HANDLES];
+static bool g_render_texture_used[SHE_RL_MAX_HANDLES];
+
+static int64_t pack_color(Color c) {
+    return (int64_t)c.r | ((int64_t)c.g << 8) | ((int64_t)c.b << 16) | ((int64_t)c.a << 24);
+}
+
+// --- Window & Monitor ---
+bool she_rl_is_window_ready(void) { return IsWindowReady(); }
+bool she_rl_is_window_fullscreen(void) { return IsWindowFullscreen(); }
+bool she_rl_is_window_hidden(void) { return IsWindowHidden(); }
+bool she_rl_is_window_minimized(void) { return IsWindowMinimized(); }
+bool she_rl_is_window_maximized(void) { return IsWindowMaximized(); }
+bool she_rl_is_window_state(int64_t flag) { return IsWindowState((unsigned int)flag); }
+void she_rl_set_window_state(int64_t flags) { SetWindowState((unsigned int)flags); }
+void she_rl_clear_window_state(int64_t flags) { ClearWindowState((unsigned int)flags); }
+void she_rl_toggle_borderless_windowed(void) { ToggleBorderlessWindowed(); }
+void she_rl_maximize_window(void) { MaximizeWindow(); }
+void she_rl_minimize_window(void) { MinimizeWindow(); }
+void she_rl_restore_window(void) { RestoreWindow(); }
+void she_rl_set_window_monitor(int64_t monitor) { SetWindowMonitor((int)monitor); }
+void she_rl_set_window_max_size(int64_t w, int64_t h) { SetWindowMaxSize((int)w, (int)h); }
+void she_rl_set_window_opacity(double opacity) { SetWindowOpacity((float)opacity); }
+void she_rl_set_window_focused(void) { SetWindowFocused(); }
+int64_t she_rl_get_monitor_count(void) { return (int64_t)GetMonitorCount(); }
+int64_t she_rl_get_current_monitor(void) { return (int64_t)GetCurrentMonitor(); }
+int64_t she_rl_get_monitor_width(int64_t monitor) { return (int64_t)GetMonitorWidth((int)monitor); }
+int64_t she_rl_get_monitor_height(int64_t monitor) { return (int64_t)GetMonitorHeight((int)monitor); }
+int64_t she_rl_get_monitor_refresh_rate(int64_t monitor) { return (int64_t)GetMonitorRefreshRate((int)monitor); }
+const char *she_rl_get_monitor_name(int64_t monitor) {
+    const char *s = GetMonitorName((int)monitor);
+    return s ? s : "";
+}
+void she_rl_set_clipboard_text(const char *text) { SetClipboardText(text ? text : ""); }
+const char *she_rl_get_clipboard_text(void) {
+    const char *s = GetClipboardText();
+    return s ? s : "";
+}
+void she_rl_enable_event_waiting(void) { EnableEventWaiting(); }
+void she_rl_disable_event_waiting(void) { DisableEventWaiting(); }
+void she_rl_take_screenshot(const char *file_name) {
+    if (file_name && file_name[0]) TakeScreenshot(file_name);
+}
+void she_rl_open_url(const char *url) {
+    if (url && url[0]) OpenURL(url);
+}
+
+// --- Cursor & Touch ---
+bool she_rl_is_cursor_on_screen(void) { return IsCursorOnScreen(); }
+void she_rl_set_mouse_offset(int64_t ox, int64_t oy) { SetMouseOffset((int)ox, (int)oy); }
+void she_rl_set_mouse_scale(double sx, double sy) { SetMouseScale((float)sx, (float)sy); }
+void she_rl_set_mouse_cursor(int64_t cursor) { SetMouseCursor((int)cursor); }
+int64_t she_rl_get_touch_x(void) { return (int64_t)GetTouchX(); }
+int64_t she_rl_get_touch_y(void) { return (int64_t)GetTouchY(); }
+int64_t she_rl_get_touch_point_count(void) { return (int64_t)GetTouchPointCount(); }
+
+// --- RenderTextures & Blend Modes ---
+int64_t she_rl_load_render_texture(int64_t w, int64_t h) {
+    RenderTexture2D rt = LoadRenderTexture((int)w, (int)h);
+    for (int i = 1; i < SHE_RL_MAX_HANDLES; ++i) {
+        if (!g_render_texture_used[i]) {
+            g_render_texture_used[i] = true;
+            g_render_textures[i] = rt;
+            return (int64_t)i;
+        }
+    }
+    UnloadRenderTexture(rt);
+    return 0;
+}
+void she_rl_unload_render_texture(int64_t handle) {
+    if (handle > 0 && handle < SHE_RL_MAX_HANDLES && g_render_texture_used[handle]) {
+        UnloadRenderTexture(g_render_textures[handle]);
+        g_render_texture_used[handle] = false;
+    }
+}
+void she_rl_begin_texture_mode(int64_t handle) {
+    if (handle > 0 && handle < SHE_RL_MAX_HANDLES && g_render_texture_used[handle]) {
+        BeginTextureMode(g_render_textures[handle]);
+    }
+}
+void she_rl_end_texture_mode(void) { EndTextureMode(); }
+void she_rl_draw_render_texture(int64_t handle, double x, double y, int64_t tint) {
+    if (handle > 0 && handle < SHE_RL_MAX_HANDLES && g_render_texture_used[handle]) {
+        Texture2D t = g_render_textures[handle].texture;
+        Rectangle src = {0.0f, 0.0f, (float)t.width, -(float)t.height};
+        DrawTextureRec(t, src, (Vector2){(float)x, (float)y}, unpack_color(tint));
+    }
+}
+void she_rl_draw_render_texture_pro(int64_t handle, double sx, double sy, double sw, double sh,
+                                    double dx, double dy, double dw, double dh,
+                                    double ox, double oy, double rot, int64_t tint) {
+    if (handle > 0 && handle < SHE_RL_MAX_HANDLES && g_render_texture_used[handle]) {
+        Texture2D t = g_render_textures[handle].texture;
+        DrawTexturePro(t,
+                       (Rectangle){(float)sx, (float)sy, (float)sw, (float)sh},
+                       (Rectangle){(float)dx, (float)dy, (float)dw, (float)dh},
+                       (Vector2){(float)ox, (float)oy}, (float)rot, unpack_color(tint));
+    }
+}
+void she_rl_begin_blend_mode(int64_t mode) { BeginBlendMode((int)mode); }
+void she_rl_end_blend_mode(void) { EndBlendMode(); }
+
+// --- Extended 2D Shapes ---
+void she_rl_draw_line_bezier(double x1, double y1, double x2, double y2, double thick, int64_t rgba) {
+    DrawLineBezier((Vector2){(float)x1, (float)y1}, (Vector2){(float)x2, (float)y2},
+                   (float)thick, unpack_color(rgba));
+}
+void she_rl_draw_circle_sector(double cx, double cy, double r, double start_ang, double end_ang,
+                               int64_t segs, int64_t rgba) {
+    DrawCircleSector((Vector2){(float)cx, (float)cy}, (float)r, (float)start_ang, (float)end_ang,
+                     (int)segs, unpack_color(rgba));
+}
+void she_rl_draw_circle_sector_lines(double cx, double cy, double r, double start_ang, double end_ang,
+                                     int64_t segs, int64_t rgba) {
+    DrawCircleSectorLines((Vector2){(float)cx, (float)cy}, (float)r, (float)start_ang, (float)end_ang,
+                          (int)segs, unpack_color(rgba));
+}
+void she_rl_draw_circle_gradient(int64_t cx, int64_t cy, double r, int64_t inner_rgba, int64_t outer_rgba) {
+    DrawCircleGradient((Vector2){(float)cx, (float)cy}, (float)r, unpack_color(inner_rgba), unpack_color(outer_rgba));
+}
+void she_rl_draw_ellipse_lines(int64_t cx, int64_t cy, double rx, double ry, int64_t rgba) {
+    DrawEllipseLines((int)cx, (int)cy, (float)rx, (float)ry, unpack_color(rgba));
+}
+void she_rl_draw_ring_lines(double cx, double cy, double inner_r, double outer_r, double start_ang,
+                            double end_ang, int64_t segs, int64_t rgba) {
+    DrawRingLines((Vector2){(float)cx, (float)cy}, (float)inner_r, (float)outer_r,
+                  (float)start_ang, (float)end_ang, (int)segs, unpack_color(rgba));
+}
+void she_rl_draw_rectangle_gradient_v(int64_t x, int64_t y, int64_t w, int64_t h,
+                                      int64_t top_rgba, int64_t bot_rgba) {
+    DrawRectangleGradientV((int)x, (int)y, (int)w, (int)h, unpack_color(top_rgba), unpack_color(bot_rgba));
+}
+void she_rl_draw_rectangle_gradient_h(int64_t x, int64_t y, int64_t w, int64_t h,
+                                      int64_t left_rgba, int64_t right_rgba) {
+    DrawRectangleGradientH((int)x, (int)y, (int)w, (int)h, unpack_color(left_rgba), unpack_color(right_rgba));
+}
+void she_rl_draw_rectangle_gradient_ex(double x, double y, double w, double h,
+                                       int64_t tl, int64_t bl, int64_t br, int64_t tr) {
+    DrawRectangleGradientEx((Rectangle){(float)x, (float)y, (float)w, (float)h},
+                            unpack_color(tl), unpack_color(bl), unpack_color(br), unpack_color(tr));
+}
+void she_rl_draw_rectangle_rounded_lines_ex(double x, double y, double w, double h,
+                                            double roundness, int64_t segs, double thick, int64_t rgba) {
+    DrawRectangleRoundedLinesEx((Rectangle){(float)x, (float)y, (float)w, (float)h},
+                                (float)roundness, (int)segs, (float)thick, unpack_color(rgba));
+}
+void she_rl_draw_poly_lines(double cx, double cy, int64_t sides, double r, double rot, int64_t rgba) {
+    DrawPolyLines((Vector2){(float)cx, (float)cy}, (int)sides, (float)r, (float)rot, unpack_color(rgba));
+}
+void she_rl_draw_poly_lines_ex(double cx, double cy, int64_t sides, double r, double rot, double thick, int64_t rgba) {
+    DrawPolyLinesEx((Vector2){(float)cx, (float)cy}, (int)sides, (float)r, (float)rot,
+                    (float)thick, unpack_color(rgba));
+}
+
+// --- 2D & 3D Collisions ---
+bool she_rl_check_collision_circle_rec(double cx, double cy, double r, double rx, double ry, double rw, double rh) {
+    return CheckCollisionCircleRec((Vector2){(float)cx, (float)cy}, (float)r,
+                                   (Rectangle){(float)rx, (float)ry, (float)rw, (float)rh});
+}
+bool she_rl_check_collision_point_triangle(double px, double py,
+                                           double x1, double y1, double x2, double y2, double x3, double y3) {
+    return CheckCollisionPointTriangle((Vector2){(float)px, (float)py},
+                                       (Vector2){(float)x1, (float)y1},
+                                       (Vector2){(float)x2, (float)y2},
+                                       (Vector2){(float)x3, (float)y3});
+}
+bool she_rl_check_collision_spheres(double x1, double y1, double z1, double r1,
+                                    double x2, double y2, double z2, double r2) {
+    return CheckCollisionSpheres((Vector3){(float)x1, (float)y1, (float)z1}, (float)r1,
+                                 (Vector3){(float)x2, (float)y2, (float)z2}, (float)r2);
+}
+bool she_rl_check_collision_boxes(double minx1, double miny1, double minz1,
+                                  double maxx1, double maxy1, double maxz1,
+                                  double minx2, double miny2, double minz2,
+                                  double maxx2, double maxy2, double maxz2) {
+    BoundingBox b1 = {{(float)minx1, (float)miny1, (float)minz1}, {(float)maxx1, (float)maxy1, (float)maxz1}};
+    BoundingBox b2 = {{(float)minx2, (float)miny2, (float)minz2}, {(float)maxx2, (float)maxy2, (float)maxz2}};
+    return CheckCollisionBoxes(b1, b2);
+}
+bool she_rl_check_collision_box_sphere(double minx, double miny, double minz,
+                                       double maxx, double maxy, double maxz,
+                                       double cx, double cy, double cz, double r) {
+    BoundingBox b = {{(float)minx, (float)miny, (float)minz}, {(float)maxx, (float)maxy, (float)maxz}};
+    return CheckCollisionBoxSphere(b, (Vector3){(float)cx, (float)cy, (float)cz}, (float)r);
+}
+
+// --- Extended 3D Primitives & Models ---
+void she_rl_draw_point_3d(double x, double y, double z, int64_t rgba) {
+    DrawPoint3D((Vector3){(float)x, (float)y, (float)z}, unpack_color(rgba));
+}
+void she_rl_draw_circle_3d(double cx, double cy, double cz, double r,
+                           double ax, double ay, double az, double ang, int64_t rgba) {
+    DrawCircle3D((Vector3){(float)cx, (float)cy, (float)cz}, (float)r,
+                 (Vector3){(float)ax, (float)ay, (float)az}, (float)ang, unpack_color(rgba));
+}
+void she_rl_draw_triangle_3d(double x1, double y1, double z1,
+                             double x2, double y2, double z2,
+                             double x3, double y3, double z3, int64_t rgba) {
+    DrawTriangle3D((Vector3){(float)x1, (float)y1, (float)z1},
+                   (Vector3){(float)x2, (float)y2, (float)z2},
+                   (Vector3){(float)x3, (float)y3, (float)z3}, unpack_color(rgba));
+}
+void she_rl_draw_sphere_ex(double x, double y, double z, double r, int64_t rings, int64_t slices, int64_t rgba) {
+    DrawSphereEx((Vector3){(float)x, (float)y, (float)z}, (float)r, (int)rings, (int)slices, unpack_color(rgba));
+}
+void she_rl_draw_cylinder_ex(double x1, double y1, double z1, double x2, double y2, double z2,
+                             double r1, double r2, int64_t sides, int64_t rgba) {
+    DrawCylinderEx((Vector3){(float)x1, (float)y1, (float)z1},
+                   (Vector3){(float)x2, (float)y2, (float)z2},
+                   (float)r1, (float)r2, (int)sides, unpack_color(rgba));
+}
+void she_rl_draw_capsule(double x1, double y1, double z1, double x2, double y2, double z2,
+                         double r, int64_t slices, int64_t rings, int64_t rgba) {
+    DrawCapsule((Vector3){(float)x1, (float)y1, (float)z1},
+                (Vector3){(float)x2, (float)y2, (float)z2},
+                (float)r, (int)slices, (int)rings, unpack_color(rgba));
+}
+void she_rl_draw_capsule_wires(double x1, double y1, double z1, double x2, double y2, double z2,
+                               double r, int64_t slices, int64_t rings, int64_t rgba) {
+    DrawCapsuleWires((Vector3){(float)x1, (float)y1, (float)z1},
+                     (Vector3){(float)x2, (float)y2, (float)z2},
+                     (float)r, (int)slices, (int)rings, unpack_color(rgba));
+}
+void she_rl_draw_bounding_box(double minx, double miny, double minz,
+                              double maxx, double maxy, double maxz, int64_t rgba) {
+    BoundingBox b = {{(float)minx, (float)miny, (float)minz}, {(float)maxx, (float)maxy, (float)maxz}};
+    DrawBoundingBox(b, unpack_color(rgba));
+}
+int64_t she_rl_load_model(const char *path) {
+    if (!path || !path[0]) return 0;
+    return register_model(LoadModel(path));
+}
+void she_rl_draw_model(int64_t model_h, double x, double y, double z, double scale, int64_t tint) {
+    if (model_h > 0 && model_h < SHE_RL_MAX_HANDLES && g_model_used[model_h]) {
+        DrawModel(g_models[model_h], (Vector3){(float)x, (float)y, (float)z}, (float)scale, unpack_color(tint));
+    }
+}
+void she_rl_draw_model_wires(int64_t model_h, double x, double y, double z, double scale, int64_t tint) {
+    if (model_h > 0 && model_h < SHE_RL_MAX_HANDLES && g_model_used[model_h]) {
+        DrawModelWires(g_models[model_h], (Vector3){(float)x, (float)y, (float)z}, (float)scale, unpack_color(tint));
+    }
+}
+int64_t she_rl_gen_cylinder_model(double r, double h, int64_t slices) {
+    return register_model(LoadModelFromMesh(GenMeshCylinder((float)r, (float)h, (int)slices)));
+}
+int64_t she_rl_gen_torus_model(double r, double size, int64_t rad_seg, int64_t sides) {
+    return register_model(LoadModelFromMesh(GenMeshTorus((float)r, (float)size, (int)rad_seg, (int)sides)));
+}
+int64_t she_rl_gen_cone_model(double r, double h, int64_t slices) {
+    return register_model(LoadModelFromMesh(GenMeshCone((float)r, (float)h, (int)slices)));
+}
+
+// --- Extended Audio, Input, Textures & Shaders ---
+double she_rl_get_master_volume(void) { return (double)GetMasterVolume(); }
+void she_rl_pause_sound(int64_t h) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_sound_used[h]) PauseSound(g_sounds[h]);
+}
+void she_rl_resume_sound(int64_t h) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_sound_used[h]) ResumeSound(g_sounds[h]);
+}
+void she_rl_set_sound_pitch(int64_t h, double pitch) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_sound_used[h]) SetSoundPitch(g_sounds[h], (float)pitch);
+}
+void she_rl_set_sound_pan(int64_t h, double pan) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_sound_used[h]) SetSoundPan(g_sounds[h], (float)pan);
+}
+bool she_rl_is_music_playing(int64_t h) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_music_used[h]) return IsMusicStreamPlaying(g_musics[h]);
+    return false;
+}
+void she_rl_set_music_pitch(int64_t h, double pitch) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_music_used[h]) SetMusicPitch(g_musics[h], (float)pitch);
+}
+void she_rl_set_music_pan(int64_t h, double pan) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_music_used[h]) SetMusicPan(g_musics[h], (float)pan);
+}
+double she_rl_get_music_time_length(int64_t h) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_music_used[h]) return (double)GetMusicTimeLength(g_musics[h]);
+    return 0.0;
+}
+double she_rl_get_music_time_played(int64_t h) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_music_used[h]) return (double)GetMusicTimePlayed(g_musics[h]);
+    return 0.0;
+}
+void she_rl_seek_music(int64_t h, double pos) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_music_used[h]) SeekMusicStream(g_musics[h], (float)pos);
+}
+
+const char *she_rl_get_gamepad_name(int64_t gp) {
+    const char *s = GetGamepadName((int)gp);
+    return s ? s : "";
+}
+int64_t she_rl_get_gamepad_button_pressed(void) { return (int64_t)GetGamepadButtonPressed(); }
+int64_t she_rl_get_gamepad_axis_count(int64_t gp) { return (int64_t)GetGamepadAxisCount((int)gp); }
+bool she_rl_is_gamepad_button_released(int64_t gp, int64_t btn) { return IsGamepadButtonReleased((int)gp, (int)btn); }
+bool she_rl_is_gamepad_button_up(int64_t gp, int64_t btn) { return IsGamepadButtonUp((int)gp, (int)btn); }
+
+void she_rl_set_texture_filter(int64_t h, int64_t filter) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_texture_used[h]) SetTextureFilter(g_textures[h], (int)filter);
+}
+void she_rl_set_texture_wrap(int64_t h, int64_t wrap) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_texture_used[h]) SetTextureWrap(g_textures[h], (int)wrap);
+}
+void she_rl_gen_texture_mipmaps(int64_t h) {
+    if (h > 0 && h < SHE_RL_MAX_HANDLES && g_texture_used[h]) GenTextureMipmaps(&g_textures[h]);
+}
+int64_t she_rl_load_shader(const char *vs_path, const char *fs_path) {
+    const char *vs = (vs_path && vs_path[0]) ? vs_path : NULL;
+    const char *fs = (fs_path && fs_path[0]) ? fs_path : NULL;
+    Shader s = LoadShader(vs, fs);
+    for (int i = 1; i < SHE_RL_MAX_HANDLES; ++i) {
+        if (!g_shader_used[i]) {
+            g_shader_used[i] = true;
+            g_shaders[i] = s;
+            return (int64_t)i;
+        }
+    }
+    UnloadShader(s);
+    return 0;
+}
+void she_rl_set_shader_int(int64_t handle, const char *name, int64_t val) {
+    if (handle > 0 && handle < SHE_RL_MAX_HANDLES && g_shader_used[handle] && name) {
+        int loc = GetShaderLocation(g_shaders[handle], name);
+        if (loc >= 0) {
+            int v = (int)val;
+            SetShaderValue(g_shaders[handle], loc, &v, SHADER_UNIFORM_INT);
+        }
+    }
+}
+void she_rl_set_shader_vec2(int64_t handle, const char *name, double x, double y) {
+    if (handle > 0 && handle < SHE_RL_MAX_HANDLES && g_shader_used[handle] && name) {
+        int loc = GetShaderLocation(g_shaders[handle], name);
+        if (loc >= 0) {
+            float v[2] = {(float)x, (float)y};
+            SetShaderValue(g_shaders[handle], loc, v, SHADER_UNIFORM_VEC2);
+        }
+    }
+}
+void she_rl_set_shader_vec4(int64_t handle, const char *name, double x, double y, double z, double w) {
+    if (handle > 0 && handle < SHE_RL_MAX_HANDLES && g_shader_used[handle] && name) {
+        int loc = GetShaderLocation(g_shaders[handle], name);
+        if (loc >= 0) {
+            float v[4] = {(float)x, (float)y, (float)z, (float)w};
+            SetShaderValue(g_shaders[handle], loc, v, SHADER_UNIFORM_VEC4);
+        }
+    }
+}
+
+// --- Color Helpers ---
+int64_t she_rl_fade(int64_t rgba, double alpha) { return pack_color(Fade(unpack_color(rgba), (float)alpha)); }
+int64_t she_rl_color_alpha(int64_t rgba, double alpha) { return pack_color(ColorAlpha(unpack_color(rgba), (float)alpha)); }
+int64_t she_rl_color_tint(int64_t rgba, int64_t tint) { return pack_color(ColorTint(unpack_color(rgba), unpack_color(tint))); }
+int64_t she_rl_color_brightness(int64_t rgba, double factor) { return pack_color(ColorBrightness(unpack_color(rgba), (float)factor)); }
+int64_t she_rl_color_contrast(int64_t rgba, double contrast) { return pack_color(ColorContrast(unpack_color(rgba), (float)contrast)); }
+int64_t she_rl_color_from_hsv(double h, double s, double v) { return pack_color(ColorFromHSV((float)h, (float)s, (float)v)); }
+int64_t she_rl_color_lerp(int64_t c1, int64_t c2, double factor) { return pack_color(ColorLerp(unpack_color(c1), unpack_color(c2), (float)factor)); }
+
+// --- Platform & 3D Projection Helpers ---
+typedef struct {
+    void *fn_ptr;
+    void *env_ptr;
+} SheRlClosure0;
+
+static SheRlClosure0 *g_rl_main_loop_cb = NULL;
+static void she_rl_main_loop_trampoline(void) {
+    if (g_rl_main_loop_cb && g_rl_main_loop_cb->fn_ptr) {
+        ((void (*)(void *))g_rl_main_loop_cb->fn_ptr)(g_rl_main_loop_cb->env_ptr);
+    }
+}
+void she_rl_run_loop(void *closure_ptr) {
+    g_rl_main_loop_cb = (SheRlClosure0 *)closure_ptr;
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop(she_rl_main_loop_trampoline, 0, 1);
+#else
+    while (!WindowShouldClose()) {
+        she_rl_main_loop_trampoline();
+    }
+#endif
+}
+
+bool she_rl_is_web(void) {
+#ifdef __EMSCRIPTEN__
+    return true;
+#else
+    return false;
+#endif
+}
+double she_rl_world_to_screen_x(double wx, double wy, double wz,
+                                double px, double py, double pz,
+                                double tx, double ty, double tz,
+                                double ux, double uy, double uz,
+                                double fovy, int64_t projection) {
+    Camera3D cam = {0};
+    cam.position = (Vector3){(float)px, (float)py, (float)pz};
+    cam.target = (Vector3){(float)tx, (float)ty, (float)tz};
+    cam.up = (Vector3){(float)ux, (float)uy, (float)uz};
+    cam.fovy = (float)fovy;
+    cam.projection = (int)projection;
+    return (double)GetWorldToScreen((Vector3){(float)wx, (float)wy, (float)wz}, cam).x;
+}
+double she_rl_world_to_screen_y(double wx, double wy, double wz,
+                                double px, double py, double pz,
+                                double tx, double ty, double tz,
+                                double ux, double uy, double uz,
+                                double fovy, int64_t projection) {
+    Camera3D cam = {0};
+    cam.position = (Vector3){(float)px, (float)py, (float)pz};
+    cam.target = (Vector3){(float)tx, (float)ty, (float)tz};
+    cam.up = (Vector3){(float)ux, (float)uy, (float)uz};
+    cam.fovy = (float)fovy;
+    cam.projection = (int)projection;
+    return (double)GetWorldToScreen((Vector3){(float)wx, (float)wy, (float)wz}, cam).y;
 }

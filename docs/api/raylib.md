@@ -39,6 +39,33 @@ import "std/raylib.she";
 - `RL_GRAY: const = 4286743170;` ([L190](https://github.com/jeromew21/she/blob/main/std/raylib.she#L190))
 - `RL_DARKGRAY: const = 4283453520;` ([L191](https://github.com/jeromew21/she/blob/main/std/raylib.she#L191))
 - `RL_LIGHTGRAY: const = 4291348680;` ([L192](https://github.com/jeromew21/she/blob/main/std/raylib.she#L192))
+- `RL_BLEND_ALPHA: const = 0;` ([L406](https://github.com/jeromew21/she/blob/main/std/raylib.she#L406))
+- `RL_BLEND_ADDITIVE: const = 1;` ([L407](https://github.com/jeromew21/she/blob/main/std/raylib.she#L407))
+- `RL_BLEND_MULTIPLIED: const = 2;` ([L408](https://github.com/jeromew21/she/blob/main/std/raylib.she#L408))
+- `RL_BLEND_ADD_COLORS: const = 3;` ([L409](https://github.com/jeromew21/she/blob/main/std/raylib.she#L409))
+- `RL_BLEND_SUBTRACT_COLORS: const = 4;` ([L410](https://github.com/jeromew21/she/blob/main/std/raylib.she#L410))
+- `RL_BLEND_ALPHA_PREMULTIPLY: const = 5;` ([L411](https://github.com/jeromew21/she/blob/main/std/raylib.she#L411))
+- `RL_TEXTURE_FILTER_POINT: const = 0;` ([L413](https://github.com/jeromew21/she/blob/main/std/raylib.she#L413))
+- `RL_TEXTURE_FILTER_BILINEAR: const = 1;` ([L414](https://github.com/jeromew21/she/blob/main/std/raylib.she#L414))
+- `RL_TEXTURE_FILTER_TRILINEAR: const = 2;` ([L415](https://github.com/jeromew21/she/blob/main/std/raylib.she#L415))
+- `RL_TEXTURE_FILTER_ANISOTROPIC_4X: const = 3;` ([L416](https://github.com/jeromew21/she/blob/main/std/raylib.she#L416))
+- `RL_TEXTURE_FILTER_ANISOTROPIC_8X: const = 4;` ([L417](https://github.com/jeromew21/she/blob/main/std/raylib.she#L417))
+- `RL_TEXTURE_FILTER_ANISOTROPIC_16X: const = 5;` ([L418](https://github.com/jeromew21/she/blob/main/std/raylib.she#L418))
+- `RL_TEXTURE_WRAP_REPEAT: const = 0;` ([L420](https://github.com/jeromew21/she/blob/main/std/raylib.she#L420))
+- `RL_TEXTURE_WRAP_CLAMP: const = 1;` ([L421](https://github.com/jeromew21/she/blob/main/std/raylib.she#L421))
+- `RL_TEXTURE_WRAP_MIRROR_REPEAT: const = 2;` ([L422](https://github.com/jeromew21/she/blob/main/std/raylib.she#L422))
+- `RL_TEXTURE_WRAP_MIRROR_CLAMP: const = 3;` ([L423](https://github.com/jeromew21/she/blob/main/std/raylib.she#L423))
+- `RL_MOUSE_CURSOR_DEFAULT: const = 0;` ([L425](https://github.com/jeromew21/she/blob/main/std/raylib.she#L425))
+- `RL_MOUSE_CURSOR_ARROW: const = 1;` ([L426](https://github.com/jeromew21/she/blob/main/std/raylib.she#L426))
+- `RL_MOUSE_CURSOR_IBEAM: const = 2;` ([L427](https://github.com/jeromew21/she/blob/main/std/raylib.she#L427))
+- `RL_MOUSE_CURSOR_CROSSHAIR: const = 3;` ([L428](https://github.com/jeromew21/she/blob/main/std/raylib.she#L428))
+- `RL_MOUSE_CURSOR_POINTING_HAND: const = 4;` ([L429](https://github.com/jeromew21/she/blob/main/std/raylib.she#L429))
+- `RL_MOUSE_CURSOR_RESIZE_EW: const = 5;` ([L430](https://github.com/jeromew21/she/blob/main/std/raylib.she#L430))
+- `RL_MOUSE_CURSOR_RESIZE_NS: const = 6;` ([L431](https://github.com/jeromew21/she/blob/main/std/raylib.she#L431))
+- `RL_MOUSE_CURSOR_RESIZE_NWSE: const = 7;` ([L432](https://github.com/jeromew21/she/blob/main/std/raylib.she#L432))
+- `RL_MOUSE_CURSOR_RESIZE_NESW: const = 8;` ([L433](https://github.com/jeromew21/she/blob/main/std/raylib.she#L433))
+- `RL_MOUSE_CURSOR_RESIZE_ALL: const = 9;` ([L434](https://github.com/jeromew21/she/blob/main/std/raylib.she#L434))
+- `RL_MOUSE_CURSOR_NOT_ALLOWED: const = 10;` ([L435](https://github.com/jeromew21/she/blob/main/std/raylib.she#L435))
 
 ## Functions
 
@@ -1145,3 +1172,875 @@ fn Rl::unload_model(model_h: Int)
 ```
 
 _Defined at [`std/raylib.she:399`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L399)_
+
+### `Rl::is_window_ready`
+
+```she
+fn Rl::is_window_ready() Bool
+```
+
+_Defined at [`std/raylib.she:553`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L553)_
+
+### `Rl::is_window_fullscreen`
+
+```she
+fn Rl::is_window_fullscreen() Bool
+```
+
+_Defined at [`std/raylib.she:554`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L554)_
+
+### `Rl::is_window_hidden`
+
+```she
+fn Rl::is_window_hidden() Bool
+```
+
+_Defined at [`std/raylib.she:555`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L555)_
+
+### `Rl::is_window_minimized`
+
+```she
+fn Rl::is_window_minimized() Bool
+```
+
+_Defined at [`std/raylib.she:556`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L556)_
+
+### `Rl::is_window_maximized`
+
+```she
+fn Rl::is_window_maximized() Bool
+```
+
+_Defined at [`std/raylib.she:557`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L557)_
+
+### `Rl::is_window_state`
+
+```she
+fn Rl::is_window_state(flag: Int) Bool
+```
+
+_Defined at [`std/raylib.she:558`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L558)_
+
+### `Rl::set_window_state`
+
+```she
+fn Rl::set_window_state(flags: Int)
+```
+
+_Defined at [`std/raylib.she:559`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L559)_
+
+### `Rl::clear_window_state`
+
+```she
+fn Rl::clear_window_state(flags: Int)
+```
+
+_Defined at [`std/raylib.she:560`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L560)_
+
+### `Rl::toggle_borderless_windowed`
+
+```she
+fn Rl::toggle_borderless_windowed()
+```
+
+_Defined at [`std/raylib.she:561`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L561)_
+
+### `Rl::maximize_window`
+
+```she
+fn Rl::maximize_window()
+```
+
+_Defined at [`std/raylib.she:562`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L562)_
+
+### `Rl::minimize_window`
+
+```she
+fn Rl::minimize_window()
+```
+
+_Defined at [`std/raylib.she:563`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L563)_
+
+### `Rl::restore_window`
+
+```she
+fn Rl::restore_window()
+```
+
+_Defined at [`std/raylib.she:564`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L564)_
+
+### `Rl::set_window_monitor`
+
+```she
+fn Rl::set_window_monitor(monitor: Int)
+```
+
+_Defined at [`std/raylib.she:565`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L565)_
+
+### `Rl::set_window_max_size`
+
+```she
+fn Rl::set_window_max_size(w: Int, h: Int)
+```
+
+_Defined at [`std/raylib.she:566`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L566)_
+
+### `Rl::set_window_opacity`
+
+```she
+fn Rl::set_window_opacity(opacity: Double)
+```
+
+_Defined at [`std/raylib.she:567`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L567)_
+
+### `Rl::set_window_focused`
+
+```she
+fn Rl::set_window_focused()
+```
+
+_Defined at [`std/raylib.she:568`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L568)_
+
+### `Rl::get_monitor_count`
+
+```she
+fn Rl::get_monitor_count() Int
+```
+
+_Defined at [`std/raylib.she:569`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L569)_
+
+### `Rl::get_current_monitor`
+
+```she
+fn Rl::get_current_monitor() Int
+```
+
+_Defined at [`std/raylib.she:570`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L570)_
+
+### `Rl::get_monitor_width`
+
+```she
+fn Rl::get_monitor_width(monitor: Int) Int
+```
+
+_Defined at [`std/raylib.she:571`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L571)_
+
+### `Rl::get_monitor_height`
+
+```she
+fn Rl::get_monitor_height(monitor: Int) Int
+```
+
+_Defined at [`std/raylib.she:572`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L572)_
+
+### `Rl::get_monitor_refresh_rate`
+
+```she
+fn Rl::get_monitor_refresh_rate(monitor: Int) Int
+```
+
+_Defined at [`std/raylib.she:573`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L573)_
+
+### `Rl::get_monitor_name`
+
+```she
+fn Rl::get_monitor_name(monitor: Int) String
+```
+
+_Defined at [`std/raylib.she:574`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L574)_
+
+### `Rl::set_clipboard_text`
+
+```she
+fn Rl::set_clipboard_text(text: String)
+```
+
+_Defined at [`std/raylib.she:575`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L575)_
+
+### `Rl::get_clipboard_text`
+
+```she
+fn Rl::get_clipboard_text() String
+```
+
+_Defined at [`std/raylib.she:576`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L576)_
+
+### `Rl::enable_event_waiting`
+
+```she
+fn Rl::enable_event_waiting()
+```
+
+_Defined at [`std/raylib.she:577`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L577)_
+
+### `Rl::disable_event_waiting`
+
+```she
+fn Rl::disable_event_waiting()
+```
+
+_Defined at [`std/raylib.she:578`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L578)_
+
+### `Rl::take_screenshot`
+
+```she
+fn Rl::take_screenshot(file_name: String)
+```
+
+_Defined at [`std/raylib.she:579`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L579)_
+
+### `Rl::open_url`
+
+```she
+fn Rl::open_url(url: String)
+```
+
+_Defined at [`std/raylib.she:580`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L580)_
+
+### `Rl::is_cursor_on_screen`
+
+```she
+fn Rl::is_cursor_on_screen() Bool
+```
+
+_Defined at [`std/raylib.she:583`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L583)_
+
+### `Rl::set_mouse_offset`
+
+```she
+fn Rl::set_mouse_offset(ox: Int, oy: Int)
+```
+
+_Defined at [`std/raylib.she:584`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L584)_
+
+### `Rl::set_mouse_scale`
+
+```she
+fn Rl::set_mouse_scale(sx: Double, sy: Double)
+```
+
+_Defined at [`std/raylib.she:585`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L585)_
+
+### `Rl::set_mouse_cursor`
+
+```she
+fn Rl::set_mouse_cursor(cursor: Int)
+```
+
+_Defined at [`std/raylib.she:586`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L586)_
+
+### `Rl::get_touch_x`
+
+```she
+fn Rl::get_touch_x() Int
+```
+
+_Defined at [`std/raylib.she:587`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L587)_
+
+### `Rl::get_touch_y`
+
+```she
+fn Rl::get_touch_y() Int
+```
+
+_Defined at [`std/raylib.she:588`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L588)_
+
+### `Rl::get_touch_point_count`
+
+```she
+fn Rl::get_touch_point_count() Int
+```
+
+_Defined at [`std/raylib.she:589`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L589)_
+
+### `Rl::load_render_texture`
+
+```she
+fn Rl::load_render_texture(w: Int, h: Int) Int
+```
+
+_Defined at [`std/raylib.she:592`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L592)_
+
+### `Rl::unload_render_texture`
+
+```she
+fn Rl::unload_render_texture(handle: Int)
+```
+
+_Defined at [`std/raylib.she:593`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L593)_
+
+### `Rl::begin_texture_mode`
+
+```she
+fn Rl::begin_texture_mode(handle: Int)
+```
+
+_Defined at [`std/raylib.she:594`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L594)_
+
+### `Rl::end_texture_mode`
+
+```she
+fn Rl::end_texture_mode()
+```
+
+_Defined at [`std/raylib.she:595`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L595)_
+
+### `Rl::draw_render_texture`
+
+```she
+fn Rl::draw_render_texture(handle: Int, x: Double, y: Double, tint: Int)
+```
+
+_Defined at [`std/raylib.she:596`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L596)_
+
+### `Rl::draw_render_texture_pro`
+
+```she
+fn Rl::draw_render_texture_pro(handle: Int, sx: Double, sy: Double, sw: Double, sh: Double, dx: Double, dy: Double, dw: Double, dh: Double, ox: Double, oy: Double, rot: Double, tint: Int)
+```
+
+_Defined at [`std/raylib.she:597`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L597)_
+
+### `Rl::begin_blend_mode`
+
+```she
+fn Rl::begin_blend_mode(mode: Int)
+```
+
+_Defined at [`std/raylib.she:600`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L600)_
+
+### `Rl::end_blend_mode`
+
+```she
+fn Rl::end_blend_mode()
+```
+
+_Defined at [`std/raylib.she:601`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L601)_
+
+### `Rl::draw_line_bezier`
+
+```she
+fn Rl::draw_line_bezier(x1: Double, y1: Double, x2: Double, y2: Double, thick: Double, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:604`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L604)_
+
+### `Rl::draw_circle_sector`
+
+```she
+fn Rl::draw_circle_sector(cx: Double, cy: Double, r: Double, start_ang: Double, end_ang: Double, segs: Int, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:605`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L605)_
+
+### `Rl::draw_circle_sector_lines`
+
+```she
+fn Rl::draw_circle_sector_lines(cx: Double, cy: Double, r: Double, start_ang: Double, end_ang: Double, segs: Int, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:606`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L606)_
+
+### `Rl::draw_circle_gradient`
+
+```she
+fn Rl::draw_circle_gradient(cx: Int, cy: Int, r: Double, inner_rgba: Int, outer_rgba: Int)
+```
+
+_Defined at [`std/raylib.she:607`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L607)_
+
+### `Rl::draw_ellipse_lines`
+
+```she
+fn Rl::draw_ellipse_lines(cx: Int, cy: Int, rx: Double, ry: Double, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:608`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L608)_
+
+### `Rl::draw_ring_lines`
+
+```she
+fn Rl::draw_ring_lines(cx: Double, cy: Double, inner_r: Double, outer_r: Double, start_ang: Double, end_ang: Double, segs: Int, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:609`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L609)_
+
+### `Rl::draw_rectangle_gradient_v`
+
+```she
+fn Rl::draw_rectangle_gradient_v(x: Int, y: Int, w: Int, h: Int, top_rgba: Int, bot_rgba: Int)
+```
+
+_Defined at [`std/raylib.she:610`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L610)_
+
+### `Rl::draw_rectangle_gradient_h`
+
+```she
+fn Rl::draw_rectangle_gradient_h(x: Int, y: Int, w: Int, h: Int, left_rgba: Int, right_rgba: Int)
+```
+
+_Defined at [`std/raylib.she:611`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L611)_
+
+### `Rl::draw_rectangle_gradient_ex`
+
+```she
+fn Rl::draw_rectangle_gradient_ex(x: Double, y: Double, w: Double, h: Double, tl: Int, bl: Int, br: Int, tr: Int)
+```
+
+_Defined at [`std/raylib.she:612`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L612)_
+
+### `Rl::draw_rectangle_rounded_lines_ex`
+
+```she
+fn Rl::draw_rectangle_rounded_lines_ex(x: Double, y: Double, w: Double, h: Double, roundness: Double, segs: Int, thick: Double, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:613`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L613)_
+
+### `Rl::draw_poly_lines`
+
+```she
+fn Rl::draw_poly_lines(cx: Double, cy: Double, sides: Int, r: Double, rot: Double, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:614`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L614)_
+
+### `Rl::draw_poly_lines_ex`
+
+```she
+fn Rl::draw_poly_lines_ex(cx: Double, cy: Double, sides: Int, r: Double, rot: Double, thick: Double, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:615`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L615)_
+
+### `Rl::check_collision_circle_rec`
+
+```she
+fn Rl::check_collision_circle_rec(cx: Double, cy: Double, r: Double, rx: Double, ry: Double, rw: Double, rh: Double) Bool
+```
+
+_Defined at [`std/raylib.she:618`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L618)_
+
+### `Rl::check_collision_point_triangle`
+
+```she
+fn Rl::check_collision_point_triangle(px: Double, py: Double, x1: Double, y1: Double, x2: Double, y2: Double, x3: Double, y3: Double) Bool
+```
+
+_Defined at [`std/raylib.she:619`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L619)_
+
+### `Rl::check_collision_spheres`
+
+```she
+fn Rl::check_collision_spheres(x1: Double, y1: Double, z1: Double, r1: Double, x2: Double, y2: Double, z2: Double, r2: Double) Bool
+```
+
+_Defined at [`std/raylib.she:620`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L620)_
+
+### `Rl::check_collision_boxes`
+
+```she
+fn Rl::check_collision_boxes(minx1: Double, miny1: Double, minz1: Double, maxx1: Double, maxy1: Double, maxz1: Double, minx2: Double, miny2: Double, minz2: Double, maxx2: Double, maxy2: Double, maxz2: Double) Bool
+```
+
+_Defined at [`std/raylib.she:621`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L621)_
+
+### `Rl::check_collision_box_sphere`
+
+```she
+fn Rl::check_collision_box_sphere(minx: Double, miny: Double, minz: Double, maxx: Double, maxy: Double, maxz: Double, cx: Double, cy: Double, cz: Double, r: Double) Bool
+```
+
+_Defined at [`std/raylib.she:624`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L624)_
+
+### `Rl::draw_point_3d`
+
+```she
+fn Rl::draw_point_3d(x: Double, y: Double, z: Double, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:629`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L629)_
+
+### `Rl::draw_circle_3d`
+
+```she
+fn Rl::draw_circle_3d(cx: Double, cy: Double, cz: Double, r: Double, ax: Double, ay: Double, az: Double, ang: Double, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:630`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L630)_
+
+### `Rl::draw_triangle_3d`
+
+```she
+fn Rl::draw_triangle_3d(x1: Double, y1: Double, z1: Double, x2: Double, y2: Double, z2: Double, x3: Double, y3: Double, z3: Double, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:631`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L631)_
+
+### `Rl::draw_sphere_ex`
+
+```she
+fn Rl::draw_sphere_ex(x: Double, y: Double, z: Double, r: Double, rings: Int, slices: Int, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:632`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L632)_
+
+### `Rl::draw_cylinder_ex`
+
+```she
+fn Rl::draw_cylinder_ex(x1: Double, y1: Double, z1: Double, x2: Double, y2: Double, z2: Double, r1: Double, r2: Double, sides: Int, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:633`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L633)_
+
+### `Rl::draw_capsule`
+
+```she
+fn Rl::draw_capsule(x1: Double, y1: Double, z1: Double, x2: Double, y2: Double, z2: Double, r: Double, slices: Int, rings: Int, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:634`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L634)_
+
+### `Rl::draw_capsule_wires`
+
+```she
+fn Rl::draw_capsule_wires(x1: Double, y1: Double, z1: Double, x2: Double, y2: Double, z2: Double, r: Double, slices: Int, rings: Int, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:635`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L635)_
+
+### `Rl::draw_bounding_box`
+
+```she
+fn Rl::draw_bounding_box(minx: Double, miny: Double, minz: Double, maxx: Double, maxy: Double, maxz: Double, rgba: Int)
+```
+
+_Defined at [`std/raylib.she:636`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L636)_
+
+### `Rl::load_model`
+
+```she
+fn Rl::load_model(path: String) Int
+```
+
+_Defined at [`std/raylib.she:637`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L637)_
+
+### `Rl::draw_model`
+
+```she
+fn Rl::draw_model(model_h: Int, x: Double, y: Double, z: Double, scale: Double, tint: Int)
+```
+
+_Defined at [`std/raylib.she:638`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L638)_
+
+### `Rl::draw_model_wires`
+
+```she
+fn Rl::draw_model_wires(model_h: Int, x: Double, y: Double, z: Double, scale: Double, tint: Int)
+```
+
+_Defined at [`std/raylib.she:639`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L639)_
+
+### `Rl::gen_cylinder_model`
+
+```she
+fn Rl::gen_cylinder_model(r: Double, h: Double, slices: Int) Int
+```
+
+_Defined at [`std/raylib.she:640`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L640)_
+
+### `Rl::gen_torus_model`
+
+```she
+fn Rl::gen_torus_model(r: Double, size: Double, rad_seg: Int, sides: Int) Int
+```
+
+_Defined at [`std/raylib.she:641`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L641)_
+
+### `Rl::gen_cone_model`
+
+```she
+fn Rl::gen_cone_model(r: Double, h: Double, slices: Int) Int
+```
+
+_Defined at [`std/raylib.she:642`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L642)_
+
+### `Rl::get_master_volume`
+
+```she
+fn Rl::get_master_volume() Double
+```
+
+_Defined at [`std/raylib.she:645`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L645)_
+
+### `Rl::pause_sound`
+
+```she
+fn Rl::pause_sound(h: Int)
+```
+
+_Defined at [`std/raylib.she:646`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L646)_
+
+### `Rl::resume_sound`
+
+```she
+fn Rl::resume_sound(h: Int)
+```
+
+_Defined at [`std/raylib.she:647`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L647)_
+
+### `Rl::set_sound_pitch`
+
+```she
+fn Rl::set_sound_pitch(h: Int, pitch: Double)
+```
+
+_Defined at [`std/raylib.she:648`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L648)_
+
+### `Rl::set_sound_pan`
+
+```she
+fn Rl::set_sound_pan(h: Int, pan: Double)
+```
+
+_Defined at [`std/raylib.she:649`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L649)_
+
+### `Rl::is_music_playing`
+
+```she
+fn Rl::is_music_playing(h: Int) Bool
+```
+
+_Defined at [`std/raylib.she:650`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L650)_
+
+### `Rl::set_music_pitch`
+
+```she
+fn Rl::set_music_pitch(h: Int, pitch: Double)
+```
+
+_Defined at [`std/raylib.she:651`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L651)_
+
+### `Rl::set_music_pan`
+
+```she
+fn Rl::set_music_pan(h: Int, pan: Double)
+```
+
+_Defined at [`std/raylib.she:652`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L652)_
+
+### `Rl::get_music_time_length`
+
+```she
+fn Rl::get_music_time_length(h: Int) Double
+```
+
+_Defined at [`std/raylib.she:653`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L653)_
+
+### `Rl::get_music_time_played`
+
+```she
+fn Rl::get_music_time_played(h: Int) Double
+```
+
+_Defined at [`std/raylib.she:654`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L654)_
+
+### `Rl::seek_music`
+
+```she
+fn Rl::seek_music(h: Int, pos: Double)
+```
+
+_Defined at [`std/raylib.she:655`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L655)_
+
+### `Rl::get_gamepad_name`
+
+```she
+fn Rl::get_gamepad_name(gp: Int) String
+```
+
+_Defined at [`std/raylib.she:657`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L657)_
+
+### `Rl::get_gamepad_button_pressed`
+
+```she
+fn Rl::get_gamepad_button_pressed() Int
+```
+
+_Defined at [`std/raylib.she:658`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L658)_
+
+### `Rl::get_gamepad_axis_count`
+
+```she
+fn Rl::get_gamepad_axis_count(gp: Int) Int
+```
+
+_Defined at [`std/raylib.she:659`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L659)_
+
+### `Rl::is_gamepad_button_released`
+
+```she
+fn Rl::is_gamepad_button_released(gp: Int, btn: Int) Bool
+```
+
+_Defined at [`std/raylib.she:660`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L660)_
+
+### `Rl::is_gamepad_button_up`
+
+```she
+fn Rl::is_gamepad_button_up(gp: Int, btn: Int) Bool
+```
+
+_Defined at [`std/raylib.she:661`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L661)_
+
+### `Rl::set_texture_filter`
+
+```she
+fn Rl::set_texture_filter(h: Int, filter: Int)
+```
+
+_Defined at [`std/raylib.she:663`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L663)_
+
+### `Rl::set_texture_wrap`
+
+```she
+fn Rl::set_texture_wrap(h: Int, wrap: Int)
+```
+
+_Defined at [`std/raylib.she:664`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L664)_
+
+### `Rl::gen_texture_mipmaps`
+
+```she
+fn Rl::gen_texture_mipmaps(h: Int)
+```
+
+_Defined at [`std/raylib.she:665`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L665)_
+
+### `Rl::load_shader`
+
+```she
+fn Rl::load_shader(vs_path: String, fs_path: String) Int
+```
+
+_Defined at [`std/raylib.she:666`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L666)_
+
+### `Rl::set_shader_int`
+
+```she
+fn Rl::set_shader_int(handle: Int, name: String, val: Int)
+```
+
+_Defined at [`std/raylib.she:667`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L667)_
+
+### `Rl::set_shader_vec2`
+
+```she
+fn Rl::set_shader_vec2(handle: Int, name: String, x: Double, y: Double)
+```
+
+_Defined at [`std/raylib.she:668`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L668)_
+
+### `Rl::set_shader_vec4`
+
+```she
+fn Rl::set_shader_vec4(handle: Int, name: String, x: Double, y: Double, z: Double, w: Double)
+```
+
+_Defined at [`std/raylib.she:669`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L669)_
+
+### `Rl::fade`
+
+```she
+fn Rl::fade(rgba: Int, alpha: Double) Int
+```
+
+_Defined at [`std/raylib.she:672`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L672)_
+
+### `Rl::color_alpha`
+
+```she
+fn Rl::color_alpha(rgba: Int, alpha: Double) Int
+```
+
+_Defined at [`std/raylib.she:673`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L673)_
+
+### `Rl::color_tint`
+
+```she
+fn Rl::color_tint(rgba: Int, tint: Int) Int
+```
+
+_Defined at [`std/raylib.she:674`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L674)_
+
+### `Rl::color_brightness`
+
+```she
+fn Rl::color_brightness(rgba: Int, factor: Double) Int
+```
+
+_Defined at [`std/raylib.she:675`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L675)_
+
+### `Rl::color_contrast`
+
+```she
+fn Rl::color_contrast(rgba: Int, contrast: Double) Int
+```
+
+_Defined at [`std/raylib.she:676`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L676)_
+
+### `Rl::color_from_hsv`
+
+```she
+fn Rl::color_from_hsv(h: Double, s: Double, v: Double) Int
+```
+
+_Defined at [`std/raylib.she:677`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L677)_
+
+### `Rl::color_lerp`
+
+```she
+fn Rl::color_lerp(c1: Int, c2: Int, factor: Double) Int
+```
+
+_Defined at [`std/raylib.she:678`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L678)_
+
+### `Rl::run_loop`
+
+```she
+fn Rl::run_loop(body: fn())
+```
+
+_Defined at [`std/raylib.she:686`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L686)_
+
+### `Rl::is_web`
+
+```she
+fn Rl::is_web() Bool
+```
+
+_Defined at [`std/raylib.she:687`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L687)_
+
+### `Rl::load_shader_platform`
+
+```she
+fn Rl::load_shader_platform(vs_desktop: String, fs_desktop: String, vs_web: String, fs_web: String) Int
+```
+
+_Defined at [`std/raylib.she:688`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L688)_
+
+### `Rl::world_to_screen_x`
+
+```she
+fn Rl::world_to_screen_x(wx: Double, wy: Double, wz: Double, px: Double, py: Double, pz: Double, tx: Double, ty: Double, tz: Double, ux: Double, uy: Double, uz: Double, fovy: Double, projection: Int) Double
+```
+
+_Defined at [`std/raylib.she:694`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L694)_
+
+### `Rl::world_to_screen_y`
+
+```she
+fn Rl::world_to_screen_y(wx: Double, wy: Double, wz: Double, px: Double, py: Double, pz: Double, tx: Double, ty: Double, tz: Double, ux: Double, uy: Double, uz: Double, fovy: Double, projection: Int) Double
+```
+
+_Defined at [`std/raylib.she:697`](https://github.com/jeromew21/she/blob/main/std/raylib.she#L697)_

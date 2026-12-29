@@ -19,7 +19,7 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 
 | Module | Symbols | Description |
 | --- | ---: | --- |
-| [`std/build.she`](build.md) | 33 | std/build.she - Pure-she Zig-style build system |
+| [`std/build.she`](build.md) | 35 | std/build.she - Pure-she Zig-style build system |
 | [`std/cli.she`](cli.md) | 17 | std/cli.she - Command-line flag, subcommand, and `@[flag]` / `@[arg]` reflection-based argument parser |
 | [`std/compress.she`](compress.md) | 22 | std/compress.she - Pure-she RFC 1951 DEFLATE, RFC 1952 GZIP, RFC 1950 ZLIB, CRC-32, and Adler-32 |
 | [`std/crypto.she`](crypto.md) | 11 | std/crypto.she - Cryptographic hashing (SHA-256, SHA-512, HMAC-SHA256), OS CSPRNG, UUID v4, and constant-time compare |
@@ -47,7 +47,7 @@ Formatted printing (`Fmt::printf`, `Fmt::sprintf`) lives in [`std/fmt.she`](fmt.
 | [`std/path.she`](path.md) | 9 | std/path.she - Cross-platform filesystem path manipulation helpers |
 | [`std/pulse.she`](pulse.md) | 38 | std/pulse.she - Flagship fiber-native Pulse web framework with routing, middleware, `Error` handling, and `@[...]` reflection binding |
 | [`std/rand.she`](rand.md) | 8 | std/rand.she - SplitMix64-seeded xorshift64* PRNG |
-| [`std/raylib.she`](raylib.md) | 169 | std/raylib.she - Raylib graphics, 3D, audio, and input bindings (link with `std/she_raylib.c` and `-lraylib`) |
+| [`std/raylib.she`](raylib.md) | 305 | std/raylib.she - Raylib graphics, 3D, audio, and input bindings (link with `std/she_raylib.c` and `-lraylib`) |
 | [`std/reflect.she`](reflect.md) | 54 | std/reflect.she - Compile-time & runtime reflection metadata (`struct`, `cstruct`, `enum`, `union`, `tuple`, containers, primitives), `@[...]` attributes, and universal debug formatting |
 | [`std/regex.she`](regex.md) | 11 | std/regex.she - Regular expression engine and glob matching |
 | [`std/serde.she`](serde.md) | 20 | std/serde.she - Reflection-based binary struct serialization (`Serde`) and manual binary streams (`Codec`) |

@@ -1,0 +1,44 @@
+import "std/build.she";
+import "std/fs.she";
+import "std/os.she";
+
+b := Build::init();
+
+dir := "examples/fps_arena";
+if Fs::exists("main.she") {
+    dir = ".";
+}
+
+main_src := dir + "/main.she";
+out_bin := dir + "/fps_arena";
+out_web := dir + "/index.html";
+shell_html := dir + "/shell.html";
+
+b.exe("fps_arena", main_src)
+    .out(out_bin)
+    .opt("-O3")
+    .use_raylib();
+
+b.exe("fps_arena_web", main_src)
+    .out(out_web)
+    .opt("-O3")
+    .target("emscripten")
+    .shell(shell_html)
+    .no_asyncify()
+    .embed_file(dir + "/fonts/JetBrainsMono-Regular.ttf", "fonts/JetBrainsMono-Regular.ttf")
+    .use_raylib();
+
+b.step("serve", "Serve FPS Arena WebAssembly build on http://localhost:8080", fn() {
+    println("Serving " + dir + " at http://localhost:8080 (Ctrl+C to stop)");
+    _ := Os::exec("python3 -m http.server 8080 -d " + dir);
+});
+
+b.step("clean", "Remove native and WebAssembly build artifacts", fn() {
+    Os::remove(out_bin) catch {};
+    Os::remove(dir + "/index.html") catch {};
+    Os::remove(dir + "/index.js") catch {};
+    Os::remove(dir + "/index.wasm") catch {};
+    println("Cleaned fps_arena build artifacts");
+});
+
+b.finish();

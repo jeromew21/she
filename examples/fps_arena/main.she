@@ -37,19 +37,94 @@ RlCamera3D :: cstruct {
     projection: i32,
 }
 
-extern fn ClearBackground(color: RlColor);
-extern fn BeginMode3D(camera: RlCamera3D);
-extern fn EndMode3D();
-extern fn DrawLine3D(startPos: RlVec3, endPos: RlVec3, color: RlColor);
-extern fn DrawPlane(centerPos: RlVec3, size: RlVec2, color: RlColor);
-extern fn DrawGrid(slices: i32, spacing: f32);
-extern fn DrawCube(position: RlVec3, width: f32, height: f32, length: f32, color: RlColor);
-extern fn DrawCubeWires(position: RlVec3, width: f32, height: f32, length: f32, color: RlColor);
-extern fn DrawSphere(centerPos: RlVec3, radius: f32, color: RlColor);
-extern fn DrawSphereWires(centerPos: RlVec3, radius: f32, rings: i32, slices: i32, color: RlColor);
-extern fn DrawCylinder(position: RlVec3, radiusTop: f32, radiusBottom: f32, height: f32, slices: i32, color: RlColor);
-extern fn DrawCylinderWires(position: RlVec3, radiusTop: f32, radiusBottom: f32, height: f32, slices: i32, color: RlColor);
-extern fn GetWorldToScreen(position: RlVec3, camera: RlCamera3D) RlVec2;
+fn rl_color_to_int(c: RlColor) Int {
+    return Rl::rgba(c.r as Int, c.g as Int, c.b as Int, c.a as Int);
+}
+fn ClearBackground(color: RlColor) {
+    Rl::clear_background(rl_color_to_int(color));
+}
+fn BeginMode3D(camera: RlCamera3D) {
+    Rl::begin_mode_3d(
+        camera.position.x as Double, camera.position.y as Double, camera.position.z as Double,
+        camera.target.x as Double, camera.target.y as Double, camera.target.z as Double,
+        camera.up.x as Double, camera.up.y as Double, camera.up.z as Double,
+        camera.fovy as Double, camera.projection as Int
+    );
+}
+fn EndMode3D() {
+    Rl::end_mode_3d();
+}
+fn DrawLine3D(startPos: RlVec3, endPos: RlVec3, color: RlColor) {
+    Rl::draw_line_3d(
+        startPos.x as Double, startPos.y as Double, startPos.z as Double,
+        endPos.x as Double, endPos.y as Double, endPos.z as Double,
+        rl_color_to_int(color)
+    );
+}
+fn DrawPlane(centerPos: RlVec3, size: RlVec2, color: RlColor) {
+    Rl::draw_plane(
+        centerPos.x as Double, centerPos.y as Double, centerPos.z as Double,
+        size.x as Double, size.y as Double, rl_color_to_int(color)
+    );
+}
+fn DrawGrid(slices: i32, spacing: f32) {
+    Rl::draw_grid(slices as Int, spacing as Double);
+}
+fn DrawCube(position: RlVec3, width: f32, height: f32, length: f32, color: RlColor) {
+    Rl::draw_cube(
+        position.x as Double, position.y as Double, position.z as Double,
+        width as Double, height as Double, length as Double, rl_color_to_int(color)
+    );
+}
+fn DrawCubeWires(position: RlVec3, width: f32, height: f32, length: f32, color: RlColor) {
+    Rl::draw_cube_wires(
+        position.x as Double, position.y as Double, position.z as Double,
+        width as Double, height as Double, length as Double, rl_color_to_int(color)
+    );
+}
+fn DrawSphere(centerPos: RlVec3, radius: f32, color: RlColor) {
+    Rl::draw_sphere(
+        centerPos.x as Double, centerPos.y as Double, centerPos.z as Double,
+        radius as Double, rl_color_to_int(color)
+    );
+}
+fn DrawSphereWires(centerPos: RlVec3, radius: f32, rings: i32, slices: i32, color: RlColor) {
+    Rl::draw_sphere_wires(
+        centerPos.x as Double, centerPos.y as Double, centerPos.z as Double,
+        radius as Double, rings as Int, slices as Int, rl_color_to_int(color)
+    );
+}
+fn DrawCylinder(position: RlVec3, radiusTop: f32, radiusBottom: f32, height: f32, slices: i32, color: RlColor) {
+    Rl::draw_cylinder(
+        position.x as Double, position.y as Double, position.z as Double,
+        radiusTop as Double, radiusBottom as Double, height as Double,
+        slices as Int, rl_color_to_int(color)
+    );
+}
+fn DrawCylinderWires(position: RlVec3, radiusTop: f32, radiusBottom: f32, height: f32, slices: i32, color: RlColor) {
+    Rl::draw_cylinder_wires(
+        position.x as Double, position.y as Double, position.z as Double,
+        radiusTop as Double, radiusBottom as Double, height as Double,
+        slices as Int, rl_color_to_int(color)
+    );
+}
+fn GetWorldToScreen(position: RlVec3, camera: RlCamera3D) RlVec2 {
+    sx := Rl::world_to_screen_x(
+        position.x as Double, position.y as Double, position.z as Double,
+        camera.position.x as Double, camera.position.y as Double, camera.position.z as Double,
+        camera.target.x as Double, camera.target.y as Double, camera.target.z as Double,
+        camera.up.x as Double, camera.up.y as Double, camera.up.z as Double,
+        camera.fovy as Double, camera.projection as Int
+    );
+    sy := Rl::world_to_screen_y(
+        position.x as Double, position.y as Double, position.z as Double,
+        camera.position.x as Double, camera.position.y as Double, camera.position.z as Double,
+        camera.target.x as Double, camera.target.y as Double, camera.target.z as Double,
+        camera.up.x as Double, camera.up.y as Double, camera.up.z as Double,
+        camera.fovy as Double, camera.projection as Int
+    );
+    return RlVec2 { .x = sx as f32, .y = sy as f32 };
+}
 
 W: const = 1280;
 H: const = 720;
@@ -151,6 +226,25 @@ C_GUN_MID: const     = c_rgba(54, 66, 92, 255);
 
 VS_LIGHT: const = #embed("shaders/arena.vs");
 FS_LIGHT: const = #embed("shaders/arena.fs");
+VS_LIGHT_ES: const = #embed("shaders/arena_es.vs");
+FS_LIGHT_ES: const = #embed("shaders/arena_es.fs");
+
+hud_font := 0;
+
+fn hud_text(text: String, x: Int, y: Int, size: Int, col: Int) {
+    if hud_font > 0 {
+        Rl::draw_text_ex(hud_font, text, x, y, size, 1, col);
+    } else {
+        Rl::draw_text(text, x, y, size, col);
+    }
+}
+
+fn hud_measure(text: String, size: Int) Int {
+    if hud_font > 0 {
+        return Rl::measure_text_ex(hud_font, text, size, 1);
+    }
+    return Rl::measure_text(text, size);
+}
 
 flashlight_on := true;
 dyn_flash_x := 0.0;
@@ -1118,16 +1212,16 @@ fn draw_hud(p: Player, sw: Int, sh: Int) {
     // Top-left stats
     Rl::draw_rect(18, 18, 260, 88, COL_HUD_BG);
     Rl::draw_rect_lines(18, 18, 260, 88, COL_HUD_BORDER);
-    Rl::draw_text(Fmt::sprintf("WAVE %d", p.wave), 32, 28, 24, COL_LASER);
-    Rl::draw_text(Fmt::sprintf("SCORE %d   KILLS %d", p.score, p.kills), 32, 58, 18, COL_WHITE);
-    Rl::draw_text(Fmt::sprintf("ENEMIES %d   FPS %d", enemies.length(), Rl::fps()), 32, 82, 15, rgba(170, 185, 210, 255));
+    hud_text(Fmt::sprintf("WAVE %d", p.wave), 32, 28, 24, COL_LASER);
+    hud_text(Fmt::sprintf("SCORE %d   KILLS %d", p.score, p.kills), 32, 58, 18, COL_WHITE);
+    hud_text(Fmt::sprintf("ENEMIES %d   FPS %d", enemies.length(), Rl::fps()), 32, 82, 15, rgba(170, 185, 210, 255));
 
     // Bottom-left HP bar
     Rl::draw_rect(18, sh - 80, 264, 62, COL_HUD_BG);
     Rl::draw_rect_lines(18, sh - 80, 264, 62, COL_HUD_BORDER);
     hp_col := COL_HP_GOOD;
     if p.hp <= 35 { hp_col = COL_HP_LOW; }
-    Rl::draw_text(Fmt::sprintf("HP %d", p.hp), 32, sh - 70, 20, COL_WHITE);
+    hud_text(Fmt::sprintf("HP %d", p.hp), 32, sh - 70, 20, COL_WHITE);
     Rl::draw_rect(32, sh - 40, 234, 10, rgba(45, 52, 68, 255));
     fill_w := (p.hp * 234) / p.max_hp;
     if fill_w > 0 {
@@ -1138,58 +1232,68 @@ fn draw_hud(p: Player, sw: Int, sh: Int) {
     Rl::draw_rect(sw - 224, sh - 78, 206, 58, COL_HUD_BG);
     Rl::draw_rect_lines(sw - 224, sh - 78, 206, 58, COL_HUD_BORDER);
     if p.reload_t > 0.0 {
-        Rl::draw_text("RELOADING...", sw - 204, sh - 60, 21, COL_MUZZLE);
+        hud_text("RELOADING...", sw - 204, sh - 60, 21, COL_MUZZLE);
     } else {
-        Rl::draw_text(Fmt::sprintf("AMMO %d / %d", p.ammo, MAX_MAG), sw - 204, sh - 60, 21, COL_AMMO);
+        hud_text(Fmt::sprintf("AMMO %d / %d", p.ammo, MAX_MAG), sw - 204, sh - 60, 21, COL_AMMO);
     }
 
     // Minimap & Controls
     draw_minimap(p, sw);
     Rl::draw_rect(sw - 348, 18, 330, 34, COL_HUD_BG);
     Rl::draw_rect_lines(sw - 348, 18, 330, 34, COL_HUD_BORDER);
-    Rl::draw_text("WASD Move  Space Jump  LMB Shoot  F Light  R Reload  P Pause", sw - 388, 28, 12, rgba(185, 200, 220, 255));
+    hud_text("WASD Move  Space Jump  LMB Shoot  F Light  R Reload  P Pause", sw - 388, 28, 12, rgba(185, 200, 220, 255));
 
     if p.wave_banner_t > 0.0 and !p.dead {
         msg := Fmt::sprintf("WAVE %d", p.wave);
-        tw := Rl::measure_text(msg, 46);
-        Rl::draw_text(msg, cx - tw / 2, 110, 46, COL_LASER);
+        tw := hud_measure(msg, 46);
+        hud_text(msg, cx - tw / 2, 110, 46, COL_LASER);
     }
 
     if p.paused and !p.dead {
         Rl::draw_rect(0, 0, sw, sh, rgba(8, 10, 18, 150));
         t := "PAUSED";
-        tw := Rl::measure_text(t, 48);
-        Rl::draw_text(t, cx - tw / 2, cy - 48, 48, COL_WHITE);
+        tw := hud_measure(t, 48);
+        hud_text(t, cx - tw / 2, cy - 48, 48, COL_WHITE);
         sub := "Press P to Resume  |  ESC to Quit";
-        sw2 := Rl::measure_text(sub, 20);
-        Rl::draw_text(sub, cx - sw2 / 2, cy + 14, 20, COL_LASER);
+        sw2 := hud_measure(sub, 20);
+        hud_text(sub, cx - sw2 / 2, cy + 14, 20, COL_LASER);
     }
 
     if p.dead {
         Rl::draw_rect(0, 0, sw, sh, rgba(35, 6, 10, 180));
         t := "GAME OVER";
-        tw := Rl::measure_text(t, 54);
-        Rl::draw_text(t, cx - tw / 2, cy - 70, 54, COL_HP_LOW);
+        tw := hud_measure(t, 54);
+        hud_text(t, cx - tw / 2, cy - 70, 54, COL_HP_LOW);
         sub := Fmt::sprintf("Final Score: %d   Wave: %d", p.score, p.wave);
-        sw2 := Rl::measure_text(sub, 24);
-        Rl::draw_text(sub, cx - sw2 / 2, cy, 24, COL_WHITE);
+        sw2 := hud_measure(sub, 24);
+        hud_text(sub, cx - sw2 / 2, cy, 24, COL_WHITE);
         sub2 := "Press R to Restart  |  ESC to Quit";
-        sw3 := Rl::measure_text(sub2, 20);
-        Rl::draw_text(sub2, cx - sw3 / 2, cy + 40, 20, COL_LASER);
+        sw3 := hud_measure(sub2, 20);
+        hud_text(sub2, cx - sw3 / 2, cy + 40, 20, COL_LASER);
     }
 }
 
 fn main() {
     Rand::seed_time();
-    Rl::set_config_flags(RL_FLAG_MSAA_4X_HINT);
+    if Rl::is_web() {
+        Rl::set_config_flags(RL_FLAG_MSAA_4X_HINT);
+    } else {
+        Rl::set_config_flags(RL_FLAG_MSAA_4X_HINT | RL_FLAG_WINDOW_HIGHDPI | RL_FLAG_WINDOW_RESIZABLE);
+    }
     Rl::init_window(W, H, "NEON BREACH 3D - First Person Arena (she + Raylib)");
     Rl::set_target_fps(120);
     Rl::disable_cursor();
 
     build_arena();
 
+    // Load JetBrains Mono HUD font (works from repo root, examples/fps_arena/, and WebAssembly)
+    hud_font = Rl::load_font("fonts/JetBrainsMono-Regular.ttf", 48);
+    if hud_font == 0 {
+        hud_font = Rl::load_font("examples/fps_arena/fonts/JetBrainsMono-Regular.ttf", 48);
+    }
+
     // Load lighting shader, procedural textures, and 3D models
-    sh_light = Rl::load_shader_mem(VS_LIGHT, FS_LIGHT);
+    sh_light = Rl::load_shader_platform(VS_LIGHT, FS_LIGHT, VS_LIGHT_ES, FS_LIGHT_ES);
     t_floor = Rl::gen_cyber_floor_tex();
     t_wall = Rl::gen_panel_tex(rgba(44, 54, 78, 255), rgba(0, 210, 255, 255));
     t_pillar = Rl::gen_panel_tex(rgba(58, 70, 102, 255), rgba(255, 65, 165, 255));
@@ -1219,7 +1323,7 @@ fn main() {
 
     p := reset_game();
 
-    while !Rl::window_should_close() {
+    Rl::run_loop(fn() {
         dt := Rl::frame_time();
         if dt > 0.05 { dt = 0.05; }
         p.time_s += dt;
@@ -1613,9 +1717,17 @@ fn main() {
         // 3D weapon viewmodel pass + world-space HP bars + HUD
         draw_viewmodel_3d(p);
         draw_enemy_hp_bars(cam);
-        draw_hud(p, Rl::screen_width(), Rl::screen_height());
+        if Rl::is_web() {
+            dpr := (Rl::dpi_scale_pct() as Double) / 100.0;
+            if dpr < 1.0 { dpr = 1.0; }
+            Rl::begin_mode_2d(0.0, 0.0, 0.0, 0.0, 0.0, dpr);
+            draw_hud(p, ((Rl::screen_width() as Double) / dpr) as Int, ((Rl::screen_height() as Double) / dpr) as Int);
+            Rl::end_mode_2d();
+        } else {
+            draw_hud(p, Rl::screen_width(), Rl::screen_height());
+        }
         Rl::end_drawing();
-    }
+    });
 
     Rl::unload_model(m_floor);
     Rl::unload_model(m_wall);
@@ -1628,6 +1740,7 @@ fn main() {
     Rl::unload_texture(t_pillar);
     Rl::unload_texture(t_crate);
     Rl::unload_shader(sh_light);
+    if hud_font > 0 { Rl::unload_font(hud_font); }
     Rl::close_window();
 }
 

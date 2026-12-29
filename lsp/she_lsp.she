@@ -3420,6 +3420,44 @@ fn handle_code_action(id: Json, params: Json) {
                 }
             }
         }
+        if msg.contains("missing required field `") {
+            fstart := msg.index_of("missing required field `");
+            if fstart >= 0 {
+                after_f := msg.slice(fstart + 24, msg.length());
+                fend := after_f.index_of("`");
+                if fend > 0 {
+                    fname := after_f.slice(0, fend);
+                    drng := d.get("range");
+                    if !drng.is_null() {
+                        spos := drng.get("start");
+                        if !spos.is_null() {
+                            ln_val := spos.get("line");
+                            ch_val := spos.get("character");
+                            if !ln_val.is_null() and !ch_val.is_null() {
+                                ins_pos := Map::new[String, Json]();
+                                ins_pos.set("line", ln_val);
+                                ins_pos.set("character", Json::Int((ch_val.as_int() ?? 0) + 1));
+                                ins_rng := Map::new[String, Json]();
+                                ins_rng.set("start", Json::Obj(ins_pos));
+                                ins_rng.set("end", Json::Obj(ins_pos));
+                                em := Map::new[String, Json]();
+                                em.set("range", Json::Obj(ins_rng));
+                                em.set("newText", Json::Str(" ." + fname + " = todo,"));
+                                changes := Map::new[String, Json]();
+                                changes.set(uri, Json::Arr([Json::Obj(em)]));
+                                edit := Map::new[String, Json]();
+                                edit.set("changes", Json::Obj(changes));
+                                act := Map::new[String, Json]();
+                                act.set("title", Json::Str("Insert missing field `." + fname + "`"));
+                                act.set("kind", Json::Str("quickfix"));
+                                act.set("edit", Json::Obj(edit));
+                                out.append(Json::Obj(act));
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if msg.contains("requires `std/map`") {
             add_import_action(uri, text, "std/map.she", ins_line, seen_mods, out);
         }
