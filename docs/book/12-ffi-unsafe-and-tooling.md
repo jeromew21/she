@@ -119,6 +119,44 @@ b.pkg("utils").git("https://github.com/user/utils.git").branch("main").subdir("s
 - Git dependencies pin their resolved commit hash in `she.lock` for reproducible builds.
 - Both `shec` and `she-lsp` automatically search `.she-deps/`, so packages are imported directly as `import "mathx/calc.she";`.
 
+### Build Presets & C/C++ Static Libraries
+
+`std/build.she` provides first-class helpers for compiling C/C++ libraries and linking vendored `std/external/` dependencies (`raylib-6.2` and `imgui-1.92.7`) without repeating platform-specific flags:
+
+```she
+import "std/build.she";
+
+b := Build::init();
+
+// Native desktop game with vendored Raylib 6.2
+b.exe("game", "main.she")
+    .out("game")
+    .use_raylib();
+
+// Native desktop app with vendored Dear ImGui 1.92.7 + Raylib 6.2
+b.exe("editor", "editor.she")
+    .out("editor")
+    .use_imgui();
+
+// Emscripten WebGL build with vendored Raylib 6.2 + custom HTML shell
+b.exe("game_web", "main.she")
+    .out("web/index.html")
+    .target("emscripten")
+    .shell("web/shell.html")
+    .use_raylib();
+
+// General-purpose cached C/C++ static library builder
+my_lib := b.cpp_lib("mylib", ["native/foo.cpp", "native/bar.c"], ["native/include"], "");
+b.exe("app", "app.she").flags(my_lib + " -lc++");
+
+b.finish();
+```
+
+- **`.use_raylib()`**: Compiles vendored `std/external/raylib-6.2` once into `.she-cache/raylib_native/libraylib.a` (or `.she-cache/raylib_web/libraylib.a` when `.target("emscripten")` is set), adds `std/she_raylib.c`, and attaches all macOS/Linux/Windows/Emscripten link flags automatically.
+- **`.use_imgui()`**: Enables `.use_raylib()`, compiles vendored `std/external/imgui-1.92.7/*.cpp` and `std/she_imgui.cpp` into `.she-cache/imgui_she/libimgui_she.a`, and links `-lc++` (macOS) or `-lstdc++` (Linux/Windows).
+- **`b.cpp_lib(name, srcs, inc_dirs, extra_cflags)`**: Compiles `.c`/`.cpp` files in parallel into `.she-cache/<name>/lib<name>.a` with mtime caching (rebuilds automatically when sources change or `-Dforce` is passed).
+- **`.target(name)` & `.shell(path)`**: Configures `--target=emscripten` / `--target=wasi` and `--shell-file` directly on `BuildTarget`.
+
 ## 12.6 Language Server (`she-lsp`) and Debugging
 
 - **LSP**: `lsp/she_lsp.she` + `lsp/lsp_io.c` implement a self-hosted Language Server Protocol server providing in-process diagnostics on unsaved buffers, completion (`.`, `::`, `#`), signature help, hover documentation, go-to-definition, find references, workspace rename, document/workspace symbols, folding ranges, canonical formatting, and auto-import code actions.

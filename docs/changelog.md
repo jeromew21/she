@@ -4,6 +4,24 @@ User-facing changes, breaking updates, new features, and tooling improvements ac
 
 ---
 
+## v1.0.0
+
+First stable **1.0** release of the `she` programming language, compiler, runtime, standard library, and LSP.
+
+### Highlights
+- **CLI & Developer Ergonomics**:
+  - Added `shec check <file.she>` for fast parse + type-check without LLVM codegen or linking.
+  - Added `shec init [dir]` to scaffold a starter project (`main.she`, `build.she`, `.gitignore`).
+  - Polished `shec --help` with grouped commands, options, and examples.
+- **LSP & Editor Tooling**:
+  - Added `Insert missing ';'` quick-fix in `she-lsp` alongside unused-variable `_` rename and `std/*` auto-imports.
+  - Hardened `she-lsp` via malformed-input fuzzing (0 crashes/hangs) and verified `vscode-she` `.vsix` packaging (`LICENSE` + `.vscodeignore`).
+- **Stability & Verification**:
+  - Full `1.0` stability guarantees documented in [`docs/stability.md`](stability.md).
+  - Fixed-point Stage 2 == Stage 3 self-hosted bootstrap (`bootstrap/shec.ll` updated to `1.0.0`), 445 native tests + 25 WebAssembly (`wasmtime`/Emscripten) tests passing, ASan/UBSan clean, and `cmake --install` verified.
+
+---
+
 ## v0.3.0
 
 ### WebAssembly & Browser Support

@@ -468,7 +468,7 @@ fn run_fmt_command(args: [String]) Int {
     return 0;
 }
 
-SHEC_VERSION: const = "0.3.0";
+SHEC_VERSION: const = "1.0.0";
 
 fn print_shec_help() {
     println("shec " + SHEC_VERSION + " — the she programming language compiler");
@@ -477,27 +477,27 @@ fn print_shec_help() {
     println("  shec <command> [options] [args]");
     println("");
     println("Commands:");
-    println("  build <file.she>         Compile to a native (or Wasm) binary [default]");
-    println("  run <file.she> [args]    Compile and run immediately");
-    println("  check <file.she>         Parse and type-check without codegen or linking");
-    println("  init [dir]               Scaffold a new project (main.she, build.she, .gitignore)");
-    println("  test                     Run test/run_tests.sh (or build.she test)");
-    println("  fmt [options] <paths>    Format .she source files");
+    println("  build <file.she>            Compile to a native or Wasm binary (default)");
+    println("  run <file.she> [args]       Compile and run immediately");
+    println("  check <file.she>            Parse and type-check without codegen or linking");
+    println("  init [dir]                  Scaffold a new project (main.she, build.she, .gitignore)");
+    println("  test                        Run test/run_tests.sh (or build.she test)");
+    println("  fmt [options] <paths>       Format .she source files");
     println("");
     println("Options:");
-    println("  -o <output>              Output path (or <output>.ll with --emit-ll)");
-    println("  -O0, -O1, -O2, -O3       Optimization level (default: -O2, -O0 for run)");
-    println("  -g                       Include DWARF debug info");
-    println("  --target=<t>             Target: native, emscripten, wasi");
-    println("  --static                 Link statically (uses musl-gcc on Linux)");
-    println("  --shared                 Build a shared library (.dylib/.so/.dll)");
-    println("  --emit-ll                Emit LLVM IR without linking");
-    println("  --emit-macros            Print macro expansions during compilation");
-    println("  --error-format=json      Emit diagnostics as single-line JSON objects");
-    println("  --color=auto|always|never  Control ANSI color output (respects NO_COLOR)");
-    println("  -q, --quiet              Suppress build progress output");
-    println("  -V, --version            Print compiler version");
-    println("  -h, --help               Show this help message");
+    println("  -o <output>                 Output path (or <output>.ll with --emit-ll)");
+    println("  -O0, -O1, -O2, -O3          Optimization level (default: -O2, -O0 for run)");
+    println("  -g                          Include DWARF debug info");
+    println("  --target=<t>                Target: native, emscripten, wasi");
+    println("  --static                    Link statically (uses musl-gcc on Linux)");
+    println("  --shared                    Build a shared library (.dylib/.so/.dll)");
+    println("  --emit-ll                   Emit LLVM IR without linking");
+    println("  --emit-macros               Print macro expansions during compilation");
+    println("  --error-format=json         Emit diagnostics as single-line JSON objects");
+    println("  --color=auto|always|never   Control ANSI color output (respects NO_COLOR)");
+    println("  -q, --quiet                 Suppress build progress output");
+    println("  -V, --version               Print compiler version");
+    println("  -h, --help                  Show this help message");
     println("");
     println("Examples:");
     println("  shec init my_app");

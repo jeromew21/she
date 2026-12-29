@@ -1,0 +1,23 @@
+import "std/build.she";
+import "std/fs.she";
+import "std/os.she";
+
+b := Build::init();
+
+main_src := "examples/imgui_demo/main.she";
+out_bin := "examples/imgui_demo/imgui_demo";
+if Fs::exists("main.she") {
+    main_src = "main.she";
+    out_bin = "imgui_demo";
+}
+
+b.exe("imgui_demo", main_src)
+    .out(out_bin)
+    .use_imgui();
+
+b.step("clean", "Remove imgui_demo binary", fn() {
+    Os::remove(out_bin) catch {};
+    println("Cleaned imgui_demo");
+});
+
+b.finish();

@@ -13,6 +13,10 @@ BuildTarget :: struct {
     root: String,
     out_path: String,
     opt_flag: String,
+    target_name: String,
+    shell_file: String,
+    use_raylib_flag: Bool,
+    use_imgui_flag: Bool,
     c_files: [String],
     extra_flags: [String],
 }
@@ -60,6 +64,10 @@ fn Build::init() Build {
     shec_bin := "shec";
     if Fs::exists("./build/shec") {
         shec_bin = "./build/shec";
+    } else if Fs::exists("../build/shec") {
+        shec_bin = "../build/shec";
+    } else if Fs::exists("../../build/shec") {
+        shec_bin = "../../build/shec";
     } else if args.length() > 0 {
         cand_dir := Path::dir(args[0]);
         if cand_dir != "" {
@@ -140,6 +148,10 @@ fn Build::exe(b: Build, name: String, root: String) BuildTarget {
         .root = root,
         .out_path = out_bin,
         .opt_flag = b.option("opt", "-O2"),
+        .target_name = "",
+        .shell_file = "",
+        .use_raylib_flag = false,
+        .use_imgui_flag = false,
         .c_files = [],
         .extra_flags = [],
     };
@@ -174,6 +186,174 @@ fn BuildTarget::c_src(t: BuildTarget, path: String) BuildTarget {
 fn BuildTarget::flags(t: BuildTarget, f: String) BuildTarget {
     t.extra_flags.append(f);
     return t;
+}
+
+/// Sets the cross-compilation target (`"native"`, `"emscripten"`, or `"wasi"`).
+fn BuildTarget::target(t: BuildTarget, name: String) BuildTarget {
+    t.target_name = name;
+    return t;
+}
+
+/// Sets the Emscripten HTML shell template (`--shell-file`).
+fn BuildTarget::shell(t: BuildTarget, path: String) BuildTarget {
+    t.shell_file = path;
+    return t;
+}
+
+/// Links vendored Raylib (`std/external/raylib-6.2`) and `std/she_raylib.c`
+/// automatically for the active platform (macOS, Linux, Windows, or Emscripten).
+fn BuildTarget::use_raylib(t: BuildTarget) BuildTarget {
+    t.use_raylib_flag = true;
+    return t;
+}
+
+/// Links vendored Dear ImGui (`std/external/imgui-1.92.7`), `std/she_imgui.cpp`,
+/// and Raylib automatically for the active platform.
+fn BuildTarget::use_imgui(t: BuildTarget) BuildTarget {
+    t.use_raylib_flag = true;
+    t.use_imgui_flag = true;
+    return t;
+}
+
+private fn find_she_std_dir() String {
+    env_std := Os::getenv("SHE_STD_DIR") ?? "";
+    if env_std != "" and Fs::exists(env_std) { return env_std; }
+    if Fs::exists("std/she_raylib.c") { return "std"; }
+    if Fs::exists("../std/she_raylib.c") { return "../std"; }
+    if Fs::exists("../../std/she_raylib.c") { return "../../std"; }
+    if Fs::exists("../../../std/she_raylib.c") { return "../../../std"; }
+    return "std";
+}
+
+private fn build_run_commands(cmds: [String]) Int {
+    if cmds.length() == 0 { return 0; }
+    if Os::platform() == "windows" {
+        return Os::exec(cmds.join(" && "));
+    }
+    sh_cmd := "";
+    for c in cmds {
+        sh_cmd = sh_cmd + "(" + c + ") & ";
+    }
+    sh_cmd = sh_cmd + "wait";
+    return Os::exec(sh_cmd);
+}
+
+private fn build_archive_objs(lib_path: String, objs: [String], is_web: Bool) Int {
+    ar_tool := "ar";
+    if is_web {
+        ar_tool = "emar";
+    } else if Os::platform() == "windows" {
+        ar_tool = "llvm-ar";
+    }
+    ar_cmd := ar_tool + " rcs " + build_sh_quote(lib_path);
+    for o in objs { ar_cmd = ar_cmd + " " + build_sh_quote(o); }
+    return Os::exec(ar_cmd);
+}
+
+/// Compiles a list of C/C++ source files into a cached static library
+/// `.she-cache/<name>/lib<name>.a` (rebuilds only when sources are newer or `-Dforce`).
+fn Build::cpp_lib(b: Build, name: String, srcs: [String], inc_dirs: [String], extra_cflags: String) String {
+    cache_dir := ".she-cache/" + name;
+    lib_path := cache_dir + "/lib" + name + ".a";
+    needs := b.force or !Fs::exists(lib_path);
+    if !needs {
+        lib_m := Fs::mtime(lib_path);
+        for s in srcs {
+            if Fs::mtime(s) > lib_m { needs = true; break; }
+        }
+    }
+    if !needs { return lib_path; }
+    Os::mkdir_all(cache_dir) catch {};
+    inc_flags := "";
+    for d in inc_dirs {
+        inc_flags = inc_flags + " -I" + build_sh_quote(d);
+    }
+    objs: [String] = [];
+    cmds: [String] = [];
+    for i in 0..srcs.length() {
+        src := srcs[i];
+        obj := cache_dir + "/obj_" + String::from_int(i) + ".o";
+        objs.append(obj);
+        cc_bin := Os::getenv("CC") ?? "clang";
+        cxx_bin := Os::getenv("CXX") ?? "clang++";
+        compiler := cc_bin;
+        std_flag := "";
+        if src.ends_with(".cpp") or src.ends_with(".cc") or src.ends_with(".cxx") {
+            compiler = cxx_bin;
+            std_flag = "-std=c++11";
+        }
+        c := compiler + " " + std_flag + " -O2 -c " + build_sh_quote(src) + inc_flags + " " + extra_cflags + " -o " + build_sh_quote(obj);
+        cmds.append(c);
+    }
+    if build_run_commands(cmds) != 0 {
+        println("[build] Error compiling C/C++ library: " + name);
+        exit(1);
+    }
+    if build_archive_objs(lib_path, objs, false) != 0 {
+        println("[build] Error archiving C/C++ library: " + name);
+        exit(1);
+    }
+    return lib_path;
+}
+
+private fn ensure_vendored_raylib(b: Build, std_dir: String, is_web: Bool) String {
+    rl_src := std_dir + "/external/raylib-6.2/src";
+    rl_glfw := rl_src + "/external/glfw/include";
+    inc_flags := "-I" + build_sh_quote(rl_src) + " -I" + build_sh_quote(rl_glfw);
+
+    if is_web {
+        cache_dir := ".she-cache/raylib_web";
+        lib_path := cache_dir + "/libraylib.a";
+        if !Fs::exists(lib_path) or b.force {
+            Os::mkdir_all(cache_dir) catch {};
+            println("[build] Compiling vendored Raylib 6.2 for Emscripten (cached)...");
+            files := ["rcore", "rshapes", "rtextures", "rtext", "rmodels", "raudio"];
+            cmds: [String] = [];
+            objs: [String] = [];
+            for f in files {
+                obj := cache_dir + "/" + f + ".o";
+                objs.append(obj);
+                cmds.append("emcc -c " + build_sh_quote(rl_src + "/" + f + ".c") + " -o " + build_sh_quote(obj) + " -Os -DPLATFORM_WEB -DGRAPHICS_API_OPENGL_ES2 " + inc_flags);
+            }
+            if build_run_commands(cmds) != 0 or build_archive_objs(lib_path, objs, true) != 0 {
+                println("[build] Error: failed to compile vendored Raylib for Emscripten (is emcc installed?)");
+                exit(1);
+            }
+        }
+        return lib_path;
+    }
+
+    plat := Os::platform();
+    cache_dir := ".she-cache/raylib_native";
+    lib_path := cache_dir + "/libraylib.a";
+    if !Fs::exists(lib_path) or b.force {
+        Os::mkdir_all(cache_dir) catch {};
+        println("[build] Compiling vendored Raylib 6.2 for " + plat + " (cached)...");
+        files := ["rcore", "rshapes", "rtextures", "rtext", "rmodels", "raudio", "rglfw"];
+        plat_flags := "-DPLATFORM_DESKTOP -DGRAPHICS_API_OPENGL_33";
+        if plat == "linux" {
+            plat_flags = plat_flags + " -D_GLFW_X11";
+        } else if plat == "windows" {
+            plat_flags = plat_flags + " -D_GLFW_WIN32";
+        }
+        cmds: [String] = [];
+        objs: [String] = [];
+        for f in files {
+            obj := cache_dir + "/" + f + ".o";
+            objs.append(obj);
+            lang_flag := "";
+            if plat == "macos" and f == "rglfw" {
+                lang_flag = "-x objective-c ";
+            }
+            cc_bin := Os::getenv("CC") ?? "clang";
+            cmds.append(cc_bin + " -O2 " + lang_flag + "-c " + build_sh_quote(rl_src + "/" + f + ".c") + " -o " + build_sh_quote(obj) + " " + plat_flags + " " + inc_flags);
+        }
+        if build_run_commands(cmds) != 0 or build_archive_objs(lib_path, objs, false) != 0 {
+            println("[build] Error: failed to compile vendored Raylib for " + plat);
+            exit(1);
+        }
+    }
+    return lib_path;
 }
 
 fn Build::step(b: Build, name: String, desc: String, action: fn()) {
@@ -265,6 +445,11 @@ fn build_needs_rebuild(shec: String, t: BuildTarget, force: Bool) Bool {
     for cf in t.c_files {
         if Fs::mtime(cf) > out_m { return true; }
     }
+    if t.use_raylib_flag or t.use_imgui_flag {
+        std_dir := find_she_std_dir();
+        if Fs::mtime(std_dir + "/she_raylib.c") > out_m { return true; }
+        if t.use_imgui_flag and Fs::mtime(std_dir + "/she_imgui.cpp") > out_m { return true; }
+    }
     deps := build_collect_she_deps(shec, t.root);
     for dep in deps {
         if Fs::mtime(dep) > out_m { return true; }
@@ -281,6 +466,51 @@ fn Build::build_target(b: Build, t: BuildTarget) Bool {
         Os::mkdir_all(out_dir) catch {};
     }
     parts: [String] = [build_sh_quote(b.shec), "build", build_sh_quote(t.root), "-o", build_sh_quote(t.out_path), build_sh_quote(t.opt_flag)];
+    if t.target_name != "" and t.target_name != "native" {
+        parts.append("--target=" + t.target_name);
+    }
+    if t.use_raylib_flag or t.use_imgui_flag {
+        std_dir := find_she_std_dir();
+        rl_src := std_dir + "/external/raylib-6.2/src";
+        is_web := t.target_name == "emscripten";
+        rl_lib := ensure_vendored_raylib(b, std_dir, is_web);
+        parts.append(build_sh_quote(std_dir + "/she_raylib.c"));
+        parts.append("-I" + build_sh_quote(rl_src));
+        parts.append(build_sh_quote(rl_lib));
+        if is_web {
+            parts.append("-s USE_GLFW=3 -s ASYNCIFY -s ALLOW_MEMORY_GROWTH=1 -s FULL_ES2=1");
+            if t.shell_file != "" {
+                parts.append("--shell-file " + build_sh_quote(t.shell_file));
+            }
+        } else {
+            plat := Os::platform();
+            if plat == "macos" {
+                parts.append("-framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL -framework QuartzCore");
+            } else if plat == "linux" {
+                parts.append("-lGL -lm -lpthread -ldl -lrt -lX11");
+            } else {
+                parts.append("-lopengl32 -lgdi32 -lwinmm");
+            }
+        }
+        if t.use_imgui_flag {
+            imgui_dir := std_dir + "/external/imgui-1.92.7";
+            imgui_srcs: [String] = [
+                imgui_dir + "/imgui.cpp",
+                imgui_dir + "/imgui_draw.cpp",
+                imgui_dir + "/imgui_tables.cpp",
+                imgui_dir + "/imgui_widgets.cpp",
+                imgui_dir + "/imgui_demo.cpp",
+                std_dir + "/she_imgui.cpp",
+            ];
+            imgui_lib := b.cpp_lib("imgui_she", imgui_srcs, [imgui_dir, rl_src], "");
+            parts.append(build_sh_quote(imgui_lib));
+            if Os::platform() == "macos" {
+                parts.append("-lc++");
+            } else {
+                parts.append("-lstdc++");
+            }
+        }
+    }
     for cf in t.c_files { parts.append(build_sh_quote(cf)); }
     for fl in t.extra_flags { parts.append(fl); }
     cmd := parts.join(" ");

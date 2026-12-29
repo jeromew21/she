@@ -195,4 +195,8 @@ add_custom_target(docs
 # Install rules
 install(PROGRAMS "${SHEC_EXE}" "${SHE_LSP_EXE}" DESTINATION bin)
 install(TARGETS she_runtime ARCHIVE DESTINATION lib/she)
-install(FILES ${SHE_STD_SRCS} DESTINATION lib/she/std)
+install(FILES ${SHE_STD_SRCS} "${CMAKE_CURRENT_SOURCE_DIR}/std/she_imgui.cpp" DESTINATION lib/she/std)
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/std/external" DESTINATION lib/she/std
+    PATTERN ".git*" EXCLUDE
+    PATTERN ".DS_Store" EXCLUDE
+)

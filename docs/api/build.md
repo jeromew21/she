@@ -16,6 +16,10 @@ BuildTarget :: struct {
     root: String,
     out_path: String,
     opt_flag: String,
+    target_name: String,
+    shell_file: String,
+    use_raylib_flag: Bool,
+    use_imgui_flag: Bool,
     c_files: [String],
     extra_flags: [String],
 }
@@ -33,7 +37,7 @@ BuildStep :: struct {
 }
 ```
 
-_Defined at [`std/build.she:20`](https://github.com/jeromew21/she/blob/main/std/build.she#L20)_
+_Defined at [`std/build.she:24`](https://github.com/jeromew21/she/blob/main/std/build.she#L24)_
 
 ### `BuildPkg` (Struct)
 
@@ -47,7 +51,7 @@ BuildPkg :: struct {
 }
 ```
 
-_Defined at [`std/build.she:26`](https://github.com/jeromew21/she/blob/main/std/build.she#L26)_
+_Defined at [`std/build.she:30`](https://github.com/jeromew21/she/blob/main/std/build.she#L30)_
 
 ### `Build` (Struct)
 
@@ -68,7 +72,7 @@ Build :: struct {
 }
 ```
 
-_Defined at [`std/build.she:34`](https://github.com/jeromew21/she/blob/main/std/build.she#L34)_
+_Defined at [`std/build.she:38`](https://github.com/jeromew21/she/blob/main/std/build.she#L38)_
 
 ## Functions
 
@@ -88,7 +92,7 @@ b.finish();
 fn Build::init() Build
 ```
 
-_Defined at [`std/build.she:58`](https://github.com/jeromew21/she/blob/main/std/build.she#L58)_
+_Defined at [`std/build.she:62`](https://github.com/jeromew21/she/blob/main/std/build.she#L62)_
 
 ### `Build::option`
 
@@ -96,7 +100,7 @@ _Defined at [`std/build.she:58`](https://github.com/jeromew21/she/blob/main/std/
 fn Build::option(b: Build, key: String, fallback: String) String
 ```
 
-_Defined at [`std/build.she:125`](https://github.com/jeromew21/she/blob/main/std/build.she#L125)_
+_Defined at [`std/build.she:133`](https://github.com/jeromew21/she/blob/main/std/build.she#L133)_
 
 ### `Build::has_flag`
 
@@ -104,7 +108,7 @@ _Defined at [`std/build.she:125`](https://github.com/jeromew21/she/blob/main/std
 fn Build::has_flag(b: Build, key: String) Bool
 ```
 
-_Defined at [`std/build.she:129`](https://github.com/jeromew21/she/blob/main/std/build.she#L129)_
+_Defined at [`std/build.she:137`](https://github.com/jeromew21/she/blob/main/std/build.she#L137)_
 
 ### `Build::exe`
 
@@ -112,7 +116,7 @@ _Defined at [`std/build.she:129`](https://github.com/jeromew21/she/blob/main/std
 fn Build::exe(b: Build, name: String, root: String) BuildTarget
 ```
 
-_Defined at [`std/build.she:133`](https://github.com/jeromew21/she/blob/main/std/build.she#L133)_
+_Defined at [`std/build.she:141`](https://github.com/jeromew21/she/blob/main/std/build.she#L141)_
 
 ### `BuildTarget::out`
 
@@ -122,7 +126,7 @@ Sets the output binary path for `t` (auto-appends `.exe` on Windows).
 fn BuildTarget::out(t: BuildTarget, path: String) BuildTarget
 ```
 
-_Defined at [`std/build.she:151`](https://github.com/jeromew21/she/blob/main/std/build.she#L151)_
+_Defined at [`std/build.she:163`](https://github.com/jeromew21/she/blob/main/std/build.she#L163)_
 
 ### `BuildTarget::opt`
 
@@ -130,7 +134,7 @@ _Defined at [`std/build.she:151`](https://github.com/jeromew21/she/blob/main/std
 fn BuildTarget::opt(t: BuildTarget, flag: String) BuildTarget
 ```
 
-_Defined at [`std/build.she:160`](https://github.com/jeromew21/she/blob/main/std/build.she#L160)_
+_Defined at [`std/build.she:172`](https://github.com/jeromew21/she/blob/main/std/build.she#L172)_
 
 ### `BuildTarget::c_src`
 
@@ -138,7 +142,7 @@ _Defined at [`std/build.she:160`](https://github.com/jeromew21/she/blob/main/std
 fn BuildTarget::c_src(t: BuildTarget, path: String) BuildTarget
 ```
 
-_Defined at [`std/build.she:169`](https://github.com/jeromew21/she/blob/main/std/build.she#L169)_
+_Defined at [`std/build.she:181`](https://github.com/jeromew21/she/blob/main/std/build.she#L181)_
 
 ### `BuildTarget::flags`
 
@@ -146,7 +150,60 @@ _Defined at [`std/build.she:169`](https://github.com/jeromew21/she/blob/main/std
 fn BuildTarget::flags(t: BuildTarget, f: String) BuildTarget
 ```
 
-_Defined at [`std/build.she:174`](https://github.com/jeromew21/she/blob/main/std/build.she#L174)_
+_Defined at [`std/build.she:186`](https://github.com/jeromew21/she/blob/main/std/build.she#L186)_
+
+### `BuildTarget::target`
+
+Sets the cross-compilation target (`"native"`, `"emscripten"`, or `"wasi"`).
+
+```she
+fn BuildTarget::target(t: BuildTarget, name: String) BuildTarget
+```
+
+_Defined at [`std/build.she:192`](https://github.com/jeromew21/she/blob/main/std/build.she#L192)_
+
+### `BuildTarget::shell`
+
+Sets the Emscripten HTML shell template (`--shell-file`).
+
+```she
+fn BuildTarget::shell(t: BuildTarget, path: String) BuildTarget
+```
+
+_Defined at [`std/build.she:198`](https://github.com/jeromew21/she/blob/main/std/build.she#L198)_
+
+### `BuildTarget::use_raylib`
+
+Links vendored Raylib (`std/external/raylib-6.2`) and `std/she_raylib.c`
+automatically for the active platform (macOS, Linux, Windows, or Emscripten).
+
+```she
+fn BuildTarget::use_raylib(t: BuildTarget) BuildTarget
+```
+
+_Defined at [`std/build.she:205`](https://github.com/jeromew21/she/blob/main/std/build.she#L205)_
+
+### `BuildTarget::use_imgui`
+
+Links vendored Dear ImGui (`std/external/imgui-1.92.7`), `std/she_imgui.cpp`,
+and Raylib automatically for the active platform.
+
+```she
+fn BuildTarget::use_imgui(t: BuildTarget) BuildTarget
+```
+
+_Defined at [`std/build.she:212`](https://github.com/jeromew21/she/blob/main/std/build.she#L212)_
+
+### `Build::cpp_lib`
+
+Compiles a list of C/C++ source files into a cached static library
+`.she-cache/<name>/lib<name>.a` (rebuilds only when sources are newer or `-Dforce`).
+
+```she
+fn Build::cpp_lib(b: Build, name: String, srcs: [String], inc_dirs: [String], extra_cflags: String) String
+```
+
+_Defined at [`std/build.she:255`](https://github.com/jeromew21/she/blob/main/std/build.she#L255)_
 
 ### `Build::step`
 
@@ -154,7 +211,7 @@ _Defined at [`std/build.she:174`](https://github.com/jeromew21/she/blob/main/std
 fn Build::step(b: Build, name: String, desc: String, action: fn())
 ```
 
-_Defined at [`std/build.she:179`](https://github.com/jeromew21/she/blob/main/std/build.she#L179)_
+_Defined at [`std/build.she:359`](https://github.com/jeromew21/she/blob/main/std/build.she#L359)_
 
 ### `Build::test_dir`
 
@@ -162,7 +219,7 @@ _Defined at [`std/build.she:179`](https://github.com/jeromew21/she/blob/main/std
 fn Build::test_dir(b: Build, dir: String)
 ```
 
-_Defined at [`std/build.she:184`](https://github.com/jeromew21/she/blob/main/std/build.she#L184)_
+_Defined at [`std/build.she:364`](https://github.com/jeromew21/she/blob/main/std/build.she#L364)_
 
 ### `Build::remove_dir`
 
@@ -172,7 +229,7 @@ Recursively removes `path` if it exists (cross-platform).
 fn Build::remove_dir(b: Build, path: String)
 ```
 
-_Defined at [`std/build.she:196`](https://github.com/jeromew21/she/blob/main/std/build.she#L196)_
+_Defined at [`std/build.she:376`](https://github.com/jeromew21/she/blob/main/std/build.she#L376)_
 
 ### `build_collect_she_deps`
 
@@ -180,7 +237,7 @@ _Defined at [`std/build.she:196`](https://github.com/jeromew21/she/blob/main/std
 fn build_collect_she_deps(shec: String, root: String) [String]
 ```
 
-_Defined at [`std/build.she:230`](https://github.com/jeromew21/she/blob/main/std/build.she#L230)_
+_Defined at [`std/build.she:410`](https://github.com/jeromew21/she/blob/main/std/build.she#L410)_
 
 ### `build_needs_rebuild`
 
@@ -188,7 +245,7 @@ _Defined at [`std/build.she:230`](https://github.com/jeromew21/she/blob/main/std
 fn build_needs_rebuild(shec: String, t: BuildTarget, force: Bool) Bool
 ```
 
-_Defined at [`std/build.she:260`](https://github.com/jeromew21/she/blob/main/std/build.she#L260)_
+_Defined at [`std/build.she:440`](https://github.com/jeromew21/she/blob/main/std/build.she#L440)_
 
 ### `Build::build_target`
 
@@ -196,7 +253,7 @@ _Defined at [`std/build.she:260`](https://github.com/jeromew21/she/blob/main/std
 fn Build::build_target(b: Build, t: BuildTarget) Bool
 ```
 
-_Defined at [`std/build.she:275`](https://github.com/jeromew21/she/blob/main/std/build.she#L275)_
+_Defined at [`std/build.she:460`](https://github.com/jeromew21/she/blob/main/std/build.she#L460)_
 
 ### `Build::run_target`
 
@@ -204,7 +261,7 @@ _Defined at [`std/build.she:275`](https://github.com/jeromew21/she/blob/main/std
 fn Build::run_target(b: Build, t: BuildTarget) Int
 ```
 
-_Defined at [`std/build.she:297`](https://github.com/jeromew21/she/blob/main/std/build.she#L297)_
+_Defined at [`std/build.she:527`](https://github.com/jeromew21/she/blob/main/std/build.she#L527)_
 
 ### `Build::pkg`
 
@@ -219,7 +276,7 @@ b.pkg("http_utils").git("https://github.com/user/http_utils.git").tag("v1.2.0");
 fn Build::pkg(b: Build, name: String) BuildPkg
 ```
 
-_Defined at [`std/build.she:401`](https://github.com/jeromew21/she/blob/main/std/build.she#L401)_
+_Defined at [`std/build.she:631`](https://github.com/jeromew21/she/blob/main/std/build.she#L631)_
 
 ### `BuildPkg::path`
 
@@ -229,7 +286,7 @@ Configures `p` as a local path dependency.
 fn BuildPkg::path(p: BuildPkg, dir: String) BuildPkg
 ```
 
-_Defined at [`std/build.she:414`](https://github.com/jeromew21/she/blob/main/std/build.she#L414)_
+_Defined at [`std/build.she:644`](https://github.com/jeromew21/she/blob/main/std/build.she#L644)_
 
 ### `BuildPkg::git`
 
@@ -239,7 +296,7 @@ Configures `p` as a Git repository dependency.
 fn BuildPkg::git(p: BuildPkg, url: String) BuildPkg
 ```
 
-_Defined at [`std/build.she:420`](https://github.com/jeromew21/she/blob/main/std/build.she#L420)_
+_Defined at [`std/build.she:650`](https://github.com/jeromew21/she/blob/main/std/build.she#L650)_
 
 ### `BuildPkg::tag`
 
@@ -249,7 +306,7 @@ Pins a Git dependency to a specific tag.
 fn BuildPkg::tag(p: BuildPkg, t: String) BuildPkg
 ```
 
-_Defined at [`std/build.she:426`](https://github.com/jeromew21/she/blob/main/std/build.she#L426)_
+_Defined at [`std/build.she:656`](https://github.com/jeromew21/she/blob/main/std/build.she#L656)_
 
 ### `BuildPkg::branch`
 
@@ -259,7 +316,7 @@ Pins a Git dependency to a specific branch.
 fn BuildPkg::branch(p: BuildPkg, br: String) BuildPkg
 ```
 
-_Defined at [`std/build.she:432`](https://github.com/jeromew21/she/blob/main/std/build.she#L432)_
+_Defined at [`std/build.she:662`](https://github.com/jeromew21/she/blob/main/std/build.she#L662)_
 
 ### `BuildPkg::rev`
 
@@ -269,7 +326,7 @@ Pins a Git dependency to a specific commit revision.
 fn BuildPkg::rev(p: BuildPkg, r: String) BuildPkg
 ```
 
-_Defined at [`std/build.she:438`](https://github.com/jeromew21/she/blob/main/std/build.she#L438)_
+_Defined at [`std/build.she:668`](https://github.com/jeromew21/she/blob/main/std/build.she#L668)_
 
 ### `BuildPkg::subdir`
 
@@ -279,7 +336,7 @@ Selects a subdirectory inside the dependency as the package root.
 fn BuildPkg::subdir(p: BuildPkg, sub: String) BuildPkg
 ```
 
-_Defined at [`std/build.she:444`](https://github.com/jeromew21/she/blob/main/std/build.she#L444)_
+_Defined at [`std/build.she:674`](https://github.com/jeromew21/she/blob/main/std/build.she#L674)_
 
 ### `Build::sync_deps`
 
@@ -289,7 +346,7 @@ Resolves all declared `b.pkg(...)` dependencies into `.she-deps/` and updates `s
 fn Build::sync_deps(b: Build, update: Bool) Bool
 ```
 
-_Defined at [`std/build.she:490`](https://github.com/jeromew21/she/blob/main/std/build.she#L490)_
+_Defined at [`std/build.she:720`](https://github.com/jeromew21/she/blob/main/std/build.she#L720)_
 
 ### `Build::finish`
 
@@ -297,4 +354,4 @@ _Defined at [`std/build.she:490`](https://github.com/jeromew21/she/blob/main/std
 fn Build::finish(b: Build)
 ```
 
-_Defined at [`std/build.she:581`](https://github.com/jeromew21/she/blob/main/std/build.she#L581)_
+_Defined at [`std/build.she:811`](https://github.com/jeromew21/she/blob/main/std/build.she#L811)_

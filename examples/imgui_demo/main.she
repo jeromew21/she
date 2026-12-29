@@ -1,0 +1,70 @@
+import "std/raylib.she";
+import "std/imgui.she";
+import "std/math.she";
+import "std/str.she";
+
+fn main() {
+    Rl::set_config_flags(4); // FLAG_WINDOW_RESIZABLE
+    Rl::init_window(1100, 700, "she + Raylib + Dear ImGui");
+    Rl::set_target_fps(60);
+    ImGui::setup(true);
+
+    show_demo := false;
+    speed := 1.8;
+    sides := 6;
+    radius := 110.0;
+    title := "she 1.0 + Dear ImGui";
+    clicks := 0;
+    angle := 0.0;
+
+    while !Rl::window_should_close() {
+        dt := Rl::frame_time();
+        angle += speed * dt;
+
+        Rl::begin_drawing();
+        Rl::clear_background(Rl::rgba(15, 18, 28, 255));
+
+        cx := Rl::screen_width() / 2 + 120;
+        cy := Rl::screen_height() / 2;
+        Rl::draw_poly(cx as Double, cy as Double, sides, radius, angle * 57.2958, Rl::rgba(76, 175, 255, 220));
+        Rl::draw_circle_lines(cx, cy, radius + 14.0, Rl::rgba(244, 114, 182, 255));
+        Rl::draw_text(title, cx - 120, cy + (radius as Int) + 32, 22, Rl::rgba(226, 232, 240, 255));
+
+        ImGui::begin_frame();
+
+        ImGui::set_next_window_pos(20.0, 20.0, true);
+        ImGui::set_next_window_size(340.0, 380.0, true);
+        if ImGui::begin("she Inspector") {
+            ImGui::text("FPS: " + String::from_int(Rl::fps()));
+            ImGui::separator();
+            title = ImGui::input_text("Label", title, 128);
+            speed = ImGui::slider_float("Spin Speed", speed, -6.0, 6.0);
+            radius = ImGui::slider_float("Radius", radius, 30.0, 220.0);
+            sides = ImGui::slider_int("Polygon Sides", sides, 3, 12);
+            ImGui::spacing();
+            if ImGui::button("Click Me") {
+                clicks += 1;
+            }
+            ImGui::same_line();
+            ImGui::text("Clicks: " + String::from_int(clicks));
+            ImGui::separator();
+            show_demo = ImGui::checkbox("Show Dear ImGui Demo Window", show_demo);
+            if ImGui::button("Dark") { ImGui::set_dark_theme(); }
+            ImGui::same_line();
+            if ImGui::button("Light") { ImGui::set_light_theme(); }
+            ImGui::same_line();
+            if ImGui::button("Classic") { ImGui::set_classic_theme(); }
+        }
+        ImGui::end();
+
+        if show_demo {
+            ImGui::show_demo_window();
+        }
+
+        ImGui::end_frame();
+        Rl::end_drawing();
+    }
+
+    ImGui::shutdown();
+    Rl::close_window();
+}
